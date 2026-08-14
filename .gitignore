@@ -1,0 +1,33 @@
+# OS
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# Editors / IDEs
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+
+# Python (scripts/)
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+.mypy_cache/
+.ruff_cache/
+
+# Claude install cache (should never live in the source repo)
+.claude/plugins/
+
+# Local geodata scratch / test outputs (not part of the skill)
+*.gpkg
+*.geojson
+*.osm.pbf
+*.tif
+*.tiff
+*.qlr
+*.zip
+tmp/
+scratch/

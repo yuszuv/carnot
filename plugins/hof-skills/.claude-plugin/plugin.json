@@ -1,0 +1,8 @@
+{
+  "name": "hof-skills",
+  "description": "Geodata and farm skills for QGIS 4 / QField Coral Sea (Sternprodukt).",
+  "version": "0.1.0",
+  "author": {
+    "name": "Jan"
+  }
+}

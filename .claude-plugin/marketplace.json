@@ -1,0 +1,14 @@
+{
+  "name": "carnot",
+  "owner": {
+    "name": "Jan"
+  },
+  "plugins": [
+    {
+      "name": "hof-skills",
+      "source": "./plugins/hof-skills",
+      "description": "Geodata and farm skills for QGIS 4 / QField Coral Sea (Sternprodukt): source acquisition, cartography, fieldwork, agricultural applications.",
+      "version": "0.1.0"
+    }
+  ]
+}
