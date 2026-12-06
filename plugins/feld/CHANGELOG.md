@@ -7,6 +7,19 @@ Format nach [Keep a Changelog](https://keepachangelog.com/de/1.1.0/), Versionen 
 Faustregel: Jede Änderung, die bei Nutzern ankommen soll, hebt die Version in
 `plugins/feld/.claude-plugin/plugin.json` und bekommt hier einen Eintrag.
 
+## [0.4.1] - 2026-12-06
+
+### Fixed
+- `imhof`, `build_specimens.py`: Die Typ-Ansicht in `project/tokens.json` füllt jetzt den
+  Typografie-Abschnitt des Design-System-Artifacts. Bisher stand dort die Druckgröße in pt, die die
+  Seite verwirft, und jede Rolle war eine eigene Familie in einer einzigen Gruppe. Jetzt gibt es eine
+  Familie und eine Gruppe je Schrift, die Bildschirmgröße in px und die Druckgröße in pt im
+  `usage`-Text. Die Typ-Karte liest den Schrift-Stack direkt aus der Rolle.
+- `imhof`, `steps.py`: Bisher wurde jede mm-Zahl ohne Symbol- oder Strichnamen eine Strichbreite,
+  darunter Blattformat, Länge der Maßstabsleiste und Abstände. Die Familie ergibt sich jetzt zuerst
+  aus der Gruppe, dann aus dem Namen. Längen und Formate stehen in `steps.md` unter „not a step
+  family“ und bekommen keine Stufen.
+
 ## [0.4.0] - 2026-12-06
 
 ### Added
