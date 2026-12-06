@@ -53,7 +53,7 @@ def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--keep", help="work folder to keep (default: a temporary one)")
     args = parser.parse_args()
-    work = args.keep or tempfile.mkdtemp(prefix="dms-synthetic-")
+    work = args.keep or tempfile.mkdtemp(prefix="imhof-synthetic-")
     s = lambda name: os.path.join(SCRIPTS, name)  # noqa: E731
     w = lambda name: os.path.join(work, name)     # noqa: E731
 

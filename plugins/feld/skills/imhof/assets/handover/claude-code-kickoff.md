@@ -3,7 +3,8 @@
 Stage 7 fills this, writes it to `project/tools/handover/claude-code-kickoff.md` and hands it over as a copyable code block. The design is fixed by
 the design system, so the prompt starts the **implementation of one map**, not a groundwork phase.
 
-Every `<…>` slot is filled or removed. The finished prompt contains no `<` or `>` that belongs to a
+Every `<…>` slot is filled or removed; that includes `<skill folder>` in the last row of section 3,
+which stage 7 replaces with the real folder of the skill. The finished prompt contains no `<` or `>` that belongs to a
 slot (check: `grep -nE '<[^>]*$|^[^<]*>|<[^>]+>' project/tools/handover/claude-code-kickoff.md`; shell placeholders such as
 `<layer>` inside commands are allowed and named as checked).
 
@@ -31,7 +32,7 @@ tailoring decisions in $extensions["de.sternprodukt"]). The Design System artifa
 <artifact link>. Do not change a design value to make the map work; if something does not fit,
 stop and ask me — design changes go into tokens.json, are rebuilt with
 `python3 tools/build_tokens.py design/tokens.json --out design/build --check` (Python 3 with
-numpy; the script is copied into the project, see below), and nothing else.
+numpy; whoever started this session copied the script into `tools/`), and nothing else.
 
 Data: data-sources.yaml lists every layer with source, licence, attribution, CRS, extent and the
 symbol it is drawn with. Fetch and prepare with the commands given there into data/prepared/
@@ -66,11 +67,14 @@ lists exactly what the map draws. Show the evidence for each point. Summarise wh
 
 ## 3. Config files to copy
 
+`project/` below is the `project` folder inside the design-system folder, not the root of the new
+project.
+
 | file | goes to |
 |---|---|
 | `project/tools/tokens.json` (DTCG source) | `design/tokens.json` |
 | `project/tools/` build outputs | `design/build/` (regenerated, may be gitignored) |
 | `project/tools/handover/data-sources.yaml` | `data-sources.yaml` |
 | `project/tools/handover/map-style.md` | `.claude/rules/map-style.md` |
-| `<skill>/scripts/build_tokens.py` and `colorspace.py` (the first imports the second) | `tools/` — the new project needs no path into the skill; stage 7 fills `<skill>` with the real folder |
+| `<skill folder>/scripts/build_tokens.py` and `colorspace.py` (the first imports the second) | `tools/` — the new project needs no path into the skill |
 ````

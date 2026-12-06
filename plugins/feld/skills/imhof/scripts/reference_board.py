@@ -15,7 +15,7 @@ land where the measurement was taken.
 
 Output: reference-board.jpg (for the artifact's assets) and reference-board.json (marker index).
 
-Font: $DMS_FONT if set, else DejaVu Sans (Pillow's search, then fontconfig's), else Pillow's default.
+Font: $IMHOF_FONT if set, else DejaVu Sans (Pillow's search, then fontconfig's), else Pillow's default.
 
 Rights: the board reproduces the source. For a protected source it goes into an artifact only if
 the user decided so in the tailoring round, and the artifact stays private.
@@ -37,9 +37,9 @@ MARK = "#e6007e"     # marker colour: magenta, foreign to almost every map palet
 
 
 def font_candidates():
-    """Where to look for a font, most specific first: $DMS_FONT, Pillow's own search, fontconfig."""
-    if os.environ.get("DMS_FONT"):
-        yield os.environ["DMS_FONT"]
+    """Where to look for a font, most specific first: $IMHOF_FONT, Pillow's own search, fontconfig."""
+    if os.environ.get("IMHOF_FONT"):
+        yield os.environ["IMHOF_FONT"]
     yield "DejaVuSans.ttf"
     if shutil.which("fc-match"):
         try:

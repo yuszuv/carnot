@@ -1,9 +1,12 @@
-# distill-map-style
+# imhof
 
 A skill that turns a map source — phone photos of a town map, a scan of a historic atlas, a
 QGIS/MapLibre style, an official catalogue or open data — into your own cartographic design system,
 and ends with a prompt that builds the actual map. `SKILL.md` is what Claude reads; this README is
 for people.
+
+The skill is named after Eduard Imhof (1895–1986), the Swiss cartographer whose systematic,
+rule-based approach to map design (colour, relief, lettering) it follows.
 
 ## Install
 
@@ -11,17 +14,17 @@ From the carnot marketplace, as part of the `feld` plugin:
 
     /plugin install feld@carnot
 
-Or copy this folder to `~/.claude/skills/distill-map-style/`; Claude Code finds it there. The
+Or copy this folder to `~/.claude/skills/imhof/`; Claude Code finds it there. The
 Claude app takes a package built from the same folder (`make package`, upload the resulting zip).
 
 ```bash
 cd <this folder>
 make deps        # numpy and pillow importable? (all that vector and data sources need)
 make deps-images # opencv with SIFT, scikit-learn, scikit-image importable? (photo and scan stages)
-make venv        # only if not: a virtualenv under ${XDG_CACHE_HOME:-$HOME/.cache}/distill-map-style/venv (override: VENV=…); Arch packages: see requirements.txt
+make venv        # only if not: a virtualenv under ${XDG_CACHE_HOME:-$HOME/.cache}/imhof/venv (override: VENV=…); Arch packages: see requirements.txt
 make test        # unit tests, seconds
 make synthetic   # pipeline on the synthetic photos against the known truth, a minute
-make package     # dist/distill-map-style.skill for the Claude app
+make package     # dist/imhof.skill for the Claude app
 make version     # the stamp a run gets: `version` in ../../.claude-plugin/plugin.json, else `unversioned`
 ```
 
@@ -45,18 +48,18 @@ Claude works through the stages and asks you in rounds in between. What you get:
 
 ## Benchmark
 
-Headless runs with Claude Code, from an empty folder under `${TMPDIR:-/tmp}/dms-bench/`, scripted answers,
+Headless runs with Claude Code, from an empty folder under `${TMPDIR:-/tmp}/imhof-bench/`, scripted answers,
 nothing published. The benchmark uses six photos of a Neuruppin town-map leaflet. That leaflet is a
 protected work, so the photos are **not part of this skill**: take your own photos of a town-map
-leaflet and point `$DMS_PHOTOS` (or `-p`) at the folder; there is no default path.
+leaflet and point `$IMHOF_PHOTOS` (or `-p`) at the folder; there is no default path.
 
 ```bash
-make bench ARGS="-p \"$DMS_PHOTOS\""          # folder with your photos
-make bench ARGS="-p \"$DMS_PHOTOS\" -m opus"  # another model
-column -t -s $'\t' "${DMS_BENCH_ROOT:-${TMPDIR:-/tmp}/dms-bench}/runs-neuruppin.tsv"   # all runs side by side
+make bench ARGS="-p \"$IMHOF_PHOTOS\""          # folder with your photos
+make bench ARGS="-p \"$IMHOF_PHOTOS\" -m opus"  # another model
+column -t -s $'\t' "${IMHOF_BENCH_ROOT:-${TMPDIR:-/tmp}/imhof-bench}/runs-neuruppin.tsv"   # all runs side by side
 ```
 
-`bench/bench.sh` copies the photos, runs `claude -p "/distill-map-style benchmark neuruppin photos/ <run>"`
+`bench/bench.sh` copies the photos, runs `claude -p "/imhof benchmark neuruppin photos/ <run>"`
 with fixed permissions, and appends one line (version, model, minutes, cost, key values, questions,
 assumptions, check results, deviations) to `runs-neuruppin.tsv` next to the runs (never into the skill folder). The run itself
 follows `evals/neuruppin-benchmark/benchmark.md` and leaves `run-report.json` / `.md` in its folder. Score the

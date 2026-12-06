@@ -1,9 +1,9 @@
 ---
-name: distill-map-style
-description: Turns a map source into your own cartographic design system and hands it on. Distils the source into a DTCG tokens.json with provenance per value, tailors it with the user in question rounds (keep, adapt, drop, add; values grouped into named steps), builds QGIS style library, MapLibre colours, Typst tokens and a Design System artifact with a reference board, then hands over (Claude Code kickoff, Claude Design brief, Figma). Sources are phone photos, scans of historic atlases, QGIS/MapLibre styles, official catalogues, open data (OSM, CLC, DEM). Use for “mach ein Design System aus dieser Karte”, “extract the colours/symbols”, “hier sind Fotos von einem Stadtplan”, “bau den Atlas-Look in QGIS nach”, “develop a map style from the data”, whenever photos of a map arrive without further explanation, and for benchmark runs (“benchmark neuruppin”). NOT for one map in an existing style (kartengestaltung), getting geodata (geodaten-quellen) or image look without a map (bildlook).
+name: imhof
+description: Distills a documented map style from a map source: a DTCG tokens.json with provenance per value, tailored with the user in question rounds (keep, adapt, drop, add; values grouped into named steps), then a QGIS style library, MapLibre colours, Typst tokens and a Design System artifact with a reference board, and a handover (Claude Code kickoff, Claude Design brief, Figma). Sources are phone photos, scans of historic atlases, QGIS/MapLibre styles, official catalogues, open data (OSM, CLC, DEM). Use for “mach ein Design System aus dieser Karte”, “extract the colours/symbols”, “hier sind Fotos von einem Stadtplan”, “bau den Atlas-Look in QGIS nach”, “develop a map style from the data”, whenever photos of a map arrive without further explanation, and for benchmark runs (“benchmark neuruppin”). NOT for one map in an existing style (kartengestaltung), getting geodata (geodaten-quellen) or image look without a map (bildlook).
 ---
 
-# Distil a map style
+# imhof: distil a map style
 
 A map source becomes **one `tokens.json`** in DTCG 2025.10: what the source *has* (group `source`,
 measured), what the user *wants* (the design system, tailored with them), and every decision between
@@ -33,9 +33,10 @@ script, so vector and data-first sources need no OpenCV:
 |---|---|
 | `build_tokens.py`, `steps.py`, `match_colors.py`, `build_specimens.py` | numpy |
 | `reference_board.py` | Pillow |
-| `inventory.py`, `rectify.py`, `mosaic.py`, `enhance.py`, `measure.py` | numpy, Pillow, OpenCV ≥ 4.4 with SIFT |
-| `colors.py` | the same, plus scikit-learn |
-| `measure.py stroke` | the same, plus scikit-image |
+| `inventory.py`, `rectify.py`, `enhance.py`, `measure.py` | numpy, Pillow, OpenCV ≥ 4.4 (no SIFT needed) |
+| `mosaic.py` | numpy, Pillow, OpenCV ≥ 4.4 **with SIFT** (feature matching; in the main package since 4.4) |
+| `colors.py` | numpy, Pillow, OpenCV ≥ 4.4, plus scikit-learn |
+| `measure.py stroke` | numpy, Pillow, OpenCV ≥ 4.4, plus scikit-image |
 
 `make deps` checks numpy and Pillow, `make deps-images` the photo-stage packages (see *Where this
 runs*). The scripts keep to plain idioms; `references/reading-python.md` explains the numpy parts

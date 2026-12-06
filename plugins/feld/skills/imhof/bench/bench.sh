@@ -1,26 +1,26 @@
 #!/usr/bin/env bash
-# One headless benchmark run of the distill-map-style skill with Claude Code.
+# One headless benchmark run of the imhof skill with Claude Code.
 #
-#   bench/bench.sh -p "$DMS_PHOTOS" [-n neuruppin] [-m <model>] [-r <run-id>] [-- <extra claude flags>]
+#   bench/bench.sh -p "$IMHOF_PHOTOS" [-n neuruppin] [-m <model>] [-r <run-id>] [-- <extra claude flags>]
 #
-#   -p DIR    folder with the input photos (or $DMS_PHOTOS); the files are copied, never moved
+#   -p DIR    folder with the input photos (or $IMHOF_PHOTOS); the files are copied, never moved
 #   -n NAME   benchmark name → evals/<NAME>-benchmark/benchmark.md (default: neuruppin)
 #   -m MODEL  model for claude --model (default: Claude Code's default)
 #   -r ID     run id (default: <date>-<nn>, next free number)
 #   --        everything after it goes to claude unchanged
 #
-# The run starts in an empty folder under $DMS_BENCH_ROOT (default ${TMPDIR:-/tmp}/dms-bench), so no
+# The run starts in an empty folder under $IMHOF_BENCH_ROOT (default ${TMPDIR:-/tmp}/imhof-bench), so no
 # project's CLAUDE.md, rules, hooks or .mcp.json colour it — only ~/.claude and the skill count.
 # MODE is scripted (claude -p cannot ask), PUBLISH is no (claude -p publishes no artifacts).
-# Afterwards one line is appended to $DMS_BENCH_ROOT/runs-<NAME>.tsv, never into the skill folder.
+# Afterwards one line is appended to $IMHOF_BENCH_ROOT/runs-<NAME>.tsv, never into the skill folder.
 set -euo pipefail
 
 skill_dir="$(cd "$(dirname "$0")/.." && pwd)"
 name=neuruppin
-photos="${DMS_PHOTOS:-}"
+photos="${IMHOF_PHOTOS:-}"
 model=""
 run=""
-root="${DMS_BENCH_ROOT:-${TMPDIR:-/tmp}/dms-bench}"
+root="${IMHOF_BENCH_ROOT:-${TMPDIR:-/tmp}/imhof-bench}"
 
 usage() { sed -n '2,15p' "$0" | sed 's/^# \{0,1\}//'; exit "${1:-0}"; }
 while getopts "p:n:m:r:h" opt; do
@@ -36,7 +36,7 @@ done
 shift $((OPTIND - 1))
 [[ "${1:-}" == "--" ]] && shift
 
-[[ -n "$photos" && -d "$photos" ]] || { echo "bench: give the photo folder with -p or \$DMS_PHOTOS" >&2; exit 2; }
+[[ -n "$photos" && -d "$photos" ]] || { echo "bench: give the photo folder with -p or \$IMHOF_PHOTOS" >&2; exit 2; }
 [[ -f "$skill_dir/evals/$name-benchmark/benchmark.md" ]] || { echo "bench: no evals/$name-benchmark/benchmark.md" >&2; exit 2; }
 command -v claude >/dev/null || { echo "bench: claude not found" >&2; exit 2; }
 command -v jq >/dev/null || { echo "bench: jq not found" >&2; exit 2; }
@@ -57,7 +57,7 @@ echo "bench: run $run · skill $version · $count photos · $dir"
 cd "$dir"
 start=$(date +%s)
 status=0
-claude -p "/distill-map-style benchmark $name photos/ $run" \
+claude -p "/imhof benchmark $name photos/ $run" \
   ${model:+--model "$model"} \
   --permission-mode acceptEdits \
   --allowedTools "Bash,Read,Write,Edit,Glob,Grep,Skill" \

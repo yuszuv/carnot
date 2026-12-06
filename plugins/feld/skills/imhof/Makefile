@@ -1,4 +1,4 @@
-# distill-map-style — local workflow (run from the skill folder)
+# imhof — local workflow (run from the skill folder)
 #
 #   make test          unit tests (seconds)
 #   make synthetic     stages 1–2 on the synthetic photos, compared with the known truth (a minute)
@@ -6,14 +6,14 @@
 #   make deps-images   check OpenCV (with SIFT), scikit-learn and scikit-image (photo and scan stages)
 #   make venv          create a virtualenv with the packages in $(VENV), if the system Python lacks them
 #   make package       dist/$(SKILL).skill — the zip for the Claude app
-#   make bench         one headless benchmark run (see bench/bench.sh -h), e.g. make bench ARGS="-p \"$DMS_PHOTOS\""
+#   make bench         one headless benchmark run (see bench/bench.sh -h), e.g. make bench ARGS="-p \"$IMHOF_PHOTOS\""
 #   make version       the version stamped on runs: "version" in ../../.claude-plugin/plugin.json, else unversioned
 #   make clean         remove dist/ and __pycache__
 #
 # Nothing here writes into the skill folder except dist/ (make package). The folder may be read-only
 # in a plugin cache, so the virtualenv lives under the cache directory instead.
 
-SKILL   ?= distill-map-style
+SKILL   ?= imhof
 VENV    ?= $(or $(XDG_CACHE_HOME),$(HOME)/.cache)/$(SKILL)/venv
 PY      ?= $(if $(wildcard $(VENV)/bin/python),$(VENV)/bin/python,python3)
 PLUGIN_JSON ?= ../../.claude-plugin/plugin.json
@@ -44,7 +44,7 @@ venv:
 package:
 	@command -v zip >/dev/null || { echo "make package: zip not found" >&2; exit 1; }
 	@rm -rf dist && mkdir -p dist/$(SKILL)
-	@tar --exclude=.git --exclude=.venv --exclude=dist --exclude=__pycache__ --exclude='*.pyc' --exclude=runs.tsv -cf - . | tar -xf - -C dist/$(SKILL)
+	@tar --exclude=.git --exclude=.venv --exclude=dist --exclude=__pycache__ --exclude='*.pyc' --exclude=runs.tsv --exclude=.DS_Store --exclude='*~' --exclude='*.swp' -cf - . | tar -xf - -C dist/$(SKILL)
 	@chmod -R u+w dist
 	@cd dist && zip -qr $(SKILL).skill $(SKILL) && rm -rf $(SKILL)
 	@echo "→ dist/$(SKILL).skill ($(VERSION))"
