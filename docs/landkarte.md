@@ -1,0 +1,155 @@
+# Landkarte
+
+Zweck: festhalten, **welche Skills es geben soll**, wo ihre Grenzen verlaufen, wann sie
+triggern und wie sie zusammenspielen, damit sich Scopes nicht vermischen und Trigger sich nicht
+in die Quere kommen. Kein Bau-Dokument, sondern die Landkarte davor.
+
+Wer wann hier schreibt: bei einer neuen Idee mit Gewicht oder bei einem Statuswechsel
+(`geplant` → `vorhanden`). Lose Einfälle stehen zuerst in [ideen.md](ideen.md).
+
+---
+
+## Leitprinzip: nach Scope trennen, nicht nach Thema
+
+Ein großer Allzweck-Skill triggert schlecht und lädt jedes Mal viel Kontext. Mehrere
+**fokussierte** Skills komponieren besser; Claude nutzt sie automatisch zusammen. Deshalb
+trennen wir.
+
+**Der Trennschnitt-Test** — eine Frage entscheidet, wohin eine Anfrage gehört:
+
+> *Gleiche **Quellen-Familie** und gleiche **Art von Ergebnis**?* → gleicher Skill.
+
+- Ergebnis = **räumlicher Layer** (Quellen: WMS/WFS/OSM/Downloads) → `geodaten-quellen`
+- Ergebnis = **Tabelle/Kennzahl** (Quellen: Statistikportale/APIs) → `statistik-quellen`
+- Ergebnis = **Personen-/Archivdatensatz** (Quellen: Kirchenbücher, Ortssippenbücher, Archive) → `banat-recherche`
+- Ergebnis = **fertiges Dokument aus vielen Quellen** → **Projekt**, das Skills orchestriert, kein eigener Daten-Skill
+
+---
+
+## Plugins
+
+Die Plugins sind nach Publikum getrennt: Wer Landwirtschaft und Karten macht, bekommt keine
+Entwickler-Skills mit.
+
+- **`feld`**: Fach. Geodaten, Karten, Statistik, Agrar, Botanik, Recherche.
+- **`werkbank`**: Arbeitsweise. Wird erst angelegt, wenn der erste Skill einzieht.
+
+---
+
+## Die Landkarte auf einen Blick
+
+Status: `vorhanden` = liegt in carnot, `geplant` = steht auf der Liste und zieht per
+[Prüfliste](einzug.md) ein.
+
+| Skill / Projekt | Plugin | Status | Ergebnis-Typ und Kernquellen |
+|---|---|---|---|
+| **geodaten-quellen** | feld | vorhanden | räumliche Layer (GeoPackage/GeoJSON, QGIS/QField); BKG, LGB/Geobroker, DWD, BfN, EEA, OSM, Copernicus, GTFS/CFR … |
+| **statistik-quellen** | feld | geplant | Tabellen/Zeitreihen, Join an Geometrie über den Gebietsschlüssel; Regionalstatistik.de, GENESIS, Agrarstatistik, historische Jahrbücher, INS Tempo (RO) |
+| **banat-recherche** | feld | geplant | Kultur-, Geschichts-, Personen- und Ortsdaten; Matricula, Ortssippenbücher, DVHH/banaterra, Staatsarchive, historische Volkszählungen |
+| **kartengestaltung** | feld | geplant | eine Karte in einem vorhandenen Stil gestalten |
+| **distill-map-style** | feld | geplant | aus einer Kartenquelle ein eigenes Stilsystem (Design-Tokens) ableiten, getrennt von `kartengestaltung` |
+| **bildlook** | feld | geplant | Bildmaterial und Illustration: ob ein Bild hilft und welches, Look, Format, Bildbriefing |
+| **agrarantrag-bb-gis** | feld | geplant | Agrarantrag in Brandenburg mit GIS (Nutzungsnachweis, Feldblöcke, Landschaftselemente); betriebsspezifische Angaben kommen aus dem Betriebsprofil |
+| **feldbegehung** | feld | geplant | Begehung vorbereiten und Daten mobil mit QField erfassen, vom Erfassungsschema bis zum Rücksync |
+| **duengeberatung** | feld | geplant | Düngeberatung für landwirtschaftliche Betriebe; Betriebsdaten kommen aus dem Betriebsprofil |
+| **braugerste-beratung** | feld | geplant | Anbau, Qualität, Ernte und Lagerung von Braugerste; Betriebsdaten kommen aus dem Betriebsprofil |
+| **bodenprobenverfahren-aufnehmen** | feld | geplant | ein neues Boden- oder Pflanzenanalyse-Verfahren in eine Bodenproben-Pipeline aufnehmen; Ablage und Betriebsdaten kommen aus dem Betriebsprofil |
+| **betriebsprofil** | feld | geplant | Fragebogen in Runden und Steckbrief eines Betriebs; liefert die Eingaben für die betriebsnahen Skills |
+| **feldbotanik** | feld | geplant | redaktionelle Arbeit an Texten über wildwachsende Pflanzen, mit Belegpflicht und Statusangaben |
+| **regenerativer-ackerbau** | feld | geplant | redaktionelle und fachliche Arbeit zu Ackerbau, Boden und regenerativer Landwirtschaft, mit Evidenzstufen |
+| **nutzhanf** | feld | geplant | redaktionelle und fachliche Arbeit zu Nutzhanf als Kulturpflanze, ohne Konsum- und Heilaussagen |
+| **betonplatte** | werkbank | geplant | Projektgrundlagen klären, bevor der erste Code-Prompt kommt |
+| **wiggum** | werkbank | geplant | einen Einfall oder eine Notiz wortgetreu festhalten, bevor er verlorengeht |
+| **rebase-refactor** | werkbank | geplant | eine Serie KI-generierter Commits Commit für Commit aufräumen |
+| **(Projekt) rumänien-reiseführer** | — | Projekt | fertiger Reiseführer; nutzt mehrere Skills, **kein** Skill |
+
+---
+
+## Routing-Spickzettel (wenn Anfrage … → …)
+
+- „Luftbild/Höhe/Grenze/Schutzgebiet/OSM/Bahn als Layer für …" → **geodaten-quellen**
+- „Wo finde ich in INSPIRE den Datensatz zu …" → **geodaten-quellen** (Discovery)
+- „Verbreitung von Art X (Wildbiene, Bär …)" → **geodaten-quellen** (Arten/Biodiversität)
+- „Anbaufläche/Einwohner/Betriebe pro Kreis, Zeitreihe, historisch" → **statistik-quellen**
+- „Nutzhanf-Anbaufläche in den 90ern im Rhein-Lahn-Kreis" → **statistik-quellen** (+ ggf. historische Landnutzung aus geodaten-quellen)
+- „Kirchenbuch/Ortssippenbuch/Familienforschung im Banat" → **banat-recherche**
+- „Mach diese Karte im Stil von …" → **kartengestaltung**; „Leite aus dieser Karte einen Stil ab" → **distill-map-style**
+- „Mach mir einen Reiseführer/ein Kapitel über …" → **Projekt**, das die Skills zieht
+
+---
+
+## Die Skills im Detail
+
+### geodaten-quellen (vorhanden)
+
+- **Scope:** freie Geodaten finden, beschaffen, aufbereiten, in QGIS/QField/Web einbinden.
+- **NICHT:** Kartengestaltung (→ kartengestaltung), Agrarantrag (→ agrarantrag-bb-gis), fachliche Datenbewertung, reine Statistik-Tabellen (→ statistik-quellen), Feldaufnahme mit QField (→ feldbegehung), Genealogie (→ banat-recherche).
+- **Schwerpunkte:** Brandenburg, Rheinland-Pfalz (Loreley/Diethardt), Banat/Rumänien, global offene Daten; Katalog-/INSPIRE-Discovery, Arten/Biodiversität, Naturschutz, Humus/Boden-Kohlenstoff, Verkehr/Bahn.
+
+### statistik-quellen (geplant)
+
+- **Scope:** amtliche und historische **Statistik/Regionaldaten** als Tabellen/Zeitreihen finden und nach QGIS/Analyse bringen, inklusive **Join an Geometrie** über den Amtlichen Gemeindeschlüssel (AGS); Kreise und Gemeinden liefert `geodaten-quellen` (VG250).
+- **NICHT:** Kartengestaltung (→ kartengestaltung); die Geometrie selbst (→ geodaten-quellen); fachliche Interpretation.
+- **Beispiel:** Nutzhanf-Anbau der 90er im Rhein-Lahn-Kreis (Anbaufläche ha/Kreis/Jahr).
+- **Eigener Skill statt Referenz in geodaten-quellen**, weil Quellen und Werkzeuge (GENESIS-API, AGS-Joins) klar anders sind.
+
+### banat-recherche (geplant)
+
+- **Scope:** **Kultur**, Geschichte, Bevölkerung und **Genealogie** des Banats für *alle* Volksgruppen (Donauschwaben, Rumänen, Ungarn, Serben, Bulgaren, Roma, Juden …). Quellen finden, erschließen, einordnen.
+- **NICHT:** Karten/Layer (→ geodaten-quellen liefert historische Karten); statistische Aggregatzahlen ohne Personenbezug (→ statistik-quellen); fachliche Bewertung.
+- **Leitplanken, die in den Skill gehören:**
+  - keine erfundenen „Fakten": Primär- und Sekundärquelle trennen, Unsicherheit kennzeichnen;
+  - Nutzung nur zu Forschungszwecken, DSGVO-konform: lebende Personen aussparen oder anonymisieren, Sperrfristen beachten;
+  - alle Volksgruppen gleichwertig behandeln, sensibler Umgang mit Vertreibung und Verfolgung;
+  - Nutzungsrechte der Quellen (Matricula, Arcanum, Archive) respektieren.
+
+### kartengestaltung und distill-map-style (geplant)
+
+Zwei Skills, so trennt sie auch die Description von `distill-map-style`:
+
+- **kartengestaltung:** das *Aussehen* einer Karte in einem **vorhandenen** Stil. Alle Daten-Skills liefern zu, gestalten nicht.
+- **distill-map-style:** aus einer Kartenquelle ein **neues** Stilsystem ableiten (Tokens mit Herkunft je Wert, QGIS-Stilbibliothek, MapLibre-Farben) und eine Anleitung zum Bau der Karte.
+
+### (Projekt) rumänien-reiseführer
+
+- **Kein Daten-Skill**, sondern ein Projekt/Ablauf, der komponiert: geodaten-quellen (Karten, Bahn/GTFS), banat-recherche (Geschichte), statistik-quellen (Kontextzahlen), kartengestaltung und bildlook (Darstellung), dazu Web-Recherche und Schreiben.
+- Höchstens später ein schlanker Format-Skill fürs Reiseführer-Layout (Aufbau, Ton, Kapitelraster). Das wäre ein *Schreib*-Skill, kein Daten-Skill.
+
+---
+
+## Betriebsnahe Skills
+
+`agrarantrag-bb-gis`, `duengeberatung`, `braugerste-beratung` und `bodenprobenverfahren-aufnehmen`
+arbeiten mit den Daten eines konkreten Betriebs. In carnot stehen sie nur in allgemeiner Form:
+Betriebsspezifika (Flächen, Böden, Abnehmer, Ablageorte) sind **Eingaben** und kommen aus dem
+Betriebsprofil (`betriebsprofil`), nicht aus dem Skill. Die Begründung steht in
+[entscheidungen.md](entscheidungen.md).
+
+Abgrenzung der Nachbarn:
+
+- **agrarantrag-bb-gis:** Antrag, Nutzungsnachweis, Feldblock-Prüfung. geodaten-quellen liefert dort höchstens Referenz-Geometrien.
+- **feldbegehung:** Aufnahme im Feld mit QField. geodaten-quellen stellt die Layer *für* die Begehung bereit.
+- **duengeberatung / braugerste-beratung:** fachliche Bewertung und Empfehlung. Daten-Skills liefern Zahlen und Layer, bewerten nicht.
+- **bodenprobenverfahren-aufnehmen:** die Verarbeitung eigener Laborbefunde. Humus-/Boden-*Quellen* sind geodaten-quellen; Düngeempfehlungen sind duengeberatung.
+- **bildlook:** Bild und Illustration. Das Reiseführer-Projekt zieht es bei Bedarf.
+
+---
+
+## Komposition: wie die Skills zusammenspielen
+
+- **Nutzhanf-Karte:** statistik-quellen (ha/Kreis/Jahr) → geodaten-quellen (Kreis-Geometrie) → kartengestaltung (Choroplethen-Look).
+- **Wildbienen-/Bären-Karte:** geodaten-quellen (GBIF-Punkte + Habitat) → kartengestaltung.
+- **Reiseführer-Kapitel „Banat":** banat-recherche (Geschichte/Orte) + geodaten-quellen (Karte, Bahn) + statistik-quellen (Bevölkerung damals/heute) + bildlook (Illustration) → Schreiben.
+
+Getrennte Skills sind **keine** Zersplitterung: genau diese Zusammenarbeit ist der Gewinn.
+
+---
+
+## Trigger-Disziplin
+
+- Jede Description nennt **Ergebnis-Typ und Kernquellen** und eine klare **NICHT-für**-Liste mit Verweis auf den zuständigen Nachbar-Skill. Verwiesen wird nur auf Skills, die es in carnot gibt oder die hier als geplant stehen.
+- Reibungspunkte, auf die zu achten ist:
+  - „Bevölkerung im Banat": Aggregatzahl (statistik-quellen) oder konkrete Familie (banat-recherche). Die Descriptions müssen das trennen.
+  - „Humus": Geodaten-*Quelle* (geodaten-quellen), eigene Laborbefunde (bodenprobenverfahren-aufnehmen) oder Düngeempfehlung (duengeberatung).
+  - „historische Karte" → geodaten-quellen; „historisches Kirchenbuch" → banat-recherche.
+- Die `description` darf höchstens 1024 Bytes lang sein (Upload-Limit von Cowork). Knapp und keyword-dicht halten.
