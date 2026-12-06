@@ -47,16 +47,6 @@ cp -r carnot/plugins/feld/skills/geodaten-quellen ~/.claude/skills/
 Vector styles and data-first sources need none of the photo packages. The skill's own
 `requirements.txt` and `make venv` set up a virtualenv; on Arch Linux the distribution packages work too.
 
-## Migrating from `hof-skills`
-
-The plugin `hof-skills` is now `feld`. Where it is installed:
-
-```
-/plugin uninstall hof-skills@carnot
-/plugin marketplace update carnot
-/plugin install feld@carnot
-```
-
 ## Develop
 
 Test against your local clone, without pushing. From the root of the clone:
