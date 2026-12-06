@@ -10,8 +10,8 @@ scaffolding (this README, the manifests) is in English.
 
 | Plugin | Status | What it is for |
 |---|---|---|
-| `feld` | available | Subject matter: geodata, maps, statistics, agriculture, botany. Currently contains two skills: `geodaten-quellen` (open geodata for QGIS and QField) and `imhof` (distils a documented map style from photos, scans, styles or open data). |
-| `werkbank` | planned | Ways of working: project setup, quick notes, cleaning up commit series. Created with its first skill. |
+| `feld` | available | Subject matter: `geodaten-quellen` (open geodata for QGIS and QField), `statistik-quellen` (official statistics joined to geometry), `imhof` (distils a documented map style), `bildlook` (whether and which image), and three writing skills with sourcing rules: `feldbotanik` (wild plants), `regenerativer-ackerbau` (arable farming and soil), `nutzhanf` (industrial hemp). |
+| `werkbank` | available | Ways of working: `wiggum` (capture a note verbatim before it gets lost) and `rebase-refactor` (clean up a series of AI-generated commits one by one). Project setup (`betonplatte`) is planned. |
 
 The full map of planned skills is in [docs/landkarte.md](docs/landkarte.md).
 
@@ -22,9 +22,11 @@ In Claude Code:
 ```
 /plugin marketplace add yuszuv/carnot
 /plugin install feld@carnot
+/plugin install werkbank@carnot
 ```
 
-Update later with `/plugin marketplace update carnot` and `/plugin update feld@carnot`.
+Install only the plugin you need. Update later with `/plugin marketplace update carnot` and
+`/plugin update feld@carnot` (or `werkbank@carnot`).
 
 ## Use a single skill
 
@@ -35,6 +37,9 @@ Every skill is a self-contained folder. Copy it to `~/.claude/skills/` (all proj
 git clone https://github.com/yuszuv/carnot.git
 cp -r carnot/plugins/feld/skills/geodaten-quellen ~/.claude/skills/
 ```
+
+`feldbotanik`, `regenerativer-ackerbau` and `nutzhanf` share the folder `_landwissen` and point
+to each other's references; copy all four folders if you want those links to work.
 
 ## Python packages for `imhof`
 
@@ -55,7 +60,8 @@ Test against your local clone, without pushing. From the root of the clone:
 claude --plugin-dir plugins/feld
 ```
 
-This loads the plugin from the working tree for that session. Edit, restart, try again.
+This loads the plugin from the working tree for that session (`plugins/werkbank` likewise).
+Edit, restart, try again.
 
 Before a skill moves in, it has to pass the checklist in [docs/einzug.md](docs/einzug.md).
 A change that should reach users bumps the version in the plugin's
@@ -67,7 +73,8 @@ All in German:
 
 - [docs/landkarte.md](docs/landkarte.md): which skills and plugins there should be, their boundaries and status.
 - [docs/ideen.md](docs/ideen.md): ideas and findings that are not decided or built yet.
-- [plugins/feld/CHANGELOG.md](plugins/feld/CHANGELOG.md): what changed, per plugin and version.
+- [plugins/feld/CHANGELOG.md](plugins/feld/CHANGELOG.md) and
+  [plugins/werkbank/CHANGELOG.md](plugins/werkbank/CHANGELOG.md): what changed, per plugin and version.
 - [docs/entscheidungen.md](docs/entscheidungen.md): why things are the way they are.
 
 ## Why "carnot"?

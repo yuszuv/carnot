@@ -22,7 +22,10 @@ Repo so eine Datei hat, statt nur ins Projektgedächtnis oder ins Archiv.
 ## 2026-12-05 Kopien im Claude-Account mit carnot abgleichen
 Skills liegen teils auch als Kopie im Claude-Account, mit abweichenden Versionen. Nach dem Einzug
 je Skill prüfen, welche Fassung gilt, und die Kopie im Account löschen. Für `geodaten-quellen`
-und `imhof` erledigt (2026-12-06). Statt neue Kopien hochzuladen, kann claude.ai `carnot` als
+und `imhof` erledigt (2026-12-06). `bildlook` und `statistik-quellen` sind eingezogen; ihre
+Account-Kopien sind noch zu löschen. Offen sind die betriebsnahen Account-Skills
+(`agrarantrag-bb-gis`, `duengeberatung`, `braugerste-beratung`,
+`bodenprobenverfahren-aufnehmen`, `feldbegehung`). Statt neue Kopien hochzuladen, kann claude.ai `carnot` als
 Marketplace einbinden (Customize → Plugins → Add marketplace); in Claude Code kommt `feld` weiter
 über den GitHub-Marketplace, nicht zusätzlich über den Account, sonst triggert alles doppelt.
 
@@ -108,3 +111,28 @@ Papiermaske landen und die Messung verschieben.
 Auf einem rein weißen Scan mit nur farbigem oder Haarlinien-Druck und mehr als 55 % blasser Fläche
 kann die Tintenprüfung (zählt nur L < 0.6) auf die Flächenregel zurückfallen; `paper-mask.png`
 ansehen. Wichtig, weil das Papier sonst falsch bestimmt wird, ohne dass eine Meldung kommt.
+
+## 2026-12-06 `betonplatte` einziehen, wenn die Überarbeitung entschieden ist
+Zurückgestellt im zweiten Einzug: Die laufende Überarbeitung (mehrere offene Branches) wird
+gerade gesondert geprüft. Für carnot muss der Skill danach verallgemeinert werden: Das Muster-
+projekt in fast jeder Phase, die Stack-Profile und das Lesbarkeitsprofil beziehen sich auf
+eigene Projekte; die Test-Fixture ist das Glossar eines echten Projekts, und der Testaufbau
+klont ein privates Repo. Skripte dürfen nicht unter `~/.claude/skills/betonplatte/` gesucht
+werden, sondern relativ zum Skill-Ordner.
+
+## 2026-12-06 `rebase-refactor`: neuere Fassung abwarten
+Eingezogen ist der bisher genutzte Stand. Eine Überarbeitung, in der Claude selbst entscheidet
+und am Ende eine Übersicht je Commit vorlegt (mit eigenem Weg für Worktree-Sessions), ist noch
+offen. Wird sie übernommen, gehört die Regel zum Zeigen von Diffs, auf die sie verweist, in
+den Skill selbst.
+
+## 2026-12-06 Bodenschätzung in zwei Skills erklärt
+`feldbotanik/references/standortkunde.md` und `regenerativer-ackerbau/SKILL.md` erklären die
+Bodenschätzung (Bodenzahl, Ackerzahl) je für sich. Das widerspricht der eigenen Regel „einen
+Begriff einmal erklären, dann verlinken". An einer Stelle führen und aus der anderen verweisen.
+
+## 2026-12-06 `statistik-quellen`: Lizenzen und Stand prüfen
+Für INS TEMPO-Online und den rumänischen Zensus 2021 sind keine Nutzungsbedingungen belegt
+(`references/lizenzen.md`). Die Referenzen tragen „Verifikationsstand August 2026" und eigene
+„Unbestätigt"-Abschnitte (REST-Pfade, Ratelimits, Kreis-Tabellencode für Hanf); bei Gelegenheit
+nachprüfen.

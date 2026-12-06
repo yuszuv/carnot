@@ -95,3 +95,13 @@ Verworfen: den Skill ins Deutsche übersetzen.
 Entscheidung: Der Skill, der aus einer Kartenquelle ein Stilsystem ableitet, heißt `imhof`, nach dem Schweizer Kartographen Eduard Imhof. Er löst den Arbeitstitel `distill-map-style` ab; den Namen hat der Repo-Inhaber gewählt.
 Warum: Der Zweck steht in der Description (Ergebnis-Typ, Quellen, „NICHT für“), nicht im Namen; ein kurzer, merkbarer Name ist leichter zu tippen und zu erinnern als ein Satz im Bezeichner.
 Verworfen: der beschreibende Name `distill-map-style`.
+
+## 2026-12-06 bildlook ohne Marke, der Hausstil ist Eingabe
+Entscheidung: `bildlook` zieht verallgemeinert ein. Der Hausstil des jeweiligen Projekts (Bildregister, Filter, Rahmen, Ton) gilt; fehlt einer, schlägt der Skill einen vor. Zeitungs- und Bleistift-Look stehen als Beispiel ohne Markennamen im Skill.
+Warum: Etwa ein Drittel der Account-Fassung war das Markenhandbuch eines Betriebs; die übrigen Regeln (kein Bild ohne Aufgabe, Platzhalter, Briefing, Technik) taugen für jedes Projekt.
+Verworfen: den Skill mit Marke veröffentlichen; ihn privat lassen.
+
+## 2026-12-06 Geteilter Ordner `_landwissen` im Plugin
+Entscheidung: `feldbotanik`, `regenerativer-ackerbau` und `nutzhanf` ziehen mit ihrem gemeinsamen Ordner `plugins/feld/skills/_landwissen/` (ohne `SKILL.md`) ein und verweisen über Geschwisterpfade auf die Referenzen der anderen. Die Grundregeln stehen trotzdem in jedem Skill selbst.
+Warum: Die drei teilen eine Methode und Nachschlagewerke (Lizenzen, Standortkunde, Evidenzstufen); einmal pflegen statt dreimal. Einzeln kopiert bleibt jeder Skill brauchbar, nur die Verweise fehlen (einzug.md Punkt 1).
+Verworfen: die Referenzen in jeden Skill kopieren (drei Fassungen, die auseinanderlaufen).

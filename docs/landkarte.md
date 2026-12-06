@@ -32,7 +32,7 @@ Die Plugins sind nach Publikum getrennt: Wer Landwirtschaft und Karten macht, be
 Entwickler-Skills mit.
 
 - **`feld`**: Fach. Geodaten, Karten, Statistik, Agrar, Botanik, Recherche.
-- **`werkbank`**: Arbeitsweise. Wird erst angelegt, wenn der erste Skill einzieht.
+- **`werkbank`**: Arbeitsweise (Notizen, Commit-Serien aufräumen, Projektgrundlagen).
 
 ---
 
@@ -44,23 +44,23 @@ Status: `vorhanden` = liegt in carnot, `geplant` = steht auf der Liste und zieht
 | Skill / Projekt | Plugin | Status | Ergebnis-Typ und Kernquellen |
 |---|---|---|---|
 | **geodaten-quellen** | feld | vorhanden | räumliche Layer (GeoPackage/GeoJSON, QGIS/QField); BKG, LGB/Geobroker, DWD, BfN, EEA, OSM, Copernicus, GTFS/CFR … |
-| **statistik-quellen** | feld | geplant | Tabellen/Zeitreihen, Join an Geometrie über den Gebietsschlüssel; Regionalstatistik.de, GENESIS, Agrarstatistik, historische Jahrbücher, INS Tempo (RO) |
+| **statistik-quellen** | feld | vorhanden | Tabellen/Zeitreihen, Join an Geometrie über den Gebietsschlüssel; Regionalstatistik.de, GENESIS, Agrarstatistik, historische Jahrbücher, INS Tempo (RO) |
 | **banat-recherche** | feld | geplant | Kultur-, Geschichts-, Personen- und Ortsdaten; Matricula, Ortssippenbücher, DVHH/banaterra, Staatsarchive, historische Volkszählungen |
 | **kartengestaltung** | feld | geplant | eine Karte in einem vorhandenen Stil gestalten |
 | **imhof** | feld | vorhanden | aus einer Kartenquelle ein eigenes Stilsystem (Design-Tokens) ableiten, getrennt von `kartengestaltung`; Quellen: Fotos, Scans, QGIS-/MapLibre-Stile, offene Daten |
-| **bildlook** | feld | geplant | Bildmaterial und Illustration: ob ein Bild hilft und welches, Look, Format, Bildbriefing |
+| **bildlook** | feld | vorhanden | Bildmaterial und Illustration: ob ein Bild hilft und welches, Look, Format, Bildbriefing |
 | **agrarantrag-bb-gis** | feld | geplant | Agrarantrag in Brandenburg mit GIS (Nutzungsnachweis, Feldblöcke, Landschaftselemente); betriebsspezifische Angaben kommen aus dem Betriebsprofil |
 | **feldbegehung** | feld | geplant | Begehung vorbereiten und Daten mobil mit QField erfassen, vom Erfassungsschema bis zum Rücksync |
 | **duengeberatung** | feld | geplant | Düngeberatung für landwirtschaftliche Betriebe; Betriebsdaten kommen aus dem Betriebsprofil |
 | **braugerste-beratung** | feld | geplant | Anbau, Qualität, Ernte und Lagerung von Braugerste; Betriebsdaten kommen aus dem Betriebsprofil |
 | **bodenprobenverfahren-aufnehmen** | feld | geplant | ein neues Boden- oder Pflanzenanalyse-Verfahren in eine Bodenproben-Pipeline aufnehmen; Ablage und Betriebsdaten kommen aus dem Betriebsprofil |
 | **betriebsprofil** | feld | geplant | Fragebogen in Runden und Steckbrief eines Betriebs; liefert die Eingaben für die betriebsnahen Skills |
-| **feldbotanik** | feld | geplant | redaktionelle Arbeit an Texten über wildwachsende Pflanzen, mit Belegpflicht und Statusangaben |
-| **regenerativer-ackerbau** | feld | geplant | redaktionelle und fachliche Arbeit zu Ackerbau, Boden und regenerativer Landwirtschaft, mit Evidenzstufen |
-| **nutzhanf** | feld | geplant | redaktionelle und fachliche Arbeit zu Nutzhanf als Kulturpflanze, ohne Konsum- und Heilaussagen |
-| **betonplatte** | werkbank | geplant | Projektgrundlagen klären, bevor der erste Code-Prompt kommt |
-| **wiggum** | werkbank | geplant | einen Einfall oder eine Notiz wortgetreu festhalten, bevor er verlorengeht |
-| **rebase-refactor** | werkbank | geplant | eine Serie KI-generierter Commits Commit für Commit aufräumen |
+| **feldbotanik** | feld | vorhanden | redaktionelle Arbeit an Texten über wildwachsende Pflanzen, mit Belegpflicht und Statusangaben |
+| **regenerativer-ackerbau** | feld | vorhanden | redaktionelle und fachliche Arbeit zu Ackerbau, Boden und regenerativer Landwirtschaft, mit Evidenzstufen |
+| **nutzhanf** | feld | vorhanden | redaktionelle und fachliche Arbeit zu Nutzhanf als Kulturpflanze, ohne Konsum- und Heilaussagen |
+| **betonplatte** | werkbank | geplant | Projektgrundlagen klären, bevor der erste Code-Prompt kommt; zurückgestellt, bis die offene Überarbeitung in hausrat entschieden ist |
+| **wiggum** | werkbank | vorhanden | einen Einfall oder eine Notiz wortgetreu festhalten, bevor er verlorengeht |
+| **rebase-refactor** | werkbank | vorhanden | eine Serie KI-generierter Commits Commit für Commit aufräumen |
 | **(Projekt) rumänien-reiseführer** | — | Projekt | fertiger Reiseführer; nutzt mehrere Skills, **kein** Skill |
 
 ---
@@ -74,6 +74,9 @@ Status: `vorhanden` = liegt in carnot, `geplant` = steht auf der Liste und zieht
 - „Nutzhanf-Anbaufläche in den 90ern im Rhein-Lahn-Kreis" → **statistik-quellen** (+ ggf. historische Landnutzung aus geodaten-quellen)
 - „Kirchenbuch/Ortssippenbuch/Familienforschung im Banat" → **banat-recherche**
 - „Mach diese Karte im Stil von …" → **kartengestaltung**; „Leite aus dieser Karte einen Stil ab" → **imhof**
+- „Schreib einen Artbeitrag / Standorttext zu …" → **feldbotanik**; „Was bringt Direktsaat für den Humus?" → **regenerativer-ackerbau**; „Welche Hanfsorte darf ich anbauen?" → **nutzhanf**
+- „Braucht diese Seite ein Bild?", „Schreib ein Bildbriefing" → **bildlook**
+- „Merk dir: …" → **wiggum**; „Räum die Commits auf dem Branch auf" → **rebase-refactor**
 - „Mach mir einen Reiseführer/ein Kapitel über …" → **Projekt**, das die Skills zieht
 
 ---
@@ -86,7 +89,7 @@ Status: `vorhanden` = liegt in carnot, `geplant` = steht auf der Liste und zieht
 - **NICHT:** Kartengestaltung (→ kartengestaltung), Agrarantrag (→ agrarantrag-bb-gis), fachliche Datenbewertung, reine Statistik-Tabellen (→ statistik-quellen), Feldaufnahme mit QField (→ feldbegehung), Genealogie (→ banat-recherche).
 - **Schwerpunkte:** Brandenburg, Rheinland-Pfalz (Loreley/Diethardt), Banat/Rumänien, global offene Daten; Katalog-/INSPIRE-Discovery, Arten/Biodiversität, Naturschutz, Humus/Boden-Kohlenstoff, Verkehr/Bahn.
 
-### statistik-quellen (geplant)
+### statistik-quellen (vorhanden)
 
 - **Scope:** amtliche und historische **Statistik/Regionaldaten** als Tabellen/Zeitreihen finden und nach QGIS/Analyse bringen, inklusive **Join an Geometrie** über den Amtlichen Gemeindeschlüssel (AGS); Kreise und Gemeinden liefert `geodaten-quellen` (VG250).
 - **NICHT:** Kartengestaltung (→ kartengestaltung); die Geometrie selbst (→ geodaten-quellen); fachliche Interpretation.
@@ -109,6 +112,18 @@ Zwei Skills, so trennt sie auch die Description von `imhof`:
 
 - **kartengestaltung:** das *Aussehen* einer Karte in einem **vorhandenen** Stil. Alle Daten-Skills liefern zu, gestalten nicht.
 - **imhof:** aus einer Kartenquelle ein **neues** Stilsystem ableiten: eine `tokens.json` mit Herkunft je Wert, im Gespräch mit dem Nutzer zugeschnitten; daraus QGIS-Stilbibliothek, MapLibre-Farben, Typst-Tokens und ein Design-System-Artifact, dazu eine Übergabe an Claude Code, Claude Design oder Figma. Skripte (Python) messen Farben und Strichstärken aus Fotos und Scans. Der Name erinnert an den Kartographen Eduard Imhof; was der Skill tut, steht in seiner Description.
+
+### feldbotanik, regenerativer-ackerbau, nutzhanf (vorhanden)
+
+Drei Schreib-Skills mit einer Methode (Belegpflicht, Befund und Schluss trennen, jede Aussage
+mit Geltungsbereich); das gemeinsame Dach steht in `plugins/feld/skills/_landwissen/README.md`.
+
+- **Grenze feldbotanik / regenerativer-ackerbau:** der Zweck der Fläche. Sandtrockenrasen als
+  Standort einer Art → feldbotanik; derselbe Sand unter Roggen → regenerativer-ackerbau.
+- **nutzhanf:** Hanf als Kulturpflanze (Recht, Anbau, Verwertung); verwilderter Hanf ist ein
+  Artbeitrag (feldbotanik), Anbauflächen als Zahl liefert statistik-quellen.
+- **NICHT:** Düngeempfehlung für einen Betrieb (→ duengeberatung), eigene Laborbefunde
+  (→ bodenprobenverfahren-aufnehmen), Layer (→ geodaten-quellen).
 
 ### (Projekt) rumänien-reiseführer
 
