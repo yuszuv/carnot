@@ -29,6 +29,19 @@ TRUTH = {"buildings": ("#918eaa", 0.03), "courtyards": ("#d0cede", 0.03), "water
          "solid": ("#3c3955", 0.04)}
 
 
+BORDER = 3   # px; the mosaic must be filled right up to its edge
+
+
+def border_is_filled(path: str) -> bool:
+    """True if the outer BORDER px ring of the image holds no near-black pixel (all channels < 10)."""
+    import numpy as np
+    from PIL import Image
+    rgb = np.asarray(Image.open(path).convert("RGB"))
+    ring = np.ones(rgb.shape[:2], bool)
+    ring[BORDER:-BORDER, BORDER:-BORDER] = False
+    return not bool((rgb[ring].max(axis=1) < 10).any())
+
+
 def run(*command: str) -> str:
     result = subprocess.run([sys.executable, *command], capture_output=True, text=True)
     if result.returncode != 0:
@@ -68,6 +81,9 @@ def main() -> None:
         ok = distance <= limit
         failures += not ok
         print(f"{'✓' if ok else '✗'} {name:10s} truth {truth}  found {best['hex']}  ΔE_OK {distance:.4f} (limit {limit})")
+    ok = border_is_filled(w("03-mosaic/mosaic.png"))
+    failures += not ok
+    print(f"{'✓' if ok else '✗'} mosaic border: no black pixel in the outer {BORDER} px")
     print(f"work folder: {work}" if args.keep else "", end="")
     sys.exit(1 if failures else 0)
 

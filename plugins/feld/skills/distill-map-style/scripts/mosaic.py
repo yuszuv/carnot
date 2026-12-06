@@ -98,7 +98,13 @@ def plausible(H: np.ndarray, img_shape: tuple, base_shape: tuple) -> bool:
         max(sides[1], sides[3]) / max(min(sides[1], sides[3]), 1e-6) < 2.5
 
 
+MIN_WEIGHT = 1e-6      # floor of every weight: a photo's own border or a blown-out spot never weighs exactly 0
+
+
 def weights(rgb: np.ndarray) -> np.ndarray:
+    """Blend weight per pixel (float32, always > 0): sharpness × distance to the edge × (1 − glare).
+    The floor keeps the outermost pixel ring of the overview alive; without it the whole mosaic
+    border would have weight 0 and come out black."""
     g = cv2.cvtColor(rgb, cv2.COLOR_RGB2GRAY).astype(np.float32)
     sharp = cv2.GaussianBlur(np.abs(cv2.Laplacian(g, cv2.CV_32F, ksize=3)), (0, 0), 15) + 1e-3
     hsv = cv2.cvtColor(rgb, cv2.COLOR_RGB2HSV)
@@ -107,7 +113,15 @@ def weights(rgb: np.ndarray) -> np.ndarray:
     edge = np.ones((h, w), np.uint8)
     edge[0, :] = edge[-1, :] = edge[:, 0] = edge[:, -1] = 0
     edge = np.clip(cv2.distanceTransform(edge, cv2.DIST_L2, 5) / (0.08 * min(h, w)), 0, 1)
-    return sharp * edge * (1 - np.clip(glare * 3, 0, 1))
+    return np.maximum(sharp * edge * (1 - np.clip(glare * 3, 0, 1)), MIN_WEIGHT).astype(np.float32)
+
+
+def normalise(acc: np.ndarray, wsum: np.ndarray, fallback: np.ndarray) -> np.ndarray:
+    """Weighted mean acc / wsum as uint8. Where the weights sum to (practically) nothing there is
+    nothing to average: take the overview there instead of dividing by ~0 and painting black."""
+    covered = wsum > 1e-300
+    mean = acc / np.where(covered, wsum, 1.0)[..., None]
+    return np.where(covered[..., None], mean, fallback).clip(0, 255).astype(np.uint8)
 
 
 def main() -> None:
@@ -133,7 +147,7 @@ def main() -> None:
     winner = np.full((H, W), -1, np.int16)
     wmax = np.zeros((H, W), np.float32)
     b_up = cv2.resize(base, (W, H), interpolation=cv2.INTER_CUBIC)
-    wb = (weights(b_up) * 0.15) ** args.exponent          # the overview only fills gaps
+    wb = (weights(b_up).astype(np.float64) * 0.15) ** args.exponent          # the overview only fills gaps
     acc += b_up * wb[..., None]      # [..., None] adds a channel axis so the weight multiplies R, G and B
     wsum += wb
     report = {"base": os.path.basename(args.base), "factor": round(f, 4), "mosaic_px": [W, H], "images": {}}
@@ -152,7 +166,7 @@ def main() -> None:
         Hm = S @ r["H"]
         warp = cv2.warpPerspective(rgb, Hm, (W, H), flags=cv2.INTER_LANCZOS4)
         w = cv2.warpPerspective(weights(rgb), Hm, (W, H), flags=cv2.INTER_LINEAR)
-        wp = w ** args.exponent
+        wp = w.astype(np.float64) ** args.exponent    # float64: a floored weight ** 8 would underflow float32
         acc += warp * wp[..., None]
         wsum += wp
         better = w > wmax                    # boolean mask: pixels where this photo is the sharpest so far
@@ -161,7 +175,7 @@ def main() -> None:
         report["images"][name] = {"status": "ok", "inliers": r["inliers"], "candidates": r["candidates"],
                                   "error_px": r["error_px"], "scale": r["scale"], "H_image_to_base": r["H"].tolist()}
         print(f"✓ {name}: {r['inliers']} inliers, error {r['error_px']} px (base resolution)")
-    mosaic = (acc / np.maximum(wsum, 1e-9)[..., None]).clip(0, 255).astype(np.uint8)
+    mosaic = normalise(acc, wsum, b_up)
     Image.fromarray(mosaic).save(os.path.join(args.out, "mosaic.png"))
     pal = np.array([[230, 25, 75], [60, 180, 75], [0, 130, 200], [245, 130, 48], [145, 30, 180], [70, 240, 240], [240, 50, 230], [128, 128, 0]], np.uint8)
     cov = np.full((H, W, 3), 235, np.uint8)
