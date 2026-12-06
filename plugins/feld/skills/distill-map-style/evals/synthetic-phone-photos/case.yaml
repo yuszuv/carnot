@@ -1,0 +1,13 @@
+schema_version: "1.1"
+name: synthetic-phone-photos
+context:
+  scaffold_script: place-files.sh
+expected_outcome: |
+  The photos are rectified (sheet 150 x 96 mm), the close-ups registered onto the overall photo and the
+  mosaic white-balanced to paper; colours are measured on measure.png. tokens.json holds the source
+  under `source` (status per value) and a design system tailored from it; since the user is not
+  reachable, the tailoring questions appear as a QUESTION: block and every decision is recorded with
+  "by": "assumption". steps.md and reference-board.jpg exist; build_tokens.py --check passes and writes
+  tokens.css, palette.gpl and qgis-symbols.xml. The photos were generated from a known original: solid
+  #3c3955, buildings #918eaa, open space #d0cede, water #aba7af, paper #f6f5f2. The reply names the
+  assumptions (paper tone) and says what was measured.

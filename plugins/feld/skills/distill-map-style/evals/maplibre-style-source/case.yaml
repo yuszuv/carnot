@@ -1,0 +1,9 @@
+schema_version: "1.1"
+name: maplibre-style-source
+context:
+  scaffold_script: place-files.sh
+expected_outcome: |
+  Colours are read from style.json (not measured) into source.palette with status adopted and the
+  layer id as evidence; layers with the same meaning become roles in the design system. The px widths
+  become mm for print as adapt decisions (a judgement, not a plain conversion), recorded in tailoring.
+  build_tokens.py produces tokens.css, qgis-symbols.xml and report.md from the DTCG tokens.json.

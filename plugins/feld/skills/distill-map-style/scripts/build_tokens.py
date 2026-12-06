@@ -1,0 +1,561 @@
+#!/usr/bin/env python3
+"""Generate every target from the one source: tokens.json (DTCG 2025.10).
+
+    python3 build_tokens.py tokens.json --out build/ [--check]
+
+tokens.json is the single source of a map style (format: references/tokens-format.md). This script
+never writes to it. It writes:
+
+  tokens.css            custom properties: --palette-*, --role-* (aliases via var()), --size-* with
+                        their print unit, --font-*
+  palette.gpl           GIMP/Inkscape/QGIS palette (palette.* only, name = token + status)
+  qgis-symbols.xml      QGIS style library (<qgis_style version="2">, <Option> format, MM units),
+                        one symbol per entry under "symbol"
+  maplibre-colors.json  flat table "{role.map.water}" → hex for style templates with placeholders
+  tokens.typ            Typst dictionaries `palette` and `role`
+  report.md             contrast of every text role, unused palette tones, provenance tally,
+                        tailoring decisions (source → design system), assumptions, problems
+
+The group "source" holds what the original map has (measured, never changed by tailoring). It is
+checked and reported, but no output is generated from it: outputs are the design system only.
+
+--check  exit with status 1 on: a text role below its contrast, a missing or unknown status, a hex
+         that disagrees with its OKLCH components, an alias that does not resolve, a source element
+         without a tailoring decision, or a malformed decision.
+
+For a Ruby reader: a dict is a Hash, a list an Array, `for x in xs:` is `xs.each do |x|`, an
+f-string f"{x}" is "#{x}", and `def f(x: str) -> int:` only annotates types (nothing is enforced).
+"""
+import argparse
+import json
+import os
+import re
+import sys
+from xml.sax.saxutils import quoteattr
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from colorspace import oklch_to_hex, hex_to_oklch, contrast, oklch_to_oklab, delta_e_ok  # noqa: E402
+
+EXT = "de.sternprodukt"
+STATUS = ("measured", "derived", "assumed", "adopted")
+DECISIONS = ("keep", "adapt", "drop", "add")
+DECIDED_BY = ("user", "assumption")
+ALIAS = re.compile(r"^\{([^{}]+)\}$")
+SOURCE = "source"
+
+
+# ---------------------------------------------------------------- reading the token tree
+
+def ext(node: dict) -> dict:
+    """The de.sternprodukt extension of a node, or an empty dict."""
+    extensions = node.get("$extensions") or {}
+    return extensions.get(EXT, {})
+
+
+def walk(node: dict, path: tuple = ()):
+    """Yield (path, token) for every leaf token, i.e. every dict that has a $value."""
+    for key, child in node.items():
+        if key.startswith("$") or not isinstance(child, dict):
+            continue
+        if "$value" in child:
+            yield path + (key,), child
+        else:
+            yield from walk(child, path + (key,))
+
+
+def groups_with(node: dict, key: str, path: tuple = (), include_source: bool = False):
+    """Yield (path, group) for groups whose extension holds `key` (e.g. "symbol").
+
+    Groups under "source" are skipped unless include_source is True.
+    """
+    for name, child in node.items():
+        if name.startswith("$") or not isinstance(child, dict) or "$value" in child:
+            continue
+        if not include_source and not path and name == SOURCE:
+            continue
+        if key in ext(child):
+            yield path + (name,), child
+        yield from groups_with(child, key, path + (name,), include_source)
+
+
+def colour_hex(value) -> str:
+    """Hex of a colour $value: a hex string or a DTCG colour object."""
+    if isinstance(value, str):
+        return value.lower()
+    if value.get("hex"):
+        return value["hex"].lower()
+    if value.get("colorSpace") == "oklch":
+        return oklch_to_hex(value["components"])
+    raise SystemExit(f"colour without hex and not oklch: {value}")
+
+
+def css_name(path: str) -> str:
+    """'role.map.water' → 'role-map-water'."""
+    name = path.lower().replace(".", "-")
+    return re.sub(r"[^a-z0-9-]+", "-", name).strip("-")
+
+
+class Tokens:
+    """The whole token file, flattened to {"role.map.water": token}, with alias resolution."""
+
+    def __init__(self, data: dict):
+        self.data = data
+        self.flat = {}
+        for path, token in walk(data):
+            self.flat[".".join(path)] = token
+        self.errors = []
+        self.warnings = []
+
+    def of_type(self, prefix: str, token_type: str) -> dict:
+        """All tokens under `prefix` (e.g. "palette.") with the given $type."""
+        found = {}
+        for path, token in self.flat.items():
+            if path.startswith(prefix) and token.get("$type") == token_type:
+                found[path] = token
+        return found
+
+    def design(self, token_type: str) -> dict:
+        """All tokens of a type outside the "source" group."""
+        found = {}
+        for path, token in self.flat.items():
+            if not path.startswith(SOURCE + ".") and token.get("$type") == token_type:
+                found[path] = token
+        return found
+
+    def resolve(self, ref: str, depth: int = 0):
+        """'{role.map.water}' or 'role.map.water' → (palette path, hex). Follows alias chains."""
+        match = ALIAS.match(ref)
+        name = match.group(1) if match else ref
+        if depth > 16 or name not in self.flat:
+            self.errors.append(f"alias does not resolve: {ref}")
+            return None, "#ff00ff"
+        token = self.flat[name]
+        value = token["$value"]
+        if isinstance(value, str) and ALIAS.match(value):
+            return self.resolve(value, depth + 1)
+        if token.get("$type") != "color":
+            self.errors.append(f"{name} is not a colour")
+            return None, "#ff00ff"
+        return name, colour_hex(value)
+
+    def chain(self, ref: str) -> list:
+        """Every token path an alias passes through: '{role.a}' → ['role.a', 'palette.x', 'source.palette.x']."""
+        paths = []
+        match = ALIAS.match(ref)
+        name = match.group(1) if match else ref
+        while name in self.flat and name not in paths:
+            paths.append(name)
+            value = self.flat[name]["$value"]
+            match = ALIAS.match(value) if isinstance(value, str) else None
+            if not match:
+                break
+            name = match.group(1)
+        return paths
+
+    def number(self, value, unit: str = "mm") -> float:
+        """A size in a symbol layer: a plain number, or an alias to a number token ('{size.stroke.thin}').
+
+        The alias is followed to its number; a target in another unit than `unit` is an error.
+        """
+        if isinstance(value, (int, float)):
+            return value
+        match = ALIAS.match(value) if isinstance(value, str) else None
+        if match and match.group(1) in self.flat:
+            token = self.flat[match.group(1)]
+            target = token["$value"]
+            if isinstance(target, str):
+                return self.number(target, unit)
+            if token.get("$type") == "number":
+                if ext(token).get("unit", unit) != unit:
+                    self.errors.append(f"{value} is in {ext(token).get('unit')}, expected {unit}")
+                return target
+        self.errors.append(f"not a number or a number alias: {value}")
+        return 0
+
+    def print_size(self, value) -> str:
+        """A type size: '6.5pt' as given, or an alias to a pt number token → '6.5pt'."""
+        if isinstance(value, str) and ALIAS.match(value):
+            return f"{self.number(value, 'pt')}pt"
+        return value or ""
+
+    def has_path(self, path: str) -> bool:
+        """True if `path` names a token or a group."""
+        node = self.data
+        for part in path.split("."):
+            if not isinstance(node, dict) or part not in node:
+                return False
+            node = node[part]
+        return True
+
+
+# ---------------------------------------------------------------- checks
+
+def check_palette(T: Tokens, palette: dict, where: str) -> dict:
+    """Status and hex/OKLCH agreement of palette tones. Returns {path: hex}."""
+    hexes = {}
+    for path, token in palette.items():
+        status = ext(token).get("status")
+        if status not in STATUS:
+            T.errors.append(f"{path}: status missing or unknown ({status}); one of {STATUS}")
+        value = token["$value"]
+        if isinstance(value, str) and ALIAS.match(value):   # a tone kept from the source: {source.palette.x}
+            hexes[path] = T.resolve(value)[1]
+            continue
+        hexes[path] = colour_hex(value)
+        if isinstance(value, dict) and value.get("hex") and value.get("colorSpace") == "oklch":
+            from_components = oklch_to_oklab(value["components"])
+            from_hex = oklch_to_oklab(hex_to_oklch(value["hex"]))
+            distance = delta_e_ok(from_components, from_hex)
+            if distance > 0.01:
+                T.errors.append(f"{where}{path}: hex {value['hex']} disagrees with its OKLCH components (ΔE_OK {distance:.3f})")
+    return hexes
+
+
+def source_elements(T: Tokens) -> list:
+    """Paths of everything the source has: palette tones, symbols, type roles, sizes under "source"."""
+    if SOURCE not in T.data:
+        return []
+    elements = []
+    for path, _token in walk(T.data[SOURCE], (SOURCE,)):
+        elements.append(".".join(path))
+    for path, _group in groups_with(T.data[SOURCE], "symbol", (SOURCE,), include_source=True):
+        elements.append(".".join(path))
+    return elements
+
+
+def check_tailoring(T: Tokens, tailoring: dict) -> list:
+    """Every source element needs a decision; every decision must be well-formed. Returns rows for the report."""
+    decisions = tailoring.get("decisions", [])
+    covered = set()
+    rows = []
+    for number, d in enumerate(decisions, start=1):
+        label = f"tailoring decision {number}"
+        kind = d.get("decision")
+        if kind not in DECISIONS:
+            T.errors.append(f"{label}: decision {kind!r} is not one of {DECISIONS}")
+        if d.get("by") not in DECIDED_BY:
+            T.errors.append(f"{label}: 'by' must be one of {DECIDED_BY}")
+        source = d.get("from")
+        target = d.get("to")
+        if kind in ("keep", "adapt", "drop") and not source:
+            T.errors.append(f"{label}: {kind} needs 'from' (a path under source)")
+        if kind == "add" and source:
+            T.errors.append(f"{label}: add has no 'from' — use adapt if it grows out of a source element")
+        if kind in ("keep", "adapt", "add") and not target:
+            T.errors.append(f"{label}: {kind} needs 'to' (a path in the design system)")
+        if source:
+            if not T.has_path(source):
+                T.errors.append(f"{label}: 'from' {source} does not exist")
+            covered.add(source)
+        if target and not T.has_path(target):
+            T.errors.append(f"{label}: 'to' {target} does not exist")
+        if kind == "keep" and source in T.flat and target in T.flat:
+            if T.flat[source].get("$type") == "color":
+                same = T.resolve(source)[1] == T.resolve(target)[1]
+                if not same:
+                    T.warnings.append(f"{label}: keep, but {target} differs from {source} — call it adapt")
+        rows.append(d)
+    for element in source_elements(T):
+        if element not in covered:
+            T.errors.append(f"{element}: no tailoring decision (keep, adapt or drop)")
+    return rows
+
+
+# ---------------------------------------------------------------- QGIS
+
+def rgba(hex_colour: str, alpha: float = 1.0) -> str:
+    """'#3c3955' → '60,57,85,255' (QGIS colour string)."""
+    digits = hex_colour.lstrip("#")
+    red = int(digits[0:2], 16)
+    green = int(digits[2:4], 16)
+    blue = int(digits[4:6], 16)
+    return f"{red},{green},{blue},{int(round(alpha * 255))}"
+
+
+def opt(name: str, value) -> str:
+    return f'      <Option name="{name}" type="QString" value={quoteattr(str(value))}/>'
+
+
+def expand_casing(T: Tokens, layers: list) -> list:
+    """Turn every `casing` layer into a concrete line: width = the line above + 2 × the casing width.
+
+    A casing is the edge of a street: it belongs to the line it lies under, so its width is stated
+    per side (usually a hairline step) instead of as a total that has to be kept in sync by hand."""
+    concrete = []
+    for index, layer in enumerate(layers):
+        if layer.get("kind") != "casing":
+            concrete.append(layer)
+            continue
+        above = layers[index + 1] if index + 1 < len(layers) else None
+        if not above or above.get("kind", "line") != "line":
+            T.errors.append("a casing layer must lie directly under a line layer")
+            continue
+        line = dict(layer)
+        line["kind"] = "line"
+        line["width"] = round(T.number(above["width"]) + 2 * T.number(layer["width"]), 3)
+        for key in ("cap", "join", "dash"):
+            if key in above and key not in line:
+                line[key] = above[key]
+        concrete.append(line)
+    return concrete
+
+
+def qgis_layer(T: Tokens, layer: dict):
+    """One symbol layer → (QGIS layer class, list of <Option> lines)."""
+    kind = layer.get("kind", "line")
+    colour = T.resolve(layer["color"])[1] if layer.get("color") else None
+    n = T.number   # widths and sizes may be numbers or aliases to size steps
+    alpha = layer.get("opacity", 1.0)
+    if kind == "line":
+        options = [opt("line_color", rgba(colour, alpha)), opt("line_width", n(layer["width"])),
+                   opt("line_width_unit", "MM"), opt("capstyle", layer.get("cap", "flat")),
+                   opt("joinstyle", layer.get("join", "miter"))]
+        if layer.get("dash"):
+            dash = ";".join(str(n(v)) for v in layer["dash"])
+            options += [opt("use_custom_dash", 1), opt("customdash", dash), opt("customdash_unit", "MM")]
+        if layer.get("offset"):
+            options += [opt("offset", n(layer["offset"])), opt("offset_unit", "MM")]
+        return "SimpleLine", options
+    if kind == "fill":
+        options = [opt("color", rgba(colour, alpha)), opt("style", "solid")]
+        if layer.get("outline"):
+            outline = T.resolve(layer["outline"])[1]
+            options += [opt("outline_color", rgba(outline)), opt("outline_width", n(layer.get("outlineWidth", 0.15))),
+                        opt("outline_width_unit", "MM"), opt("outline_style", "solid"), opt("joinstyle", "miter")]
+        else:
+            options += [opt("outline_style", "no")]
+        return "SimpleFill", options
+    if kind == "hatch":
+        options = [opt("color", rgba(colour, alpha)), opt("lineangle", layer.get("angle", 45)),
+                   opt("distance", n(layer.get("spacing", 1.5))), opt("distance_unit", "MM"),
+                   opt("line_width", n(layer.get("width", 0.15))), opt("line_width_unit", "MM")]
+        return "LinePatternFill", options
+    if kind == "marker":
+        options = [opt("name", layer.get("shape", "circle")), opt("color", rgba(colour, alpha)),
+                   opt("size", n(layer["size"])), opt("size_unit", "MM")]
+        if layer.get("outline"):
+            outline = T.resolve(layer["outline"])[1]
+            options += [opt("outline_color", rgba(outline)), opt("outline_width", n(layer.get("outlineWidth", 0.2))),
+                        opt("outline_width_unit", "MM"), opt("outline_style", "solid")]
+        else:
+            options += [opt("outline_style", "no")]
+        return "SimpleMarker", options
+    if kind == "ticks":   # cross ties along the line (railway sleepers)
+        options = [opt("interval", n(layer["interval"])), opt("interval_unit", "MM"),
+                   opt("placements", "Interval"), opt("rotate", 1)]
+        return "MarkerLine", options
+    raise SystemExit(f"unknown layer kind {kind}")
+
+
+def qgis_xml(T: Tokens, symbols: list, prefix: str) -> str:
+    """QGIS style library XML for all line, area and point symbols."""
+    qgis_type = {"line": "line", "area": "fill", "point": "marker"}
+    out = ['<!DOCTYPE qgis_style>', '<qgis_style version="2">', ' <symbols>']
+    for path, group in symbols:
+        symbol = ext(group)["symbol"]
+        if symbol["form"] not in qgis_type:
+            continue
+        name = group.get("$description") or path[-1]
+        tags = ",".join(x for x in (prefix, symbol.get("group", "")) if x)
+        out.append(f'  <symbol name={quoteattr(prefix + " · " + name)} type="{qgis_type[symbol["form"]]}" alpha="1" '
+                   f'clip_to_extent="1" force_rhr="0" tags={quoteattr(tags)}>')
+        for index, layer in enumerate(expand_casing(T, symbol["layers"])):
+            layer_class, options = qgis_layer(T, layer)
+            out.append(f'   <layer class="{layer_class}" enabled="1" locked="0" pass="{index}">')
+            out.append('    <Option type="Map">')
+            out += options
+            out.append('    </Option>')
+            if layer_class == "MarkerLine":
+                tick = layer["tick"]
+                tick_colour = T.resolve(tick["color"])[1]
+                out += [f'    <symbol name="@0@{index}" type="marker" alpha="1" clip_to_extent="1" force_rhr="0">',
+                        '     <layer class="SimpleMarker" enabled="1" locked="0" pass="0">', '      <Option type="Map">',
+                        opt("name", "line"), opt("angle", 90), opt("size", T.number(tick["length"])), opt("size_unit", "MM"),
+                        opt("outline_color", rgba(tick_colour)), opt("outline_width", T.number(tick["width"])),
+                        opt("outline_width_unit", "MM"), '      </Option>', '     </layer>', '    </symbol>']
+            out.append('   </layer>')
+        out.append('  </symbol>')
+    out += [' </symbols>', '</qgis_style>', '']
+    return "\n".join(out)
+
+
+# ---------------------------------------------------------------- outputs
+
+def write(directory: str, name: str, text: str) -> None:
+    with open(os.path.join(directory, name), "w") as f:
+        f.write(text)
+
+
+def css_font_stack(families) -> str:
+    """['Fira Sans', 'sans-serif'] → '"Fira Sans", sans-serif'."""
+    if not isinstance(families, list):
+        families = [families]
+    parts = []
+    for family in families:
+        parts.append(f'"{family}"' if " " in family else family)
+    return ", ".join(parts)
+
+
+def tokens_css(T: Tokens, palette: dict, hexes: dict, roles: dict, role_hex: dict, head: str) -> str:
+    lines = [f"/* {head} */", ":root {"]
+    for path, token in palette.items():
+        value = token["$value"]
+        line = f"  --{css_name(path)}: {hexes[path]};"
+        if isinstance(value, dict) and value.get("components"):
+            c = value["components"]
+            line += f"  /* oklch({c[0]} {c[1]} {c[2]}) · {ext(token).get('status')} */"
+        lines.append(line)
+    for path, token in roles.items():
+        match = ALIAS.match(token["$value"]) if isinstance(token["$value"], str) else None
+        if match:
+            lines.append(f"  --{css_name(path)}: var(--{css_name(match.group(1))});")
+        else:
+            lines.append(f"  --{css_name(path)}: {role_hex[path]};")
+    for path, token in T.design("number").items():
+        value = token["$value"]
+        match = ALIAS.match(value) if isinstance(value, str) else None
+        if match:
+            lines.append(f"  --{css_name(path)}: var(--{css_name(match.group(1))});")
+        else:
+            lines.append(f"  --{css_name(path)}: {value}{ext(token).get('unit', '')};")
+    for path, token in T.design("typography").items():
+        lines.append(f"  --font-{css_name(path.removeprefix('typography.'))}: {css_font_stack(token['$value']['fontFamily'])};")
+    lines.append("}")
+    return "\n".join(lines) + "\n"
+
+
+def palette_gpl(palette: dict, hexes: dict, name: str) -> str:
+    lines = ["GIMP Palette", f"Name: {name}", "Columns: 4", "#"]
+    for path, token in palette.items():
+        h = hexes[path]
+        red, green, blue = int(h[1:3], 16), int(h[3:5], 16), int(h[5:7], 16)
+        lines.append(f"{red:3d} {green:3d} {blue:3d}\t{path.removeprefix('palette.')} ({ext(token).get('status')})")
+    return "\n".join(lines) + "\n"
+
+
+def tokens_typ(T: Tokens, hexes: dict, roles: dict, head: str) -> str:
+    lines = [f"// {head}", "#let palette = ("]
+    for path, h in hexes.items():
+        lines.append(f'  "{path.removeprefix("palette.")}": rgb("{h}"),')
+    lines += [")", "#let role = ("]
+    for path, token in roles.items():
+        tones = [x for x in T.chain(token["$value"]) if x.startswith("palette.")]
+        tone = tones[0] if tones else "palette.?"
+        lines.append(f'  "{path.removeprefix("role.")}": palette.at("{tone.removeprefix("palette.")}"),')
+    lines.append(")")
+    return "\n".join(lines) + "\n"
+
+
+def tailoring_report(meta: dict, rows: list) -> list:
+    tailoring = meta.get("tailoring")
+    if not tailoring:
+        return ["## Tailoring", "", "no source group and no decisions — the style was not tailored from a source", ""]
+    lines = ["## Tailoring", ""]
+    brief = tailoring.get("brief", {})
+    for key, value in brief.items():
+        lines.append(f"- **{key}:** {value}")
+    lines += ["", "| from | decision | to | by | reason |", "|---|---|---|---|---|"]
+    for d in rows:
+        lines.append(f"| {d.get('from', '—')} | {d.get('decision')} | {d.get('to', '—')} | {d.get('by')} | {d.get('reason', '')} |")
+    open_questions = [d for d in rows if d.get("by") == "assumption"]
+    lines += ["", "### Decided by assumption — confirm with the user", ""]
+    if open_questions:
+        for d in open_questions:
+            lines.append(f"- {d.get('from') or d.get('to')}: {d.get('decision')} — {d.get('reason', '')}")
+    else:
+        lines.append("none")
+    lines.append("")
+    return lines
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument("tokens")
+    parser.add_argument("--out", required=True)
+    parser.add_argument("--check", action="store_true")
+    args = parser.parse_args()
+
+    with open(args.tokens) as f:
+        data = json.load(f)
+    T = Tokens(data)
+    meta = ext(data)
+    prefix = meta.get("qgisPrefix") or meta.get("prefix", "ds")
+    name = meta.get("name", prefix)
+    os.makedirs(args.out, exist_ok=True)
+    head = f"generated from {os.path.basename(args.tokens)} — do not edit"
+
+    palette = T.of_type("palette.", "color")
+    roles = T.of_type("role.", "color")
+    symbols = list(groups_with(data, "symbol"))
+
+    hexes = check_palette(T, palette, "")
+    check_palette(T, T.of_type(SOURCE + ".", "color"), "")
+    role_hex = {}
+    for path, token in roles.items():
+        role_hex[path] = T.resolve(token["$value"])[1]
+    for path, token in T.design("typography").items():
+        size = token["$value"].get("fontSize", {})
+        if isinstance(size, dict) and size.get("unit") == "px" and float(size.get("value", 0)) % 1:
+            T.warnings.append(f"{path}: fontSize {size['value']}px looks converted from pt — set the screen size "
+                              "as whole px; the print size belongs in printSize (pt)")
+    for path, token in T.design("number").items():
+        if isinstance(token["$value"], (int, float)) and ext(token).get("status") not in STATUS:
+            T.errors.append(f"{path}: status missing or unknown ({ext(token).get('status')}); one of {STATUS}")
+    tailoring_rows = check_tailoring(T, meta.get("tailoring", {}))
+
+    write(args.out, "tokens.css", tokens_css(T, palette, hexes, roles, role_hex, head))
+    write(args.out, "palette.gpl", palette_gpl(palette, hexes, name))
+    write(args.out, "qgis-symbols.xml", qgis_xml(T, symbols, prefix))
+    maplibre = {}
+    for path, h in list(hexes.items()) + list(role_hex.items()):
+        maplibre["{" + path + "}"] = h
+    write(args.out, "maplibre-colors.json", json.dumps(maplibre, indent=2, ensure_ascii=False) + "\n")
+    write(args.out, "tokens.typ", tokens_typ(T, hexes, roles, head))
+
+    # report.md
+    report = [f"# Report — {name}", "", f"_{head}_", ""]
+    tally = {}
+    for token in palette.values():
+        status = ext(token).get("status")
+        tally[status] = tally.get(status, 0) + 1
+    report.append("**Palette provenance:** " + ", ".join(f"{k} {v}" for k, v in tally.items()))
+    report += ["", "## Contrast (WCAG 2.x)", "", "| role | on | ratio | required | |", "|---|---|---|---|---|"]
+    grounds = set()
+    for path, token in roles.items():
+        for ground in ext(token).get("on", []):
+            ground_path, ground_hex = T.resolve(ground)
+            grounds.add(ground_path)
+            ratio = contrast(role_hex[path], ground_hex)
+            required = 3.0 if ext(token).get("contrast") == "large" else 4.5
+            mark = "✓" if ratio >= required else "✗"
+            report.append(f"| {path} | {ground.strip('{}')} | {ratio:.2f} | {required} | {mark} |")
+            if ratio < required:
+                T.errors.append(f"{path} on {ground}: contrast {ratio:.2f} < {required}")
+    used = set(grounds)
+    for token in roles.values():
+        used.update(T.chain(token["$value"]))
+    unused = [p for p in palette if p not in used]
+    if unused:
+        T.warnings.append("palette tones without a role: " + ", ".join(unused))
+    report += ["", "## Palette without a role", "", ", ".join(unused) or "none", ""]
+    report += tailoring_report(meta, tailoring_rows)
+    report += ["## Assumptions", ""]
+    report += [f"- {x}" for x in meta.get("assumptions", [])] or ["none recorded"]
+    T.errors = list(dict.fromkeys(T.errors))   # drop duplicates, keep order (like Array#uniq)
+    problems = [f"- ✗ {e}" for e in T.errors] + [f"- ! {w}" for w in T.warnings]
+    report += ["", "## Problems", ""] + (problems or ["none"])
+    write(args.out, "report.md", "\n".join(report) + "\n")
+
+    drawn = [g for _p, g in symbols if ext(g)["symbol"]["form"] in ("line", "area", "point")]
+    print(f"→ {args.out}: tokens.css, palette.gpl, qgis-symbols.xml ({len(drawn)} symbols), maplibre-colors.json, "
+          f"tokens.typ, report.md — {len(T.errors)} errors, {len(T.warnings)} warnings")
+    for e in T.errors:
+        print("  ✗", e)
+    for w in T.warnings:
+        print("  !", w)
+    if args.check and T.errors:
+        sys.exit(1)
+
+
+if __name__ == "__main__":
+    main()

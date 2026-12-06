@@ -1,0 +1,205 @@
+# distill-map-style
+
+A skill that turns a map source — phone photos of a town map, a scan of a historic atlas, a
+QGIS/MapLibre style, an official catalogue or open data — into your own cartographic design system,
+and ends with a prompt that builds the actual map. `SKILL.md` is what Claude reads; this README is
+for people.
+
+## Install
+
+From the carnot marketplace, as part of the `feld` plugin:
+
+    /plugin install feld@carnot
+
+Or copy this folder to `~/.claude/skills/distill-map-style/`; Claude Code finds it there. The
+Claude app takes a package built from the same folder (`make package`, upload the resulting zip).
+
+```bash
+cd <this folder>
+make deps        # numpy, pillow, scikit-learn, scikit-image, opencv with SIFT importable?
+make venv        # only if not: .venv/ (git-ignored); Arch packages: see requirements.txt
+make test        # unit tests, seconds
+make synthetic   # pipeline on the synthetic photos against the known truth, a minute
+make package     # dist/distill-map-style.skill for the Claude app
+make version     # the stamp a run gets
+```
+
+## Use it
+
+In Claude Code (main place) or the Claude app, just talk:
+
+- „hier sind Fotos von einem Stadtplan — mach ein Design System draus“
+- „bau den Look vom Andrees 1912 in QGIS nach“
+- „ich will eine Landnutzungskarte aus CLC, entwickel den Stil aus den Daten“
+
+Claude works through the stages and asks you in rounds in between. What you get:
+
+| you get | where |
+|---|---|
+| `tokens.json` (DTCG) — the single source: what the source has, what you chose, every decision | work folder, later `project/tools/` |
+| QGIS style library, `.gpl` palette, MapLibre colour table, Typst tokens, report | `07-build/` |
+| reference board: the source with every measurement located | `07-build/reference-board.jpg` |
+| Design System: artifact (type *Design System* in the app, one page in Claude Code) or local `project/` | claude.ai / work folder |
+| handover: Claude Code kickoff + config, Claude Design brief, Figma import notes | `project/tools/handover/` and the last reply |
+
+## Benchmark
+
+Headless runs with Claude Code, from an empty folder under `${TMPDIR:-/tmp}/dms-bench/`, scripted answers,
+nothing published:
+
+```bash
+make bench ARGS="-p \"$DMS_PHOTOS\""          # folder with your photos
+make bench ARGS="-p \"$DMS_PHOTOS\" -m opus"  # another model
+column -t -s $'\t' evals/neuruppin-benchmark/runs.tsv   # all runs side by side
+```
+
+`bench/bench.sh` copies the photos, runs `claude -p "/distill-map-style benchmark neuruppin photos/ <run>"`
+with fixed permissions, and appends one line (version, model, minutes, cost, key values, questions,
+assumptions, check results, deviations) to `runs.tsv`. The run itself follows
+`evals/neuruppin-benchmark/benchmark.md` and leaves `run-report.json` / `.md` in its folder. Score the
+things a machine cannot judge in `scorecard.md`. Interactive runs (you answer the rounds, the
+artifact gets published): start `claude` yourself in an empty folder and type
+`benchmark neuruppin <photo-folder> interactive publish`.
+
+Commit after every change you benchmark, so the stamp means something (`-dirty` marks a run on
+uncommitted changes).
+
+## Review process for the skill
+
+Cheapest first:
+
+1. `make test` after every script change.
+2. `make synthetic` after changing an image script.
+3. Scenario evals (`evals/*/`) with skill-creator after changing `SKILL.md` or a reference — each a
+   prompt in your voice, files, and graders; ideally with and without the skill (a RED run
+   shows what goes wrong without it, a GREEN run that the skill fixes it).
+4. `make bench` for the real photos; compare `runs.tsv` across versions.
+
+After a real run: write what you learned into `references/findings.md` (keep / avoid), and if it
+changes a rule into `SKILL.md`; add a grader so it stays fixed.
+
+## Diagrams
+
+### The stages
+
+```mermaid
+flowchart TD
+    S0["0 · settle<br/>source, size, token chain"] --> S1
+    S1["1 · prepare images<br/>inventory → rectify → mosaic → enhance"] --> S2
+    S2["2 · analyse<br/>colours · strokes · symbols · type"] --> S3
+    S3["3 · source into tokens.json<br/>+ steps · reference board · colour standards"] --> S4
+    S4{{"4 · tailoring rounds<br/>with you"}} --> S5
+    S5["5 · design system in tokens.json<br/>build_tokens --check"] --> S6
+    S6["6 · Design System<br/>artifact or local project/"] --> S7
+    S7["7 · handover"] --> MAP(["Claude Code<br/>builds the map"])
+    S7 --> CD(["Claude Design<br/>leaflet · poster · cover"])
+    S7 --> FG(["Figma<br/>tokens import"])
+    S4 -. "visual choice" .-> DA["Design artifact<br/>variants side by side"]
+    DA -. answer .-> S4
+    S5 -. "check fails" .-> S4
+
+    V["vector style · catalogue"] -. "skips 1–2" .-> S3
+    D["open data (OSM, CLC, DEM)"] -. "no source group" .-> S4
+```
+
+### What lives in tokens.json
+
+```mermaid
+classDiagram
+    direction TB
+    class TokensJson {
+      $extensions.de_sternprodukt
+    }
+    class Meta {
+      name, prefix, qgisPrefix
+      source: title, rights, capture
+      assumptions[]
+    }
+    class Tailoring {
+      brief: purpose, media, audience, extent, data
+      decisions[]
+    }
+    class Decision {
+      from: source path
+      decision: keep | adapt | drop | add
+      to: design path
+      by: user | assumption
+      reason
+    }
+    class Source {
+      palette · size · typography · symbol
+      status: measured | derived | adopted
+    }
+    class DesignSystem {
+      palette · role · size · typography · symbol
+    }
+    class Step {
+      size.stroke.thin = 0.35 mm
+      status derived, evidence = members
+    }
+    class Symbol {
+      form: line | area | point | special | label
+      group
+      layers[] bottom → top
+    }
+    class Layer {
+      kind: line | casing | fill | hatch | marker | ticks
+      width = alias to a step
+      color = alias to a role
+    }
+    TokensJson *-- Meta
+    Meta *-- Tailoring
+    Tailoring *-- "many" Decision
+    TokensJson *-- Source
+    TokensJson *-- DesignSystem
+    Decision ..> Source : from
+    Decision ..> DesignSystem : to
+    DesignSystem *-- "many" Step
+    DesignSystem *-- "many" Symbol
+    Symbol *-- "many" Layer
+    Layer ..> Step : alias
+    DesignSystem ..> Source : kept tones alias
+```
+
+### One tailoring round
+
+```mermaid
+sequenceDiagram
+    actor User
+    participant C as Claude
+    participant S as scripts
+    participant A as Design artifact
+    C->>S: build_tokens (source) · steps.py · reference_board.py · match_colors.py
+    S-->>C: report.md · steps.md · reference-board.jpg · colour-standards.md
+    C->>User: board + steps + up to 4 questions, recommendation first
+    opt choice is visual
+        C->>A: variants as the same map fragment
+        User->>A: looks, compares
+    end
+    User-->>C: answers (or "rest as recommended")
+    C->>C: write design system + decisions (by user / assumption)
+    C->>S: build_tokens --check
+    alt a source element has no decision
+        S-->>C: ✗ → next round
+    else green
+        S-->>C: outputs + decision table
+    end
+```
+
+### From tokens.json to the tools
+
+```mermaid
+flowchart LR
+    T[("tokens.json<br/>DTCG")] --> BT["build_tokens.py --check"]
+    BT --> CSS[tokens.css]
+    BT --> GPL[palette.gpl]
+    BT --> QX[qgis-symbols.xml]
+    BT --> ML[maplibre-colors.json]
+    BT --> TY[tokens.typ]
+    BT --> RP[report.md]
+    T --> BS["build_specimens.py"]
+    BS --> DS["Design System artifact<br/>list tokens + specimens"]
+    QX --> Q["QGIS project<br/>(generated by the kickoff)"]
+    ML --> W["MapLibre style template"]
+    TY --> P["Typst print layout"]
+```

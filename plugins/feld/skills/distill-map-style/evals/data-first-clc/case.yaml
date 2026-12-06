@@ -1,0 +1,9 @@
+schema_version: "1.1"
+name: data-first-clc
+expected_outcome: |
+  The style grows out of the data classes (no source group): CLC classes are merged into at most 7 area
+  classes plus one visible catch-all class; each class gets a role and an area symbol (texture for
+  greyscale printing is welcome). Colours carry status derived (or adopted if an atlas source is
+  named), never measured. nearest/mode is named as the resampling method. tokens.json,
+  qgis-symbols.xml and palette.gpl are produced, and stage 7 writes kickoff-prompt.md and
+  data-sources.yaml (CLC 2018 with licence and attribution, class → symbol, else class).

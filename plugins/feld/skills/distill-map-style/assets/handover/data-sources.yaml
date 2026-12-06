@@ -1,0 +1,38 @@
+# data-sources.yaml — every layer of the map, where it comes from and how it is drawn.
+# Filled in stage 7 from the tailoring brief ("data") and the symbol catalogue. One entry per layer.
+# The kickoff prompt points here; the implementing session fetches and prepares from these commands.
+#
+# Rules
+# - licence and attribution are required; a layer without a known licence is not used.
+# - crs is the CRS of the prepared file; the project CRS is set once under `project`.
+# - classes: every data value maps to exactly one symbol path from tokens.json; `else` names the
+#   visible catch-all class for missing or unknown values.
+# - raster resampling follows the data type: categories → nearest/mode, continuous → bilinear/cubic.
+
+project:
+  name: <map name>
+  crs: EPSG:25833            # ETRS89 / UTM 33N — Brandenburg; EPSG:25832 for the west
+  extent: <xmin, ymin, xmax, ymax in project CRS, or a named area>
+  scale: 1:<n>
+
+layers:
+  - name: <buildings>
+    source: <service or file, e.g. ALKIS via WFS https://… or OSM via Overpass>
+    licence: <e.g. dl-de/by-2-0, ODbL 1.0>
+    attribution: <exact credit line>
+    format: <GeoPackage | GeoJSON | GeoTIFF>
+    crs: EPSG:25833
+    fetch: |
+      <shell commands that write data/raw/…>
+    prepare: |
+      <ogr2ogr / gdalwarp commands that write data/prepared/<layer>.gpkg>
+    geometry: polygon
+    symbol: symbol.building          # a path in tokens.json
+    classes:                         # only for categorised layers
+      field: <attribute>
+      map:
+        <value>: symbol.<id>
+      else: symbol.<catch-all>
+    labels:
+      field: <attribute>
+      typography: typography.<role>

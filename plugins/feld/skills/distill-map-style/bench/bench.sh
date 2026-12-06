@@ -1,0 +1,87 @@
+#!/usr/bin/env bash
+# One headless benchmark run of the distill-map-style skill with Claude Code.
+#
+#   bench/bench.sh -p "$DMS_PHOTOS" [-n neuruppin] [-m <model>] [-r <run-id>] [-- <extra claude flags>]
+#
+#   -p DIR    folder with the input photos (or $DMS_PHOTOS); the files are copied, never moved
+#   -n NAME   benchmark name → evals/<NAME>-benchmark/benchmark.md (default: neuruppin)
+#   -m MODEL  model for claude --model (default: Claude Code's default)
+#   -r ID     run id (default: <date>-<nn>, next free number)
+#   --        everything after it goes to claude unchanged
+#
+# The run starts in an empty folder under $DMS_BENCH_ROOT (default ${TMPDIR:-/tmp}/dms-bench), so no
+# project's CLAUDE.md, rules, hooks or .mcp.json colour it — only ~/.claude and the skill count.
+# MODE is scripted (claude -p cannot ask), PUBLISH is no (claude -p publishes no artifacts).
+# Afterwards one line is appended to evals/<NAME>-benchmark/runs.tsv in the skill folder.
+set -euo pipefail
+
+skill_dir="$(cd "$(dirname "$0")/.." && pwd)"
+name=neuruppin
+photos="${DMS_PHOTOS:-}"
+model=""
+run=""
+root="${DMS_BENCH_ROOT:-${TMPDIR:-/tmp}/dms-bench}"
+
+usage() { sed -n '2,17p' "$0" | sed 's/^# \{0,1\}//'; exit "${1:-0}"; }
+while getopts "p:n:m:r:h" opt; do
+  case "$opt" in
+    p) photos="$OPTARG" ;;
+    n) name="$OPTARG" ;;
+    m) model="$OPTARG" ;;
+    r) run="$OPTARG" ;;
+    h) usage 0 ;;
+    *) usage 1 ;;
+  esac
+done
+shift $((OPTIND - 1))
+[[ "${1:-}" == "--" ]] && shift
+
+[[ -n "$photos" && -d "$photos" ]] || { echo "bench: give the photo folder with -p or \$DMS_PHOTOS" >&2; exit 2; }
+[[ -f "$skill_dir/evals/$name-benchmark/benchmark.md" ]] || { echo "bench: no evals/$name-benchmark/benchmark.md" >&2; exit 2; }
+command -v claude >/dev/null || { echo "bench: claude not found" >&2; exit 2; }
+command -v jq >/dev/null || { echo "bench: jq not found" >&2; exit 2; }
+
+if [[ -z "$run" ]]; then
+  n=1
+  while [[ -e "$root/$(date +%F)-$(printf %02d "$n")" ]]; do n=$((n + 1)); done
+  run="$(date +%F)-$(printf %02d "$n")"
+fi
+dir="$root/$run"
+mkdir -p "$dir/photos"
+find "$photos" -maxdepth 1 -type f \( -iname '*.jpg' -o -iname '*.jpeg' -o -iname '*.png' -o -iname '*.tif' -o -iname '*.tiff' \) \
+  -exec cp -t "$dir/photos/" {} +
+count=$(find "$dir/photos" -type f | wc -l)
+version=$(git -C "$skill_dir" describe --always --dirty 2>/dev/null || cat "$skill_dir/VERSION")
+
+echo "bench: run $run · skill $version · $count photos · $dir"
+cd "$dir"
+start=$(date +%s)
+status=0
+claude -p "/distill-map-style benchmark $name photos/ $run" \
+  ${model:+--model "$model"} \
+  --permission-mode acceptEdits \
+  --allowedTools "Bash,Read,Write,Edit,Glob,Grep,Skill" \
+  --permission-prompts none \
+  --output-format json "$@" > claude-result.json || status=$?
+minutes=$(( ($(date +%s) - start + 30) / 60 ))
+
+report="work/$name-$run/run-report.json"
+[[ -f "$report" ]] || report=/dev/null
+row=$(jq -rn --arg run "$run" --arg version "$version" --arg model "${model:-default}" \
+  --arg minutes "$minutes" --arg status "$status" \
+  --slurpfile r <(cat "$report" 2>/dev/null || echo '{}') \
+  --slurpfile c claude-result.json '
+  ($r[0] // {}) as $r | ($c[0] // {}) as $c |
+  [$run, $version, $model, $minutes, ($c.total_cost_usd // "" | tostring), $status,
+   ($r.palette.paper.hex // ""), ($r.palette.violet.hex // ""),
+   ($r.steps.stroke.chosen_system // ""), ($r.steps.type.chosen_system // ""),
+   ($r.questions_asked // "" | tostring), ($r.decisions.by_assumption // "" | tostring),
+   ($r.check.errors // "" | tostring), ($r.check.warnings // "" | tostring),
+   (($r.deviations_from_skill // []) | length | tostring)] | @tsv')
+log="$skill_dir/evals/$name-benchmark/runs.tsv"
+[[ -f "$log" ]] || printf 'run\tskill\tmodel\tminutes\tcost_usd\texit\tpaper\tviolet\tstrokes\ttype\tquestions\tby_assumption\tcheck_errors\tcheck_warnings\tdeviations\n' > "$log"
+printf '%s\n' "$row" >> "$log"
+
+echo "bench: exit $status · $minutes min · report $dir/$report"
+echo "bench: logged to $log"
+exit "$status"

@@ -1,0 +1,79 @@
+# Outputs: from tokens.json to the design system and the tools
+
+## What `build_tokens.py` generates
+
+| file | for | note |
+|---|---|---|
+| `tokens.css` | web, specimens, design canvas | `--palette-*`, `--role-*` as `var()` aliases, sizes with unit, `--font-*` |
+| `palette.gpl` | GIMP, Inkscape, QGIS colour palette | name = token + status |
+| `qgis-symbols.xml` | QGIS Style Manager | `<qgis_style version="2">`, `<Option>` format, unit MM |
+| `maplibre-colors.json` | MapLibre/Mapbox style templates | table `"{role.map.water}": "#aba7af"` replaces placeholders in the template (a pattern from earlier projects) |
+| `tokens.typ` | Typst print templates | `palette` and `role` dictionaries |
+| `report.md` | acceptance | WCAG contrast of text roles on their grounds, provenance tally, assumptions, problems |
+
+Generated files say “do not edit”. Change `tokens.json` and rebuild. `--check` makes the build fail
+on contrast errors, missing status, hex/OKLCH drift or unresolved aliases — use it in CI and in a
+pre-commit hook.
+
+## The Design System artifact
+
+Through the artifact type **Design System** (`list_types` → `create_from_type`, then follow the
+type's instructions). The standard part is generated:
+
+```bash
+python3 build_specimens.py tokens.json --out <dir>/project [--board assets/reference-board.jpg]
+# → project/tokens.json (the type's list format, a VIEW of the design system) + Palette, Roles,
+#   LineSymbols, AreaSymbols, PointSymbols, TypeRoles, Legend (+ SourceReference) as preview.html
+```
+
+Written by hand per system:
+
+- **README.md** in this order:
+  1. *Source* (title, publisher, year only if evidenced, rights, capture, processing)
+  2. *Character* in 5–8 sentences: plate model, colour climate, what the source deliberately does *not* do
+  3. *Principles* as short rules (“one ink carries everything”, “red only as a signal”)
+  4. *Colour*: palette (with status) → roles; tint series as steps
+  5. *Lines and symbols*: catalogue by form, sizes in mm
+  6. *Type*: roles per object class, free approximations and what differs
+  7. *Sheet layout*: fields, frame, grids, margin elements
+  8. *Tools*: QGIS (load the library, field contract), MapLibre, Typst, `.gpl`
+  9. *What this system does not claim*: assumptions and disclaimer (from `assumptions`)
+  10. *Tailoring*: the brief and the decision table from `report.md` — what was kept, adapted, dropped, added, and which decisions are still assumptions
+  11. *Measurement log*: pointer to `colors.json`, `measurements.json`, `registration.json`, `balance.json`, `reference-board.json`
+- **MapFragment**: every symbol together in reading size on invented geometry.
+- **SheetLayout**: where things sit on the sheet, folds, what is absent.
+- **Cover** (last; the type's `cover.md`), `components/bundle.css` (web-font import), `design-system.json` (written last of all).
+- **tools/**: the DTCG source `tokens.json`, the generated tool files, `steps.md`, `measurements/` and the handover files (`handover/`).
+- **assets/**: `reference-board.jpg` if the tailoring allowed it.
+
+- **SourceReference** (`build_specimens.py --board assets/reference-board.jpg`): the reference board
+  from `reference_board.py` — the prepared source with every measurement located. Whether it goes in
+  is the rights question of the tailoring round: public-domain scans always (with work, page, scale,
+  source, licence); protected sources only if the user said so, the artifact stays private, and the
+  README says "reference only, do not share publicly". Never trace the source into specimens. Inline SVG in previews: put
+font stacks in single quotes inside `style="…"`, or the attribute ends early and the text falls
+back to 16 user units (= 16 mm in an mm viewBox).
+
+## QGIS craft
+
+- **Load the library**: *Settings → Style Manager → Import/Export → Import Item(s)* → `qgis-symbols.xml`, tag = prefix. (Menu paths in the English UI.)
+- **Layer styles (.qml)** are not written by hand: generate them with PyQGIS from the built tokens and test for drift (pattern: a `build_project.py` that reads the tokens and fails a test on drift). Every QML starts with a **field contract**: geometry, expected fields and types, joins. An **ELSE rule** draws missing values as their own visible class.
+- Set a **reference scale** (`referencescale`); scale limits only rule-based; label priority as a ladder 10/8/7/6/5/4/2.
+- **SVG symbols** base64-embedded in the QML (QField knows no desktop paths); colours via `param(fill)`/`param(outline)`.
+- Loading QML: choose **“All Categories”** (otherwise labels and map tips are lost) or load with `layer.loadNamedStyle()`.
+- Type: QGIS uses system fonts — give a fallback family. Halo/buffer in paper colour, not white.
+- Print: vector PDF; a layer with a blend mode forces rasterising — set *Force raster* only on that layer.
+
+## MapLibre
+
+Style as a template with placeholders (`"fill-color": "{role.map.water}"`), replaced at build time
+with `maplibre-colors.json`. Widths in px per zoom: translating mm → px needs a screen step that is
+not mechanically ×3.78 (small symbols larger). Build glyphs yourself (no runtime dependency on a
+foreign glyph server); mind the OFL naming rule (a modified font may not keep the reserved name).
+
+## Acceptance (before “done”)
+
+1. `build_tokens.py --check` passes; `report.md` has no ✗ for text roles; every tone has a role or a reason.
+2. Open the specimens and look at them (artifact preview, or locally with headless Chrome): reading size plausible? line stacks right? fonts actually loaded?
+3. `qgis-symbols.xml` is valid XML. Import it into QGIS when possible; otherwise mark it untested.
+4. Spot check: find three values from `tokens.json` again in the measurement files.

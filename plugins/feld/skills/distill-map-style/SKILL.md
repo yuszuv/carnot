@@ -1,0 +1,226 @@
+---
+name: distill-map-style
+description: Turns a map source into your own cartographic design system and hands it on. Distils the source into a DTCG tokens.json with provenance per value, tailors it with the user in question rounds (keep, adapt, drop, add; values grouped into named steps), builds QGIS style library, MapLibre colours, Typst tokens and a Design System artifact with a reference board, then hands over (Claude Code kickoff, Claude Design brief, Figma). Sources are phone photos, scans of historic atlases, QGIS/MapLibre styles, official catalogues, open data (OSM, CLC, DEM). Use for “mach ein Design System aus dieser Karte”, “extract the colours/symbols”, “hier sind Fotos von einem Stadtplan”, “bau den Atlas-Look in QGIS nach”, “develop a map style from the data”, whenever photos of a map arrive without further explanation, and for benchmark runs (“benchmark neuruppin”). NOT for one map in an existing style (kartengestaltung), getting geodata (geodaten-quellen) or image look without a map (bildlook).
+---
+
+# Distil a map style
+
+A map source becomes **one `tokens.json`** in DTCG 2025.10: what the source *has* (group `source`,
+measured), what the user *wants* (the design system, tailored with them), and every decision between
+the two. Scripts generate everything else; the Design System artifact shows it; a handover passes
+it on — to a fresh Claude Code session that builds the map, to Claude Design, to Figma.
+
+Principles:
+
+1. **Every value has provenance.** `measured` · `derived` · `assumed` · `adopted`, plus evidence. No prose claim of “sampled pixel-exact” without a file behind it.
+2. **One source: `tokens.json`.** CSS, `.gpl`, QGIS XML, MapLibre table, Typst and the artifact's token list are generated and checked — never kept by hand. In an existing project with its own `tokens.json`, extend *that* file.
+3. **Source ≠ design system.** The distillation is faithful; the design system is decided with the user, element by element. Order comes from naming and grouping first: scattered values become a few named steps taken from the source itself (`size.stroke.thin`), and symbols refer to them by alias.
+4. **Claude drafts, the user decides.** Ask what changes purpose, media, scope or rights; assume only what is cheap to reverse, and record it as an assumption.
+5. **The source is reference, not asset.** Specimens are redrawn. The source appears only as the reference board, and a protected source only by the user's decision, in a private artifact.
+
+Earlier systems and what they teach, with the conclusions drawn from them: `references/findings.md`.
+
+## Workflow
+
+Work folder with numbered stages, so you can go back:
+
+    work/<project>/raw  01-inventory  02-rectified  03-mosaic  04-prepared  05-colors  06-measurements  07-build
+
+Scripts in `scripts/` (Python 3, numpy, OpenCV ≥ 4.4 with SIFT, Pillow, scikit-learn, scikit-image);
+each explains itself with `--help`. They keep to plain idioms; `references/reading-python.md`
+explains the numpy parts for a Ruby reader. Set up a task list: the stages below are its items.
+
+### 0 · Settle before computing
+
+Ask briefly (or record as an assumption when nobody is there):
+
+- **Which source?** Photo, scan, vector style, catalogue, data → `references/sources.md`.
+- **Size**: sheet format or one known length? Without it there are no mm, only ratios.
+- **Existing token chain?** If the style is for a project with its own `tokens.json`, the values go there.
+- For photos: run `inventory.py` and say honestly what they yield; give the capture rules from `references/image-prep.md` §0 as advice for next time.
+
+Purpose, media, audience and rights are asked in the tailoring round (stage 4), once the user can
+see what the source offers.
+
+### 1 · Prepare the images (photos and scans)
+
+Details and failure patterns: `references/image-prep.md`.
+
+```bash
+S=<skill>/scripts
+python3 $S/inventory.py raw/*.jpg --out 01-inventory
+python3 $S/rectify.py raw/overall.jpg --grid --out 02-rectified          # read corners off the grid image
+python3 $S/rectify.py raw/overall.jpg --corners "x,y x,y x,y x,y" --mm 297x210 --out 02-rectified --name sheet
+python3 $S/mosaic.py --base 02-rectified/sheet.png --images raw/close*.jpg \
+        --out 03-mosaic --px-per-mm 12 --base-px-per-mm <from sheet.json> --exponent 8
+python3 $S/enhance.py 03-mosaic/mosaic.png --out 04-prepared --flatten
+```
+
+**Look at every result** (a scaled preview), not only the numbers: a registration can report many
+inliers and still be degenerate. `registration.json`: error ≤ 2 px good, > 4 px a fold or bulge.
+`enhance.py` writes `paper-mask.png` — look at it; if it lies on courtyards or the wall, set
+`--paper x,y,w,h`. **Measure on measure.png** (white balance only); view.png is for looking.
+
+### 2 · Analyse
+
+Coarse to fine (`references/analysis.md`): sheet layout → plates and colour climate (tint series!) →
+line stacks in mm → symbols by form → type roles → generalisation and minimum sizes → what is missing.
+
+```bash
+python3 $S/colors.py 04-prepared/measure.png --out 05-colors --k 12 --area x,y,w,h \
+        --sample "water=x,y,25" --core "title=x,y,w,h:chroma" --core "type=x,y,w,h:dark"
+python3 $S/measure.py 04-prepared/measure.png stroke --px-per-mm 12 --area … --darker-than 0.5 --json 06-measurements/measurements.json
+python3 $S/measure.py 04-prepared/measure.png blobs  --px-per-mm 12 --area … --darker-than 0.42 --min-mm 2 --json 06-measurements/measurements.json
+```
+
+Check samples for plausibility: a “building” sample that returns paper white missed its target.
+
+### 3 · Write the source into tokens.json and prepare the questions
+
+Write what the source has under the group **`source`** (`references/tokens-format.md`):
+`source.palette` (OKLCH + hex, status, evidence), `source.size`, `source.typography`, `source.symbol`.
+Invent nothing: year, publisher, printing process, scale only from the source or a cited reference.
+
+```bash
+python3 $S/build_tokens.py tokens.json --out 07-build          # checks the source, writes report.md
+python3 $S/steps.py tokens.json --out 07-build --source --ink source.palette.<ink> --paper source.palette.<paper>
+python3 $S/reference_board.py --image 04-prepared/view.png --colors 05-colors/colors.json [more …] \
+        --extra 02-rectified/sheet.png --out 07-build --title "<source title>"
+python3 $S/match_colors.py tokens.json --out 07-build --source [--library <their-library>.ase]
+```
+
+**Are the colours already defined?** (`references/colour-standards.md`) Look for the publisher's
+corporate design manual first (web search; it names Pantone/HKS/CMYK/RGB/RAL with a page to cite),
+then match against libraries: bundled RAL Classic approximations and whatever the user owns.
+A match is a hypothesis for the tailoring round, not a replacement of the measurement.
+
+`steps.md` groups the source's own values per family (strokes, symbol sizes, dashes, type sizes) into
+a few named steps, shows which value falls where, and offers three systems for them — rounded, whole
+multiples of one module, a modular scale — with how much each changes and merges; it picks the
+coherent one when it stays within ~12 %. It also recognises casings (a street's edge: width per
+side, layer kind `casing`) and tones that are tint steps of one ink.
+Outside grids (ISO pens, a pt scale) only with `--grid`, when the user asks for one.
+`reference-board.jpg` shows where each measurement was taken. Without `--check` here: the coverage check would fail until stage 5.
+
+### 4 · Tailor with the user
+
+The core of the skill: `references/tailoring.md`. Show the reference board, `steps.md` and the source
+report; then ask in rounds — brief (purpose, media, audience, extent, data) → rights (board into the
+artifact?) → steps and their names → palette → symbols by legend group → type → additions (scale bar, north arrow,
+attribution) → close. **No limit on rounds**; one AskUserQuestion call holds at most 4 questions,
+recommended option first. When a choice is visual, show the variants side by side in a **Design
+artifact** and link it in the question. User not reachable: `QUESTION:` block, take the
+recommendation, record `"by": "assumption"`.
+
+### 5 · Write the design system, build, check
+
+From the answers: `palette`, `role`, `size`, `typography`, `symbol` — kept tones may alias
+`{source.palette.x}`, steps are `derived` with their members as evidence, and symbol layers refer to
+steps by alias (`"width": "{size.stroke.thin}"`). Record every decision in
+`$extensions["de.sternprodukt"].tailoring` (brief + decisions).
+
+```bash
+python3 $S/build_tokens.py tokens.json --out 07-build --check
+python3 $S/steps.py tokens.json --out 07-build         # raw numbers left in the design system?
+```
+
+`--check` fails on a source element without a decision, a decision pointing nowhere, contrast errors,
+missing status, hex/OKLCH drift, unresolved aliases. Fix the cause in `tokens.json`, never in the
+outputs. `report.md` lists the decisions and every assumption still to confirm.
+
+### 6 · Design System
+
+The design system's files are built the same everywhere; how they are shown depends on where the
+skill runs (see *Where this runs*). README order, specimens, rights and QGIS craft:
+`references/outputs.md`.
+
+```bash
+python3 $S/build_specimens.py tokens.json --out <dir>/project [--board assets/reference-board.jpg]
+# after the hand-written components exist, once more with:  --single-page <dir>/project/preview.html
+```
+
+By hand: `README.md` (with the tailoring section), **MapFragment** (every symbol together on invented
+geometry, reading size), **SheetLayout**, **Cover**, `components/bundle.css`, `design-system.json`
+(last). `project/tools/`: the DTCG `tokens.json`, the build outputs, `steps.md`, `measurements/`, the
+handover files. `project/assets/`: the reference board if the tailoring allowed it. Then show it:
+
+1. Artifact tool lists the type **Design System** → create from it and follow the type's instructions.
+2. Artifact tool without that type (e.g. Claude Code) → publish `project/preview.html` (one
+   self-contained page, ≤ 16 MiB — scale the reference board down if needed).
+3. No artifact tool, or a headless run → `project/` and `preview.html` stay local; say where.
+
+Look at the specimens before calling it done.
+
+### 7 · Handover: where the work goes next
+
+The brief names the target(s); `references/handover.md` says what each gets. Usually:
+- **Claude Code** builds the map — kickoff prompt for a fresh session, `data-sources.yaml` (every
+  layer with source, licence, attribution, CRS, fetch/prepare commands, class → symbol; look sources
+  up with geodaten-quellen), `.claude/rules/map-style.md`.
+- **Claude Design** — a brief for `/design` (Claude Code) or a Design artifact (app).
+- **Figma** — `tokens.json` plus the import rules (no `source`, count check, units).
+- **An existing project** — merge into its `tokens.json`.
+
+Templates in `assets/handover/`. Fill every slot, then check:
+
+```bash
+grep -nE '<[^>]*$|^[^<]*>|<[^>]+>' <handover files>
+```
+
+Hand over in this order: decisions and assumptions → what the checks found → one copyable block per
+target → the files (also under `project/tools/handover/`). Close with which values are measured,
+which assumed, and what to photograph or measure next to turn assumptions into measurements.
+
+## Where this runs
+
+- **Claude Code in the terminal** (the main place; install the skill as described in the README, *Install*): local files,
+  QGIS and the photos are at hand. Python: if `make -C <skill> deps` fails, run `make -C <skill> venv`
+  and use `<skill>/.venv/bin/python`. Questions via AskUserQuestion; visual variants for the
+  tailoring via `/design` or a comparison page with a "Copy as prompt" button; artifacts as in stage 6.
+- **Claude app** (claude.ai, desktop): the Design System and Design types, the reference board in the
+  artifact; the skill is uploaded as a package (`make package`).
+- **Headless** (`claude -p`, e.g. `bench/bench.sh`): no questions and no artifacts — only benchmark
+  runs in scripted mode.
+
+## When the source is not an image
+
+- **Vector style** (QML, SLD, MapLibre JSON): read values into `source` with status `adopted` (evidence = file + layer); stages 1–2 are skipped; tailoring as usual.
+- **Official catalogue** (ATKIS, ALKIS, PlanzV): the foreign catalogue wins — tailoring only touches frame, type, paper and the legend scaffold.
+- **Data first** (OSM, CLC, DEM): no `source` group. Class list → merge (≤ 7 area classes per sheet, a visible catch-all) → one symbol per class → status `derived`. The tailoring round still runs for the brief and the class merge. Resampling by data type (`references/sources.md`).
+- **Mixed** (look from a source, content from data): distil, then map the data classes onto roles in the tailoring round; classes without a source symbol get an `add`.
+
+## Conventions
+
+- Files, identifiers and prose in English; established German map terms in parentheses where they help. QGIS menu paths in the English UI. Talk to the user in their language.
+- Print in mm and pt, screen in px; both where both are needed.
+- Free fonts (OFL/Apache), one family per role with the needed cuts, woff2; licence noted.
+- Work files and photos stay in the work folder.
+
+## Benchmark runs
+
+A message starting with `benchmark <name>` (e.g. `benchmark neuruppin` with the six leaflet photos)
+is a benchmark run: read `evals/<name>-benchmark/benchmark.md` and follow it — settings from the start
+line, run rules, the scripted answer sheet, the report format. The skill's version is in `VERSION`.
+
+## Tests
+
+- `make test` — unit tests (token checks, tailoring coverage, steps, colour matching).
+- `make synthetic` — stages 1–2 on the synthetic phone photos against the known truth (buildings #918eaa, courtyards #d0cede, solid #3c3955 within ΔE_OK 0.03). Run it after changing an image script.
+- `evals/`: scenario cases (synthetic photos, a MapLibre style as source, data first with CLC) and the Neuruppin benchmark (`bench/bench.sh`, log in `runs.tsv`).
+
+## References
+
+| file | read when |
+|---|---|
+| `references/findings.md` | once at the start; when a decision is contested; arguing why a rule exists |
+| `references/sources.md` | stage 0, any non-photo source, rights questions |
+| `references/image-prep.md` | stage 1; mosaic problems, colour casts |
+| `references/analysis.md` | stage 2 |
+| `references/tokens-format.md` | stages 3 and 5 |
+| `references/colour-standards.md` | stage 3: are the colours defined somewhere (CD manual, spot inks, RAL)? |
+| `references/tailoring.md` | stage 4 — always |
+| `references/outputs.md` | stages 5–6, QGIS and MapLibre details |
+| `references/reading-python.md` | reading or changing a script |
+| `references/handover.md`, `assets/handover/` | stage 7: Claude Code kickoff, Claude Design brief, Figma import |
+| `data/` | bundled RAL Classic approximations (MIT, with attribution) |
+| `README.md` | for people: how to use, test run, review, version control, diagrams of stages and tokens.json |

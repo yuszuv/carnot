@@ -1,0 +1,214 @@
+code,name,hex
+RAL 1000,Green beige,#bebd7f
+RAL 1001,Beige,#c2b078
+RAL 1002,Sand yellow,#c6a664
+RAL 1003,Signal yellow,#e5be01
+RAL 1004,Golden yellow,#cda434
+RAL 1005,Honey yellow,#a98307
+RAL 1006,Maize yellow,#e4a010
+RAL 1007,Daffodil yellow,#dc9d00
+RAL 1011,Brown beige,#8a6642
+RAL 1012,Lemon yellow,#c7b446
+RAL 1013,Oyster white,#eae6ca
+RAL 1014,Ivory,#e1cc4f
+RAL 1015,Light ivory,#e6d690
+RAL 1016,Sulfur yellow,#edff21
+RAL 1017,Saffron yellow,#f5d033
+RAL 1018,Zinc yellow,#f8f32b
+RAL 1019,Grey beige,#9e9764
+RAL 1020,Olive yellow,#999950
+RAL 1021,Rape yellow,#f3da0b
+RAL 1023,Traffic yellow,#fad201
+RAL 1024,Ochre yellow,#aea04b
+RAL 1026,Luminous yellow,#ffff00
+RAL 1027,Curry,#9d9101
+RAL 1028,Melon yellow,#f4a900
+RAL 1032,Broom yellow,#d6ae01
+RAL 1033,Dahlia yellow,#f3a505
+RAL 1034,Pastel yellow,#efa94a
+RAL 1035,Pearl beige,#6a5d4d
+RAL 1036,Pearl gold,#705335
+RAL 1037,Sun yellow,#f39f18
+RAL 2000,Yellow orange,#ed760e
+RAL 2001,Red orange,#c93c20
+RAL 2002,Vermilion,#cb2821
+RAL 2003,Pastel orange,#ff7514
+RAL 2004,Pure orange,#f44611
+RAL 2005,Luminous orange,#ff2301
+RAL 2007,Luminous bright orange,#ffa420
+RAL 2008,Bright red orange,#f75e25
+RAL 2009,Traffic orange,#f54021
+RAL 2010,Signal orange,#d84b20
+RAL 2011,Deep orange,#ec7c26
+RAL 2012,Salmon range,#e55137
+RAL 2013,Pearl orange,#c35831
+RAL 3000,Flame red,#af2b1e
+RAL 3001,Signal red,#a52019
+RAL 3002,Carmine red,#a2231d
+RAL 3003,Ruby red,#9b111e
+RAL 3004,Purple red,#75151e
+RAL 3005,Wine red,#5e2129
+RAL 3007,Black red,#412227
+RAL 3009,Oxide red,#642424
+RAL 3011,Brown red,#781f19
+RAL 3012,Beige red,#c1876b
+RAL 3013,Tomato red,#a12312
+RAL 3014,Antique pink,#d36e70
+RAL 3015,Light pink,#ea899a
+RAL 3016,Coral red,#b32821
+RAL 3017,Rose,#e63244
+RAL 3018,Strawberry red,#d53032
+RAL 3020,Traffic red,#cc0605
+RAL 3022,Salmon pink,#d95030
+RAL 3024,Luminous red,#f80000
+RAL 3026,Luminous bright red,#fe0000
+RAL 3027,Raspberry red,#c51d34
+RAL 3028,Pure  red,#cb3234
+RAL 3031,Orient red,#b32428
+RAL 3032,Pearl ruby red,#721422
+RAL 3033,Pearl pink,#b44c43
+RAL 4001,Red lilac,#6d3f5b
+RAL 4002,Red violet,#922b3e
+RAL 4003,Heather violet,#de4c8a
+RAL 4004,Claret violet,#641c34
+RAL 4005,Blue lilac,#6c4675
+RAL 4006,Traffic purple,#a03472
+RAL 4007,Purple violet,#4a192c
+RAL 4008,Signal violet,#924e7d
+RAL 4009,Pastel violet,#a18594
+RAL 4010,Telemagenta,#cf3476
+RAL 4011,Pearl violet,#8673a1
+RAL 4012,Pearl black berry,#6c6874
+RAL 5000,Violet blue,#354d73
+RAL 5001,Green blue,#1f3438
+RAL 5002,Ultramarine blue,#20214f
+RAL 5003,Saphire blue,#1d1e33
+RAL 5004,Black blue,#18171c
+RAL 5005,Signal blue,#1e2460
+RAL 5007,Brillant blue,#3e5f8a
+RAL 5008,Grey blue,#26252d
+RAL 5009,Azure blue,#025669
+RAL 5010,Gentian blue,#0e294b
+RAL 5011,Steel blue,#231a24
+RAL 5012,Light blue,#3b83bd
+RAL 5013,Cobalt blue,#1e213d
+RAL 5014,Pigeon blue,#606e8c
+RAL 5015,Sky blue,#2271b3
+RAL 5017,Traffic blue,#063971
+RAL 5018,Turquoise blue,#3f888f
+RAL 5019,Capri blue,#1b5583
+RAL 5020,Ocean blue,#1d334a
+RAL 5021,Water blue,#256d7b
+RAL 5022,Night blue,#252850
+RAL 5023,Distant blue,#49678d
+RAL 5024,Pastel blue,#5d9b9b
+RAL 5025,Pearl gentian blue,#2a6478
+RAL 5026,Pearl night blue,#102c54
+RAL 6000,Patina green,#316650
+RAL 6001,Emerald green,#287233
+RAL 6002,Leaf green,#2d572c
+RAL 6003,Olive green,#424632
+RAL 6004,Blue green,#1f3a3d
+RAL 6005,Moss green,#2f4538
+RAL 6006,Grey olive,#3e3b32
+RAL 6007,Bottle green,#343b29
+RAL 6008,Brown green,#39352a
+RAL 6009,Fir green,#31372b
+RAL 6010,Grass green,#35682d
+RAL 6011,Reseda green,#587246
+RAL 6012,Black green,#343e40
+RAL 6013,Reed green,#6c7156
+RAL 6014,Yellow olive,#47402e
+RAL 6015,Black olive,#3b3c36
+RAL 6016,Turquoise green,#1e5945
+RAL 6017,May green,#4c9141
+RAL 6018,Yellow green,#57a639
+RAL 6019,Pastel green,#bdecb6
+RAL 6020,Chrome green,#2e3a23
+RAL 6021,Pale green,#89ac76
+RAL 6022,Olive drab,#25221b
+RAL 6024,Traffic green,#308446
+RAL 6025,Fern green,#3d642d
+RAL 6026,Opal green,#015d52
+RAL 6027,Light green,#84c3be
+RAL 6028,Pine green,#2c5545
+RAL 6029,Mint green,#20603d
+RAL 6032,Signal green,#317f43
+RAL 6033,Mint turquoise,#497e76
+RAL 6034,Pastel turquoise,#7fb5b5
+RAL 6035,Pearl green,#1c542d
+RAL 6036,Pearl opal green,#193737
+RAL 6037,Pure green,#008f39
+RAL 6038,Luminous green,#00bb2d
+RAL 7000,Squirrel grey,#78858b
+RAL 7001,Silver grey,#8a9597
+RAL 7002,Olive grey,#7e7b52
+RAL 7003,Moss grey,#6c7059
+RAL 7004,Signal grey,#969992
+RAL 7005,Mouse grey,#646b63
+RAL 7006,Beige grey,#6d6552
+RAL 7008,Khaki grey,#6a5f31
+RAL 7009,Green grey,#4d5645
+RAL 7010,Tarpaulin grey,#4c514a
+RAL 7011,Iron grey,#434b4d
+RAL 7012,Basalt grey,#4e5754
+RAL 7013,Brown grey,#464531
+RAL 7015,Slate grey,#434750
+RAL 7016,Anthracite grey,#293133
+RAL 7021,Black grey,#23282b
+RAL 7022,Umbra grey,#332f2c
+RAL 7023,Concrete grey,#686c5e
+RAL 7024,Graphite grey,#474a51
+RAL 7026,Granite grey,#2f353b
+RAL 7030,Stone grey,#8b8c7a
+RAL 7031,Blue grey,#474b4e
+RAL 7032,Pebble grey,#b8b799
+RAL 7033,Cement grey,#7d8471
+RAL 7034,Yellow grey,#8f8b66
+RAL 7035,Light grey,#d7d7d7
+RAL 7036,Platinum grey,#7f7679
+RAL 7037,Dusty grey,#7d7f7d
+RAL 7038,Agate grey,#b5b8b1
+RAL 7039,Quartz grey,#6c6960
+RAL 7040,Window grey,#9da1aa
+RAL 7042,Traffic grey A,#8d948d
+RAL 7043,Traffic grey B,#4e5452
+RAL 7044,Silk grey,#cac4b0
+RAL 7045,Telegrey 1,#909090
+RAL 7046,Telegrey 2,#82898f
+RAL 7047,Telegrey 4,#d0d0d0
+RAL 7048,Pearl mouse grey,#898176
+RAL 8000,Green brown,#826c34
+RAL 8001,Ochre brown,#955f20
+RAL 8002,Signal brown,#6c3b2a
+RAL 8003,Clay brown,#734222
+RAL 8004,Copper brown,#8e402a
+RAL 8007,Fawn brown,#59351f
+RAL 8008,Olive brown,#6f4f28
+RAL 8011,Nut brown,#5b3a29
+RAL 8012,Red brown,#592321
+RAL 8014,Sepia brown,#382c1e
+RAL 8015,Chestnut brown,#633a34
+RAL 8016,Mahogany brown,#4c2f27
+RAL 8017,Chocolate brown,#45322e
+RAL 8019,Grey brown,#403a3a
+RAL 8022,Black brown,#212121
+RAL 8023,Orange brown,#a65e2e
+RAL 8024,Beige brown,#79553d
+RAL 8025,Pale brown,#755c48
+RAL 8028,Terra brown,#4e3b31
+RAL 8029,Pearl copper,#763c28
+RAL 9001,Cream,#fdf4e3
+RAL 9002,Grey white,#e7ebda
+RAL 9003,Signal white,#f4f4f4
+RAL 9004,Signal black,#282828
+RAL 9005,Jet black,#0a0a0a
+RAL 9006,White aluminium,#a5a5a5
+RAL 9007,Grey aluminium,#8f8f8f
+RAL 9010,Pure white,#ffffff
+RAL 9011,Graphite black,#1c1c1c
+RAL 9016,Traffic white,#f6f6f6
+RAL 9017,Traffic black,#1e1e1e
+RAL 9018,Papyrus white,#d7d7d7
+RAL 9022,Pearl light grey,#9c9c9c
+RAL 9023,Pearl dark grey,#828282

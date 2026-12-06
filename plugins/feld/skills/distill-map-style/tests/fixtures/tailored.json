@@ -1,0 +1,222 @@
+{
+  "$description": "Minimal tailored style: one ink kept, red dropped, a scale bar added.",
+  "$extensions": {
+    "de.sternprodukt": {
+      "name": "Fixture",
+      "prefix": "fx",
+      "tailoring": {
+        "brief": {
+          "purpose": "farm map for print",
+          "media": "print, qgis",
+          "by": "user"
+        },
+        "decisions": [
+          {
+            "from": "source.palette.violet",
+            "decision": "keep",
+            "to": "palette.violet",
+            "by": "user",
+            "reason": "the one ink carries the style"
+          },
+          {
+            "from": "source.palette.red",
+            "decision": "drop",
+            "by": "assumption",
+            "reason": "no signal needed on a field map"
+          },
+          {
+            "from": "source.symbol.street",
+            "decision": "adapt",
+            "to": "symbol.track",
+            "by": "user",
+            "reason": "farm tracks instead of streets"
+          },
+          {
+            "decision": "add",
+            "to": "symbol.scale-bar",
+            "by": "user",
+            "reason": "the source has no scale bar"
+          }
+        ]
+      }
+    }
+  },
+  "source": {
+    "palette": {
+      "violet": {
+        "$type": "color",
+        "$value": {
+          "colorSpace": "oklch",
+          "components": [
+            0.36,
+            0.048,
+            289
+          ],
+          "hex": "#3c3955"
+        },
+        "$extensions": {
+          "de.sternprodukt": {
+            "status": "measured",
+            "evidence": "heading"
+          }
+        }
+      },
+      "red": {
+        "$type": "color",
+        "$value": {
+          "colorSpace": "oklch",
+          "components": [
+            0.545,
+            0.162,
+            29
+          ],
+          "hex": "#bc4034"
+        },
+        "$extensions": {
+          "de.sternprodukt": {
+            "status": "measured",
+            "evidence": "info sign"
+          }
+        }
+      }
+    },
+    "symbol": {
+      "street": {
+        "$description": "Street",
+        "$extensions": {
+          "de.sternprodukt": {
+            "symbol": {
+              "form": "line",
+              "group": "Transport",
+              "layers": [
+                {
+                  "kind": "line",
+                  "width": 1.0,
+                  "color": "{source.palette.violet}"
+                }
+              ]
+            }
+          }
+        }
+      }
+    }
+  },
+  "palette": {
+    "paper": {
+      "$type": "color",
+      "$value": {
+        "colorSpace": "oklch",
+        "components": [
+          0.97,
+          0.004,
+          91.4
+        ],
+        "hex": "#f6f5f2"
+      },
+      "$extensions": {
+        "de.sternprodukt": {
+          "status": "assumed",
+          "evidence": "offset white"
+        }
+      }
+    },
+    "violet": {
+      "$type": "color",
+      "$value": "{source.palette.violet}",
+      "$extensions": {
+        "de.sternprodukt": {
+          "status": "measured",
+          "evidence": "kept from source"
+        }
+      }
+    }
+  },
+  "role": {
+    "text": {
+      "primary": {
+        "$type": "color",
+        "$value": "{palette.violet}",
+        "$extensions": {
+          "de.sternprodukt": {
+            "on": [
+              "{palette.paper}"
+            ]
+          }
+        }
+      }
+    },
+    "map": {
+      "track": {
+        "$type": "color",
+        "$value": "{palette.violet}"
+      }
+    }
+  },
+  "symbol": {
+    "track": {
+      "$description": "Farm track",
+      "$extensions": {
+        "de.sternprodukt": {
+          "symbol": {
+            "form": "line",
+            "group": "Transport",
+            "layers": [
+              {
+                "kind": "casing",
+                "width": "{size.stroke.hairline}",
+                "color": "{role.map.track}"
+              },
+              {
+                "kind": "line",
+                "width": "{size.stroke.regular}",
+                "color": "{role.text.primary}",
+                "dash": [
+                  2,
+                  1
+                ]
+              }
+            ]
+          }
+        }
+      }
+    },
+    "scale-bar": {
+      "$description": "Scale bar",
+      "$extensions": {
+        "de.sternprodukt": {
+          "symbol": {
+            "form": "special",
+            "group": "Margin",
+            "layers": []
+          }
+        }
+      }
+    }
+  },
+  "size": {
+    "stroke": {
+      "hairline": {
+        "$type": "number",
+        "$value": 0.15,
+        "$extensions": {
+          "de.sternprodukt": {
+            "unit": "mm",
+            "status": "derived",
+            "evidence": "step from source casings"
+          }
+        }
+      },
+      "regular": {
+        "$type": "number",
+        "$value": 0.5,
+        "$extensions": {
+          "de.sternprodukt": {
+            "unit": "mm",
+            "status": "derived",
+            "evidence": "step"
+          }
+        }
+      }
+    }
+  }
+}
