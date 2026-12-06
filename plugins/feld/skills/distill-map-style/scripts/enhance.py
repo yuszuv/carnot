@@ -12,11 +12,14 @@
 
 Paper reference: without --paper the paper is found automatically and paper-mask.png is written —
 LOOK at it. The core is the brightest calm area (ink only darkens paper), with a mild penalty for
-colour so that a pale fill lying in brighter light than the paper loses. Clipped white (glare, a
-white scanner lid) has lost its colour and is left out — unless it covers more of the image than
-the paper found without it, as the paper of a clean scan does. From the core the mask grows step by
-step to everything of the paper's colour that is as bright as the paper found next to it (the light
-is followed as a local gradient), so unevenly lit paper stays paper and a pale fill stays out.
+colour so that a pale fill lying in brighter light than the paper loses. Clipped pixels (glare, a
+white scanner lid, overexposure) have lost their colour and are left out — unless pure clipped
+white is the sheet of a clean scan: it has print (ink) right next to it and no bright halo around
+it, as glare has. From the core the mask grows step by step to everything of the paper's colour that
+is as bright as the paper found next to it (the light is followed as a local gradient), so unevenly
+lit paper stays paper and a pale fill stays out. Paper beyond a band the growth cannot cross (a
+river, a hatched strip) is re-seeded where its colour and brightness match a light plane fitted to
+the paper found so far.
 Chroma never picks the paper on its own: under tungsten light the paper is the yellow thing while a
 printing ink can look grey. If the mask sits on courtyards, tint areas or the wall behind the sheet,
 set --paper by hand. If the best candidate is too dark or too colourful to be paper (L < 0.6 or
@@ -56,6 +59,10 @@ LEVEL_SIGMA = 4           # px at 256 px: the neighbourhood the paper level is f
 REACH = 0.03              # share of the long side: how far from found paper its level is trusted
 GROW_ROUNDS = 300
 ANCHOR = 0.5              # share of the tolerances within which a new pixel is sure paper
+RESEED_ROUNDS = 5         # re-seeding beyond barriers the growth cannot cross
+RESEED_FIT = 0.015        # only when a plane fits the sure paper's L this well (relative rms)
+HALO = 0.02               # clipped white ringed by pixels this much brighter than the paper is glare
+INK_NEAR_WHITE = 0.005    # ink next to clipped white, per white pixel, that marks it as printed paper
 MIN_PAPER_L = 0.6
 NO_PAPER = "no paper found — set --paper x,y,w,h"
 
@@ -117,17 +124,22 @@ def _core(score: np.ndarray, quiet: np.ndarray, pool: np.ndarray) -> np.ndarray:
     return m
 
 
-def _grow(L: np.ndarray, a: np.ndarray, b: np.ndarray, m: np.ndarray, allowed: np.ndarray) -> np.ndarray:
-    """Stage 2: grow the core m to everything of the paper's colour under the local light.
-    Brightness is compared with the paper found nearby (a local plane, so a light gradient is
-    followed), never farther than REACH, and each round the mask spreads that far: paper in the dim
-    corner of a side-lit photo still counts, while a pale fill stays out, because at its edge it is
-    darker than the paper beside it under the same light."""
-    anchor = m   # pixels that are clearly paper: only they set the level, the colour and the front
+def _paper_colour(L: np.ndarray, a: np.ndarray, b: np.ndarray, anchor: np.ndarray) -> tuple[float, float]:
+    """The paper's a and b per unit L, from the sure paper (anchor)."""
+    idx = np.flatnonzero(anchor)[::max(1, int(anchor.sum()) // 200000)]
+    unit = np.maximum(L.flat[idx], 1e-3)
+    return float(np.median(a.flat[idx] / unit)), float(np.median(b.flat[idx] / unit))
+
+
+def _grow(L: np.ndarray, a: np.ndarray, b: np.ndarray, m: np.ndarray, anchor: np.ndarray,
+          allowed: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+    """Grow the mask m to everything of the paper's colour under the local light. Brightness is
+    compared with the paper found nearby (a local plane, so a light gradient is followed), never
+    farther than REACH, and each round the mask spreads that far: paper in the dim corner of a
+    side-lit photo still counts, while a pale fill stays out, because at its edge it is darker than
+    the paper beside it under the same light. Returns (mask, anchor)."""
     for _round in range(GROW_ROUNDS):
-        idx = np.flatnonzero(anchor)[::max(1, int(anchor.sum()) // 200000)]
-        unit = np.maximum(L.flat[idx], 1e-3)
-        ca, cb = np.median(a.flat[idx] / unit), np.median(b.flat[idx] / unit)   # a, b per unit L
+        ca, cb = _paper_colour(L, a, b, anchor)
         level, near = _paper_level(L, anchor)
         ring = near & ~m & allowed
         if not ring.any():
@@ -145,7 +157,63 @@ def _grow(L: np.ndarray, a: np.ndarray, b: np.ndarray, m: np.ndarray, allowed: n
         anchor[ring] = sure
         if not sure.any():
             break
+    return m, anchor
+
+
+def _reseed(L: np.ndarray, a: np.ndarray, b: np.ndarray, quiet: np.ndarray, m: np.ndarray,
+            anchor: np.ndarray, allowed: np.ndarray) -> np.ndarray:
+    """Seeds for paper the growth could not reach (beyond a river or a hatched band wider than
+    REACH): calm areas away from the mask with the paper's colour and the paper's brightness as a
+    plane fitted to the sure paper predicts it there. Only when that plane fits the paper found so
+    far (smooth light); a pale fill is darker than the predicted paper and gets no seed."""
+    h, w = L.shape
+    ys, xs = np.nonzero(anchor)
+    step = max(1, ys.size // 50000)
+    ys, xs = ys[::step], xs[::step]
+    s = float(max(h, w))
+    coef = np.linalg.lstsq(np.stack([np.ones(ys.size), xs / s, ys / s], 1), L[ys, xs].astype(np.float64), rcond=None)[0]
+    fit = coef[0] + coef[1] * xs / s + coef[2] * ys / s
+    if np.sqrt(np.mean(((L[ys, xs] - fit) / np.maximum(fit, 0.05)) ** 2)) > RESEED_FIT:
+        return np.zeros_like(m)
+    pred = np.maximum((coef[0] + coef[1] * np.arange(w)[None, :] / s + coef[2] * np.arange(h)[:, None] / s)
+                      .astype(np.float32), 0.05)
+    k = min(1.0, 256 / max(h, w))
+    cover = cv2.resize(m.astype(np.float32), None, fx=k, fy=k, interpolation=cv2.INTER_AREA)
+    dist = cv2.distanceTransform((cover == 0).astype(np.uint8), cv2.DIST_L2, 3)
+    far = cv2.resize((dist > REACH * max(cover.shape)).astype(np.float32), (w, h), interpolation=cv2.INTER_LINEAR) > 0.5
+    ca, cb = _paper_colour(L, a, b, anchor)
+    rel = (L - pred) / (GROW_DARKER * pred)
+    off = np.hypot(a - ca * pred, b - cb * pred) / (GROW_CHROMA * pred)
+    cand = far & allowed & quiet & (rel > -ANCHOR) & (rel < 1) & (off < ANCHOR)
+    n, labels, stats, _c = cv2.connectedComponentsWithStats(cand.astype(np.uint8), connectivity=8)
+    big = np.flatnonzero(stats[:, cv2.CC_STAT_AREA] >= max(100, 0.0005 * m.size))
+    big = big[big > 0]
+    return np.isin(labels, big) if big.size else np.zeros_like(m)
+
+
+def _find(L: np.ndarray, a: np.ndarray, b: np.ndarray, score: np.ndarray, quiet: np.ndarray,
+          pool: np.ndarray, allowed: np.ndarray) -> np.ndarray:
+    """Core in pool, grown within allowed; re-seeded where the growth could not reach."""
+    core = _core(score, quiet, pool)
+    m, anchor = _grow(L, a, b, core, core, allowed)
+    for _round in range(RESEED_ROUNDS):
+        seeds = _reseed(L, a, b, quiet, m, anchor, allowed)
+        if not seeds.any():
+            break
+        m, anchor = _grow(L, a, b, m | seeds, anchor | seeds, allowed)
     return m
+
+
+def _white_is_paper(L: np.ndarray, white: np.ndarray, m: np.ndarray) -> bool:
+    """Is the clipped white the sheet itself (a clean scan) rather than glare or a scanner lid?
+    Glare is ringed by a halo brighter than the paper found without it. Printed paper has ink right
+    next to the white; a lid has none. Only without either sign does the larger area decide."""
+    ring = (cv2.dilate(white.astype(np.uint8), np.ones((31, 31), np.uint8)).astype(bool)
+            & ~cv2.dilate(white.astype(np.uint8), np.ones((9, 9), np.uint8)).astype(bool) & (L >= 0.6))
+    if ring.any() and m.any() and np.median(L[ring]) > (1 + HALO) * np.median(L[m]):
+        return False
+    ink = (L < 0.6) & cv2.dilate(white.astype(np.uint8), np.ones((7, 7), np.uint8)).astype(bool)
+    return ink.sum() >= INK_NEAR_WHITE * white.sum() or white.sum() > m.sum()
 
 
 def paper_mask(rgb: np.ndarray) -> np.ndarray:
@@ -155,18 +223,21 @@ def paper_mask(rgb: np.ndarray) -> np.ndarray:
     L, a, b = srgb_to_oklab(smooth.reshape(-1, 3) / 255.0).astype(np.float32).T.reshape(3, *rgb.shape[:2])
     score = L - CHROMA_PENALTY * np.hypot(a, b)
     quiet = calm(rgb)
-    # the core: the brightest calm pixels, with a mild penalty for colour (see the header). Clipped
-    # pixels have lost their colour (glare, a white scanner lid): the core comes from unclipped
-    # pixels away from them and the mask leaves them out — unless the clipped white covers more
-    # than the paper found that way: then it is the paper of a clean scan.
-    clipped = smooth.max(axis=-1) >= CLIPPED
-    pool = ~cv2.dilate(clipped.astype(np.uint8), np.ones((7, 7), np.uint8)).astype(bool)  # not the soft rim
+    # the core: the brightest calm pixels, with a mild penalty for colour (see the header). A pixel
+    # with a clipped channel has lost its colour (glare, a white scanner lid, overexposure): the
+    # core comes from unclipped pixels away from them and the mask leaves them out — unless pure
+    # clipped white is the sheet itself (a clean scan, see _white_is_paper).
+    lost = smooth.max(axis=-1) >= CLIPPED
+    white = smooth.min(axis=-1) >= CLIPPED
+    pool = ~cv2.dilate(lost.astype(np.uint8), np.ones((7, 7), np.uint8)).astype(bool)  # not the soft rim
     if pool.sum() >= 0.002 * pool.size:
-        m = _grow(L, a, b, _core(score, quiet, pool), ~clipped)
-        if clipped.sum() <= m.sum():
+        m = _find(L, a, b, score, quiet, pool, ~lost)
+        if not white.any() or not _white_is_paper(L, white, m):
             return m
-    everything = np.ones_like(clipped)
-    return _grow(L, a, b, _core(score, quiet, everything), everything)
+    allowed = ~lost | white
+    if allowed.sum() < 0.002 * allowed.size:
+        allowed = np.ones_like(lost)
+    return _find(L, a, b, score, quiet, allowed, allowed)
 
 
 def light_field(Y: np.ndarray, m: np.ndarray) -> np.ndarray:

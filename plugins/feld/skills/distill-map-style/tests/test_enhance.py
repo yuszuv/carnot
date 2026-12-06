@@ -101,6 +101,38 @@ class PaperMaskTest(unittest.TestCase):
                 self.assertLess(m[region & ~ink].mean(), 0.01)
                 self.assertGreater(m[~region & ~ink].mean(), 0.5)
 
+    def test_side_lit_paper_beyond_a_river(self):
+        # light 0.6 -> 1 from left to right and a river 5 % wide across the whole sheet: the dim
+        # paper on its far side is still paper, the river is not
+        light = np.linspace(0.6, 1.0, SIZE)[None, :, None]
+        ink = np.zeros((SIZE, SIZE), bool)
+        ink[20::40] = ink[21::40] = True
+        ink[:, 20::40] = ink[:, 21::40] = True
+        img, river = image((246, 245, 242), (0, SIZE, 150, 170), (170, 200, 230))
+        img = img * light
+        img[ink] = (40, 40, 40)
+        img = np.clip(img + np.random.default_rng(5).normal(0, 3, img.shape), 0, 255).astype(np.uint8)
+        m = enhance.paper_mask(img)
+        dim = np.zeros_like(river)
+        dim[:, :150] = True
+        self.assertGreater(m[dim & ~ink].mean(), 0.5)
+        self.assertLess(m[river & ~ink].mean(), 0.01)
+
+    def test_clean_scan_white_beats_large_pale_fill(self):
+        # a clean scan: paper clipped to 255 with ink lines on it, a pale fill over 60 % of the
+        # sheet. The white with print on it is the paper, not the larger fill
+        ink = np.zeros((SIZE, SIZE), bool)
+        ink[20::40] = ink[21::40] = True
+        ink[:, 20::40] = ink[:, 21::40] = True
+        for fill in ((215, 235, 195), (250, 245, 205)):
+            with self.subTest(fill=fill):
+                img, region = image((255, 255, 255), (0, SIZE, 0, 240), fill)
+                img[ink] = (40, 40, 40)
+                img = np.clip(img + np.random.default_rng(6).normal(0, 1.5, img.shape), 0, 255).astype(np.uint8)
+                m = enhance.paper_mask(img)
+                self.assertGreater(m[~region & ~ink].mean(), 0.5)
+                self.assertLess(m[region & ~ink].mean(), 0.01)
+
     def test_cream_paper_with_glare(self):
         # cream paper, a pink wash and a clipped glare spot of about 2 % of the image: the glare has
         # no colour to give, so the paper's colour must come from the unclipped paper
