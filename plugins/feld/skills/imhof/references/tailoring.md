@@ -19,7 +19,7 @@ Prepare, then ask — never ask about values the user cannot see.
 
 - `reference-board.jpg` (`reference_board.py`): the prepared source with every measurement located.
 - `colour-standards.md` (`match_colors.py`) and the publisher's corporate design manual if one exists: which colours are already defined.
-- `steps.md` (`steps.py`): the source's values grouped into a few named steps per family, casings recognised, tones that are tint steps of one ink.
+- `steps.md` (`steps.py`): the source's values grouped into a few named steps per family, casings recognised, tones that are tint steps of one ink; lengths and formats in mm listed apart.
 - `07-build/report.md` of the source: contrast, provenance, assumptions.
 - **A Design artifact with variants is welcome** whenever the choice is visual: "as measured" vs
   "on the proposed steps" vs "one alternative" side by side, as the same map fragment. Make it from the

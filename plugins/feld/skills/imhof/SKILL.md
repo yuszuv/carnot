@@ -113,7 +113,8 @@ A match is a hypothesis for the tailoring round, not a replacement of the measur
 a few named steps, shows which value falls where, and offers three systems for them — rounded, whole
 multiples of one module, a modular scale — with how much each changes and merges; it picks the
 coherent one when it stays within ~12 %. It also recognises casings (a street's edge: width per
-side, layer kind `casing`) and tones that are tint steps of one ink.
+side, layer kind `casing`) and tones that are tint steps of one ink. Lengths and formats in mm (sheet size,
+scale-bar length, spacings) get no steps; `steps.md` lists them under “not a step family”.
 Outside grids (ISO pens, a pt scale) only with `--grid`, when the user asks for one.
 `reference-board.jpg` shows where each measurement was taken. Without `--check` here: the coverage check would fail until stage 5.
 

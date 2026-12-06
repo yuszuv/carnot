@@ -14,13 +14,19 @@ the tailoring round decides, and the design system then refers to the steps by a
 (`"width": "{size.stroke.thin}"`).
 
 Families
-  stroke   line widths, outline and tick widths, hatch line widths, mm size tokens that are widths
+  stroke   line widths, outline and tick widths, hatch line widths, mm tokens that are widths
            → hairline · thin · regular · strong · heavy …
   symbol   marker sizes and diameter/edge/size tokens (mm) → xs · s · m · l · xl …
   dash     dash and gap lengths (mm) → short · medium · long …
   type     print sizes of the typography roles (pt) → xs · s · m · l · xl …
   tint     palette tones on the paper → ink line of one ink → <ink>-20, <ink>-50 … (10 % steps, only
            where the tone really is a tint; others stay as they are)
+
+Which family an mm number token joins: its group decides first (size.stroke.*, size.line.* → stroke;
+size.symbol.* → symbol; size.dash.* → dash; the same under source.), then its own name (diameter, edge,
+size → symbol; dash → dash; width, stroke, line, band, casing, outline, tick, hairline → stroke). Lengths,
+distances and formats (sheet, page, format, paper, spacing groups, a scale-bar length) are no widths:
+they join no family and are listed under "not a step family".
 
 Values within --tolerance (relative, default 0.2 for mm and 0.08 for pt) above the median of the
 current step join it; the step value is the members' median. A plain line directly under a narrower
@@ -63,13 +69,42 @@ NAMES = {
 }
 NAMES["type"] = NAMES["symbol"]
 SIZE_WORDS = ("diameter", "edge", "size")
+WIDTH_WORDS = ("width", "stroke", "line", "band", "casing", "outline", "tick", "hairline")
+FAMILY_GROUPS = {"stroke": "stroke", "line": "stroke", "symbol": "symbol", "dash": "dash"}
+FORMAT_GROUPS = ("sheet", "page", "format", "paper", "spacing")
+
+
+def family_of(path: str, unit: str):
+    """Which step family an mm number token belongs to, or None (a length, distance or format: no step).
+
+    The group decides first (size.stroke.*, source.size.line.* → stroke; size.symbol.* → symbol;
+    size.dash.* → dash), then the token's own name (diameter/size → symbol, *width/band → stroke).
+    Sheet formats, scale-bar lengths and spacings are not widths and must not become stroke steps.
+    """
+    if unit != "mm":
+        return None
+    parts = path.split(".")
+    if parts[0] == "source":
+        parts = parts[1:]
+    if len(parts) >= 3 and parts[0] == "size" and parts[1] in FAMILY_GROUPS:
+        return FAMILY_GROUPS[parts[1]]
+    if any(part in FORMAT_GROUPS for part in parts[:-1]):
+        return None
+    last = parts[-1]
+    if last in SIZE_WORDS:
+        return "symbol"
+    if last == "dash":
+        return "dash"
+    if any(word in last for word in WIDTH_WORDS):
+        return "stroke"
+    return None
 
 
 # ---------------------------------------------------------------- collecting values
 
 def collect(T: Tokens, data: dict, source: bool) -> dict:
     """{family: [(where, value)]} for every raw number (aliases are already steps and are skipped)."""
-    found = {"stroke": [], "symbol": [], "dash": [], "type": [], "casings": []}
+    found = {"stroke": [], "symbol": [], "dash": [], "type": [], "casings": [], "other": []}
     numbers = T.of_type("source.", "number") if source else T.design("number")
     for path, token in numbers.items():
         if not source and path.startswith("size."):
@@ -78,13 +113,11 @@ def collect(T: Tokens, data: dict, source: bool) -> dict:
         if not isinstance(value, (int, float)):
             continue
         unit = ext(token).get("unit")
-        last = path.split(".")[-1]
-        if unit == "mm" and last in SIZE_WORDS:
-            found["symbol"].append((path, value))
-        elif unit == "mm" and last == "dash":
-            found["dash"].append((path, value))
+        family = family_of(path, unit)
+        if family:
+            found[family].append((path, value))
         elif unit == "mm":
-            found["stroke"].append((path, value))
+            found["other"].append((path, value))
     if source:
         symbol_groups = groups_with(data.get("source", {}), "symbol", ("source",), include_source=True)
     else:
@@ -408,6 +441,12 @@ def main() -> None:
                 replace[where] = "{size." + token_group + "." + step["name"] + "}"
         lines.append("")
 
+    if found["other"]:
+        lines += ["## not a step family", "", "Lengths, distances and formats in mm (sheet size, scale-bar length, spacings). They are no",
+                  "widths and get no steps; consider moving them out of `size` (e.g. sheet and scale into their own group).", "",
+                  "| token | value |", "|---|---|"]
+        lines += [f"| {where} | {value} mm |" for where, value in found["other"]]
+        lines.append("")
     if found["casings"]:
         lines += ["## casings", "", "These bottom layers are the edge of the line above them. Model them as",
                   '`{"kind": "casing", "width": "{size.stroke.<step>}"}` (width per side) — they then follow the line',
