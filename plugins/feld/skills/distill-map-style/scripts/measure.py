@@ -57,6 +57,7 @@ def crop(rgb: np.ndarray, area: str):
 MIN_SPECK_PX = 4     # smaller mask components are noise, not strokes
 FRINGE_PX = 3        # how far anti-aliasing / blur reaches beyond the mask edge
 NEIGHBOUR_DROP = 0.15  # a profile that turns back towards the ink by this share of paper–ink has hit a neighbour
+PLATEAU = 0.03       # samples within this share of a side's rise (centre → lightest point) form its background
 THIN_PX = 6          # below this, a centre line lightened by blur makes the width noticeably too large
 CHUNK, CHUNK_STEPS = 2048, 200_000   # profiles and samples per batch (bounds memory for thick areas)
 
@@ -94,26 +95,32 @@ def sample(img: np.ndarray, x: np.ndarray, y: np.ndarray) -> np.ndarray:
             + (pad[y0 + 1, x0] * (1 - fx) + pad[y0 + 1, x0 + 1] * fx) * fy)
 
 
-def half_profile(colours: np.ndarray, ink: np.ndarray, valid: np.ndarray, drop: float) -> np.ndarray:
+def half_profile(colours: np.ndarray, ink: np.ndarray, paper: np.ndarray, valid: np.ndarray) -> np.ndarray:
     """Ink share along one half of the cross-sections, from the centre line outwards.
 
-    colours (n, K, C) are the samples, valid (n, K) the steps within reach. The background of this
-    side is the colour farthest from the ink before the profile turns back towards ink (a
-    neighbouring line) — paper, or the area fill the line borders. Each step is unmixed between that
-    background and the ink; steps beyond it count 0.
+    colours (n, K, C) are the samples, valid (n, K) the steps within reach. Progress outwards is the
+    signed position on the ink→paper axis (0 = ink, 1 = paper): it rises through the stroke edge even
+    where the core is darker than the ink reference (sharpening, a light palette centroid). Where it
+    falls back by NEIGHBOUR_DROP, a neighbouring line begins. The background of this side is the mean
+    colour of its plateau before that point — paper, or the area fill the line borders. Each step up
+    to the plateau's end is unmixed between that background and the ink, capped at 1.
     """
-    d = np.linalg.norm(colours - ink, axis=-1)
-    d = np.where(valid, d, -np.inf)
-    turned = (d < np.maximum.accumulate(d, axis=1) - drop) | ~valid
-    stop = np.where(turned.any(axis=1), turned.argmax(axis=1), d.shape[1])
-    before = np.arange(d.shape[1])[None, :] < stop[:, None]
-    cut = np.where(before, d, -np.inf).argmax(axis=1)
-    rows = np.arange(len(d))
-    bg = colours[rows, cut]
+    axis = paper - ink
+    pos = np.einsum("nkc,c->nk", colours - ink, axis) / max(float(axis @ axis), 1e-9)
+    pos = np.where(valid, pos, -np.inf)
+    turned = (pos < np.maximum.accumulate(pos, axis=1) - NEIGHBOUR_DROP) | ~valid
+    stop = np.where(turned.any(axis=1), turned.argmax(axis=1), pos.shape[1])
+    steps = np.arange(pos.shape[1])[None, :]
+    before = steps < stop[:, None]
+    top = np.where(before, pos, -np.inf).max(axis=1)
+    plateau = before & (pos >= top[:, None] - PLATEAU * (top - pos[:, 0])[:, None])
+    end = pos.shape[1] - 1 - plateau[:, ::-1].argmax(axis=1)            # last plateau step
+    bg = (colours * plateau[..., None]).sum(1) / plateau.sum(1)[:, None]
     span = ink - bg
-    share = np.einsum("nkc,nc->nk", colours - bg[:, None], span) / np.maximum((span * span).sum(-1), 1e-9)[:, None]
-    share = np.where(np.arange(d.shape[1])[None, :] <= cut[:, None], share, 0.0)
-    return np.where((span * span).sum(-1)[:, None] > 1e-9, share, np.nan)
+    norm = (span * span).sum(-1)
+    share = np.einsum("nkc,nc->nk", colours - bg[:, None], span) / np.maximum(norm, 1e-9)[:, None]
+    share = np.where(steps <= end[:, None], np.minimum(share, 1.0), 0.0)
+    return np.where(norm[:, None] > 1e-9, share, np.nan)
 
 
 def stroke_width_px(m: np.ndarray, rgb: np.ndarray = None, ink=None) -> np.ndarray:
@@ -136,7 +143,7 @@ def stroke_width_px(m: np.ndarray, rgb: np.ndarray = None, ink=None) -> np.ndarr
     else:
         img = rgb.astype(np.float64)
         ink = centre_ink(img, m) if ink is None else np.asarray(ink, dtype=np.float64)
-    drop = NEIGHBOUR_DROP * np.linalg.norm(paper_around(img, m) - ink)
+    paper = paper_around(img, m)
     dt = cv2.distanceTransform(m.astype(np.uint8), cv2.DIST_L2, 5)
     ys, xs = np.nonzero(skel)
     half = dt[ys, xs]
@@ -164,7 +171,7 @@ def stroke_width_px(m: np.ndarray, rgb: np.ndarray = None, ink=None) -> np.ndarr
         for sign in (1, -1):
             px = xs[idx, None] + sign * t[None, :] * nx[idx, None]
             py = ys[idx, None] + sign * t[None, :] * ny[idx, None]
-            sides.append(half_profile(sample(img, px, py), ink, valid, drop))
+            sides.append(half_profile(sample(img, px, py), ink, paper, valid))
         plus, minus = sides
         # trapezoid over both halves; the centre sample is shared, its two unmixings averaged
         widths[idx] = step * (plus[:, 1:].sum(1) + minus[:, 1:].sum(1) + (plus[:, 0] + minus[:, 0]) / 2)

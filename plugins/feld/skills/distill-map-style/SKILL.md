@@ -75,7 +75,8 @@ python3 $S/measure.py 04-prepared/measure.png blobs  --px-per-mm 12 --area … -
 
 Check samples for plausibility: a “building” sample that returns paper white missed its target.
 For `stroke`, pass the line's colour from `05-colors` as `--ink`; without it, blur makes thin strokes
-read too wide and the log marks them `"width_is_upper_bound": true`.
+read too wide and the log marks them `"width_is_upper_bound": true`. A reference lighter than the
+line's core (a centroid that took in edge pixels) reads slightly wide: 20 % towards paper ≈ +0.03 mm.
 
 ### 3 · Write the source into tokens.json and prepare the questions
 

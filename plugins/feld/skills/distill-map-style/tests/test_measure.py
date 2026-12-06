@@ -19,21 +19,23 @@ from PIL import Image
 HERE = os.path.dirname(os.path.abspath(__file__))
 SCRIPT = os.path.join(HERE, "..", "scripts", "measure.py")
 HAS_CV = all(importlib.util.find_spec(name) for name in ("cv2", "skimage"))
+cv2 = importlib.import_module("cv2") if HAS_CV else None
 
 SIZE = 600
 INK = np.array([0x3C, 0x39, 0x55], dtype=np.float64)
 PAPER = np.array([255, 255, 255], dtype=np.float64)
 
 
-def render_line(path, width_mm, px_per_mm=12, angle_deg=0, aa=True, fill=None, gap_px=None, blur=0.0):
+def render_line(path, width_mm, px_per_mm=12, angle_deg=0, aa=True, fill=None, gap_px=None, blur=0.0, sharpen=0.0):
     """White 600x600 image with a dark line (#3c3955), 40 mm long, through the centre.
 
     fill: RGB of an area that borders the line on one side; gap_px: a second line of the same
-    width, parallel at this gap; blur: Gaussian sigma in px over the whole image (a soft photo).
+    width, parallel at this gap; blur: Gaussian sigma in px over the whole image (a soft photo);
+    sharpen: unsharp-mask amount (sigma 1 px) after the blur, as phone cameras do — it darkens
+    the core below the ink.
     """
     if aa:
-        import cv2
-        k = 8                                                   # supersampling factor
+        k = 8                                                  # supersampling factor
         w, length = width_mm * px_per_mm, 40 * px_per_mm
         centres = (np.arange(SIZE * k, dtype=np.float32) + 0.5) / k - SIZE / 2   # pixel centres in px
         xs, ys = centres[None, :], centres[:, None]
@@ -57,9 +59,10 @@ def render_line(path, width_mm, px_per_mm=12, angle_deg=0, aa=True, fill=None, g
     ground = PAPER * (1 - side[..., None]) + np.asarray(fill if fill is not None else PAPER, float) * side[..., None]
     rgb = ground * (1 - coverage[..., None]) + INK * coverage[..., None]
     if blur:
-        import cv2
         rgb = cv2.GaussianBlur(rgb, (0, 0), blur)
-    Image.fromarray(np.round(rgb).astype(np.uint8)).save(path)
+    if sharpen:
+        rgb = rgb + sharpen * (rgb - cv2.GaussianBlur(rgb, (0, 0), 1.0))
+    Image.fromarray(np.round(np.clip(rgb, 0, 255)).astype(np.uint8)).save(path)
 
 
 def run(*args):
@@ -117,6 +120,19 @@ class StrokeWidthTest(unittest.TestCase):
         guessed = measure_stroke(0.25, options=("--darker-than", "0.8"), **soft)
         self.assertTrue(guessed["width_is_upper_bound"], "ink from the centre line on a thin stroke is only an upper bound")
         self.assertGreaterEqual(guessed["width_mm"], 0.25 - 0.01)
+
+    def test_ink_reference_lighter_than_the_core(self):
+        # a palette centroid that took in anti-aliased pixels: 20 % of the way from ink to paper
+        ink = "#" + "".join(f"{round(v):02x}" for v in INK + 0.2 * (PAPER - INK))
+        for w in (0.25, 0.5):
+            got = measure_stroke(w, angle_deg=17, options=("--darker-than", "0.5", "--ink", ink))["width_mm"]
+            self.assertLessEqual(abs(got - w), 0.05, f"{w} mm with --ink {ink} measured as {got} mm")
+
+    def test_sharpened_core_darker_than_ink(self):
+        for w, ppm in ((0.25, 12), (0.5, 8)):
+            got = measure_stroke(w, px_per_mm=ppm, angle_deg=17, blur=0.8, sharpen=2.0,
+                                 options=("--darker-than", "0.8", "--ink", "#3c3955"))["width_mm"]
+            self.assertLessEqual(abs(got - w), 0.05, f"sharpened {w} mm at {ppm} px/mm measured as {got} mm")
 
 
 @unittest.skipUnless(HAS_CV, "needs opencv and scikit-image")
