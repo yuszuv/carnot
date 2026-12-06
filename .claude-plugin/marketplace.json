@@ -3,12 +3,14 @@
   "owner": {
     "name": "Jan"
   },
+  "metadata": {
+    "description": "Skills for geodata, maps, statistics, agriculture and botany work."
+  },
   "plugins": [
     {
-      "name": "hof-skills",
-      "source": "./plugins/hof-skills",
-      "description": "Geodata and farm skills for QGIS 4 / QField Coral Sea (Sternprodukt): source acquisition, cartography, fieldwork, agricultural applications.",
-      "version": "0.1.0"
+      "name": "feld",
+      "source": "./plugins/feld",
+      "description": "Geodata, maps, statistics, agriculture and botany skills for QGIS and QField."
     }
   ]
 }
