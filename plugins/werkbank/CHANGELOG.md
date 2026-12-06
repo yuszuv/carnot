@@ -1,0 +1,18 @@
+# Changelog
+
+Was sich wann geändert hat. Das *Warum* steht in [docs/entscheidungen.md](../../docs/entscheidungen.md).
+Format nach [Keep a Changelog](https://keepachangelog.com/de/1.1.0/), Versionen nach
+[SemVer](https://semver.org/lang/de/) und gelten für das Plugin `werkbank`.
+
+Faustregel: Jede Änderung, die bei Nutzern ankommen soll, hebt die Version in
+`plugins/werkbank/.claude-plugin/plugin.json` und bekommt hier einen Eintrag.
+
+## [0.1.0] - 2026-12-06
+
+### Added
+- Plugin `werkbank` für Skills zur Arbeitsweise.
+- Skill `wiggum`: hält einen Einfall oder ein TODO wortgetreu fest, mit Projektbezug im
+  Gedächtnis des Projekts, sonst im Archiv `~/.claude/wiggum-archiv/`.
+- Skill `rebase-refactor`: räumt eine Serie KI-generierter Commits Commit für Commit im
+  Rebase auf, mit Kriterien für KI-typische Muster; die Ruby- und dry-rb-Regeln gelten nur in
+  Projekten, die sie nutzen.

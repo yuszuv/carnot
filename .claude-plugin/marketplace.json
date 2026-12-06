@@ -4,13 +4,18 @@
     "name": "Jan"
   },
   "metadata": {
-    "description": "Skills for geodata, maps, statistics, agriculture and botany work."
+    "description": "Skills for geodata, maps, statistics, agriculture and botany work, and for ways of working with Claude Code."
   },
   "plugins": [
     {
       "name": "feld",
       "source": "./plugins/feld",
       "description": "Geodata, map styles, statistics, agriculture and botany skills for QGIS and QField."
+    },
+    {
+      "name": "werkbank",
+      "source": "./plugins/werkbank",
+      "description": "Ways of working with Claude Code: quick notes and commit-by-commit cleanup of AI-generated commits."
     }
   ]
 }
