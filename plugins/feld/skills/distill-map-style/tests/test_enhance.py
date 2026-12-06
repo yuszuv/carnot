@@ -84,6 +84,58 @@ class PaperMaskTest(unittest.TestCase):
         self.assertLess(abs(left[0] - right[0]), 0.02)              # flattened: paper is even
         self.assertGreater(oklab(np.median(meas[yellow], axis=0))[2], 0.05)   # yellow stays yellow
 
+    def test_side_lit_pale_fill_stays_out(self):
+        # white paper, light 0.6 -> 1 from left to right, a large fill only 5-8 % darker than the
+        # paper, ink lines across everything: the fill must not be taken for dimmer paper
+        light = np.linspace(0.6, 1.0, SIZE)[None, :, None]
+        ink = np.zeros((SIZE, SIZE), bool)
+        ink[20::40] = ink[21::40] = True
+        ink[:, 20::40] = ink[:, 21::40] = True
+        for fill in ((220, 230, 240), (225, 225, 225)):
+            with self.subTest(fill=fill):
+                img, region = image((246, 245, 242), (60, 340, 60, 340), fill)
+                img = img * light
+                img[ink] = (40, 40, 40)
+                img = np.clip(img + np.random.default_rng(2).normal(0, 3, img.shape), 0, 255).astype(np.uint8)
+                m = enhance.paper_mask(img)
+                self.assertLess(m[region & ~ink].mean(), 0.01)
+                self.assertGreater(m[~region & ~ink].mean(), 0.5)
+
+    def test_cream_paper_with_glare(self):
+        # cream paper, a pink wash and a clipped glare spot of about 2 % of the image: the glare has
+        # no colour to give, so the paper's colour must come from the unclipped paper
+        img, wash = image((232, 220, 184), (40, 160, 40, 220), (225, 200, 185))
+        yy, xx = np.mgrid[0:SIZE, 0:SIZE]
+        glow = 510 * np.exp(-((yy - 290) ** 2 + (xx - 290) ** 2) / (2 * 14 ** 2))
+        img = np.clip(img + glow[..., None] + np.random.default_rng(3).normal(0, 3, img.shape), 0, 255).astype(np.uint8)
+        glare = glow > 60
+        self.assertGreater(glare.mean(), 0.01)
+        m = enhance.paper_mask(img)
+        self.assertGreater(m[~wash & ~glare].mean(), 0.5)
+        self.assertLess(m[glare].mean(), 0.01)
+        with tempfile.TemporaryDirectory() as tmp:
+            src = os.path.join(tmp, "in.png")
+            Image.fromarray(img).save(src)
+            result = run(src, "--out", tmp)
+            self.assertEqual(result.returncode, 0, result.stderr)
+            meas = np.asarray(Image.open(os.path.join(tmp, "measure.png")).convert("RGB"))
+        paper = oklab(np.median(meas[200:240, 20:200].reshape(-1, 3), axis=0))
+        self.assertLess(np.hypot(paper[1], paper[2]), 0.01, paper)     # the cream is balanced away
+
+    def test_cream_sheet_on_clipped_border(self):
+        # a scan of a cream sheet on a clipped white lid: the lid is not the paper
+        img = np.full((SIZE, SIZE, 3), 255.0)
+        img[30:-30, 30:-30] = (232, 220, 184)
+        img[100:200, 100:250] = (225, 200, 185)
+        img = np.clip(img + np.random.default_rng(4).normal(0, 1.5, img.shape), 0, 255).astype(np.uint8)
+        sheet = np.zeros((SIZE, SIZE), bool)
+        sheet[30:-30, 30:-30] = True
+        wash = np.zeros_like(sheet)
+        wash[100:200, 100:250] = True
+        m = enhance.paper_mask(img)
+        self.assertGreater(m[sheet & ~wash].mean(), 0.5)
+        self.assertLess(m[~sheet].mean(), 0.01)
+
 
 @unittest.skipUnless(HAS_CV, "needs opencv")
 class CliTest(unittest.TestCase):
@@ -115,6 +167,15 @@ class CliTest(unittest.TestCase):
         near = oklab(np.median(meas[:, 200:230].reshape(-1, 3), axis=0))
         self.assertGreater(far[2], 0.04, far)                           # stays yellow
         self.assertLess(abs(far[0] - near[0]), 0.01, (far, near))       # and as light as near the paper
+
+    def test_cli_tungsten_lit_paper_accepted(self):
+        # yellowed paper under warm light (OKLCH chroma about 0.1) is still paper
+        img, _ = image((240, 200, 130), (100, 300, 100, 300), (150, 120, 90), noise=2)
+        with tempfile.TemporaryDirectory() as tmp:
+            src = os.path.join(tmp, "in.png")
+            Image.fromarray(img).save(src)
+            result = run(src, "--out", tmp)
+        self.assertEqual(result.returncode, 0, result.stderr)
 
     def test_cli_no_paper_fails(self):
         img, _ = image((200, 30, 30))

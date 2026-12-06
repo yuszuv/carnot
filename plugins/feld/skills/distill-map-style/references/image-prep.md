@@ -67,9 +67,11 @@ Two versions, **never mix them up**:
 - `measure.png`: white balance to paper (+ illumination flattening) only. **All colour measurement here.**
 - `view.png`: CLAHE, denoising, sharpening. For looking, tracing, recognising symbols.
 
-Paper detection: brightest calm area, then everything colour-close to it; `paper-mask.png` shows the
-result — **look at it**. If it sits on courtyards, tint areas or the wall, give `--paper`. Never pick
-paper by low chroma: under tungsten light the paper is the yellow thing while an ink looks grey.
+Paper detection: brightest calm area (clipped glare left out), then grown to everything of the
+paper's colour under the local light; `paper-mask.png` shows the result — **look at it**. If it sits
+on courtyards, tint areas or the wall, give `--paper`; if no plausible paper is found, `enhance.py`
+stops with exit code 2 and asks for it. Never pick paper by low chroma: under tungsten light the
+paper is the yellow thing while an ink looks grey.
 
 Paper target:
 - `neutral` (offset white #f4f4f4) for modern prints on white paper. Without a white reference in the frame this is an **assumption** and is recorded as one.

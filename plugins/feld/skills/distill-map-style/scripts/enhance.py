@@ -11,14 +11,16 @@
         [--paper x,y,w,h] [--paper-target neutral|#f5efe0] [--flatten]
 
 Paper reference: without --paper the paper is found automatically and paper-mask.png is written —
-LOOK at it. The core is the brightest calm area (ink only darkens paper; clipped white counts, in a
-clean scan that is the paper), with a mild penalty for colour so that a pale fill lying in brighter
-light than the paper loses. From the core the mask grows to everything of the paper's colour that is
-as bright as the paper beside it, so unevenly lit paper stays paper and a flat tint stays out.
+LOOK at it. The core is the brightest calm area (ink only darkens paper), with a mild penalty for
+colour so that a pale fill lying in brighter light than the paper loses. Clipped white (glare, a
+white scanner lid) has lost its colour and is left out — unless it covers more of the image than
+the paper found without it, as the paper of a clean scan does. From the core the mask grows step by
+step to everything of the paper's colour that is as bright as the paper found next to it (the light
+is followed as a local gradient), so unevenly lit paper stays paper and a pale fill stays out.
 Chroma never picks the paper on its own: under tungsten light the paper is the yellow thing while a
 printing ink can look grey. If the mask sits on courtyards, tint areas or the wall behind the sheet,
 set --paper by hand. If the best candidate is too dark or too colourful to be paper (L < 0.6 or
-OKLCH chroma > 0.08), enhance.py writes paper-mask.png, stops with exit code 2 and asks for --paper.
+OKLCH chroma > 0.12), enhance.py writes paper-mask.png, stops with exit code 2 and asks for --paper.
 
 --paper-target sets what the paper becomes:
   neutral  (default) neutral offset white #f4f4f4 — colour AND brightness normalised.
@@ -45,8 +47,15 @@ from colorspace import srgb_to_oklab, oklab_to_oklch, oklab_to_hex, hex_to_rgb, 
 
 
 CHROMA_PENALTY = 1.0      # core score = L - chroma: brightness first, a clearly coloured area loses
-GROW_DELTA_E = 0.035      # growth: ΔE_OK to the paper beside a pixel, relative to that paper's L
-MAX_PAPER_CHROMA = 0.08   # a paper more colourful or darker than this is not paper
+GROW_DARKER = 0.025       # growth: how much darker than the paper beside it a pixel may be (share of L)
+GROW_CHROMA = 0.035       # and how far its a, b may lie from the paper's (share of L)
+MAX_PAPER_CHROMA = 0.12   # a paper more colourful or darker than this is not paper (tungsten-lit
+                          # or yellowed paper reaches about 0.1, a saturated red 0.2)
+CLIPPED = 253             # a (smoothed) channel this high has lost the paper's colour
+LEVEL_SIGMA = 4           # px at 256 px: the neighbourhood the paper level is fitted over
+REACH = 0.03              # share of the long side: how far from found paper its level is trusted
+GROW_ROUNDS = 300
+ANCHOR = 0.5              # share of the tolerances within which a new pixel is sure paper
 MIN_PAPER_L = 0.6
 NO_PAPER = "no paper found — set --paper x,y,w,h"
 
@@ -63,15 +72,80 @@ def calm(rgb: np.ndarray, sigma: float = 3, threshold: float = 6.0) -> np.ndarra
 
 
 def _paper_level(L: np.ndarray, m: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
-    """The paper's brightness near every pixel: mean L of the mask pixels around it (Gaussian,
-    computed at 256 px). Returns (level, known); known is False where no mask pixel is near."""
+    """The paper's brightness at every pixel, extrapolated from the mask pixels around it: a plane
+    fitted to their L with Gaussian weights (computed at 256 px), so a light gradient is followed
+    rather than averaged over. Returns (level, near); near is True within REACH of the mask, the
+    only place where that level is trusted."""
     h, w = L.shape
     k = min(1.0, 256 / max(h, w))
     small = lambda a: cv2.resize(a.astype(np.float32), None, fx=k, fy=k, interpolation=cv2.INTER_AREA)  # noqa: E731
     big = lambda a: cv2.resize(a, (w, h), interpolation=cv2.INTER_LINEAR)  # noqa: E731
-    num = cv2.GaussianBlur(small(np.where(m, L, 0)), (97, 97), 8)   # kernel out to 6 sigma
-    den = cv2.GaussianBlur(small(m), (97, 97), 8)
-    return big(num / np.maximum(den, 1e-12)), big((den > 1e-6).astype(np.float32)) > 0.5
+    cover, lsum = small(m), small(np.where(m, L, 0))
+    sh, sw = cover.shape
+    x = np.broadcast_to(np.arange(sw, dtype=np.float32)[None, :], (sh, sw))
+    y = np.broadcast_to(np.arange(sh, dtype=np.float32)[:, None], (sh, sw))
+    g = lambda a: cv2.GaussianBlur(np.ascontiguousarray(a, np.float32), (0, 0), LEVEL_SIGMA).astype(np.float64)  # noqa: E731
+    s0, sx, sy, sxx, sxy, syy = g(cover), g(cover * x), g(cover * y), g(cover * x * x), g(cover * x * y), g(cover * y * y)
+    sl, sxl, syl = g(lsum), g(lsum * x), g(lsum * y)
+    # the same sums about each pixel itself (u = x - px, v = y - py)
+    u0, v0 = x.astype(np.float64), y.astype(np.float64)
+    su, sv = sx - u0 * s0, sy - v0 * s0
+    suu = sxx - 2 * u0 * sx + u0 ** 2 * s0
+    svv = syy - 2 * v0 * sy + v0 ** 2 * s0
+    suv = sxy - u0 * sy - v0 * sx + u0 * v0 * s0
+    sul, svl = sxl - u0 * sl, syl - v0 * sl
+    ridge = 0.05 * LEVEL_SIGMA ** 2 * s0 + 1e-9        # keeps the slope tame where the mask is a line
+    A = np.stack([np.stack([s0 + 1e-12, su, sv], -1), np.stack([su, suu + ridge, suv], -1),
+                  np.stack([sv, suv, svv + ridge], -1)], -2)
+    level = np.linalg.solve(A, np.stack([sl, sul, svl], -1)[..., None])[..., 0, 0]
+    flat = sl / np.maximum(s0, 1e-12)
+    level = np.clip(np.where(np.isfinite(level), level, flat), 0, 1)
+    dist = cv2.distanceTransform((cover == 0).astype(np.uint8), cv2.DIST_L2, 3)
+    near = (dist <= REACH * max(sh, sw)) & (s0 > 1e-6)
+    return big(level.astype(np.float32)), big(near.astype(np.float32)) > 0.5
+
+
+def _core(score: np.ndarray, quiet: np.ndarray, pool: np.ndarray) -> np.ndarray:
+    """The brightest calm pixels of pool (top 3 % by score); the calmness test is dropped when the
+    calm areas are all clearly darker (paper only as thin streets between fills)."""
+    m = pool & (score >= np.quantile(score[pool], 0.97))
+    q = quiet & pool
+    if q.sum() >= 0.002 * q.size:
+        m_quiet = q & (score >= np.quantile(score[q], 0.97))
+        if np.median(score[m_quiet]) > np.median(score[m]) - 0.05:
+            m = m_quiet
+    return m
+
+
+def _grow(L: np.ndarray, a: np.ndarray, b: np.ndarray, m: np.ndarray, allowed: np.ndarray) -> np.ndarray:
+    """Stage 2: grow the core m to everything of the paper's colour under the local light.
+    Brightness is compared with the paper found nearby (a local plane, so a light gradient is
+    followed), never farther than REACH, and each round the mask spreads that far: paper in the dim
+    corner of a side-lit photo still counts, while a pale fill stays out, because at its edge it is
+    darker than the paper beside it under the same light."""
+    anchor = m   # pixels that are clearly paper: only they set the level, the colour and the front
+    for _round in range(GROW_ROUNDS):
+        idx = np.flatnonzero(anchor)[::max(1, int(anchor.sum()) // 200000)]
+        unit = np.maximum(L.flat[idx], 1e-3)
+        ca, cb = np.median(a.flat[idx] / unit), np.median(b.flat[idx] / unit)   # a, b per unit L
+        level, near = _paper_level(L, anchor)
+        ring = near & ~m & allowed
+        if not ring.any():
+            break
+        lv, Lr = np.maximum(level[ring], 0.05), L[ring]
+        # brighter than the paper beside it is no reason to stay out: ink only darkens
+        dark = np.minimum(Lr - lv, 0) / (GROW_DARKER * lv)
+        off = np.hypot(a[ring] - ca * lv, b[ring] - cb * lv) / (GROW_CHROMA * lv)
+        new = dark ** 2 + off ** 2 < 1
+        # a pixel only just inside the tolerance (the soft edge of a pale fill) joins the mask but
+        # does not become an anchor: otherwise the fill behind it would be judged against itself
+        sure = new & (dark > -ANCHOR) & (off < ANCHOR)
+        m, anchor = m.copy(), anchor.copy()
+        m[ring] = new
+        anchor[ring] = sure
+        if not sure.any():
+            break
+    return m
 
 
 def paper_mask(rgb: np.ndarray) -> np.ndarray:
@@ -79,33 +153,20 @@ def paper_mask(rgb: np.ndarray) -> np.ndarray:
     # chroma and decide which pixels count as the brightest
     smooth = cv2.GaussianBlur(rgb.astype(np.float32), (0, 0), 1.0)
     L, a, b = srgb_to_oklab(smooth.reshape(-1, 3) / 255.0).astype(np.float32).T.reshape(3, *rgb.shape[:2])
-    # stage 1, the core: the brightest calm pixels, with a mild penalty for colour (see the header).
-    # Clipped pixels (255) are not excluded: in a clean scan they are the paper.
     score = L - CHROMA_PENALTY * np.hypot(a, b)
     quiet = calm(rgb)
-    m = score >= np.quantile(score, 0.97)
-    if quiet.sum() >= 0.002 * quiet.size:
-        m_quiet = quiet & (score >= np.quantile(score[quiet], 0.97))
-        # unless the calm areas are all clearly darker (paper only as thin streets between fills)
-        if np.median(score[m_quiet]) > np.median(score[m]) - 0.05:
-            m = m_quiet
-    # stage 2: grow to everything of the paper's colour under the local light. Brightness is
-    # compared with the paper next to a pixel, not with the core, and each round the mask spreads a
-    # bit further: paper in the dim corner of a side-lit photo still counts, while a flat tint stays
-    # out, because at its edge it is darker than the paper beside it.
-    for _round in range(30):
-        level, known = _paper_level(L, m)
-        idx = np.flatnonzero(m)[::max(1, int(m.sum()) // 200000)]
-        unit = np.maximum(L.flat[idx], 1e-3)
-        ca, cb = np.median(a.flat[idx] / unit), np.median(b.flat[idx] / unit)   # a, b per unit L
-        # brighter than the paper beside it is no reason to leave the mask: ink only darkens. This
-        # also keeps clipped paper (glare) in the mask while the level sinks to the paper around it.
-        d2 = np.minimum(L - level, 0) ** 2 + (a - ca * level) ** 2 + (b - cb * level) ** 2
-        grown = known & (d2 < (GROW_DELTA_E * np.maximum(level, 0.05)) ** 2)
-        if grown.sum() <= m.sum():
-            break
-        m = grown
-    return m
+    # the core: the brightest calm pixels, with a mild penalty for colour (see the header). Clipped
+    # pixels have lost their colour (glare, a white scanner lid): the core comes from unclipped
+    # pixels away from them and the mask leaves them out — unless the clipped white covers more
+    # than the paper found that way: then it is the paper of a clean scan.
+    clipped = smooth.max(axis=-1) >= CLIPPED
+    pool = ~cv2.dilate(clipped.astype(np.uint8), np.ones((7, 7), np.uint8)).astype(bool)  # not the soft rim
+    if pool.sum() >= 0.002 * pool.size:
+        m = _grow(L, a, b, _core(score, quiet, pool), ~clipped)
+        if clipped.sum() <= m.sum():
+            return m
+    everything = np.ones_like(clipped)
+    return _grow(L, a, b, _core(score, quiet, everything), everything)
 
 
 def light_field(Y: np.ndarray, m: np.ndarray) -> np.ndarray:
