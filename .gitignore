@@ -10,7 +10,7 @@ desktop.ini
 *.swo
 *~
 
-# Python (scripts/)
+# Python
 __pycache__/
 *.py[cod]
 .venv/
@@ -31,3 +31,6 @@ venv/
 *.zip
 tmp/
 scratch/
+
+# Arbeitsdokumente (Specs, Pläne), nicht öffentlich
+wip/
