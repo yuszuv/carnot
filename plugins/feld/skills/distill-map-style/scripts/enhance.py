@@ -10,10 +10,15 @@
     python3 enhance.py mosaic.png --out work/04-prepared \
         [--paper x,y,w,h] [--paper-target neutral|#f5efe0] [--flatten]
 
-Paper reference: without --paper the paper is found automatically (brightest calm area, then
-everything colour-close to it) and paper-mask.png is written — LOOK at it. If the mask sits on
-courtyards, tint areas or the wall behind the sheet, set --paper by hand. Never pick paper by low
-chroma: under tungsten light the paper is the yellow thing while a printing ink can look grey.
+Paper reference: without --paper the paper is found automatically and paper-mask.png is written —
+LOOK at it. The core is the brightest calm area (ink only darkens paper; clipped white counts, in a
+clean scan that is the paper), with a mild penalty for colour so that a pale fill lying in brighter
+light than the paper loses. From the core the mask grows to everything of the paper's colour that is
+as bright as the paper beside it, so unevenly lit paper stays paper and a flat tint stays out.
+Chroma never picks the paper on its own: under tungsten light the paper is the yellow thing while a
+printing ink can look grey. If the mask sits on courtyards, tint areas or the wall behind the sheet,
+set --paper by hand. If the best candidate is too dark or too colourful to be paper (L < 0.6 or
+OKLCH chroma > 0.08), enhance.py writes paper-mask.png, stops with exit code 2 and asks for --paper.
 
 --paper-target sets what the paper becomes:
   neutral  (default) neutral offset white #f4f4f4 — colour AND brightness normalised.
@@ -29,12 +34,25 @@ For a Ruby reader: references/reading-python.md explains the numpy idioms used h
 masks, `[..., None]`, `@`).
 """
 import argparse, json, os, sys
+from typing import NoReturn
 import numpy as np
 import cv2
 from PIL import Image
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from colorspace import srgb_to_oklab, oklab_to_hex, hex_to_rgb, _lin, _gamma  # noqa: E402
+from colorspace import srgb_to_oklab, oklab_to_oklch, oklab_to_hex, hex_to_rgb, _lin, _gamma  # noqa: E402
+
+
+CHROMA_PENALTY = 1.0      # core score = L - chroma: brightness first, a clearly coloured area loses
+GROW_DELTA_E = 0.035      # growth: ΔE_OK to the paper beside a pixel, relative to that paper's L
+MAX_PAPER_CHROMA = 0.08   # a paper more colourful or darker than this is not paper
+MIN_PAPER_L = 0.6
+NO_PAPER = "no paper found — set --paper x,y,w,h"
+
+
+def fail(message: str) -> NoReturn:
+    print(f"enhance.py: {message}", file=sys.stderr)
+    sys.exit(2)
 
 
 def calm(rgb: np.ndarray, sigma: float = 3, threshold: float = 6.0) -> np.ndarray:
@@ -43,18 +61,50 @@ def calm(rgb: np.ndarray, sigma: float = 3, threshold: float = 6.0) -> np.ndarra
     return grad < threshold * 4
 
 
+def _paper_level(L: np.ndarray, m: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+    """The paper's brightness near every pixel: mean L of the mask pixels around it (Gaussian,
+    computed at 256 px). Returns (level, known); known is False where no mask pixel is near."""
+    h, w = L.shape
+    k = min(1.0, 256 / max(h, w))
+    small = lambda a: cv2.resize(a.astype(np.float32), None, fx=k, fy=k, interpolation=cv2.INTER_AREA)  # noqa: E731
+    big = lambda a: cv2.resize(a, (w, h), interpolation=cv2.INTER_LINEAR)  # noqa: E731
+    num = cv2.GaussianBlur(small(np.where(m, L, 0)), (97, 97), 8)   # kernel out to 6 sigma
+    den = cv2.GaussianBlur(small(m), (97, 97), 8)
+    return big(num / np.maximum(den, 1e-12)), big((den > 1e-6).astype(np.float32)) > 0.5
+
+
 def paper_mask(rgb: np.ndarray) -> np.ndarray:
-    lab = srgb_to_oklab(rgb.reshape(-1, 3) / 255.0).reshape(rgb.shape)
-    L = lab[..., 0]
-    unclipped = rgb.max(axis=-1) < 252
-    m = calm(rgb) & unclipped & (L > np.quantile(L[unclipped], 0.97))
-    if m.sum() < 0.002 * m.size:          # paper only as thin streets: drop the calmness test
-        m = unclipped & (L > np.quantile(L[unclipped], 0.97))
-    # stage 2: everything colour-close to that core (ΔE_OK < 0.05) — otherwise only the best-lit
-    # paper counts as paper and the balance comes out too dark
-    core = np.median(lab[m], axis=0)
-    m2 = unclipped & (np.linalg.norm(lab - core, axis=-1) < 0.05)
-    return m2 if m2.sum() > m.sum() else m
+    # selection runs on a lightly smoothed copy: sensor and JPEG noise would otherwise read as
+    # chroma and decide which pixels count as the brightest
+    smooth = cv2.GaussianBlur(rgb.astype(np.float32), (0, 0), 1.0)
+    L, a, b = srgb_to_oklab(smooth.reshape(-1, 3) / 255.0).astype(np.float32).T.reshape(3, *rgb.shape[:2])
+    # stage 1, the core: the brightest calm pixels, with a mild penalty for colour (see the header).
+    # Clipped pixels (255) are not excluded: in a clean scan they are the paper.
+    score = L - CHROMA_PENALTY * np.hypot(a, b)
+    quiet = calm(rgb)
+    m = score >= np.quantile(score, 0.97)
+    if quiet.sum() >= 0.002 * quiet.size:
+        m_quiet = quiet & (score >= np.quantile(score[quiet], 0.97))
+        # unless the calm areas are all clearly darker (paper only as thin streets between fills)
+        if np.median(score[m_quiet]) > np.median(score[m]) - 0.05:
+            m = m_quiet
+    # stage 2: grow to everything of the paper's colour under the local light. Brightness is
+    # compared with the paper next to a pixel, not with the core, and each round the mask spreads a
+    # bit further: paper in the dim corner of a side-lit photo still counts, while a flat tint stays
+    # out, because at its edge it is darker than the paper beside it.
+    for _round in range(30):
+        level, known = _paper_level(L, m)
+        idx = np.flatnonzero(m)[::max(1, int(m.sum()) // 200000)]
+        unit = np.maximum(L.flat[idx], 1e-3)
+        ca, cb = np.median(a.flat[idx] / unit), np.median(b.flat[idx] / unit)   # a, b per unit L
+        # brighter than the paper beside it is no reason to leave the mask: ink only darkens. This
+        # also keeps clipped paper (glare) in the mask while the level sinks to the paper around it.
+        d2 = np.minimum(L - level, 0) ** 2 + (a - ca * level) ** 2 + (b - cb * level) ** 2
+        grown = known & (d2 < (GROW_DELTA_E * np.maximum(level, 0.05)) ** 2)
+        if grown.sum() <= m.sum():
+            break
+        m = grown
+    return m
 
 
 def main() -> None:
@@ -70,27 +120,44 @@ def main() -> None:
     lin = _lin(rgb / 255.0)
 
     if args.paper:
-        x, y, w, h = (int(v) for v in args.paper.split(","))
+        try:
+            x, y, w, h = (int(v) for v in args.paper.split(","))
+        except ValueError:
+            parser.error("--paper takes x,y,w,h in pixels, e.g. --paper 120,80,40,30")
+        if min(x, y) < 0 or min(w, h) <= 0:
+            parser.error("--paper x,y,w,h needs x, y >= 0 and w, h > 0")
         m = np.zeros(rgb.shape[:2], bool); m[y:y + h, x:x + w] = True
+        if not m.any():
+            fail(f"--paper {args.paper} lies outside the image ({rgb.shape[1]} x {rgb.shape[0]} px)")
         source = f"area {args.paper}"
     else:
         m = paper_mask(rgb)
         source = f"automatic ({m.mean()*100:.1f} % of pixels) — check paper-mask.png"
         prev = (rgb * 0.35).astype(np.uint8); prev[m] = (255, 0, 0)
         Image.fromarray(prev).save(os.path.join(args.out, "paper-mask.png"))
+        if not m.any():
+            fail(NO_PAPER)
+        L, C, _h = oklab_to_oklch(srgb_to_oklab(np.median(rgb[m], axis=0) / 255.0))
+        if C > MAX_PAPER_CHROMA or L < MIN_PAPER_L:
+            fail(f"{NO_PAPER} (the best candidate, see paper-mask.png, has L {L:.2f} and chroma "
+                 f"{C:.3f}; paper needs L >= {MIN_PAPER_L} and chroma <= {MAX_PAPER_CHROMA})")
 
     if args.flatten:
         Y = lin.mean(axis=2)
         k = 256 / max(Y.shape)
         Ys = cv2.resize(Y, None, fx=k, fy=k, interpolation=cv2.INTER_AREA)
-        ms = cv2.resize(m.astype(np.float32), None, fx=k, fy=k, interpolation=cv2.INTER_AREA) > 0.5
+        cover = cv2.resize(m.astype(np.float32), None, fx=k, fy=k, interpolation=cv2.INTER_AREA)
+        ms = cover > 0.5 if (cover > 0.5).any() else cover > 0   # paper only as thin streets
         num = cv2.GaussianBlur(np.where(ms, Ys, 0).astype(np.float32), (0, 0), 12)
         den = cv2.GaussianBlur(ms.astype(np.float32), (0, 0), 12) + 1e-6
         field = cv2.resize(num / den, (Y.shape[1], Y.shape[0]), interpolation=cv2.INTER_CUBIC)
-        field = np.clip(field / np.median(field[m]), 0.5, 1.5)
+        field = np.clip(field / max(float(np.median(field[m])), 1e-6), 0.5, 1.5)
         lin = lin / field[..., None]
 
     pap_lin = np.median(lin[m], axis=0)
+    if not np.all(pap_lin > 1e-4):   # a black channel would divide by zero
+        fail(f"the paper reference {oklab_to_hex(srgb_to_oklab(_gamma(pap_lin)))} has no light in one "
+             "channel — set --paper x,y,w,h on clean paper")
     target_lin = _lin(np.array([0.957, 0.957, 0.957])) if args.paper_target == "neutral" else _lin(hex_to_rgb(args.paper_target))
     f = target_lin / pap_lin
     meas = (_gamma(lin * f) * 255).round().astype(np.uint8)

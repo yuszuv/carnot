@@ -1,0 +1,115 @@
+"""Tests for the paper detection in enhance.py. Run: python3 -m unittest discover -s tests
+
+The test images are rendered here (400 x 400): white or gradient-lit paper with a coloured area
+that must not be taken for paper. For a Ruby reader: subprocess.run is Open3.capture3.
+"""
+import importlib.util
+import json
+import os
+import subprocess
+import sys
+import tempfile
+import unittest
+
+import numpy as np
+from PIL import Image
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+SCRIPTS = os.path.join(HERE, "..", "scripts")
+SCRIPT = os.path.join(SCRIPTS, "enhance.py")
+HAS_CV = importlib.util.find_spec("cv2") is not None
+sys.path.insert(0, SCRIPTS)
+from colorspace import srgb_to_oklab  # noqa: E402
+
+if HAS_CV:
+    import enhance  # noqa: E402
+
+SIZE = 400
+
+
+def image(paper, area=None, colour=None, noise=0, seed=1):
+    """paper: RGB triple or an (H, W, 3) array; area: (y0, y1, x0, x1) filled with colour."""
+    img = np.empty((SIZE, SIZE, 3), np.float64)
+    img[:] = paper
+    region = np.zeros((SIZE, SIZE), bool)
+    if area is not None:
+        y0, y1, x0, x1 = area
+        img[y0:y1, x0:x1] = colour
+        region[y0:y1, x0:x1] = True
+    if noise:
+        img += np.random.default_rng(seed).integers(-noise, noise + 1, img.shape)
+    return np.clip(img, 0, 255).round().astype(np.uint8), region
+
+
+def run(*args):
+    return subprocess.run([sys.executable, SCRIPT, *args], capture_output=True, text=True)
+
+
+def oklab(rgb):
+    return srgb_to_oklab(np.asarray(rgb, np.float64) / 255.0)
+
+
+@unittest.skipUnless(HAS_CV, "needs opencv")
+class PaperMaskTest(unittest.TestCase):
+    def test_noisy_white_paper_beats_yellow(self):
+        img, yellow = image((250, 250, 250), (0, SIZE, 0, 160), (240, 220, 120), noise=4)   # 40 % yellow
+        m = enhance.paper_mask(img)
+        self.assertLess(m[yellow].mean(), 0.01)
+        self.assertGreater(m[~yellow].mean(), 0.5)
+
+    def test_pure_255_paper_found(self):
+        img, tint = image((255, 255, 255), (100, 300, 100, 300), (200, 200, 230))
+        m = enhance.paper_mask(img)
+        self.assertGreater(m[~tint].mean(), 0.5)
+        self.assertLess(m[tint].mean(), 0.01)
+
+    def test_gradient_lit_paper_with_flatten(self):
+        # light from the right: paper 205 on the left, 250 on the right; a pale yellow patch on the
+        # dim side is brighter than the paper around it
+        ramp = np.linspace(205, 250, SIZE)[None, :, None].repeat(SIZE, 0).repeat(3, 2)
+        img, yellow = image(ramp, (120, 280, 30, 130), (255, 245, 180), noise=3)
+        m = enhance.paper_mask(img)
+        self.assertLess(m[yellow].mean(), 0.01)
+        dim = np.zeros_like(yellow)
+        dim[:, :SIZE // 4] = True
+        self.assertGreater(m[dim & ~yellow].mean(), 0.5)                # the dim paper is paper too
+        with tempfile.TemporaryDirectory() as tmp:
+            src = os.path.join(tmp, "in.png")
+            Image.fromarray(img).save(src)
+            result = run(src, "--out", tmp, "--flatten")
+            self.assertEqual(result.returncode, 0, result.stderr)
+            meas = np.asarray(Image.open(os.path.join(tmp, "measure.png")).convert("RGB"))
+        left = oklab(np.median(meas[:40, :40].reshape(-1, 3), axis=0))
+        right = oklab(np.median(meas[:40, -40:].reshape(-1, 3), axis=0))
+        self.assertLess(abs(left[0] - right[0]), 0.02)              # flattened: paper is even
+        self.assertGreater(oklab(np.median(meas[yellow], axis=0))[2], 0.05)   # yellow stays yellow
+
+
+@unittest.skipUnless(HAS_CV, "needs opencv")
+class CliTest(unittest.TestCase):
+    def test_cli_white_paper_no_cast(self):
+        img, tint = image((255, 255, 255), (100, 300, 100, 300), (200, 200, 230))
+        with tempfile.TemporaryDirectory() as tmp:
+            src = os.path.join(tmp, "in.png")
+            Image.fromarray(img).save(src)
+            result = run(src, "--out", tmp)
+            self.assertEqual(result.returncode, 0, result.stderr)
+            with open(os.path.join(tmp, "balance.json")) as fh:
+                factors = np.array(json.load(fh)["channel_factors_linear"], np.float64)
+            meas = np.asarray(Image.open(os.path.join(tmp, "measure.png")).convert("RGB"))
+        self.assertTrue(np.all(np.isfinite(factors)), factors)
+        self.assertLess(factors.max() / factors.min() - 1, 0.01, factors)
+        self.assertLess(oklab(np.median(meas[tint], axis=0))[2], -0.02)   # the tint keeps its blue
+
+    def test_cli_no_paper_fails(self):
+        img, _ = image((200, 30, 30))
+        with tempfile.TemporaryDirectory() as tmp:
+            src = os.path.join(tmp, "in.png")
+            Image.fromarray(img).save(src)
+            result = run(src, "--out", tmp)
+        self.assertEqual(result.returncode, 2, result.stdout + result.stderr)
+        self.assertIn("--paper", result.stderr)
+
+
+if __name__ == "__main__":
+    unittest.main()
