@@ -38,9 +38,17 @@ def rotate(rgb: np.ndarray, deg: int) -> np.ndarray:
 
 
 def order(pts) -> np.ndarray:
+    """Sort four corners clockwise (image coordinates, y down), starting at top left.
+
+    Sorted by angle around the centroid, so it holds at any rotation of the sheet (the old
+    min/max of x+y and x-y gave a corner twice for a sheet turned by about 45 degrees). The start
+    is the corner with the smallest x+y; for a diamond two corners tie there, the higher one wins.
+    """
     pts = np.asarray(pts, dtype=np.float32)
-    s, d = pts.sum(1), np.diff(pts, axis=1).ravel()
-    return np.array([pts[np.argmin(s)], pts[np.argmin(d)], pts[np.argmax(s)], pts[np.argmax(d)]], dtype=np.float32)
+    c = pts.mean(0)
+    pts = pts[np.argsort(np.arctan2(pts[:, 1] - c[1], pts[:, 0] - c[0]))]   # y down: clockwise on screen
+    start = np.lexsort((pts[:, 1], pts.sum(1)))[0]                           # last key first: x+y, then y
+    return np.roll(pts, -start, axis=0).astype(np.float32)
 
 
 def grid(rgb: np.ndarray, target: str, step: int = None) -> None:
@@ -98,6 +106,8 @@ def main() -> None:
     parser.add_argument("--mm", help="true size of the quadrilateral, WxH in mm, e.g. 297x210")
     parser.add_argument("--px-per-mm", type=float)
     args = parser.parse_args()
+    if args.px_per_mm and not args.mm:
+        parser.error("--px-per-mm needs --mm (the true size of the quadrilateral)")
     os.makedirs(args.out, exist_ok=True)
     name = args.name or os.path.splitext(os.path.basename(args.image))[0]
     rgb = rotate(load(args.image), args.rotate)
