@@ -21,8 +21,10 @@ Repo so eine Datei hat, statt nur ins Projektgedächtnis oder ins Archiv.
 
 ## 2026-12-05 Kopien im Claude-Account mit carnot abgleichen
 Skills liegen teils auch als Kopie im Claude-Account, mit abweichenden Versionen. Nach dem Einzug
-je Skill prüfen, welche Fassung gilt, und die Kopien angleichen. Für `geodaten-quellen` und
-`imhof` siehe den Eintrag vom 2026-12-06.
+je Skill prüfen, welche Fassung gilt, und die Kopie im Account löschen. Für `geodaten-quellen`
+und `imhof` erledigt (2026-12-06). Statt neue Kopien hochzuladen, kann claude.ai `carnot` als
+Marketplace einbinden (Customize → Plugins → Add marketplace); in Claude Code kommt `feld` weiter
+über den GitHub-Marketplace, nicht zusätzlich über den Account, sonst triggert alles doppelt.
 
 ## 2026-12-05 `wfs_to_gpkg.sh`: `-b` filtert nur
 Die Option `-b` setzt nur einen Filter und schneidet nicht auf die Box zu. Features, die die Box
@@ -76,11 +78,6 @@ der Referenz vertauscht ist.
 ## 2026-12-05 INSPIRE-Hinweis und LANIS sind doppelt gepflegt
 Beide stehen an mehr als einer Stelle der Referenzen und können auseinanderlaufen. An einer
 Stelle führen und sonst darauf verweisen.
-
-## 2026-12-06 Account-Kopien ersetzen oder löschen (claude.ai)
-Die Kopien `distill-map-style` (der Vorläufer von `imhof`) und `geodaten-quellen` im Claude-Account
-müssen von Hand auf claude.ai ersetzt oder gelöscht werden, außerhalb des Repos. Solange sie dort
-liegen, triggern sie neben `feld:imhof` und `feld:geodaten-quellen` auf dieselben Anfragen.
 
 ## 2026-12-06 `imhof`: `enhance.py` hält schwache Füllungen unter Schräglicht für Papier
 Unter stark gekrümmtem Licht können Füllungen, die weniger als etwa 5 % dunkler als das Papier
