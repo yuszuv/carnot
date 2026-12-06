@@ -32,8 +32,12 @@ OKLCH chroma > 0.12), enhance.py writes paper-mask.png, stops with exit code 2 a
            Right for modern prints on white paper. Without a white reference in the photo this is
            an ASSUMPTION and must be recorded as one.
   #rrggbb  pull the paper to this tone. Only with evidence (grey card, calibrated scan, literature).
---flatten  divides out large-scale brightness gradients (light fall-off, shadows) measured on paper.
+--flatten  divides out gradual, large-scale brightness gradients (light fall-off) measured on paper.
            Far from any paper (inside a large fill) the light of the nearest paper is carried over.
+           Limits: hard shadows and fold panels are NOT flattened (re-shoot, or set --paper and
+           measure away from them). Under strongly curved light (a lamp close to the sheet, strong
+           vignetting) a fill less than ~5 % darker than the paper may be taken for paper — check
+           paper-mask.png and set --paper.
 
 Also writes balance.json with paper before/after and the per-channel factors — that belongs to the
 evidence of every measured colour.

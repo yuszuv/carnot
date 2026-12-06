@@ -78,7 +78,7 @@ Gentium · Noto Sans Mono · BetecknaGS (cartographic).
 - smallest objects drawn per map field (mm on the sheet) → generalisation threshold (e.g. 0.3 mm).
 - what disappears at smaller scales, what is merged (block mass instead of buildings)?
 - minimum sizes: stroke, point symbol, type.
-- **screen translation**: print mm × 3.78 = px at 96 dpi, but symbols under 2 mm need their own larger screen step. Both values go into `tokens.json`.
+- **screen translation**: not mechanically mm × 3.78 (px at 96 dpi); a screen size is its own decision, and symbols under 2 mm need a larger screen step (`references/tokens-format.md`, *Units*). Both values go into `tokens.json`.
 
 ## 7 · What is missing
 

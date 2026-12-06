@@ -6,7 +6,7 @@ a source yields and which status its values get.
 | Source | yields | colour status | size status | way in |
 |---|---|---|---|---|
 | **Phone photo** of a printed map | everything, but noisy | `measured` after white balance, with an assumption about the paper | `measured` if the sheet size is known, else relative | `image-prep.md` |
-| **Scan / digitised copy** (IIIF, PDF, JPEG) | clean colour and line; scan calibration often unknown | `measured (digitised copy, calibration unknown)` | `measured` via dpi or scale bar | as photo, from `enhance.py` on |
+| **Scan / digitised copy** (IIIF, PDF, JPEG) | clean colour and line; scan calibration often unknown | `measured`; evidence: “digitised copy, calibration unknown” | `measured` via dpi or scale bar | as photo, from `enhance.py` on |
 | **Vector style** (QML, SLD, MapLibre/Mapbox style JSON, basemap.de style, CartoCSS) | exact values, classes, zoom levels | `adopted` | `adopted` (mind the unit: px vs mm) | read values, do not measure |
 | **Official symbol catalogue** (ATKIS-SK DTK10/25/50/100, ALKIS-SK, PlanzV) | binding classes, symbols, sizes | `adopted` | `adopted` | read the catalogue; **the foreign catalogue wins** |
 | **Data first** (OSM, CLC, ATKIS Basis-DLM, DEM) | classes, no design | – | – | class list → one symbol per class (`derived`) |

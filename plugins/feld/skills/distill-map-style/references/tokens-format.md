@@ -119,8 +119,14 @@ When the style is distilled from a source, `tokens.json` has two parts:
   the tailoring answers. A kept tone may alias the source (`"$value": "{source.palette.violet}"`).
 
 The root extension holds `tailoring` (`brief` + `decisions`, see `references/tailoring.md`); every
-element under `source` needs a decision, which `build_tokens.py --check` enforces. A style without a
-source (data first, or a foreign style adopted 1:1) has no `source` group and no tailoring.
+element under `source` needs a decision, which `build_tokens.py --check` enforces. A data-first
+style has no `source` group, so there is no coverage check; the brief is still recorded and the class
+merge agreed (`tailoring`). A foreign style adopted 1:1 does have a `source` group (status
+`adopted`, evidence file + layer) and is tailored as usual.
+
+`de.sternprodukt` is a reverse-domain key for the skill's own `$extensions`; the scripts read exactly
+this key, so keep it as is. `tests/fixtures/tailored.json` is a complete example (source group,
+design system with stroke steps and symbol aliases, tailoring decisions).
 
 ## Steps: few named sizes, referred to by alias
 

@@ -39,5 +39,5 @@ python3 $S/match_colors.py tokens.json --out 07-build --source [--library <their
 | candidate only | keep `measured`; mention the candidate in the evidence | |
 | neutral match (paper, grey) | ignore unless the context is paint or signage | |
 
-The measured value always stays in `source`; adopting a standard is an `adapt` decision.
+The measured value always stays in `source`; adopting a standard is an `adapt` decision whose design value has status `adopted` (`references/tailoring.md`).
 RAL, Pantone, HKS and NCS are trademarks; bundled RAL values are screen approximations (`data/README.md`).

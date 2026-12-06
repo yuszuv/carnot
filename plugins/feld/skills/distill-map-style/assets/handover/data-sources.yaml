@@ -7,7 +7,8 @@
 # - crs is the CRS of the prepared file; the project CRS is set once under `project`.
 # - classes: every data value maps to exactly one symbol path from tokens.json; `else` names the
 #   visible catch-all class for missing or unknown values.
-# - raster resampling follows the data type: categories → nearest/mode, continuous → bilinear/cubic.
+# - resampling: required per layer. Raster layers follow the data type: categories → nearest or
+#   mode, continuous → bilinear or cubic. Vector layers say `none`.
 
 project:
   name: <map name>
@@ -22,6 +23,7 @@ layers:
     attribution: <exact credit line>
     format: <GeoPackage | GeoJSON | GeoTIFF>
     crs: EPSG:25833
+    resampling: <nearest | mode | bilinear | cubic | none>   # none for vector layers
     fetch: |
       <shell commands that write data/raw/…>
     prepare: |

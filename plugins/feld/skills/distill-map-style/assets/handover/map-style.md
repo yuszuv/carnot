@@ -15,7 +15,8 @@ The design system's single source is `design/tokens.json` (DTCG 2025.10). Everyt
 `design/build/` is generated from it — never edit those files.
 
 - Change a colour, size or font only in `design/tokens.json`, then rebuild:
-  `python3 <skill>/scripts/build_tokens.py design/tokens.json --out design/build --check`.
+  `python3 tools/build_tokens.py design/tokens.json --out design/build --check`
+  (the script was copied into `tools/` with the handover).
   The check must stay green.
 - Colours only through roles (`role.map.*`, `role.text.*`). No hex, rgb() or colour names in .qml,
   .qgs, style.json or .typ — use the QGIS symbols from `design/build/qgis-symbols.xml`, the

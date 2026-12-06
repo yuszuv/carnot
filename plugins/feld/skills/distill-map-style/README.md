@@ -39,14 +39,16 @@ Claude works through the stages and asks you in rounds in between. What you get:
 |---|---|
 | `tokens.json` (DTCG) — the single source: what the source has, what you chose, every decision | work folder, later `project/tools/` |
 | QGIS style library, `.gpl` palette, MapLibre colour table, Typst tokens, report | `07-build/` |
-| reference board: the source with every measurement located | `07-build/reference-board.jpg` |
-| Design System: artifact (type *Design System* in the app, one page in Claude Code) or local `project/` | claude.ai / work folder |
+| reference board: the source with every measurement located | `07-build/reference-board.jpg` (copy it to `<dir>/project/assets/` before `build_specimens.py --board assets/reference-board.jpg`) |
+| Design System: artifact (type *Design System*, which only some Claude environments offer; elsewhere one self-contained `project/preview.html` page, or `project/` stays local) | claude.ai / work folder |
 | handover: Claude Code kickoff + config, Claude Design brief, Figma import notes | `project/tools/handover/` and the last reply |
 
 ## Benchmark
 
 Headless runs with Claude Code, from an empty folder under `${TMPDIR:-/tmp}/dms-bench/`, scripted answers,
-nothing published:
+nothing published. The benchmark uses six photos of a Neuruppin town-map leaflet. That leaflet is a
+protected work, so the photos are **not part of this skill**: take your own photos of a town-map
+leaflet and point `$DMS_PHOTOS` (or `-p`) at the folder; there is no default path.
 
 ```bash
 make bench ARGS="-p \"$DMS_PHOTOS\""          # folder with your photos
@@ -69,7 +71,7 @@ Raise the plugin version before you benchmark a change worth comparing, so the s
 Cheapest first:
 
 1. `make test` after every script change.
-2. `make synthetic` after changing an image script.
+2. `make synthetic` after changing an image script. The synthetic photos (`evals/synthetic-phone-photos/files/`) are rendered from a drawn map fragment: geometry and labels are invented; only the style imitates a town-map leaflet.
 3. Scenario evals (`evals/*/`) with skill-creator after changing `SKILL.md` or a reference — each a
    prompt in your voice, files, and graders; ideally with and without the skill (a RED run
    shows what goes wrong without it, a GREEN run that the skill fixes it).
@@ -116,7 +118,7 @@ classDiagram
       assumptions[]
     }
     class Tailoring {
-      brief: purpose, media, audience, extent, data
+      brief: purpose, media, audience, extent, data, handover
       decisions[]
     }
     class Decision {

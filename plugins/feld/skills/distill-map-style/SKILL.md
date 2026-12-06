@@ -26,9 +26,20 @@ Work folder with numbered stages, so you can go back:
 
     work/<project>/raw  01-inventory  02-rectified  03-mosaic  04-prepared  05-colors  06-measurements  07-build
 
-Scripts in `scripts/` (Python 3, numpy, OpenCV ≥ 4.4 with SIFT, Pillow, scikit-learn, scikit-image);
-each explains itself with `--help`. They keep to plain idioms; `references/reading-python.md`
-explains the numpy parts for a Ruby reader. Set up a task list: the stages below are its items.
+Scripts in `scripts/` (Python 3); each explains itself with `--help`. Prerequisites differ by
+script, so vector and data-first sources need no OpenCV:
+
+| scripts | needs |
+|---|---|
+| `build_tokens.py`, `steps.py`, `match_colors.py`, `build_specimens.py` | numpy |
+| `reference_board.py` | Pillow |
+| `inventory.py`, `rectify.py`, `mosaic.py`, `enhance.py`, `measure.py` | numpy, Pillow, OpenCV ≥ 4.4 with SIFT |
+| `colors.py` | the same, plus scikit-learn |
+| `measure.py stroke` | the same, plus scikit-image |
+
+`make deps` checks numpy and Pillow, `make deps-images` the photo-stage packages (see *Where this
+runs*). The scripts keep to plain idioms; `references/reading-python.md` explains the numpy parts
+for readers new to Python (with Ruby equivalents). Set up a task list: the stages below are its items.
 
 ### 0 · Settle before computing
 
@@ -138,6 +149,7 @@ skill runs (see *Where this runs*). README order, specimens, rights and QGIS cra
 `references/outputs.md`.
 
 ```bash
+mkdir -p <dir>/project/assets && cp 07-build/reference-board.jpg <dir>/project/assets/   # only if the rights round allowed the board
 python3 $S/build_specimens.py tokens.json --out <dir>/project [--board assets/reference-board.jpg]
 # after the hand-written components exist, once more with:  --single-page <dir>/project/preview.html
 ```
@@ -157,21 +169,23 @@ Look at the specimens before calling it done.
 ### 7 · Handover: where the work goes next
 
 The brief names the target(s); `references/handover.md` says what each gets. Usually:
-- **Claude Code** builds the map — kickoff prompt for a fresh session, `data-sources.yaml` (every
+- **Claude Code** builds the map — `claude-code-kickoff.md` (the prompt for a fresh session), `data-sources.yaml` (every
   layer with source, licence, attribution, CRS, fetch/prepare commands, class → symbol; look sources
   up with geodaten-quellen), `.claude/rules/map-style.md`.
 - **Claude Design** — a brief for `/design` (Claude Code) or a Design artifact (app).
 - **Figma** — `tokens.json` plus the import rules (no `source`, count check, units).
 - **An existing project** — merge into its `tokens.json`.
 
-Templates in `assets/handover/`. Fill every slot, then check:
+Templates in `assets/handover/`; the filled files go to `project/tools/handover/`
+(`claude-code-kickoff.md`, `data-sources.yaml`, `map-style.md`, `claude-design-brief.md`, `figma.md`).
+Fill every slot, then check:
 
 ```bash
-grep -nE '<[^>]*$|^[^<]*>|<[^>]+>' <handover files>
+grep -nE '<[^>]*$|^[^<]*>|<[^>]+>' project/tools/handover/*
 ```
 
 Hand over in this order: decisions and assumptions → what the checks found → one copyable block per
-target → the files (also under `project/tools/handover/`). Close with which values are measured,
+target → the files (`project/tools/handover/`). Close with which values are measured,
 which assumed, and what to photograph or measure next to turn assumptions into measurements.
 
 ## Where this runs
@@ -189,7 +203,7 @@ which assumed, and what to photograph or measure next to turn assumptions into m
 
 - **Vector style** (QML, SLD, MapLibre JSON): read values into `source` with status `adopted` (evidence = file + layer); stages 1–2 are skipped; tailoring as usual.
 - **Official catalogue** (ATKIS, ALKIS, PlanzV): the foreign catalogue wins — tailoring only touches frame, type, paper and the legend scaffold.
-- **Data first** (OSM, CLC, DEM): no `source` group. Class list → merge (≤ 7 area classes per sheet, a visible catch-all) → one symbol per class → status `derived`. The tailoring round still runs for the brief and the class merge. Resampling by data type (`references/sources.md`).
+- **Data first** (OSM, CLC, DEM): no `source` group. Class list → merge (≤ 7 area classes per sheet, a visible catch-all) → one symbol per class → status `derived`. The tailoring round still takes the brief and agrees the class merge with the user; with no `source` there is no coverage check. Resampling by data type (`references/sources.md`).
 - **Mixed** (look from a source, content from data): distil, then map the data classes onto roles in the tailoring round; classes without a source symbol get an `add`.
 
 ## Conventions
@@ -208,7 +222,7 @@ line, run rules, the scripted answer sheet, the report format. The skill's versi
 ## Tests
 
 - `make test` — unit tests (token checks, tailoring coverage, steps, colour matching).
-- `make synthetic` — stages 1–2 on the synthetic phone photos against the known truth (buildings #918eaa, courtyards #d0cede, solid #3c3955 within ΔE_OK 0.03). Run it after changing an image script.
+- `make synthetic` — stages 1–2 on the synthetic phone photos against the known truth (buildings #918eaa, courtyards #d0cede, water #aba7af within ΔE_OK 0.03, solid #3c3955 within 0.04). Run it after changing an image script.
 - `evals/`: scenario cases (synthetic photos, a MapLibre style as source, data first with CLC) and the Neuruppin benchmark (`bench/bench.sh`, log in `runs-<name>.tsv` next to the runs).
 
 ## References

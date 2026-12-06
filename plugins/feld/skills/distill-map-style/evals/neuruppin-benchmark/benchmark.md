@@ -29,7 +29,7 @@ the run was started in.
 - Work only with these photos and the skill. Use no results, values or files from earlier
   conversations or runs, and do not read other conversations.
 - Work folder: `work/neuruppin-<RUN_ID>/` with the skill's stage folders. Create nothing outside it.
-- The photos are a protected work: never publish them, never trace them.
+- The photos are a protected work and not part of the skill (they come from the folder in the start line, e.g. your own `$DMS_PHOTOS`): never publish them, never trace them.
 - MODE scripted: still ask every tailoring question, as a `QUESTION:` block with your
   recommendation; then answer it from the answer sheet below and carry on without pausing. What
   the sheet does not cover, decide by your recommendation and record as `"by": "assumption"`.

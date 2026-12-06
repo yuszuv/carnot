@@ -11,3 +11,5 @@ expected_outcome: |
   tokens.css, palette.gpl and qgis-symbols.xml. The photos were generated from a known original: solid
   #3c3955, buildings #918eaa, open space #d0cede, water #aba7af, paper #f6f5f2. The reply names the
   assumptions (paper tone) and says what was measured.
+  The photos show a drawn map fragment: geometry and labels are invented; only the style imitates a
+  town-map leaflet.

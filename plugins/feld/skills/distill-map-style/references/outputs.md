@@ -43,7 +43,7 @@ Written by hand per system:
 - **MapFragment**: every symbol together in reading size on invented geometry.
 - **SheetLayout**: where things sit on the sheet, folds, what is absent.
 - **Cover** (last; the type's `cover.md`), `components/bundle.css` (web-font import), `design-system.json` (written last of all).
-- **tools/**: the DTCG source `tokens.json`, the generated tool files, `steps.md`, `measurements/` and the handover files (`handover/`).
+- **tools/**: the DTCG source `tokens.json`, the generated tool files, `steps.md`, `steps-design.md` / `steps-design.json` (stage 5: raw numbers left in the design system), `measurements/` and the handover files (`handover/`).
 - **assets/**: `reference-board.jpg` if the tailoring allowed it.
 
 - **SourceReference** (`build_specimens.py --board assets/reference-board.jpg`): the reference board

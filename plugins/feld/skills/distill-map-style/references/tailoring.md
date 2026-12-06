@@ -7,7 +7,7 @@ step between, done **with the user**, as a questionnaire in rounds. Claude draft
 
 ## Where it sits
 
-    3 tokens (source)  →  4 tailoring  →  5 tokens (design system) + build  →  6 artifact  →  7 kickoff
+    3 tokens (source)  →  4 tailoring  →  5 tokens (design system) + build  →  6 artifact  →  7 handover
 
 Stage 3 writes the source into `tokens.json` under the group `source` (palette, sizes, type, symbols —
 measured, derived, adopted; never touched again). Stage 4 asks. Stage 5 writes the design system
@@ -77,12 +77,13 @@ Prepare, then ask — never ask about values the user cannot see.
 ```
 
 - `keep` — the design value is the source value (alias `{source.palette.violet}` or identical).
-- `adapt` — the design value grows out of the source element but differs (put on a step, recoloured, renamed). Its status is `derived`, its evidence names the source path and the rule ("step size.symbol.l, median of source.size.poi.diameter 5.1 mm …").
+- `adapt` — the design value grows out of the source element but differs (put on a step, recoloured, renamed). Its status is `derived` — or `adopted` when it takes over a defined standard (the publisher's manual, a library colour; `references/colour-standards.md`) — and its evidence names the source path and the rule ("step size.symbol.l, median of source.size.poi.diameter 5.1 mm …").
 - `drop` — the source element has no counterpart; no `to`.
 - `add` — new in the design system, no `from`.
 - `by` — `user` (answered in a round) or `assumption` (Claude decided; confirm later).
 
 `build_tokens.py --check` fails if a source element has no decision, a decision names a path that
 does not exist, or a field is malformed. The report shows the decision table and lists every
-assumption. Without a `source` group (data-first styles) there is nothing to tailor and the check
-is skipped.
+assumption. Without a `source` group (data-first styles) there is no coverage check: the brief is
+still recorded in `tailoring.brief` and the class merge is agreed with the user (rounds 1 and 5), but
+no decision per source element is required.
