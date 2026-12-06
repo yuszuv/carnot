@@ -14,12 +14,14 @@ Paper reference: without --paper the paper is found automatically and paper-mask
 LOOK at it. The core is the brightest calm area (ink only darkens paper), with a mild penalty for
 colour so that a pale fill lying in brighter light than the paper loses. Clipped pixels (glare, a
 white scanner lid, overexposure) have lost their colour and are left out — unless pure clipped
-white is the sheet of a clean scan: it has print (ink) right next to it and no bright halo around
-it, as glare has. From the core the mask grows step by step to everything of the paper's colour that
+white is the sheet of a clean scan: it encloses print (lines with white on both sides) and has no
+bright halo around it, as glare has. From the core the mask grows step by step to everything of the paper's colour that
 is as bright as the paper found next to it (the light is followed as a local gradient), so unevenly
 lit paper stays paper and a pale fill stays out. Paper beyond a band the growth cannot cross (a
-river, a hatched strip) is re-seeded where its colour and brightness match a light plane fitted to
-the paper found so far.
+river, a hatched strip) is re-seeded: the local light of the nearest paper is carried across the
+band, and a seed must have the paper's colour and be no darker than that light predicts (brighter
+is fine). When in doubt a region stays out — missing paper shows in paper-mask.png, a fill taken
+for paper would silently shift every colour.
 Chroma never picks the paper on its own: under tungsten light the paper is the yellow thing while a
 printing ink can look grey. If the mask sits on courtyards, tint areas or the wall behind the sheet,
 set --paper by hand. If the best candidate is too dark or too colourful to be paper (L < 0.6 or
@@ -60,9 +62,9 @@ REACH = 0.03              # share of the long side: how far from found paper its
 GROW_ROUNDS = 300
 ANCHOR = 0.5              # share of the tolerances within which a new pixel is sure paper
 RESEED_ROUNDS = 5         # re-seeding beyond barriers the growth cannot cross
-RESEED_FIT = 0.015        # only when a plane fits the sure paper's L this well (relative rms)
+SEED_REACH = 0.12         # share of the long side: how far the light is carried across a band
 HALO = 0.02               # clipped white ringed by pixels this much brighter than the paper is glare
-INK_NEAR_WHITE = 0.005    # ink next to clipped white, per white pixel, that marks it as printed paper
+INK_NEAR_WHITE = 0.005    # print enclosed by clipped white, per white pixel, that marks it as paper
 MIN_PAPER_L = 0.6
 NO_PAPER = "no paper found — set --paper x,y,w,h"
 
@@ -78,15 +80,13 @@ def calm(rgb: np.ndarray, sigma: float = 3, threshold: float = 6.0) -> np.ndarra
     return grad < threshold * 4
 
 
-def _paper_level(L: np.ndarray, m: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
-    """The paper's brightness at every pixel, extrapolated from the mask pixels around it: a plane
-    fitted to their L with Gaussian weights (computed at 256 px), so a light gradient is followed
-    rather than averaged over. Returns (level, near); near is True within REACH of the mask, the
-    only place where that level is trusted."""
+def _plane(L: np.ndarray, m: np.ndarray) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+    """A plane fitted about every pixel to the L of the mask pixels around it, with Gaussian
+    weights, at 256 px. Returns (coef, s0, cover) at 256 px: coef[..., 0] is the paper level at the
+    pixel, coef[..., 1:] its slope per (small) pixel in x and y; s0 is the weight of mask nearby."""
     h, w = L.shape
     k = min(1.0, 256 / max(h, w))
     small = lambda a: cv2.resize(a.astype(np.float32), None, fx=k, fy=k, interpolation=cv2.INTER_AREA)  # noqa: E731
-    big = lambda a: cv2.resize(a, (w, h), interpolation=cv2.INTER_LINEAR)  # noqa: E731
     cover, lsum = small(m), small(np.where(m, L, 0))
     sh, sw = cover.shape
     x = np.broadcast_to(np.arange(sw, dtype=np.float32)[None, :], (sh, sw))
@@ -104,12 +104,25 @@ def _paper_level(L: np.ndarray, m: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
     ridge = 0.05 * LEVEL_SIGMA ** 2 * s0 + 1e-9        # keeps the slope tame where the mask is a line
     A = np.stack([np.stack([s0 + 1e-12, su, sv], -1), np.stack([su, suu + ridge, suv], -1),
                   np.stack([sv, suv, svv + ridge], -1)], -2)
-    level = np.linalg.solve(A, np.stack([sl, sul, svl], -1)[..., None])[..., 0, 0]
-    flat = sl / np.maximum(s0, 1e-12)
-    level = np.clip(np.where(np.isfinite(level), level, flat), 0, 1)
+    coef = np.linalg.solve(A, np.stack([sl, sul, svl], -1)[..., None])[..., 0]
+    bad = ~np.isfinite(coef).all(-1)
+    coef[bad] = 0
+    coef[..., 0][bad] = (sl / np.maximum(s0, 1e-12))[bad]
+    coef[..., 0] = np.clip(coef[..., 0], 0, 1)
+    return coef, s0, cover
+
+
+def _paper_level(L: np.ndarray, m: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+    """The paper's brightness at every pixel, extrapolated from the mask pixels around it (a local
+    plane, see _plane), so a light gradient is followed rather than averaged over. Returns
+    (level, near); near is True within REACH of the mask, the only place where that level is
+    trusted."""
+    h, w = L.shape
+    coef, s0, cover = _plane(L, m)
     dist = cv2.distanceTransform((cover == 0).astype(np.uint8), cv2.DIST_L2, 3)
-    near = (dist <= REACH * max(sh, sw)) & (s0 > 1e-6)
-    return big(level.astype(np.float32)), big(near.astype(np.float32)) > 0.5
+    near = (dist <= REACH * max(cover.shape)) & (s0 > 1e-6)
+    big = lambda a: cv2.resize(a.astype(np.float32), (w, h), interpolation=cv2.INTER_LINEAR)  # noqa: E731
+    return big(coef[..., 0]), big(near) > 0.5
 
 
 def _core(score: np.ndarray, quiet: np.ndarray, pool: np.ndarray) -> np.ndarray:
@@ -162,33 +175,36 @@ def _grow(L: np.ndarray, a: np.ndarray, b: np.ndarray, m: np.ndarray, anchor: np
 
 def _reseed(L: np.ndarray, a: np.ndarray, b: np.ndarray, quiet: np.ndarray, m: np.ndarray,
             anchor: np.ndarray, allowed: np.ndarray) -> np.ndarray:
-    """Seeds for paper the growth could not reach (beyond a river or a hatched band wider than
-    REACH): calm areas away from the mask with the paper's colour and the paper's brightness as a
-    plane fitted to the sure paper predicts it there. Only when that plane fits the paper found so
-    far (smooth light); a pale fill is darker than the predicted paper and gets no seed."""
+    """Seeds for paper the growth could not reach, beyond a river or a hatched band wider than
+    REACH. The light is carried across the band: the local plane of the nearest sure paper,
+    extrapolated no farther than SEED_REACH. A seed has the paper's colour and is at most a little
+    darker than that prediction — brighter is fine, so paper under light that falls ever more
+    gently (a lamp beside the sheet) is found, while a pale fill, darker than the paper under the
+    same light, gets no seed. Where in doubt, the paper stays out of the mask."""
     h, w = L.shape
-    ys, xs = np.nonzero(anchor)
-    step = max(1, ys.size // 50000)
-    ys, xs = ys[::step], xs[::step]
-    s = float(max(h, w))
-    coef = np.linalg.lstsq(np.stack([np.ones(ys.size), xs / s, ys / s], 1), L[ys, xs].astype(np.float64), rcond=None)[0]
-    fit = coef[0] + coef[1] * xs / s + coef[2] * ys / s
-    if np.sqrt(np.mean(((L[ys, xs] - fit) / np.maximum(fit, 0.05)) ** 2)) > RESEED_FIT:
-        return np.zeros_like(m)
-    pred = np.maximum((coef[0] + coef[1] * np.arange(w)[None, :] / s + coef[2] * np.arange(h)[:, None] / s)
-                      .astype(np.float32), 0.05)
-    k = min(1.0, 256 / max(h, w))
-    cover = cv2.resize(m.astype(np.float32), None, fx=k, fy=k, interpolation=cv2.INTER_AREA)
-    dist = cv2.distanceTransform((cover == 0).astype(np.uint8), cv2.DIST_L2, 3)
-    far = cv2.resize((dist > REACH * max(cover.shape)).astype(np.float32), (w, h), interpolation=cv2.INTER_LINEAR) > 0.5
+    coef, _s0, cover = _plane(L, anchor)
+    sure = cover > 0.5 if (cover > 0.5).any() else cover > 0
+    _d, labels = cv2.distanceTransformWithLabels((~sure).astype(np.uint8), cv2.DIST_L2, 5,
+                                                 labelType=cv2.DIST_LABEL_PIXEL)
+    sh, sw = cover.shape
+    y, x = np.mgrid[0:sh, 0:sw].astype(np.float32)
+    lut = np.zeros((labels.max() + 1, 5), np.float32)       # per nearest sure pixel: level, slope, x, y
+    lut[labels[sure]] = np.column_stack([coef[sure], x[sure], y[sure]])
+    near = lut[labels]
+    pred = near[..., 0] + near[..., 1] * (x - near[..., 3]) + near[..., 2] * (y - near[..., 4])
+    pred = np.maximum(cv2.resize(pred, (w, h), interpolation=cv2.INTER_LINEAR), 0.05)
+    front = cv2.resize(m.astype(np.float32), (sw, sh), interpolation=cv2.INTER_AREA)
+    dist = cv2.distanceTransform((front == 0).astype(np.uint8), cv2.DIST_L2, 3) / max(sh, sw)
+    ring = cv2.resize(((dist > REACH) & (dist <= SEED_REACH)).astype(np.float32), (w, h),
+                      interpolation=cv2.INTER_LINEAR) > 0.5
     ca, cb = _paper_colour(L, a, b, anchor)
-    rel = (L - pred) / (GROW_DARKER * pred)
+    dark = (L - pred) / (GROW_DARKER * pred)
     off = np.hypot(a - ca * pred, b - cb * pred) / (GROW_CHROMA * pred)
-    cand = far & allowed & quiet & (rel > -ANCHOR) & (rel < 1) & (off < ANCHOR)
-    n, labels, stats, _c = cv2.connectedComponentsWithStats(cand.astype(np.uint8), connectivity=8)
+    cand = ring & ~m & allowed & quiet & (dark > -ANCHOR) & (off < ANCHOR)
+    _n, comp, stats, _c = cv2.connectedComponentsWithStats(cand.astype(np.uint8), connectivity=8)
     big = np.flatnonzero(stats[:, cv2.CC_STAT_AREA] >= max(100, 0.0005 * m.size))
     big = big[big > 0]
-    return np.isin(labels, big) if big.size else np.zeros_like(m)
+    return np.isin(comp, big) if big.size else np.zeros_like(m)
 
 
 def _find(L: np.ndarray, a: np.ndarray, b: np.ndarray, score: np.ndarray, quiet: np.ndarray,
@@ -206,13 +222,16 @@ def _find(L: np.ndarray, a: np.ndarray, b: np.ndarray, score: np.ndarray, quiet:
 
 def _white_is_paper(L: np.ndarray, white: np.ndarray, m: np.ndarray) -> bool:
     """Is the clipped white the sheet itself (a clean scan) rather than glare or a scanner lid?
-    Glare is ringed by a halo brighter than the paper found without it. Printed paper has ink right
-    next to the white; a lid has none. Only without either sign does the larger area decide."""
+    Glare is ringed by a halo brighter than the paper found without it. Printed paper has print
+    enclosed by the white — lines, black or coloured, with white on both sides; a lid has none, and
+    the sheet beside a lid is white on one side only. Only without either sign does the larger area
+    decide."""
     ring = (cv2.dilate(white.astype(np.uint8), np.ones((31, 31), np.uint8)).astype(bool)
             & ~cv2.dilate(white.astype(np.uint8), np.ones((9, 9), np.uint8)).astype(bool) & (L >= 0.6))
     if ring.any() and m.any() and np.median(L[ring]) > (1 + HALO) * np.median(L[m]):
         return False
-    ink = (L < 0.6) & cv2.dilate(white.astype(np.uint8), np.ones((7, 7), np.uint8)).astype(bool)
+    enclosed = cv2.morphologyEx(white.astype(np.uint8), cv2.MORPH_CLOSE, np.ones((11, 11), np.uint8)).astype(bool)
+    ink = (L < 0.85) & ~white & enclosed
     return ink.sum() >= INK_NEAR_WHITE * white.sum() or white.sum() > m.sum()
 
 

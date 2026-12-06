@@ -101,33 +101,64 @@ class PaperMaskTest(unittest.TestCase):
                 self.assertLess(m[region & ~ink].mean(), 0.01)
                 self.assertGreater(m[~region & ~ink].mean(), 0.5)
 
-    def test_side_lit_paper_beyond_a_river(self):
-        # light 0.6 -> 1 from left to right and a river 5 % wide across the whole sheet: the dim
-        # paper on its far side is still paper, the river is not
-        light = np.linspace(0.6, 1.0, SIZE)[None, :, None]
+    @staticmethod
+    def lights():
+        """Light falling from right to left: a plane, a lamp beside the sheet (inverse square, at
+        1.5 and 2.5 sheet widths) and a plane with strong vignetting."""
+        yy, xx = np.mgrid[0:SIZE, 0:SIZE] / SIZE
+        plane = np.linspace(0.6, 1.0, SIZE)[None, :].repeat(SIZE, 0)
+        out = {"plane": plane, "vignette 0.2": plane * (1 - 0.2 * ((yy - 0.5) ** 2 + (xx - 0.5) ** 2) / 0.5)}
+        for d in (1.5, 2.5):
+            lamp = 1 / ((xx - 1 - d) ** 2 + (yy - 0.5) ** 2)
+            out[f"lamp {d}"] = lamp / lamp.max()
+        return out
+
+    @staticmethod
+    def river_scene(light, fill_area, fill):
+        # white paper, ink lines every 40 px, a river 5 % wide across the whole sheet at x 150-170
         ink = np.zeros((SIZE, SIZE), bool)
         ink[20::40] = ink[21::40] = True
         ink[:, 20::40] = ink[:, 21::40] = True
-        img, river = image((246, 245, 242), (0, SIZE, 150, 170), (170, 200, 230))
-        img = img * light
+        img, region = image((246, 245, 242), fill_area, fill)
+        river = np.zeros_like(region)
+        river[:, 150:170] = True
+        img[river] = (170, 200, 230)
+        img = img * light[..., None]
         img[ink] = (40, 40, 40)
         img = np.clip(img + np.random.default_rng(5).normal(0, 3, img.shape), 0, 255).astype(np.uint8)
-        m = enhance.paper_mask(img)
-        dim = np.zeros_like(river)
-        dim[:, :150] = True
-        self.assertGreater(m[dim & ~ink].mean(), 0.5)
-        self.assertLess(m[river & ~ink].mean(), 0.01)
+        return enhance.paper_mask(img), region, river, ink
+
+    def test_side_lit_paper_beyond_a_river(self):
+        # the dim paper beyond the river is still paper; the river and a pale grey fill on the dim
+        # side are not, however the light falls
+        for name, light in self.lights().items():
+            with self.subTest(light=name):
+                m, fill, river, ink = self.river_scene(light, (100, 300, 40, 110), (225, 225, 225))
+                dim = ~fill & ~ink
+                dim[:, 150:] = False
+                self.assertGreater(m[dim].mean(), 0.5)
+                self.assertLess(m[fill & ~ink].mean(), 0.01)
+                self.assertLess(m[river & ~ink].mean(), 0.01)
+
+    def test_grey_fill_beyond_a_river_stays_out(self):
+        # beyond the river there is no paper at all, only a neutral grey fill with paper-like hue
+        for name, light in self.lights().items():
+            with self.subTest(light=name):
+                m, fill, _river, ink = self.river_scene(light, (0, SIZE, 0, 150), (225, 225, 225))
+                self.assertLess(m[fill & ~ink].mean(), 0.01)
 
     def test_clean_scan_white_beats_large_pale_fill(self):
         # a clean scan: paper clipped to 255 with ink lines on it, a pale fill over 60 % of the
-        # sheet. The white with print on it is the paper, not the larger fill
+        # sheet. The white with print on it is the paper, not the larger fill — also when the
+        # print is a coloured line rather than black
         ink = np.zeros((SIZE, SIZE), bool)
         ink[20::40] = ink[21::40] = True
         ink[:, 20::40] = ink[:, 21::40] = True
-        for fill in ((215, 235, 195), (250, 245, 205)):
-            with self.subTest(fill=fill):
+        for fill, colour in (((215, 235, 195), (40, 40, 40)), ((250, 245, 205), (40, 40, 40)),
+                             ((215, 235, 195), (150, 90, 50))):
+            with self.subTest(fill=fill, ink=colour):
                 img, region = image((255, 255, 255), (0, SIZE, 0, 240), fill)
-                img[ink] = (40, 40, 40)
+                img[ink] = colour
                 img = np.clip(img + np.random.default_rng(6).normal(0, 1.5, img.shape), 0, 255).astype(np.uint8)
                 m = enhance.paper_mask(img)
                 self.assertGreater(m[~region & ~ink].mean(), 0.5)
