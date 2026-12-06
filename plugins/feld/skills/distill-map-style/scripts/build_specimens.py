@@ -58,9 +58,14 @@ def short(ref: str) -> str:
 
 
 def size_text(T: Tokens, value) -> str:
-    """'0.35' → '0.35'; '{size.stroke.thin}' → 'thin 0.35' (the step name, then its value)."""
+    """'0.35' → '0.35'; '{size.stroke.thin}' → 'thin 0.35' (the step name, then its value).
+
+    The value is read in the step's own unit, so a pt step ('{size.type.xs}' → 'xs 6.5') is no error.
+    """
     if isinstance(value, str) and value.startswith("{"):
-        return f"{value.strip('{}').split('.')[-1]} {T.number(value)}"
+        target = T.chain(value)[-1:]                   # [] for an unknown alias: T.number reports it
+        unit = ext(T.flat[target[0]]).get("unit", "mm") if target else "mm"
+        return f"{value.strip('{}').split('.')[-1]} {T.number(value, unit)}"
     return str(value)
 
 
