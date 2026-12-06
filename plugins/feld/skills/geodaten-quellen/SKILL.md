@@ -1,20 +1,19 @@
 ---
 name: geodaten-quellen
 description: >-
-  Beschafft und erschließt frei zugängliche Geodaten für QGIS 4.0 und QField
-  Coral Sea: passende Quelle finden, Daten ziehen, aufbereiten, einbinden. Für
-  Orthophotos/DOP, Höhenmodelle (DGM/DEM), Basiskarten, Grenzen, Flurstücke/ALKIS,
-  Feldblöcke, Landnutzung, OpenStreetMap, Verkehr/Bahn/ÖPNV (Bahnstrecken,
-  Bahnhöfe, GTFS), Schutzgebiete (Natura 2000, NSG/LSG/FFH/SPA), Artenverbreitung
-  (GBIF), Boden/Humus, Klima (DWD), Gewässer, historische Karten,
-  Katalog-/Datensatzsuche (INSPIRE, data.europa.eu). Quellen u. a. BKG, basemap.de,
-  Geobroker BB, BGR, DWD, LVermGeo/LANIS RLP, BfN, EEA, ANCPI, OSM/Overpass,
-  Copernicus, GTFS, CFR, DB — über WMS/WFS/OAPIF/XYZ, Downloads und APIs. Export
-  als GeoJSON (EPSG:4326) oder GeoPackage; respektiert die vorgegebene
-  Einbindungsart. Schwerpunkte Deutschland, Brandenburg, Loreley/Diethardt (RLP),
-  Banat (Rumänien), global. NICHT für: Kartengestaltung (kartengestaltung),
-  Agrarantrag/NN-Prüfung (agrarantrag-bb-gis), fachliche Datenbewertung,
-  Feld-Fotografie (feldbegehung).
+  Beschafft und erschließt frei zugängliche Geodaten als Layer für QGIS 4.0,
+  QField Coral Sea und Web: Quelle finden, Daten ziehen, aufbereiten, einbinden.
+  Für Orthophotos/DOP, Höhenmodelle, Basiskarten, Grenzen, Flurstücke/ALKIS,
+  Feldblöcke, Landnutzung, OpenStreetMap, Bahn/ÖPNV (GTFS), Schutzgebiete
+  (Natura 2000, NSG/LSG), Artenverbreitung (GBIF), Boden/Humus, Klima (DWD),
+  Gewässer, historische Karten, Katalogsuche (INSPIRE). Quellen u. a. BKG,
+  Geobroker BB, LVermGeo/LANIS RLP, BfN, ANCPI, OSM, Copernicus, via
+  WMS/WFS/OAPIF/XYZ, Download, API. Export GeoJSON (EPSG:4326) oder GeoPackage;
+  respektiert die vorgegebene Einbindungsart. Schwerpunkte Deutschland,
+  Brandenburg, Loreley/Diethardt (RLP), Banat (Rumänien), global. NICHT für:
+  Kartengestaltung (kartengestaltung), Agrarantrag/NN-Prüfung
+  (agrarantrag-bb-gis), Tabellen und Kennzahlen (statistik-quellen),
+  Feldaufnahme mit QField (feldbegehung), fachliche Datenbewertung.
 ---
 
 # Geodaten-Quellen erschließen und beschaffen
