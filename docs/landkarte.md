@@ -152,4 +152,4 @@ Getrennte Skills sind **keine** Zersplitterung: genau diese Zusammenarbeit ist d
   - „Bevölkerung im Banat": Aggregatzahl (statistik-quellen) oder konkrete Familie (banat-recherche). Die Descriptions müssen das trennen.
   - „Humus": Geodaten-*Quelle* (geodaten-quellen), eigene Laborbefunde (bodenprobenverfahren-aufnehmen) oder Düngeempfehlung (duengeberatung).
   - „historische Karte" → geodaten-quellen; „historisches Kirchenbuch" → banat-recherche.
-- Die `description` darf höchstens 1024 Bytes lang sein (Upload-Limit von Cowork). Knapp und keyword-dicht halten.
+- Die `description` darf höchstens 1024 Bytes lang sein (Grenze der Agent-Skills-Spezifikation). Knapp und keyword-dicht halten.
