@@ -1,7 +1,7 @@
 {
   "name": "feld",
-  "description": "Skills for geodata, maps, statistics, agriculture and botany: sourcing open geodata for QGIS and QField, distilling map styles from photos, scans and open data, and related fieldwork.",
-  "version": "0.3.0",
+  "description": "Skills for geodata, maps, statistics, agriculture and botany: sourcing open geodata and official statistics for QGIS and QField, distilling map styles, choosing images, and writing well-sourced texts on wild plants, arable farming and industrial hemp.",
+  "version": "0.4.0",
   "author": {
     "name": "Jan"
   },

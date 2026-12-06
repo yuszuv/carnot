@@ -7,6 +7,21 @@ Format nach [Keep a Changelog](https://keepachangelog.com/de/1.1.0/), Versionen 
 Faustregel: Jede Änderung, die bei Nutzern ankommen soll, hebt die Version in
 `plugins/feld/.claude-plugin/plugin.json` und bekommt hier einen Eintrag.
 
+## [0.4.0] - 2026-12-06
+
+### Added
+- Skill `statistik-quellen`: amtliche und historische Statistik als Tabellen und Zeitreihen
+  (Destatis, Regionaldatenbank, Zensus 2022, Agrarstatistik, histat, Eurostat, INS, RZS), Join
+  an Geometrie über AGS, NUTS oder SIRUTA. Neu gegenüber der Account-Fassung:
+  `references/lizenzen.md` mit Lizenz und Quellenangabe je Quelle; histat liegt jetzt bei SAFE
+  Frankfurt.
+- Skill `bildlook`: ob ein Bild hilft und welches, ein einheitlicher Look, Platzhalter,
+  Bildbriefing, Technik je Medium. Gegenüber der Account-Fassung verallgemeinert: Der Hausstil
+  des Projekts ist Eingabe, Zeitungs- und Bleistift-Look stehen als Beispiel.
+- Skills `feldbotanik`, `regenerativer-ackerbau` und `nutzhanf` mit dem gemeinsamen Ordner
+  `_landwissen`: redaktionelle Arbeit mit Belegpflicht, Statusangaben, Evidenzstufen und
+  Rechtsstand. Die Descriptions nennen jetzt Ergebnis-Typ und Nachbar-Skills.
+
 ## [0.3.0] - 2026-12-06
 
 ### Added
