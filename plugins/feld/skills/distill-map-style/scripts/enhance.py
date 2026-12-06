@@ -26,6 +26,7 @@ OKLCH chroma > 0.08), enhance.py writes paper-mask.png, stops with exit code 2 a
            an ASSUMPTION and must be recorded as one.
   #rrggbb  pull the paper to this tone. Only with evidence (grey card, calibrated scan, literature).
 --flatten  divides out large-scale brightness gradients (light fall-off, shadows) measured on paper.
+           Far from any paper (inside a large fill) the light of the nearest paper is carried over.
 
 Also writes balance.json with paper before/after and the per-channel factors — that belongs to the
 evidence of every measured colour.
@@ -107,6 +108,31 @@ def paper_mask(rgb: np.ndarray) -> np.ndarray:
     return m
 
 
+def light_field(Y: np.ndarray, m: np.ndarray) -> np.ndarray:
+    """Large-scale brightness of the paper over the whole image (linear luminance Y, paper mask m),
+    scaled so that the median over the paper is 1. Computed at 256 px."""
+    h, w = Y.shape
+    k = 256 / max(h, w)
+    Ys = cv2.resize(Y.astype(np.float32), None, fx=k, fy=k, interpolation=cv2.INTER_AREA)
+    cover = cv2.resize(m.astype(np.float32), None, fx=k, fy=k, interpolation=cv2.INTER_AREA)
+    ms = cover > 0.5 if (cover > 0.5).any() else cover > 0   # paper only as thin streets
+    if not ms.any():
+        return np.ones_like(Y)
+    num = cv2.GaussianBlur(np.where(ms, Ys, 0), (0, 0), 12)
+    den = cv2.GaussianBlur(ms.astype(np.float32), (0, 0), 12)
+    near = num / np.maximum(den, 1e-12)
+    # beyond the Gaussian's reach (den is 0 there, the kernel ends at 4 sigma) carry over the
+    # nearest paper's brightness instead of a field of 0
+    _dist, labels = cv2.distanceTransformWithLabels((~ms).astype(np.uint8), cv2.DIST_L2, 5,
+                                                    labelType=cv2.DIST_LABEL_PIXEL)
+    nearest = np.zeros(labels.max() + 1, np.float32)
+    nearest[labels[ms]] = Ys[ms]
+    far = cv2.GaussianBlur(nearest[labels], (0, 0), 12)
+    field = cv2.resize(np.where(den > 0, near, far), (w, h), interpolation=cv2.INTER_CUBIC)
+    median = float(np.median(field[m]))
+    return field / median if median > 0 else np.ones_like(Y)
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("image")
@@ -143,16 +169,12 @@ def main() -> None:
                  f"{C:.3f}; paper needs L >= {MIN_PAPER_L} and chroma <= {MAX_PAPER_CHROMA})")
 
     if args.flatten:
-        Y = lin.mean(axis=2)
-        k = 256 / max(Y.shape)
-        Ys = cv2.resize(Y, None, fx=k, fy=k, interpolation=cv2.INTER_AREA)
-        cover = cv2.resize(m.astype(np.float32), None, fx=k, fy=k, interpolation=cv2.INTER_AREA)
-        ms = cover > 0.5 if (cover > 0.5).any() else cover > 0   # paper only as thin streets
-        num = cv2.GaussianBlur(np.where(ms, Ys, 0).astype(np.float32), (0, 0), 12)
-        den = cv2.GaussianBlur(ms.astype(np.float32), (0, 0), 12) + 1e-6
-        field = cv2.resize(num / den, (Y.shape[1], Y.shape[0]), interpolation=cv2.INTER_CUBIC)
-        field = np.clip(field / max(float(np.median(field[m])), 1e-6), 0.5, 1.5)
-        lin = lin / field[..., None]
+        field = light_field(lin.mean(axis=2), m)
+        clipped = float(((field < 0.5) | (field > 1.5)).mean())
+        if clipped > 0.001:
+            print(f"warning: the light field leaves 0.5–1.5 on {clipped * 100:.1f} % of the image and is "
+                  "clipped there — check measure.png", file=sys.stderr)
+        lin = lin / np.clip(field, 0.5, 1.5)[..., None]
 
     pap_lin = np.median(lin[m], axis=0)
     if not np.all(pap_lin > 1e-4):   # a black channel would divide by zero

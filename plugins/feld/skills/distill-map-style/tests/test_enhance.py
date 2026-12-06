@@ -101,6 +101,21 @@ class CliTest(unittest.TestCase):
         self.assertLess(factors.max() / factors.min() - 1, 0.01, factors)
         self.assertLess(oklab(np.median(meas[tint], axis=0))[2], -0.02)   # the tint keeps its blue
 
+    def test_cli_flatten_keeps_tint_far_from_paper(self):
+        # 60 % pale yellow: its far side lies more than a fifth of the image away from any paper.
+        # The light field there must come from the nearest paper, not drop to 0 (brightness doubled).
+        img, _ = image((246, 245, 242), (0, SIZE, 0, 240), (250, 240, 190), noise=3)
+        with tempfile.TemporaryDirectory() as tmp:
+            src = os.path.join(tmp, "in.png")
+            Image.fromarray(img).save(src)
+            result = run(src, "--out", tmp, "--flatten")
+            self.assertEqual(result.returncode, 0, result.stderr)
+            meas = np.asarray(Image.open(os.path.join(tmp, "measure.png")).convert("RGB"))
+        far = oklab(np.median(meas[:, :40].reshape(-1, 3), axis=0))     # the yellow farthest from paper
+        near = oklab(np.median(meas[:, 200:230].reshape(-1, 3), axis=0))
+        self.assertGreater(far[2], 0.04, far)                           # stays yellow
+        self.assertLess(abs(far[0] - near[0]), 0.01, (far, near))       # and as light as near the paper
+
     def test_cli_no_paper_fails(self):
         img, _ = image((200, 30, 30))
         with tempfile.TemporaryDirectory() as tmp:
