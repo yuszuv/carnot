@@ -7,9 +7,13 @@ known distance (scale bar, frame, grid):
     python3 measure.py image.png scale --points "120,940 860,942" --mm 50
 
     python3 measure.py image.png stroke --px-per-mm 12 --area x,y,w,h --color "#3c3a54" [--tolerance 0.12]
+    python3 measure.py image.png stroke --px-per-mm 12 --area x,y,w,h --darker-than 0.5 --ink "#3c3a54"
         → stroke width: median of the ink cross-sections along the centre line of the colour mask
-          (anti-aliased edge pixels count with their ink share). For dark lines use --darker-than 0.5
-          (OKLab L) instead of --color.
+          (anti-aliased edge pixels count with their ink share; each side against its own paper or
+          area fill, stopping before a neighbouring line). For dark lines use --darker-than 0.5
+          (OKLab L) instead of --color. The ink reference is --ink, else --color, else the colour on
+          the centre line — which blur lightens on thin strokes: then the JSON says
+          "width_is_upper_bound": true. Pass the palette colour as --ink whenever it is known.
 
     python3 measure.py image.png blobs --px-per-mm 12 --area x,y,w,h --darker-than 0.45 [--min-mm 0.8]
         → point symbols: equivalent diameter, bounding box, roundness and position per blob.
@@ -32,7 +36,7 @@ import cv2
 from PIL import Image
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from colorspace import srgb_to_oklab, hex_to_rgb  # noqa: E402
+from colorspace import srgb_to_oklab, hex_to_rgb, rgb_to_hex  # noqa: E402
 
 
 def mask(rgb: np.ndarray, args) -> np.ndarray:
@@ -52,6 +56,9 @@ def crop(rgb: np.ndarray, area: str):
 
 MIN_SPECK_PX = 4     # smaller mask components are noise, not strokes
 FRINGE_PX = 3        # how far anti-aliasing / blur reaches beyond the mask edge
+NEIGHBOUR_DROP = 0.15  # a profile that turns back towards the ink by this share of paper–ink has hit a neighbour
+THIN_PX = 6          # below this, a centre line lightened by blur makes the width noticeably too large
+CHUNK, CHUNK_STEPS = 2048, 200_000   # profiles and samples per batch (bounds memory for thick areas)
 
 
 def drop_specks(m: np.ndarray) -> np.ndarray:
@@ -62,73 +69,106 @@ def drop_specks(m: np.ndarray) -> np.ndarray:
     return keep[lab]
 
 
-def ink_coverage(rgb: np.ndarray, m: np.ndarray) -> np.ndarray:
-    """Ink share 0..1 per pixel: unmix each colour between the paper around the stroke and its ink.
-
-    Ink = median colour on the mask's centre line, paper = median colour of a ring just outside the
-    anti-aliased fringe. The mix is linear in sRGB values, as anti-aliasing and resampling blend.
-    """
+def centre_ink(rgb: np.ndarray, m: np.ndarray) -> np.ndarray:
+    """Median colour on the centre line of the mask: the ink, unless blur has lightened thin lines."""
     from skimage.morphology import skeletonize
-    px = rgb.astype(np.float64)
+    return np.median(rgb.reshape(*m.shape, -1)[skeletonize(m)].astype(np.float64), axis=0)
+
+
+def paper_around(img: np.ndarray, m: np.ndarray) -> np.ndarray:
+    """Median colour of a ring just outside the anti-aliased fringe of the mask."""
     outside = cv2.distanceTransform((~m).astype(np.uint8), cv2.DIST_L2, 5)
     ring = (outside > FRINGE_PX) & (outside <= FRINGE_PX + 3)
     if not ring.any():
         ring = ~m
-    skel = skeletonize(m)
-    if not ring.any() or not skel.any():
-        return m.astype(np.float64)
-    paper, ink = np.median(px[ring], axis=0), np.median(px[skel], axis=0)
-    span = ink - paper
-    if span @ span < 1e-6:
-        return m.astype(np.float64)
-    return np.clip((px - paper) @ span / (span @ span), 0, 1)
+    return np.median(img[ring], axis=0) if ring.any() else np.zeros(img.shape[-1])
 
 
 def sample(img: np.ndarray, x: np.ndarray, y: np.ndarray) -> np.ndarray:
-    """Bilinear interpolation of img at float positions (pixel centres at integers, 0 outside)."""
-    pad = np.pad(img, 1)
+    """Bilinear interpolation of img (H, W, C) at float positions (pixel centres at integers, 0 outside)."""
+    pad = np.pad(img, ((1, 1), (1, 1), (0, 0)))
     x, y = np.clip(x + 1, 0, pad.shape[1] - 1.001), np.clip(y + 1, 0, pad.shape[0] - 1.001)
     x0, y0 = np.floor(x).astype(int), np.floor(y).astype(int)
-    fx, fy = x - x0, y - y0
+    fx, fy = (x - x0)[..., None], (y - y0)[..., None]
     return ((pad[y0, x0] * (1 - fx) + pad[y0, x0 + 1] * fx) * (1 - fy)
             + (pad[y0 + 1, x0] * (1 - fx) + pad[y0 + 1, x0 + 1] * fx) * fy)
 
 
-def stroke_width_px(m: np.ndarray, coverage: np.ndarray = None) -> np.ndarray:
+def half_profile(colours: np.ndarray, ink: np.ndarray, valid: np.ndarray, drop: float) -> np.ndarray:
+    """Ink share along one half of the cross-sections, from the centre line outwards.
+
+    colours (n, K, C) are the samples, valid (n, K) the steps within reach. The background of this
+    side is the colour farthest from the ink before the profile turns back towards ink (a
+    neighbouring line) — paper, or the area fill the line borders. Each step is unmixed between that
+    background and the ink; steps beyond it count 0.
+    """
+    d = np.linalg.norm(colours - ink, axis=-1)
+    d = np.where(valid, d, -np.inf)
+    turned = (d < np.maximum.accumulate(d, axis=1) - drop) | ~valid
+    stop = np.where(turned.any(axis=1), turned.argmax(axis=1), d.shape[1])
+    before = np.arange(d.shape[1])[None, :] < stop[:, None]
+    cut = np.where(before, d, -np.inf).argmax(axis=1)
+    rows = np.arange(len(d))
+    bg = colours[rows, cut]
+    span = ink - bg
+    share = np.einsum("nkc,nc->nk", colours - bg[:, None], span) / np.maximum((span * span).sum(-1), 1e-9)[:, None]
+    share = np.where(np.arange(d.shape[1])[None, :] <= cut[:, None], share, 0.0)
+    return np.where((span * span).sum(-1)[:, None] > 1e-9, share, np.nan)
+
+
+def stroke_width_px(m: np.ndarray, rgb: np.ndarray = None, ink=None) -> np.ndarray:
     """Stroke widths in px, one per centre-line pixel of the bool mask m.
 
     Each width is the integral of the ink share across the stroke, along the local normal through
-    the centre-line pixel. A sharp line of w px integrates to w whether w is even or odd; with
-    `coverage` (from ink_coverage) anti-aliased edge pixels add their fraction, so widths are
-    sub-pixel. Without it the mask itself is the coverage.
+    the centre-line pixel; each side is unmixed against its own background (paper or the bordering
+    fill) and ends where a neighbouring line begins. A sharp line of w px integrates to w whether w
+    is even or odd; anti-aliased edge pixels add their fraction, so widths are sub-pixel.
+    rgb: the image (without it the mask itself is measured); ink: the stroke colour as 0–255 RGB
+    (default: the median colour on the centre line).
     """
     from skimage.morphology import skeletonize
     m = drop_specks(m)
     skel = skeletonize(m)
     if not skel.any():
         return np.zeros(0)
-    if coverage is None:
-        a = m.astype(np.float64)
-    else:                                            # only the fringe of this mask, not stray paper noise
-        near = cv2.dilate(m.astype(np.uint8), cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (2 * FRINGE_PX + 1,) * 2))
-        a = np.where(near > 0, coverage, 0.0)
-    a = a.astype(np.float32)
+    if rgb is None:
+        img, ink = m.astype(np.float64)[..., None], np.ones(1)
+    else:
+        img = rgb.astype(np.float64)
+        ink = centre_ink(img, m) if ink is None else np.asarray(ink, dtype=np.float64)
+    drop = NEIGHBOUR_DROP * np.linalg.norm(paper_around(img, m) - ink)
     dt = cv2.distanceTransform(m.astype(np.uint8), cv2.DIST_L2, 5)
     ys, xs = np.nonzero(skel)
     half = dt[ys, xs]
-    # local normal: main axis of the structure tensor (gradients of both edges, smoothed)
+    # local normal: main axis of the structure tensor of the mask (gradients of both edges, smoothed)
+    a = m.astype(np.float32)
     gx, gy = cv2.Sobel(a, cv2.CV_32F, 1, 0), cv2.Sobel(a, cv2.CV_32F, 0, 1)
     sigma = max(1.5, float(np.median(half)))
     jxx, jxy, jyy = (cv2.GaussianBlur(g, (0, 0), sigma) for g in (gx * gx, gx * gy, gy * gy))
     phi = 0.5 * np.arctan2(2 * jxy[ys, xs], jxx[ys, xs] - jyy[ys, xs])
     nx, ny = np.cos(phi), np.sin(phi)
-    # profile across the stroke, reaching FRINGE_PX beyond the mask edge on both sides
+    # profiles across the stroke, reaching beyond the fringe; batched by length to bound memory
     step = 0.25
-    reach = half + FRINGE_PX + 0.5
-    t = np.arange(-reach.max(), reach.max() + step, step)
-    inside = np.abs(t)[None, :] <= reach[:, None]
-    profile = sample(a, xs[:, None] + t[None, :] * nx[:, None], ys[:, None] + t[None, :] * ny[:, None])
-    return (profile * inside).sum(axis=1) * step
+    reach = half + FRINGE_PX + 1.5
+    widths = np.empty(len(ys))
+    order = np.argsort(reach)
+    i = 0
+    while i < len(order):
+        n = CHUNK
+        while n > 16 and n * reach[order[min(i + n, len(order)) - 1]] / step > CHUNK_STEPS:
+            n //= 2
+        idx, i = order[i:i + n], i + n
+        t = np.arange(0, reach[idx].max() + step, step)
+        valid = t[None, :] <= reach[idx, None]
+        sides = []
+        for sign in (1, -1):
+            px = xs[idx, None] + sign * t[None, :] * nx[idx, None]
+            py = ys[idx, None] + sign * t[None, :] * ny[idx, None]
+            sides.append(half_profile(sample(img, px, py), ink, valid, drop))
+        plus, minus = sides
+        # trapezoid over both halves; the centre sample is shared, its two unmixings averaged
+        widths[idx] = step * (plus[:, 1:].sum(1) + minus[:, 1:].sum(1) + (plus[:, 0] + minus[:, 0]) / 2)
+    return widths[np.isfinite(widths)]
 
 
 def main() -> None:
@@ -140,6 +180,8 @@ def main() -> None:
     parser.add_argument("--mm", type=float)
     parser.add_argument("--area")
     parser.add_argument("--color")
+    parser.add_argument("--ink", help="stroke: the true ink colour (#hex, e.g. from the palette); default --color, "
+                                      "else the centre line's colour")
     parser.add_argument("--tolerance", type=float, default=0.12)
     parser.add_argument("--darker-than", type=float, default=0.5)
     parser.add_argument("--min-mm", type=float, default=0.5)
@@ -151,6 +193,14 @@ def main() -> None:
         parser.error("scale needs --mm (the known distance between the points)")
     if args.mode == "distance" and not args.px_per_mm:
         parser.error("distance needs --px-per-mm (from rectify.py or measure.py scale)")
+    for option in ("color", "ink"):
+        value = getattr(args, option)
+        if value is None:
+            continue
+        try:
+            hex_to_rgb(value)
+        except ValueError:
+            parser.error(f"--{option} needs a colour as #rrggbb, got {value!r}")
     rgb = np.asarray(Image.open(args.image).convert("RGB"))
     res = {"image": os.path.basename(args.image), "mode": args.mode}
 
@@ -170,16 +220,26 @@ def main() -> None:
     elif args.mode == "stroke":
         part, _, _ = crop(rgb, args.area)
         m = drop_specks(mask(part, args))
-        w = stroke_width_px(m, ink_coverage(part, m))
+        if not m.any():
+            raise SystemExit("no stroke pixels — check colour/tolerance/area")
+        known = args.ink or args.color
+        ink = hex_to_rgb(known) * 255 if known else centre_ink(part, m)
+        w = stroke_width_px(m, part, ink)
         w = w[w > 0]
         if len(w) == 0:
             raise SystemExit("no stroke pixels — check colour/tolerance/area")
         q = np.percentile(w, [25, 50, 75])
-        res.update({"width_px_q25_50_75": [round(float(v), 2) for v in q], "skeleton_px": int(len(w))})
+        upper = not known and q[1] < THIN_PX
+        res.update({"width_px_q25_50_75": [round(float(v), 2) for v in q], "skeleton_px": int(len(w)),
+                    "ink": rgb_to_hex(ink / 255), "ink_from": "--ink" if args.ink else "--color" if args.color else "centre line",
+                    "width_is_upper_bound": bool(upper)})
         if args.px_per_mm:
             res["width_mm"] = round(float(q[1] / args.px_per_mm), 3)
             res["width_mm_q25_75"] = [round(float(q[0] / args.px_per_mm), 3), round(float(q[2] / args.px_per_mm), 3)]
         print(f"stroke width median {q[1]:.2f} px" + (f" = {q[1]/args.px_per_mm:.3f} mm (IQR {q[0]/args.px_per_mm:.3f}–{q[2]/args.px_per_mm:.3f})" if args.px_per_mm else ""))
+        if upper:
+            print(f"warning: ink taken from the centre line ({res['ink']}); if the photo is blurred, this thin stroke "
+                  "is narrower than measured — pass --ink with the palette colour", file=sys.stderr)
     else:
         part, ox, oy = crop(rgb, args.area)
         m = mask(part, args).astype(np.uint8)

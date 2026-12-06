@@ -69,11 +69,13 @@ line stacks in mm → symbols by form → type roles → generalisation and mini
 ```bash
 python3 $S/colors.py 04-prepared/measure.png --out 05-colors --k 12 --area x,y,w,h \
         --sample "water=x,y,25" --core "title=x,y,w,h:chroma" --core "type=x,y,w,h:dark"
-python3 $S/measure.py 04-prepared/measure.png stroke --px-per-mm 12 --area … --darker-than 0.5 --json 06-measurements/measurements.json
+python3 $S/measure.py 04-prepared/measure.png stroke --px-per-mm 12 --area … --darker-than 0.5 --ink "#…" --json 06-measurements/measurements.json
 python3 $S/measure.py 04-prepared/measure.png blobs  --px-per-mm 12 --area … --darker-than 0.42 --min-mm 2 --json 06-measurements/measurements.json
 ```
 
 Check samples for plausibility: a “building” sample that returns paper white missed its target.
+For `stroke`, pass the line's colour from `05-colors` as `--ink`; without it, blur makes thin strokes
+read too wide and the log marks them `"width_is_upper_bound": true`.
 
 ### 3 · Write the source into tokens.json and prepare the questions
 
