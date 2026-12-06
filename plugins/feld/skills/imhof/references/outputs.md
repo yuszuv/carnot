@@ -26,6 +26,10 @@ python3 build_specimens.py tokens.json --out <dir>/project [--board assets/refer
 #   LineSymbols, AreaSymbols, PointSymbols, TypeRoles, Legend (+ SourceReference) as preview.html
 ```
 
+The page reads type only from that view and drops sizes in pt, so the view has one family and one
+group per typeface, the screen size (`fontSize`, px) per style and the print size in pt in its usage
+note. The TypeRoles preview shows the roles at print size.
+
 Written by hand per system:
 
 - **README.md** in this order:

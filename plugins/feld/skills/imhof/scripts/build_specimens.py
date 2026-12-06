@@ -26,9 +26,11 @@ Writes under --out:
 Only the design system is shown; the "source" group stays in tools/tokens.json and the report.
 Colour token names equal the CSS names build_tokens.py writes (palette-violet, role-map-water), so
 previews and generated CSS share one vocabulary. Colours in previews are var(--name, #hex), so they
-also render outside the artifact. Type sizes are written in pt and tracking in em, as designed —
-not converted to px. Not generated (write per system, see SKILL.md stage 6): README.md, MapFragment,
-SheetLayout, Cover, bundle.css, design-system.json.
+also render outside the artifact. The previews show type at its print size in pt and tracking in em,
+as designed — not converted to px. The type view in project/tokens.json is what the page can read:
+one family and one group per typeface, the screen size of the DTCG token in px, and the print size
+in pt in each style's usage note. Not generated (write per system, see SKILL.md stage 6): README.md,
+MapFragment, SheetLayout, Cover, bundle.css, design-system.json.
 
 For a Ruby reader: the HTML is built from f-strings the way you would build it from heredocs with
 #{} interpolation; html.escape is ERB::Util.html_escape.
@@ -37,6 +39,7 @@ import argparse
 import html
 import json
 import os
+import re
 import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -69,6 +72,21 @@ def size_text(T: Tokens, value) -> str:
         unit = ext(T.flat[target[0]]).get("unit", "mm") if target else "mm"
         return f"{value.strip('{}').split('.')[-1]} {T.number(value, unit)}"
     return str(value)
+
+
+def family_stack(value: dict) -> str:
+    """CSS font-family stack of a typography token: '"Source Sans 3", "Source Sans Pro", sans-serif'."""
+    return ", ".join(f'"{f}"' if " " in f else f for f in family_list(value))
+
+
+def typography_value_of(typography: dict, family: str) -> dict:
+    """The $value of the first typography token whose family key is `family`."""
+    return next(t["$value"] for t in typography.values() if family_key(t["$value"]) == family)
+
+
+def family_key(value: dict) -> str:
+    """Key of a type family in the artifact's tokens.json: the first family as a slug ('source-sans-3')."""
+    return re.sub(r"[^a-z0-9]+", "-", family_list(value)[0].lower()).strip("-") or "sans"
 
 
 def family_list(value: dict) -> list:
@@ -219,23 +237,36 @@ def artifact_tokens(T: Tokens, data: dict, palette: dict, roles: dict, sizes: di
         colour_tokens.append({"name": css_name(path), "value": {"print": "{" + target + "}"},
                               "usage": token.get("$description", "")[:1000]})
 
-    families = {}
-    styles = []
+    # The Design System page reads type from `type.groups[].styles` only, and drops a style whose
+    # fontSize is not px|rem|em|% (so never "13.5pt"); it shows at most 12 families, 12 groups and
+    # 80 styles. Families are therefore keyed by font stack (one per typeface, not one per role),
+    # one group per family, the size is the SCREEN size of the DTCG token (whole px) and the print
+    # size in pt goes into the usage note.
+    families, groups = {}, {}
     for key, token in typography.items():
         value = token["$value"]
         e = ext(token)
-        name = css_name(key)
-        families[name] = ", ".join(f'"{f}"' if " " in f else f for f in family_list(value))
-        style = {"name": name, "family": name,
-                 "fontSize": T.print_size(e.get("printSize")) or f'{value["fontSize"]["value"]}px',
+        family = family_key(value)
+        families[family] = family_stack(value)
+        size = value.get("fontSize", {})
+        print_size = T.print_size(e.get("printSize")) if e.get("printSize") else ""
+        style = {"name": css_name(key),
+                 "fontSize": f'{size.get("value", 16)}{size.get("unit", "px")}',
                  "fontWeight": value.get("fontWeight", 400),
-                 "usage": f'{token.get("$description", "")} Source: {e.get("source", "")} ({e.get("status", "")})'[:1000],
+                 "usage": ((f'Print {print_size}. ' if print_size else "")
+                           + f'{token.get("$description", "")} Colour {e.get("color", "–")}. '
+                             f'Source: {e.get("source", "")} ({e.get("status", "")})')[:1000],
                  "sample": e.get("sample", "Sample 1234")}
+        if isinstance(value.get("lineHeight"), (int, float)):
+            style["lineHeight"] = value["lineHeight"]
         if e.get("letterSpacingEm"):
             style["letterSpacing"] = f'{e["letterSpacingEm"]}em'
         if e.get("fontStyle"):
             style["fontStyle"] = e["fontStyle"]
-        styles.append(style)
+        groups.setdefault(family, []).append(style)
+    if len(families) > 12 or len(groups) > 12 or sum(map(len, groups.values())) > 80:
+        print(f"! type: {len(families)} families / {sum(map(len, groups.values()))} styles — the Design System page shows "
+              "at most 12 families and groups and 80 styles; the rest is dropped there")
 
     print_sizes = []
     for path, token in sizes.items():
@@ -250,11 +281,11 @@ def artifact_tokens(T: Tokens, data: dict, palette: dict, roles: dict, sizes: di
         print_sizes.append({"name": css_name(path), "value": f'{number}{unit}',
                             "usage": f'{e.get("status", "")}: {e.get("evidence", "")}'[:1000]})
 
-    first_family = next(iter(families), "sans")
     return {"name": ext(data).get("name"), "version": 1,
             "color": {"themes": [{"id": "print", "name": "Print"}], "tokens": colour_tokens},
             "type": {"fonts": [], "families": families,
-                     "groups": [{"name": "Type roles", "family": first_family, "styles": styles}]},
+                     "groups": [{"name": family_list(typography_value_of(typography, family))[0], "family": family, "styles": styles}
+                                for family, styles in groups.items()]},
             "radius": {"tokens": [{"name": "radius-0", "value": "0", "usage": "Map frame, boxes, fields: square"},
                                   {"name": "radius-disc", "value": "50%", "usage": "Disc symbols"}]},
             "printsize": {"note": "Print sizes from tokens.json (DTCG); status in usage", "tokens": print_sizes}}
@@ -308,7 +339,7 @@ def type_card(T: Tokens, typography: dict, families: dict) -> str:
     for key, token in typography.items():
         value = token["$value"]
         e = ext(token)
-        family = families[css_name(key)].replace('"', "'")
+        family = family_stack(value).replace('"', "'")
         css = (f'font-family:{family};font-weight:{value.get("fontWeight", 400)};font-size:{T.print_size(e.get("printSize", "12pt"))};'
                f'letter-spacing:{e.get("letterSpacingEm", 0)}em;text-transform:{e.get("textTransform", "none")};'
                f'font-style:{e.get("fontStyle", "normal")}')
