@@ -1,6 +1,8 @@
 #!/usr/bin/env python3
 """White balance and preparation — in two separate versions.
 
+Needs: Python 3, numpy, Pillow, OpenCV ≥ 4.4.
+
   measure.png   white balance only (+ optional illumination flattening). Colours are measured on
                 this. No contrast, saturation or sharpening — each of those shifts colour values,
                 and then you measure your own processing.

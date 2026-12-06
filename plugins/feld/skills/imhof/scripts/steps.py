@@ -1,6 +1,8 @@
 #!/usr/bin/env python3
 """Propose named steps from the source's own values: a few strokes, symbol sizes, type sizes, tints.
 
+Needs: Python 3, numpy.
+
     python3 steps.py tokens.json --out 07-build [--source] [--ink source.palette.violet --paper source.palette.paper]
         [--tolerance 0.15] [--grid iso-pens,pt-scale]
 
@@ -33,7 +35,7 @@ every system.
 
 --source reads the group "source" (stage 3, before tailoring) instead of the design system. Without it
 (stage 5: raw numbers left in the design system?) the files are steps-design.md and steps-design.json,
-and the size.* step tokens themselves are not counted; steps.md and steps.json stay as stage 4 left them.
+and the size.* step tokens themselves are not counted; steps.md and steps.json stay as stage 3 left them.
 
 For a Ruby reader: `group_into_steps` is `values.sort.slice_when { |a, b| b > first * (1 + tol) }`.
 """
@@ -359,6 +361,8 @@ def main() -> None:
             if len(T.errors) > before:
                 print(f"error: --{flag} {path}: " + "; ".join(T.errors[before:]), file=sys.stderr)
                 sys.exit(2)
+    if bool(args.ink) != bool(args.paper):
+        print("note: tint steps are skipped — they need --ink and --paper together", file=sys.stderr)
     grids = args.grid.split(",") if args.grid else []
     found = collect(T, data, args.source)
 
@@ -422,7 +426,7 @@ def main() -> None:
             lines.append(f"| {row['token']} | {row['raw']} | {row['proposal']} | {row['note']} |")
         lines.append("")
 
-    # The source run (stage 4) owns steps.md/steps.json; the design-system run (stage 5) must not overwrite them.
+    # The source run (stage 3) owns steps.md/steps.json; the design-system run (stage 5) must not overwrite them.
     stem = "steps" if args.source else "steps-design"
     os.makedirs(args.out, exist_ok=True)
     with open(os.path.join(args.out, stem + ".md"), "w") as f:

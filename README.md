@@ -2,7 +2,8 @@
 
 A public collection of my claude code skills, published as a plugin marketplace. 
 
-The skill content is in German, because that is the working language of the domain. The repo
+The skill content is in German, because that is the working language of the domain; `imhof` is the
+exception and is written in English (see [docs/entscheidungen.md](docs/entscheidungen.md)). The repo
 scaffolding (this README, the manifests) is in English.
 
 ## Plugins

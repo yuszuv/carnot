@@ -1,6 +1,8 @@
 #!/usr/bin/env python3
 """Arrange the prepared source images into one reference board, with every measurement located.
 
+Needs: Python 3, Pillow.
+
     python3 reference_board.py --image 04-prepared/view.png --colors 05-colors/colors.json [more.json …]
         --out 07-build [--extra 02-rectified/sheet.png …] [--title "…"] [--clusters] [--width 2400]
 

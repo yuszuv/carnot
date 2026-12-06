@@ -1,6 +1,8 @@
 #!/usr/bin/env python3
 """Dimensions from the rectified image: stroke widths, symbol sizes, distances — in mm.
 
+Needs: Python 3, numpy, Pillow, OpenCV ≥ 4.4 (stroke: + scikit-image).
+
 You need a scale (px/mm). rectify.py gives it with --mm, or determine it here from two points of
 known distance (scale bar, frame, grid):
 

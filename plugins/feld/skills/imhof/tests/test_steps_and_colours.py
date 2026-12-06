@@ -95,9 +95,24 @@ class StepsCommandTest(unittest.TestCase):
             self.assertEqual(result.returncode, 2)
             self.assertIn("source.palette.nope", result.stderr)
 
+    def test_ink_without_paper_says_tints_are_skipped(self):
+        for flags in (("--ink", "source.palette.violet"), ("--paper", "source.palette.violet")):
+            with self.subTest(flags=flags), tempfile.TemporaryDirectory() as out:
+                result = self.run_steps("--out", out, "--source", *flags)
+                self.assertEqual(result.returncode, 0, result.stderr)
+                self.assertIn("--ink and --paper", result.stderr)
+                self.assertIn("tint", result.stderr)
+
+    def test_ink_and_paper_together_stay_quiet(self):
+        with tempfile.TemporaryDirectory() as out:
+            result = self.run_steps("--out", out, "--ink", "palette.violet", "--paper", "palette.paper")
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertNotIn("--ink and --paper", result.stderr)
+
     def test_hairline_line_in_the_report(self):
         with tempfile.TemporaryDirectory() as out:
-            data = json.load(open(FIXTURE))
+            with open(FIXTURE) as f:
+                data = json.load(f)
             data["source"]["line-zero"] = {"$type": "number", "$value": 0,
                                           "$extensions": {"de.sternprodukt": {"unit": "mm", "status": "measured"}}}
             path = os.path.join(out, "t.json")

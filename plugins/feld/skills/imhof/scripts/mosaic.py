@@ -1,6 +1,8 @@
 #!/usr/bin/env python3
 """Register close-ups onto a rectified overview and merge them into one mosaic.
 
+Needs: Python 3, numpy, Pillow, OpenCV ≥ 4.4 with SIFT (in the main package since 4.4).
+
 The overview (from rectify.py) supplies geometry and scale, the close-ups supply sharpness. Each
 close-up is registered onto the overview with SIFT + a RANSAC/MAGSAC homography (rotation,
 perspective and scale are estimated — do NOT rotate close-ups by hand first). Pixels are merged by

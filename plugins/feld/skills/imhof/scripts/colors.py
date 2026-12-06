@@ -1,6 +1,8 @@
 #!/usr/bin/env python3
 """Measure the colour climate: clusters of area colours + named samples.
 
+Needs: Python 3, numpy, Pillow, OpenCV ≥ 4.4, scikit-learn.
+
 ALWAYS measure on measure.png (enhance.py), never on view.png.
 
     python3 colors.py measure.png --out work/05-colors [--k 10] [--area x,y,w,h …]

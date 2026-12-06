@@ -1,6 +1,8 @@
 #!/usr/bin/env python3
 """Check whether measured colours are already defined somewhere: nearest entries in colour libraries.
 
+Needs: Python 3, numpy.
+
     python3 match_colors.py tokens.json --out 07-build [--source] [--library my-hks.gpl …] [--no-ral]
 
 Compares every palette tone with the bundled RAL Classic approximations (data/ral-classic.csv) and

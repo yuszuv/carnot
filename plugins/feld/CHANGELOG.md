@@ -15,7 +15,7 @@ Faustregel: Jede Änderung, die bei Nutzern ankommen soll, hebt die Version in
   mit dem Nutzer zugeschnitten. Daraus entstehen QGIS-Stilbibliothek, MapLibre-Farben,
   Typst-Tokens und ein Design-System-Artifact mit Referenztafel, dazu eine Übergabe an Claude
   Code, Claude Design oder Figma. Mit Python-Skripten, Tests (`make test`, `make synthetic`) und
-  einem Benchmark. Eingezogen aus der Account-Kopie `distill-map-style`.
+  einem Benchmark. Eingezogen aus dem neueren lokalen Paket `distill-map-style`, überarbeitet und in `imhof` umbenannt.
 
 ### Changed
 - `geodaten-quellen`: neuer Abschnitt „Laufzeit & Grenzen“ in `SKILL.md` (Claude Code, Claude-App/Cowork,

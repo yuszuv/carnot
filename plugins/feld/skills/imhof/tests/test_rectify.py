@@ -72,6 +72,36 @@ class CliTest(unittest.TestCase):
         self.assertEqual(r.returncode, 2)
         self.assertIn("--mm", r.stderr)
 
+    def run_cli(self, *extra):
+        with tempfile.TemporaryDirectory() as tmp:
+            src = os.path.join(tmp, "photo.png")
+            Image.fromarray(np.full((200, 300, 3), 255, np.uint8)).save(src)
+            return subprocess.run([sys.executable, SCRIPT, src, "--out", os.path.join(tmp, "out"),
+                                   "--corners", "10,10 290,10 290,190 10,190", *extra],
+                                  capture_output=True, text=True)
+
+    def test_zero_px_per_mm_is_usage_error(self):
+        r = self.run_cli("--mm", "297x210", "--px-per-mm", "0")
+        self.assertEqual(r.returncode, 2)
+        self.assertIn("--px-per-mm", r.stderr)
+
+    def test_zero_px_per_mm_without_mm_is_usage_error(self):
+        r = self.run_cli("--px-per-mm", "0")
+        self.assertEqual(r.returncode, 2)
+        self.assertIn("--mm", r.stderr)
+
+    def test_negative_px_per_mm_is_usage_error(self):
+        r = self.run_cli("--mm", "297x210", "--px-per-mm", "-8")
+        self.assertEqual(r.returncode, 2)
+        self.assertIn("--px-per-mm", r.stderr)
+
+    def test_zero_or_negative_mm_is_usage_error(self):
+        for value in ("0x210", "297x0", "-297x210"):
+            with self.subTest(mm=value):
+                r = self.run_cli("--mm", value)
+                self.assertEqual(r.returncode, 2, r.stderr)
+                self.assertIn("--mm", r.stderr)
+
 
 if __name__ == "__main__":
     unittest.main()

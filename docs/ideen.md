@@ -101,3 +101,13 @@ Hairline-Formulierung wird für jede Familie geschrieben. Wichtig bei sehr feine
 Eine Rolle, deren `$value` ein Farbobjekt oder ein Hex-Literal ist, wird nicht unterstützt
 (Traceback statt Meldung); `T.number` hat keine Tiefengrenze bei zyklischen Zahl-Aliasen.
 Wichtig, weil Handarbeit an der `tokens.json` so ohne klare Fehlermeldung scheitert.
+
+## 2026-12-06 `imhof`: `enhance.py` zählt sehr blasse Flächen als Papier
+Flächen, deren Farbe relativ weniger als ΔE 0.035 vom Papier abweicht, zählen als Papier; das liegt
+nahe an der dokumentierten ~5-%-Grenze. Wichtig, weil sehr blasse Füllungen sonst unbemerkt in der
+Papiermaske landen und die Messung verschieben.
+
+## 2026-12-06 `imhof`: `enhance.py` Tintenprüfung auf rein weißem Scan
+Auf einem rein weißen Scan mit nur farbigem oder Haarlinien-Druck und mehr als 55 % blasser Fläche
+kann die Tintenprüfung (zählt nur L < 0.6) auf die Flächenregel zurückfallen; `paper-mask.png`
+ansehen. Wichtig, weil das Papier sonst falsch bestimmt wird, ohne dass eine Meldung kommt.

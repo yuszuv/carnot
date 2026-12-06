@@ -1,6 +1,8 @@
 #!/usr/bin/env python3
 """Rectify perspective, rotate, bring to true size.
 
+Needs: Python 3, numpy, Pillow, OpenCV ≥ 4.4.
+
 Three steps, each usable on its own:
 
 1. Grid preview to read corners off (look at the image with its coordinate grid):
@@ -106,8 +108,17 @@ def main() -> None:
     parser.add_argument("--mm", help="true size of the quadrilateral, WxH in mm, e.g. 297x210")
     parser.add_argument("--px-per-mm", type=float)
     args = parser.parse_args()
-    if args.px_per_mm and not args.mm:
+    if args.px_per_mm is not None and not args.mm:
         parser.error("--px-per-mm needs --mm (the true size of the quadrilateral)")
+    if args.px_per_mm is not None and args.px_per_mm <= 0:
+        parser.error("--px-per-mm must be greater than 0")
+    if args.mm:
+        try:
+            mm_size = [float(v) for v in args.mm.lower().split("x")]
+        except ValueError:
+            mm_size = []
+        if len(mm_size) != 2 or min(mm_size) <= 0:
+            parser.error("--mm must be WxH in mm, both greater than 0, e.g. 297x210")
     os.makedirs(args.out, exist_ok=True)
     name = args.name or os.path.splitext(os.path.basename(args.image))[0]
     rgb = rotate(load(args.image), args.rotate)
@@ -139,9 +150,9 @@ def main() -> None:
 
     qw, qh = edge_lengths(q)
     if args.mm:
-        wmm, hmm = (float(v) for v in args.mm.lower().split("x"))
+        wmm, hmm = mm_size
         source_ppmm = float(min(qw / wmm, qh / hmm))
-        ppmm = float(args.px_per_mm or min(12.0, source_ppmm))   # never upsample the source
+        ppmm = float(args.px_per_mm if args.px_per_mm is not None else min(12.0, source_ppmm))   # never upsample the source
         W, H = int(round(wmm * ppmm)), int(round(hmm * ppmm))
     else:
         wmm = hmm = source_ppmm = ppmm = None

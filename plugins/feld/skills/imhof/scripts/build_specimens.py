@@ -2,6 +2,8 @@
 """Design-system files from tokens.json (DTCG): the list-format tokens the "Design System"
 artifact type reads, plus the standard specimens as preview.html.
 
+Needs: Python 3, numpy.
+
     python3 build_specimens.py tokens.json --out ds/project [--group Map] [--board assets/reference-board.jpg]
 
 Writes under --out:

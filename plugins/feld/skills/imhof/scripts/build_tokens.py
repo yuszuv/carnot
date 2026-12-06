@@ -1,6 +1,8 @@
 #!/usr/bin/env python3
 """Generate every target from the one source: tokens.json (DTCG 2025.10).
 
+Needs: Python 3, numpy.
+
     python3 build_tokens.py tokens.json --out build/ [--check]
 
 tokens.json is the single source of a map style (format: references/tokens-format.md). This script

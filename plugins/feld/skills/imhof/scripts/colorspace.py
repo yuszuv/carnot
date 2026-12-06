@@ -1,5 +1,7 @@
 """Colour helpers: sRGB ↔ OKLab ↔ OKLCH, hex, WCAG contrast. numpy only.
 
+Needs: Python 3, numpy.
+
 All functions take arrays of shape (..., 3) with sRGB in 0…1.
 
 For a Ruby reader: references/reading-python.md explains the numpy idioms used here (arrays, boolean

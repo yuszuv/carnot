@@ -241,4 +241,4 @@ line, run rules, the scripted answer sheet, the report format. The skill's versi
 | `references/reading-python.md` | reading or changing a script |
 | `references/handover.md`, `assets/handover/` | stage 7: Claude Code kickoff, Claude Design brief, Figma import |
 | `data/` | bundled RAL Classic approximations (MIT, with attribution) |
-| `README.md` | for people: how to use, test run, review, version control, diagrams of stages and tokens.json |
+| `README.md` | for people: how to use, install, test run, review, diagrams of stages and tokens.json |

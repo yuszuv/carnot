@@ -1,6 +1,8 @@
 #!/usr/bin/env python3
 """Inventory of source photos/scans: sharpness, glare, colour cast, resolution.
 
+Needs: Python 3, numpy, Pillow, OpenCV ≥ 4.4.
+
 Writes inventory.json and a contact sheet (contact-sheet.jpg) with the figures per image, so you can
 decide before any processing which image is good for what.
 
