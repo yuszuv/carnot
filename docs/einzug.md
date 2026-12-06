@@ -6,11 +6,13 @@ Jeder Skill, der nach carnot kommt, besteht diese Checkliste. `geodaten-quellen`
    Gemeinsames (wie `_landwissen`) sind Zusatz, keine Voraussetzung.
 2. **Quellen und Lizenzen** der genannten Daten und Texte stehen im Skill.
 3. **Nichts Privates:** keine Namen von Personen, Betrieben oder Kunden, keine E-Mail-Adressen,
-   keine Betriebsdaten, keine Verweise auf frühere Arbeitgeber, Kunden oder Betriebe.
+   keine Betriebsdaten, keine Verweise auf frühere Arbeitgeber, Kunden oder Betriebe,
+   **keine lokalen Pfade, allenfalls als Variable**.
    Betriebsspezifika werden Eingaben (Skill `betriebsprofil`).
 4. **Description** höchstens 1024 Bytes, mit Ergebnis-Typ und „NICHT für“-Verweisen nur auf
    Skills, die es in carnot gibt oder die als geplant in der [Landkarte](landkarte.md) stehen.
-5. **Skripte** sind ausführbar und nennen ihre Voraussetzungen.
+5. **Skripte** sind ausführbar und nennen ihre Voraussetzungen. Bibliotheksmodule ohne Shebang
+   (die nur importiert werden) sind ausgenommen.
 6. **Version** des Plugins in `plugins/<plugin>/.claude-plugin/plugin.json` gehoben und
    Eintrag in `plugins/<plugin>/CHANGELOG.md` geschrieben. Die Version steht nur in
    `plugin.json`.
@@ -24,7 +26,7 @@ Die Prüfung ist reine Handarbeit, ohne Skript:
 - **Frontmatter:** `SKILL.md` beginnt mit einem Frontmatter, das `name` und `description` enthält.
 - **Description-Länge** in Bytes (nicht Zeichen, Umlaute zählen doppelt):
   `ruby -ryaml -e 'puts YAML.safe_load(File.read(ARGV[0])[/\A---\n(.*?)\n---/m, 1])["description"].bytesize' plugins/<plugin>/skills/<skill>/SKILL.md`
-- **Ausführbare Skripte:** `find plugins/<plugin>/skills/<skill>/scripts -type f ! -perm -u+x` listet Skripte ohne Ausführrecht; die Liste muss leer sein.
+- **Ausführbare Skripte:** `find plugins/<plugin>/skills/<skill>/scripts -type f ! -perm -u+x` listet Skripte ohne Ausführrecht; die Liste muss leer sein (Ausnahme: Bibliotheksmodule ohne Shebang).
 
 ## Privates
 

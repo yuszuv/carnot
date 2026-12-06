@@ -9,7 +9,7 @@ scaffolding (this README, the manifests) is in English.
 
 | Plugin | Status | What it is for |
 |---|---|---|
-| `feld` | available | Subject matter: geodata, maps, statistics, agriculture, botany. Currently contains the skill `geodaten-quellen` (open geodata for QGIS and QField). |
+| `feld` | available | Subject matter: geodata, maps, statistics, agriculture, botany. Currently contains two skills: `geodaten-quellen` (open geodata for QGIS and QField) and `imhof` (distils a documented map style from photos, scans, styles or open data). |
 | `werkbank` | planned | Ways of working: project setup, quick notes, cleaning up commit series. Created with its first skill. |
 
 The full map of planned skills is in [docs/landkarte.md](docs/landkarte.md).
@@ -34,6 +34,17 @@ Every skill is a self-contained folder. Copy it to `~/.claude/skills/` (all proj
 git clone https://github.com/yuszuv/carnot.git
 cp -r carnot/plugins/feld/skills/geodaten-quellen ~/.claude/skills/
 ```
+
+## Python packages for `imhof`
+
+`imhof` ships Python scripts. They need Python 3 and, depending on the stage:
+
+- core (tokens, steps, reference board): `numpy`, `Pillow`;
+- photo and scan stages: OpenCV >= 4.4 (the mosaic needs the build with SIFT), plus
+  `scikit-learn` (colours) and `scikit-image` (stroke widths).
+
+Vector styles and data-first sources need none of the photo packages. The skill's own
+`requirements.txt` and `make venv` set up a virtualenv; on Arch Linux the distribution packages work too.
 
 ## Migrating from `hof-skills`
 
@@ -84,10 +95,12 @@ runs away to infinity. A good motto for tooling that should do a lot with little
 
 ## Security note
 
-The skills bundle small scripts under `scripts/` that fetch from **public** data
-services (OpenStreetMap/Overpass, Nominatim geocoding, official WFS endpoints).
-No secrets, no credentials, and none should ever be committed. Review any skill's
-files before enabling it, especially scripts and dependencies.
+The skills bundle small scripts under `scripts/`. Those of `geodaten-quellen` fetch from
+**public** data services (OpenStreetMap/Overpass, Nominatim geocoding, official WFS endpoints);
+those of `imhof` run locally on your images and token files and read and write only the paths
+you give them (plus the project folder they build), without network access. No secrets, no
+credentials, and none should ever be committed. Review any skill's files before enabling it,
+especially scripts and dependencies, including the Python packages above.
 
 ## License
 

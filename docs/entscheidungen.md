@@ -85,3 +85,13 @@ Verworfen: Sperrliste außerhalb des Repos mit `scripts/check_skill.rb` (vorübe
 ## 2026-12-06 Landkarte ersetzt BLUEPRINT.md
 Entscheidung: Die Planung steht in `docs/landkarte.md`, die Änderungen in je einem Changelog pro Plugin; `BLUEPRINT.md` und der Wurzel-Changelog sind mit dem Neustart entfallen.
 Warum: eine Planungsdatei und ein Changelog je Plugin laufen nicht auseinander; der Wurzel-Changelog passte nicht mehr zu mehreren Plugins.
+
+## 2026-12-06 imhof bleibt englisch
+Entscheidung: Der Skill `imhof` bleibt englisch (Dateien, Bezeichner, Prosa). Er spricht mit dem Nutzer in dessen Sprache, so steht es in seinen Konventionen. Das ist eine Ausnahme von 2026-08-07 „Gerüst englisch, Skill-Inhalte deutsch“ und gilt für den Skilltext; die carnot-Doku zu ihm (Landkarte, Changelog, Ideen) bleibt deutsch.
+Warum: rund 1 MB Text und Code, durchgängig englisch; eine Übersetzung wäre ein eigenes Projekt mit eigenem Fehlerrisiko.
+Verworfen: den Skill ins Deutsche übersetzen.
+
+## 2026-12-06 Kartenbau-Skill heißt imhof
+Entscheidung: Der Skill, der aus einer Kartenquelle ein Stilsystem ableitet, heißt `imhof`, nach dem Schweizer Kartographen Eduard Imhof. Er löst den Arbeitstitel `distill-map-style` ab; den Namen hat der Repo-Inhaber gewählt.
+Warum: Der Zweck steht in der Description (Ergebnis-Typ, Quellen, „NICHT für“), nicht im Namen; ein kurzer, merkbarer Name ist leichter zu tippen und zu erinnern als ein Satz im Bezeichner.
+Verworfen: der beschreibende Name `distill-map-style`.

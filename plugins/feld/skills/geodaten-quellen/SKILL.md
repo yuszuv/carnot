@@ -78,7 +78,7 @@ wählt der Skill die sinnvollste und begründet sie kurz.
 Stand Dezember 2026. Beschaffung (`curl`, `ogr2ogr`/GDAL, Skripte) braucht eine
 Shell mit freiem Netz; wie weit das trägt, hängt von der Laufzeit ab.
 
-- **Claude Code / eigene Maschine:** echtes GDAL und curl, keine Freigaben nötig.
+- **Claude Code / eigene Maschine:** echtes GDAL und curl, kein Netz-Allowlisting nötig.
   **Der bevorzugte Ort für Beschaffung.** Redaktion und Design gehen überall.
 - **Claude-App / Cowork:** Die Sandbox-Shell erreicht externe Hosts nur, wenn
   sie freigegeben sind. Einzelnutzer: *Settings → Capabilities → Use the
@@ -91,7 +91,7 @@ Shell mit freiem Netz; wie weit das trägt, hängt von der Laufzeit ab.
   Header, keinen Body. Overpass deshalb **als POST aus der Shell** absetzen
   (Query im Body). Lange GET-URLs meiden; für das API-Tool `web_fetch` sind 250
   Zeichen dokumentiert, für Cowork ist keine Grenze dokumentiert.
-- **Weder Shell noch Netz:** Layer **kuratiert von Hand** anlegen (bekannte oder
+- **Ohne Shell oder Netz:** Layer **kuratiert von Hand** anlegen (bekannte oder
   OSM-Koordinaten), mit den Attributen `quelle`, `konfidenz` und
   `schematisch=true` kennzeichnen und später per CLI durch die echte Geometrie
   ersetzen. Eine schematische Linie über gesicherte Stützpunkte ist nur als

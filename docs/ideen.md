@@ -15,17 +15,14 @@ die Eingaben, die die betriebsnahen Skills brauchen, damit deren Betriebsspezifi
 stehen. Ein vorhandener Aufnahmebogen für Naturschutzchecks dient als Inspiration; seine Inhalte
 kommen nicht ins Repo. Teilprojekt 2 des Neustarts.
 
-## 2026-12-05 Kartenbau-Skill einziehen
-Der Skill für den Kartenbau (vermutlich `distill-map-style`) zieht nach dem Neustart ein, getrennt
-von `kartengestaltung`. Teilprojekt 3.
-
 ## 2026-12-05 wiggum schreibt auch nach `docs/ideen.md`
 `wiggum` soll Einfälle auch in die `docs/ideen.md` des aktuellen Repos schreiben können, wenn das
 Repo so eine Datei hat, statt nur ins Projektgedächtnis oder ins Archiv.
 
 ## 2026-12-05 Kopien im Claude-Account mit carnot abgleichen
 Skills liegen teils auch als Kopie im Claude-Account, mit abweichenden Versionen. Nach dem Einzug
-je Skill prüfen, welche Fassung gilt, und die Kopien angleichen. Für `geodaten-quellen` siehe den Eintrag vom 2026-12-06.
+je Skill prüfen, welche Fassung gilt, und die Kopien angleichen. Für `geodaten-quellen` und
+`imhof` siehe den Eintrag vom 2026-12-06.
 
 ## 2026-12-05 `wfs_to_gpkg.sh`: `-b` filtert nur
 Die Option `-b` setzt nur einen Filter und schneidet nicht auf die Box zu. Features, die die Box
@@ -80,11 +77,27 @@ der Referenz vertauscht ist.
 Beide stehen an mehr als einer Stelle der Referenzen und können auseinanderlaufen. An einer
 Stelle führen und sonst darauf verweisen.
 
-## 2026-12-06 `geodaten-quellen` doppelt: Plugin und Claude-Account
-Seit `feld@carnot` installiert ist, gibt es den Skill zweimal: `feld:geodaten-quellen` (Stand 0.2.0)
-und `anthropic-skills:geodaten-quellen` (Kopie im Claude-Account). Beide triggern auf dieselben
-Anfragen. Die beiden Fassungen sollen zusammengeführt werden: Der Account-Kopie fehlen die
-Referenzen zu Arten, Datensatzsuche und Bahn, sie weicht aber auch in `SKILL.md`,
-`banat-rumaenien.md`, `global-offen.md`, `naturschutz-schutzgebiete.md` und `weitere-themen.md`
-ab und hat dort eigene Änderungen, die in carnot fehlen können. Erst zusammenführen, dann die
-Account-Kopie durch den carnot-Stand ersetzen.
+## 2026-12-06 Account-Kopien ersetzen oder löschen (claude.ai)
+Die Kopien `distill-map-style` (der Vorläufer von `imhof`) und `geodaten-quellen` im Claude-Account
+müssen von Hand auf claude.ai ersetzt oder gelöscht werden, außerhalb des Repos. Solange sie dort
+liegen, triggern sie neben `feld:imhof` und `feld:geodaten-quellen` auf dieselben Anfragen.
+
+## 2026-12-06 `imhof`: `enhance.py` hält schwache Füllungen unter Schräglicht für Papier
+Unter stark gekrümmtem Licht können Füllungen, die weniger als etwa 5 % dunkler als das Papier
+sind, als Papier zählen; harte Schatten und Falzfelder werden nicht geglättet (so dokumentiert).
+Idee: erkennen und warnen. Wichtig, weil blasse Flächenfarben sonst unbemerkt verschwinden.
+
+## 2026-12-06 `imhof`: `measure.py stroke` liest Linien auf schmalem Tonband zu breit
+Endet das Tonband 0,5 bis 3 px hinter der Linie, ist die Linie um 0,03 bis 0,2 mm zu breit
+gemessen. Idee: das erste Plateau nach der Kante als Hintergrund nehmen. Außerdem setzt
+`width_is_upper_bound` eine feste Schwelle von 6 px; ein Flag nach Kontrast wäre ehrlicher.
+Wichtig, weil die Messung ±0,05 mm verspricht.
+
+## 2026-12-06 `imhof`: `steps.py` stürzt bei Werten ab, die auf 0 runden
+Werte, die auf 0 runden, ohne genau 0 zu sein, lassen `ratio_system` weiter abstürzen, und die
+Hairline-Formulierung wird für jede Familie geschrieben. Wichtig bei sehr feinen Linien.
+
+## 2026-12-06 `imhof`: `build_tokens.py` kennt nur Rollen mit Alias
+Eine Rolle, deren `$value` ein Farbobjekt oder ein Hex-Literal ist, wird nicht unterstützt
+(Traceback statt Meldung); `T.number` hat keine Tiefengrenze bei zyklischen Zahl-Aliasen.
+Wichtig, weil Handarbeit an der `tokens.json` so ohne klare Fehlermeldung scheitert.

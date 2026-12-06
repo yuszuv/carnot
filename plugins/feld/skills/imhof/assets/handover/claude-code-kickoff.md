@@ -32,7 +32,7 @@ tailoring decisions in $extensions["de.sternprodukt"]). The Design System artifa
 <artifact link>. Do not change a design value to make the map work; if something does not fit,
 stop and ask me — design changes go into tokens.json, are rebuilt with
 `python3 tools/build_tokens.py design/tokens.json --out design/build --check` (Python 3 with
-numpy; whoever started this session copied the script into `tools/`), and nothing else.
+numpy; whoever started this session copied the scripts (`build_tokens.py`, `colorspace.py`) into `tools/`), and nothing else.
 
 Data: data-sources.yaml lists every layer with source, licence, attribution, CRS, extent and the
 symbol it is drawn with. Fetch and prepare with the commands given there into data/prepared/

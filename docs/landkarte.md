@@ -47,7 +47,7 @@ Status: `vorhanden` = liegt in carnot, `geplant` = steht auf der Liste und zieht
 | **statistik-quellen** | feld | geplant | Tabellen/Zeitreihen, Join an Geometrie über den Gebietsschlüssel; Regionalstatistik.de, GENESIS, Agrarstatistik, historische Jahrbücher, INS Tempo (RO) |
 | **banat-recherche** | feld | geplant | Kultur-, Geschichts-, Personen- und Ortsdaten; Matricula, Ortssippenbücher, DVHH/banaterra, Staatsarchive, historische Volkszählungen |
 | **kartengestaltung** | feld | geplant | eine Karte in einem vorhandenen Stil gestalten |
-| **distill-map-style** | feld | geplant | aus einer Kartenquelle ein eigenes Stilsystem (Design-Tokens) ableiten, getrennt von `kartengestaltung` |
+| **imhof** | feld | vorhanden | aus einer Kartenquelle ein eigenes Stilsystem (Design-Tokens) ableiten, getrennt von `kartengestaltung`; Quellen: Fotos, Scans, QGIS-/MapLibre-Stile, offene Daten |
 | **bildlook** | feld | geplant | Bildmaterial und Illustration: ob ein Bild hilft und welches, Look, Format, Bildbriefing |
 | **agrarantrag-bb-gis** | feld | geplant | Agrarantrag in Brandenburg mit GIS (Nutzungsnachweis, Feldblöcke, Landschaftselemente); betriebsspezifische Angaben kommen aus dem Betriebsprofil |
 | **feldbegehung** | feld | geplant | Begehung vorbereiten und Daten mobil mit QField erfassen, vom Erfassungsschema bis zum Rücksync |
@@ -73,7 +73,7 @@ Status: `vorhanden` = liegt in carnot, `geplant` = steht auf der Liste und zieht
 - „Anbaufläche/Einwohner/Betriebe pro Kreis, Zeitreihe, historisch" → **statistik-quellen**
 - „Nutzhanf-Anbaufläche in den 90ern im Rhein-Lahn-Kreis" → **statistik-quellen** (+ ggf. historische Landnutzung aus geodaten-quellen)
 - „Kirchenbuch/Ortssippenbuch/Familienforschung im Banat" → **banat-recherche**
-- „Mach diese Karte im Stil von …" → **kartengestaltung**; „Leite aus dieser Karte einen Stil ab" → **distill-map-style**
+- „Mach diese Karte im Stil von …" → **kartengestaltung**; „Leite aus dieser Karte einen Stil ab" → **imhof**
 - „Mach mir einen Reiseführer/ein Kapitel über …" → **Projekt**, das die Skills zieht
 
 ---
@@ -103,12 +103,12 @@ Status: `vorhanden` = liegt in carnot, `geplant` = steht auf der Liste und zieht
   - alle Volksgruppen gleichwertig behandeln, sensibler Umgang mit Vertreibung und Verfolgung;
   - Nutzungsrechte der Quellen (Matricula, Arcanum, Archive) respektieren.
 
-### kartengestaltung und distill-map-style (geplant)
+### kartengestaltung (geplant) und imhof (vorhanden)
 
-Zwei Skills, so trennt sie auch die Description von `distill-map-style`:
+Zwei Skills, so trennt sie auch die Description von `imhof`:
 
 - **kartengestaltung:** das *Aussehen* einer Karte in einem **vorhandenen** Stil. Alle Daten-Skills liefern zu, gestalten nicht.
-- **distill-map-style:** aus einer Kartenquelle ein **neues** Stilsystem ableiten (Tokens mit Herkunft je Wert, QGIS-Stilbibliothek, MapLibre-Farben) und eine Anleitung zum Bau der Karte.
+- **imhof:** aus einer Kartenquelle ein **neues** Stilsystem ableiten: eine `tokens.json` mit Herkunft je Wert, im Gespräch mit dem Nutzer zugeschnitten; daraus QGIS-Stilbibliothek, MapLibre-Farben, Typst-Tokens und ein Design-System-Artifact, dazu eine Übergabe an Claude Code, Claude Design oder Figma. Skripte (Python) messen Farben und Strichstärken aus Fotos und Scans. Der Name erinnert an den Kartographen Eduard Imhof; was der Skill tut, steht in seiner Description.
 
 ### (Projekt) rumänien-reiseführer
 
