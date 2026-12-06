@@ -124,7 +124,7 @@ steps by alias (`"width": "{size.stroke.thin}"`). Record every decision in
 
 ```bash
 python3 $S/build_tokens.py tokens.json --out 07-build --check
-python3 $S/steps.py tokens.json --out 07-build         # raw numbers left in the design system?
+python3 $S/steps.py tokens.json --out 07-build   # → steps-design.md: raw numbers left in the design system?
 ```
 
 `--check` fails on a source element without a decision, a decision pointing nowhere, contrast errors,

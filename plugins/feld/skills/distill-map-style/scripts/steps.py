@@ -28,9 +28,12 @@ outside grid as well (iso-pens: ISO 128 pen widths; pt-scale: 5 6 7 8 9 10 11 12
 only if the user asked for that in the tailoring round.
 
 Output: steps.md (tables per family) and steps.json (the proposed step tokens as a DTCG fragment plus
-which value would become which alias).
+which value would become which alias). A width of 0 is a hairline: listed on its own line, kept out of
+every system.
 
---source reads the group "source" (stage 3, before tailoring) instead of the design system.
+--source reads the group "source" (stage 3, before tailoring) instead of the design system. Without it
+(stage 5: raw numbers left in the design system?) the files are steps-design.md and steps-design.json,
+and the size.* step tokens themselves are not counted; steps.md and steps.json stay as stage 4 left them.
 
 For a Ruby reader: `group_into_steps` is `values.sort.slice_when { |a, b| b > first * (1 + tol) }`.
 """
@@ -67,6 +70,8 @@ def collect(T: Tokens, data: dict, source: bool) -> dict:
     found = {"stroke": [], "symbol": [], "dash": [], "type": [], "casings": []}
     numbers = T.of_type("source.", "number") if source else T.design("number")
     for path, token in numbers.items():
+        if not source and path.startswith("size."):
+            continue   # the steps themselves: counting them would propose steps for the steps
         value = token["$value"]
         if not isinstance(value, (int, float)):
             continue
@@ -250,7 +255,14 @@ def choose(family: str, systems: dict, limit: float) -> dict:
 
 
 def propose(family: str, values: list, tolerance: float, grid: list, unit: str, limit: float) -> dict:
-    """Steps for one family: measured steps, three candidate systems, the chosen one."""
+    """Steps for one family: measured steps, three candidate systems, the chosen one.
+
+    A value of 0 is a hairline (the thinnest line the renderer draws), not a width: it stays out of
+    every system and is only listed under "hairlines"."""
+    hairlines = [where for where, value in values if value == 0]
+    values = [(where, value) for where, value in values if value != 0]
+    if not values:
+        return {"steps": [], "systems": [], "chosen": "none", "hairlines": hairlines}
     groups = group_into_steps(values, tolerance)
     names = step_names(family, len(groups))
     raw = []
@@ -269,7 +281,8 @@ def propose(family: str, values: list, tolerance: float, grid: list, unit: str, 
         for _where, member in members:
             spread = max(spread, abs(member - value) / value if value else 0.0)
         steps.append({"name": name, "value": value, "measured": measured, "unit": unit, "members": members, "spread": spread})
-    return {"steps": steps, "systems": systems, "chosen": chosen["name"] + (" + outside grid" if grid else "")}
+    return {"steps": steps, "systems": systems, "chosen": chosen["name"] + (" + outside grid" if grid else ""),
+            "hairlines": hairlines}
 
 
 # ---------------------------------------------------------------- tints
@@ -338,6 +351,14 @@ def main() -> None:
     with open(args.tokens) as f:
         data = json.load(f)
     T = Tokens(data)
+    for flag in ("ink", "paper"):
+        path = getattr(args, flag)
+        if path:
+            before = len(T.errors)
+            T.resolve(path)
+            if len(T.errors) > before:
+                print(f"error: --{flag} {path}: " + "; ".join(T.errors[before:]), file=sys.stderr)
+                sys.exit(2)
     grids = args.grid.split(",") if args.grid else []
     found = collect(T, data, args.source)
 
@@ -357,8 +378,13 @@ def main() -> None:
     for family, result in families.items():
         token_group = family
         steps = result["steps"]
-        unit = steps[0]["unit"]
-        lines += [f"## {family}", "", f"**Chosen: {result['chosen']}**", "",
+        unit = "pt" if family == "type" else "mm"
+        lines += [f"## {family}", ""]
+        if result["hairlines"]:
+            lines += ["- hairline (0) — kept as QGIS hairline: " + ", ".join(result["hairlines"]), ""]
+        if not steps:
+            continue
+        lines += [f"**Chosen: {result['chosen']}**", "",
                   "| system | values | largest change | mean change | merges |", "|---|---|---|---|---|"]
         for system in result["systems"]:
             values = " · ".join(str(v) for v in system["values"])
@@ -396,16 +422,19 @@ def main() -> None:
             lines.append(f"| {row['token']} | {row['raw']} | {row['proposal']} | {row['note']} |")
         lines.append("")
 
+    # The source run (stage 4) owns steps.md/steps.json; the design-system run (stage 5) must not overwrite them.
+    stem = "steps" if args.source else "steps-design"
     os.makedirs(args.out, exist_ok=True)
-    with open(os.path.join(args.out, "steps.md"), "w") as f:
+    with open(os.path.join(args.out, stem + ".md"), "w") as f:
         f.write("\n".join(lines))
-    with open(os.path.join(args.out, "steps.json"), "w") as f:
+    with open(os.path.join(args.out, stem + ".json"), "w") as f:
         systems = {}
         for family, result in families.items():
             systems[family] = {"chosen": result["chosen"], "candidates": result["systems"]}
-        json.dump({"tokens": fragment, "replace": replace, "systems": systems, "tints": tint_rows}, f, indent=2, ensure_ascii=False)
+        hairlines = {family: result["hairlines"] for family, result in families.items() if result["hairlines"]}
+        json.dump({"tokens": fragment, "replace": replace, "systems": systems, "hairlines": hairlines, "tints": tint_rows}, f, indent=2, ensure_ascii=False)
     counts = ", ".join(f"{family} {len(result['steps'])}" for family, result in families.items())
-    print(f"→ {args.out}/steps.md, steps.json — steps: {counts}" + (f", tints {len(tint_rows)}" if tint_rows else ""))
+    print(f"→ {args.out}/{stem}.md, {stem}.json — steps: {counts}" + (f", tints {len(tint_rows)}" if tint_rows else ""))
 
 
 if __name__ == "__main__":

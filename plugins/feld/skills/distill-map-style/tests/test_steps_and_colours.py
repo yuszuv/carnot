@@ -2,13 +2,20 @@
 
 For a Ruby reader: these call the scripts' functions directly, like requiring a file in Minitest.
 """
+import json
 import os
+import subprocess
 import sys
+import tempfile
 import unittest
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "scripts"))
 import match_colors  # noqa: E402
 import steps  # noqa: E402
+from build_tokens import Tokens  # noqa: E402
+
+SCRIPT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "scripts", "steps.py")
+FIXTURE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "fixtures", "tailored.json")
 
 
 class StepsTest(unittest.TestCase):
@@ -34,6 +41,72 @@ class StepsTest(unittest.TestCase):
     def test_casing_is_recognised(self):
         layers = [{"kind": "line", "width": 1.3, "color": "{a}"}, {"kind": "line", "width": 1.0, "color": "{b}"}]
         self.assertEqual(steps.looks_like_casing(layers, 0), 0.15)
+
+    def test_zero_width_is_a_hairline(self):
+        r = steps.propose("stroke", [("a", 0), ("b", 0.35), ("c", 0.5), ("d", 0.35)], 0.2, None, "mm", 0.12)
+        self.assertEqual(r["hairlines"], ["a"])
+        self.assertTrue(all(s["value"] > 0 for s in r["steps"]))
+        self.assertTrue(all("a" not in [w for w, _v in s["members"]] for s in r["steps"]))
+
+    def test_only_hairlines_make_no_steps(self):
+        r = steps.propose("stroke", [("a", 0), ("b", 0)], 0.2, None, "mm", 0.12)
+        self.assertEqual((r["hairlines"], r["steps"]), (["a", "b"], []))
+
+    def test_design_mode_skips_step_tokens(self):
+        with open(FIXTURE) as f:
+            data = json.load(f)
+        found = steps.collect(Tokens(data), data, False)
+        self.assertFalse([w for w, _v in found["stroke"] if w.startswith("size.")])
+
+
+class StepsCommandTest(unittest.TestCase):
+    def run_steps(self, *args):
+        return subprocess.run([sys.executable, SCRIPT, FIXTURE, *args], capture_output=True, text=True)
+
+    def test_design_mode_keeps_steps_md(self):
+        with tempfile.TemporaryDirectory() as out:
+            for name in ("steps.md", "steps.json"):
+                with open(os.path.join(out, name), "w") as f:
+                    f.write("x")
+            result = self.run_steps("--out", out)
+            self.assertEqual(result.returncode, 0, result.stderr)
+            for name in ("steps.md", "steps.json"):
+                with open(os.path.join(out, name)) as f:
+                    self.assertEqual(f.read(), "x")
+            self.assertTrue(os.path.exists(os.path.join(out, "steps-design.md")))
+            self.assertTrue(os.path.exists(os.path.join(out, "steps-design.json")))
+
+    def test_source_mode_writes_steps_md(self):
+        with tempfile.TemporaryDirectory() as out:
+            result = self.run_steps("--out", out, "--source")
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertTrue(os.path.exists(os.path.join(out, "steps.md")))
+            self.assertFalse(os.path.exists(os.path.join(out, "steps-design.md")))
+
+    def test_unknown_ink_fails(self):
+        with tempfile.TemporaryDirectory() as out:
+            result = self.run_steps("--out", out, "--source", "--ink", "source.palette.nope", "--paper", "source.palette.violet")
+            self.assertEqual(result.returncode, 2)
+            self.assertIn("source.palette.nope", result.stderr)
+
+    def test_unknown_paper_fails(self):
+        with tempfile.TemporaryDirectory() as out:
+            result = self.run_steps("--out", out, "--source", "--ink", "source.palette.violet", "--paper", "source.palette.nope")
+            self.assertEqual(result.returncode, 2)
+            self.assertIn("source.palette.nope", result.stderr)
+
+    def test_hairline_line_in_the_report(self):
+        with tempfile.TemporaryDirectory() as out:
+            data = json.load(open(FIXTURE))
+            data["source"]["line-zero"] = {"$type": "number", "$value": 0,
+                                          "$extensions": {"de.sternprodukt": {"unit": "mm", "status": "measured"}}}
+            path = os.path.join(out, "t.json")
+            with open(path, "w") as f:
+                json.dump(data, f)
+            result = subprocess.run([sys.executable, SCRIPT, path, "--out", out, "--source"], capture_output=True, text=True)
+            self.assertEqual(result.returncode, 0, result.stderr)
+            with open(os.path.join(out, "steps.md")) as f:
+                self.assertIn("hairline (0) — kept as QGIS hairline", f.read())
 
 
 class ColourTest(unittest.TestCase):
