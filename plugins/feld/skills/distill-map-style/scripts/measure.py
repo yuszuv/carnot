@@ -206,8 +206,8 @@ def main() -> None:
             continue
         try:
             hex_to_rgb(value)
-        except ValueError:
-            parser.error(f"--{option} needs a colour as #rrggbb, got {value!r}")
+        except ValueError as e:
+            parser.error(f"--{option} needs an opaque hex colour (#rgb or #rrggbb): {e}")
     rgb = np.asarray(Image.open(args.image).convert("RGB"))
     res = {"image": os.path.basename(args.image), "mode": args.mode}
 

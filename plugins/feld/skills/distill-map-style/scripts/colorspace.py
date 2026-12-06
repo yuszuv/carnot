@@ -56,8 +56,27 @@ def rgb_to_hex(rgb) -> str:
     return f"#{r:02x}{g:02x}{b:02x}"
 
 
+def normalise_hex(h: str) -> str:
+    """'#FFF', 'fff', '#ffff', '#3C3955FF' → '#rrggbb' (lower case). 3, 4, 6 or 8 digits, '#' optional.
+
+    A colour with alpha below ff is rejected (ValueError mentioning "alpha"): the tokens are opaque
+    colours, and silently dropping the transparency would change what the style looks like.
+    """
+    digits = h[1:] if h.startswith("#") else h
+    if len(digits) not in (3, 4, 6, 8) or any(c not in "0123456789abcdefABCDEF" for c in digits):
+        raise ValueError(f"not a hex colour: {h!r} (expected #rgb, #rgba, #rrggbb or #rrggbbaa)")
+    digits = digits.lower()
+    if len(digits) in (3, 4):
+        digits = "".join(c * 2 for c in digits)
+    if len(digits) == 8:
+        if digits[6:] != "ff":
+            raise ValueError(f"{h!r} has alpha {digits[6:]}, not ff — only opaque colours are supported")
+        digits = digits[:6]
+    return "#" + digits
+
+
 def hex_to_rgb(h: str) -> np.ndarray:
-    h = h.lstrip("#")
+    h = normalise_hex(h)[1:]
     return np.array([int(h[i:i + 2], 16) for i in (0, 2, 4)]) / 255.0
 
 

@@ -293,6 +293,11 @@ def main() -> None:
     parser.add_argument("--flatten", action="store_true")
     args = parser.parse_args()
     os.makedirs(args.out, exist_ok=True)
+    if args.paper_target != "neutral":
+        try:
+            hex_to_rgb(args.paper_target)
+        except ValueError as e:
+            parser.error(f"--paper-target needs 'neutral' or an opaque hex colour: {e}")
     rgb = np.asarray(Image.open(args.image).convert("RGB"))
     lin = _lin(rgb / 255.0)
 

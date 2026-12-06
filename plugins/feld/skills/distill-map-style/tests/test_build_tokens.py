@@ -92,5 +92,51 @@ class TailoringTest(unittest.TestCase):
         self.assertIn("contrast", out)
 
 
+def with_paper(value) -> dict:
+    data = fixture()
+    data["palette"]["paper"]["$value"] = value
+    return data
+
+
+class AliasToneTest(unittest.TestCase):
+    def test_role_alias_to_source_tone(self):
+        data = fixture()
+        data["role"]["map"]["track"]["$value"] = "{source.palette.violet}"
+        code, out, css = build(data, "tokens.css")
+        self.assertEqual(code, 0, out)
+        self.assertRegex(css, r"--role-map-track: #[0-9a-f]{6};")
+        self.assertNotIn("var(--source-", css)
+        _code, _out, typ = build(data, "tokens.typ")
+        self.assertNotIn('palette.at("?")', typ)
+        self.assertIn('"map.track": rgb("#3c3955")', typ)
+
+    def test_role_alias_to_plain_hex_tone(self):
+        data = with_paper("#f6f5f2")
+        data["role"]["map"]["bg"] = {"$type": "color", "$value": "{palette.paper}"}
+        code, out, css = build(data, "tokens.css")
+        self.assertEqual(code, 0, out)
+        self.assertIn("--role-map-bg: var(--palette-paper);", css)
+        self.assertIn("--palette-paper: #f6f5f2;", css)
+        _code, _out, typ = build(data, "tokens.typ")
+        self.assertIn('palette.at("paper")', typ)
+
+    def test_short_hex_palette_passes(self):
+        code, out, gpl = build(with_paper("#FFF"), "palette.gpl")
+        self.assertEqual(code, 0, out)
+        self.assertIn("255 255 255", gpl)
+
+    def test_full_alpha_hex_passes(self):
+        code, out, css = build(with_paper("#F6F5F2FF"), "tokens.css")
+        self.assertEqual(code, 0, out)
+        self.assertIn("--palette-paper: #f6f5f2;", css)
+
+    def test_alpha_palette_fails(self):
+        code, out, report = build(with_paper("#f6f5f280"))
+        self.assertNotEqual(code, 0)
+        self.assertIn("alpha", out)
+        self.assertIn("alpha", report)
+        self.assertNotIn("Traceback", out)
+
+
 if __name__ == "__main__":
     unittest.main()

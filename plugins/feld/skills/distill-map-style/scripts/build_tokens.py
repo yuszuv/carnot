@@ -34,7 +34,7 @@ import sys
 from xml.sax.saxutils import quoteattr
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from colorspace import oklch_to_hex, hex_to_oklch, contrast, oklch_to_oklab, delta_e_ok  # noqa: E402
+from colorspace import normalise_hex, oklch_to_hex, hex_to_oklch, contrast, oklch_to_oklab, delta_e_ok  # noqa: E402
 
 EXT = "de.sternprodukt"
 STATUS = ("measured", "derived", "assumed", "adopted")
@@ -79,11 +79,11 @@ def groups_with(node: dict, key: str, path: tuple = (), include_source: bool = F
 
 
 def colour_hex(value) -> str:
-    """Hex of a colour $value: a hex string or a DTCG colour object."""
+    """Hex of a colour $value: a hex string or a DTCG colour object. ValueError for a bad hex or alpha < ff."""
     if isinstance(value, str):
-        return value.lower()
+        return normalise_hex(value)
     if value.get("hex"):
-        return value["hex"].lower()
+        return normalise_hex(value["hex"])
     if value.get("colorSpace") == "oklch":
         return oklch_to_hex(value["components"])
     raise SystemExit(f"colour without hex and not oklch: {value}")
@@ -136,7 +136,11 @@ class Tokens:
         if token.get("$type") != "color":
             self.errors.append(f"{name} is not a colour")
             return None, "#ff00ff"
-        return name, colour_hex(value)
+        try:
+            return name, colour_hex(value)
+        except ValueError as e:
+            self.errors.append(f"{name}: {e}")
+            return None, "#ff00ff"
 
     def chain(self, ref: str) -> list:
         """Every token path an alias passes through: '{role.a}' → ['role.a', 'palette.x', 'source.palette.x']."""
@@ -201,10 +205,15 @@ def check_palette(T: Tokens, palette: dict, where: str) -> dict:
         if isinstance(value, str) and ALIAS.match(value):   # a tone kept from the source: {source.palette.x}
             hexes[path] = T.resolve(value)[1]
             continue
-        hexes[path] = colour_hex(value)
+        try:
+            hexes[path] = colour_hex(value)
+        except ValueError as e:
+            T.errors.append(f"{where}{path}: {e}")
+            hexes[path] = "#ff00ff"
+            continue
         if isinstance(value, dict) and value.get("hex") and value.get("colorSpace") == "oklch":
             from_components = oklch_to_oklab(value["components"])
-            from_hex = oklch_to_oklab(hex_to_oklch(value["hex"]))
+            from_hex = oklch_to_oklab(hex_to_oklch(hexes[path]))
             distance = delta_e_ok(from_components, from_hex)
             if distance > 0.01:
                 T.errors.append(f"{where}{path}: hex {value['hex']} disagrees with its OKLCH components (ΔE_OK {distance:.3f})")
@@ -265,7 +274,7 @@ def check_tailoring(T: Tokens, tailoring: dict) -> list:
 
 def rgba(hex_colour: str, alpha: float = 1.0) -> str:
     """'#3c3955' → '60,57,85,255' (QGIS colour string)."""
-    digits = hex_colour.lstrip("#")
+    digits = normalise_hex(hex_colour)[1:]
     red = int(digits[0:2], 16)
     green = int(digits[2:4], 16)
     blue = int(digits[4:6], 16)
@@ -407,7 +416,7 @@ def tokens_css(T: Tokens, palette: dict, hexes: dict, roles: dict, role_hex: dic
         lines.append(line)
     for path, token in roles.items():
         match = ALIAS.match(token["$value"]) if isinstance(token["$value"], str) else None
-        if match:
+        if match and (match.group(1) in palette or match.group(1) in roles):   # only a variable that is written out
             lines.append(f"  --{css_name(path)}: var(--{css_name(match.group(1))});")
         else:
             lines.append(f"  --{css_name(path)}: {role_hex[path]};")
@@ -433,15 +442,17 @@ def palette_gpl(palette: dict, hexes: dict, name: str) -> str:
     return "\n".join(lines) + "\n"
 
 
-def tokens_typ(T: Tokens, hexes: dict, roles: dict, head: str) -> str:
+def tokens_typ(T: Tokens, hexes: dict, roles: dict, role_hex: dict, head: str) -> str:
     lines = [f"// {head}", "#let palette = ("]
     for path, h in hexes.items():
         lines.append(f'  "{path.removeprefix("palette.")}": rgb("{h}"),')
     lines += [")", "#let role = ("]
     for path, token in roles.items():
         tones = [x for x in T.chain(token["$value"]) if x.startswith("palette.")]
-        tone = tones[0] if tones else "palette.?"
-        lines.append(f'  "{path.removeprefix("role.")}": palette.at("{tone.removeprefix("palette.")}"),')
+        if tones:   # a palette tone in the chain: point at it
+            lines.append(f'  "{path.removeprefix("role.")}": palette.at("{tones[0].removeprefix("palette.")}"),')
+        else:       # the chain ends in the source (or a plain colour): write the resolved colour
+            lines.append(f'  "{path.removeprefix("role.")}": rgb("{role_hex[path]}"),')
     lines.append(")")
     return "\n".join(lines) + "\n"
 
@@ -510,7 +521,7 @@ def main() -> None:
     for path, h in list(hexes.items()) + list(role_hex.items()):
         maplibre["{" + path + "}"] = h
     write(args.out, "maplibre-colors.json", json.dumps(maplibre, indent=2, ensure_ascii=False) + "\n")
-    write(args.out, "tokens.typ", tokens_typ(T, hexes, roles, head))
+    write(args.out, "tokens.typ", tokens_typ(T, hexes, roles, role_hex, head))
 
     # report.md
     report = [f"# Report — {name}", "", f"_{head}_", ""]
