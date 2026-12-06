@@ -1,59 +1,72 @@
-# carnot — personal Claude marketplace
+# carnot
 
-A personal plugin marketplace for Claude Code / Cowork. It contains the
-**`hof-skills`** plugin with geodata and farm skills for QGIS 4 / QField
-Coral Sea. (Skill content is in German — that's the working language of the
-domain; the repo scaffolding here is in English.)
+A public collection of my claude code skills, published as a plugin marketplace. 
 
-**Team members / non-technical users:** see **[ANLEITUNG.md](ANLEITUNG.md)** — a
-simple, step-by-step guide in German for installing and using the skill.
+The skill content is in German, because that is the working language of the domain. The repo
+scaffolding (this README, the manifests) is in English.
 
-## Layout
+## Plugins
+
+| Plugin | Status | What it is for |
+|---|---|---|
+| `feld` | available | Subject matter: geodata, maps, statistics, agriculture, botany. Currently contains the skill `geodaten-quellen` (open geodata for QGIS and QField). |
+| `werkbank` | planned | Ways of working: project setup, quick notes, cleaning up commit series. Created with its first skill. |
+
+The full map of planned skills is in [docs/landkarte.md](docs/landkarte.md).
+
+## Install
+
+In Claude Code:
 
 ```
-carnot/
-├── .claude-plugin/marketplace.json     # catalog: lists the plugins
-└── plugins/
-    └── hof-skills/
-        ├── .claude-plugin/plugin.json  # plugin manifest
-        └── skills/
-            └── geodaten-quellen/       # one skill (SKILL.md + references/ + scripts/)
+/plugin marketplace add yuszuv/carnot
+/plugin install feld@carnot
 ```
 
-## Share across machines (Git)
+Update later with `/plugin marketplace update carnot` and `/plugin update feld@carnot`.
+
+## Use a single skill
+
+Every skill is a self-contained folder. Copy it to `~/.claude/skills/` (all projects) or to
+`<project>/.claude/skills/` (one project):
 
 ```sh
-cd ~/137/carnot
-git init && git add -A && git commit -m "init: carnot marketplace + geodaten-quellen"
-git remote add origin git@github.com:yuszuv/carnot.git
-git push -u origin main
+git clone https://github.com/yuszuv/carnot.git
+cp -r carnot/plugins/feld/skills/geodaten-quellen ~/.claude/skills/
 ```
 
-## Install (on any machine)
+## Migrating from `hof-skills`
 
-In Claude Code / Cowork:
+The plugin `hof-skills` is now `feld`. Where it is installed:
 
 ```
-/plugin marketplace add yuszuv/carnot        # or local: /plugin marketplace add ~/137/carnot
-/plugin install hof-skills@carnot
+/plugin uninstall hof-skills@carnot
+/plugin marketplace update carnot
+/plugin install feld@carnot
 ```
 
-Update after changes: `git push`, then `/plugin marketplace update` +
-`/plugin update hof-skills@carnot`.
+## Develop
 
-## Add more skills
+Test against your local clone, without pushing. From the root of the clone:
 
-Drop new skills as subfolders under `plugins/hof-skills/skills/<name>/`, each with
-a `SKILL.md` (plus optional `references/` and `scripts/`). Claude Code discovers
-them automatically. Existing skills (kartengestaltung, agrarantrag-bb-gis,
-feldbegehung, …) can move in here too.
+```sh
+claude --plugin-dir plugins/feld
+```
 
-## Notes
+This loads the plugin from the working tree for that session. Edit, restart, try again.
 
-- Desktop only: plugin marketplaces are a Claude Code / Cowork feature
-  (macOS/Linux/Windows). The Claude mobile app does not install marketplaces.
-- The install cache lives under `~/.claude/plugins` and is managed by Claude —
-  do not edit it by hand; this repo is the source of truth.
+Before a skill moves in, it has to pass the checklist in [docs/einzug.md](docs/einzug.md).
+A change that should reach users bumps the version in the plugin's
+`.claude-plugin/plugin.json` and gets an entry in the plugin's `CHANGELOG.md`.
+
+## Project docs
+
+All in German:
+
+- [docs/landkarte.md](docs/landkarte.md): which skills and plugins there should be, their boundaries and status.
+- [docs/ideen.md](docs/ideen.md): ideas and findings that are not decided or built yet.
+- [plugins/feld/CHANGELOG.md](plugins/feld/CHANGELOG.md): what changed, per plugin and version.
+- [docs/entscheidungen.md](docs/entscheidungen.md): why things are the way they are.
 
 ## Why "carnot"?
 
@@ -69,33 +82,16 @@ costs almost no work (in the ideal, reversible limit). So depending on which way
 you run it, Carnot is either the hard limit you can't beat or the free lunch that
 runs away to infinity. A good motto for tooling that should do a lot with little.
 
-## Contributing & releasing
-
-Git is the source of truth; the copy uploaded into Claude is just a deployment.
-
-1. Branch, edit under `plugins/hof-skills/skills/<skill>/`, open a PR, review, merge.
-2. Rebuild the upload zip (skill folder must be the zip root):
-   ```sh
-   cd plugins/hof-skills/skills
-   zip -r geodaten-quellen.zip geodaten-quellen
-   ```
-3. Publish that zip as a GitHub Release so non-technical teammates can grab it.
-4. Everyone updates: Cowork users re-upload the zip via **Customize → Skills →
-   Upload**; Claude Code users run `/plugin marketplace update carnot` +
-   `/plugin update hof-skills@carnot`.
-
-Don't edit the in-app copy and forget it — round-trip changes back into this repo.
-
 ## Security note
 
 The skills bundle small scripts under `scripts/` that fetch from **public** data
 services (OpenStreetMap/Overpass, Nominatim geocoding, official WFS endpoints).
-No secrets, no credentials — and none should ever be committed. Review any skill's
+No secrets, no credentials, and none should ever be committed. Review any skill's
 files before enabling it, especially scripts and dependencies.
 
 ## License
 
-MIT — see [LICENSE](LICENSE). Note that the *geodata* the skill points to (BKG,
-LGB, DWD, BfN, EEA, OSM, Copernicus, …) carries its own licenses (dl-de/by-2-0,
-CC BY, ODbL, …); those are noted in the `references/` files. The MIT license
+MIT, see [LICENSE](LICENSE). Note that the *geodata* the skills point to (BKG,
+LGB, DWD, BfN, EEA, OSM, Copernicus, ...) carries its own licenses (dl-de/by-2-0,
+CC BY, ODbL, ...); those are noted in the `references/` files of each skill. The MIT license
 covers only the skill code and docs in this repo.
