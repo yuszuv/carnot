@@ -73,6 +73,35 @@ wählt der Skill die sinnvollste und begründet sie kurz.
   plausible URL zu raten. Endpunkte ändern sich; im Zweifel GetCapabilities
   abrufen und prüfen.
 
+## Laufzeit & Grenzen
+
+Stand Dezember 2026. Beschaffung (`curl`, `ogr2ogr`/GDAL, Skripte) braucht eine
+Shell mit freiem Netz; wie weit das trägt, hängt von der Laufzeit ab.
+
+- **Claude Code / eigene Maschine:** echtes GDAL und curl, keine Freigaben nötig.
+  **Der bevorzugte Ort für Beschaffung.** Redaktion und Design gehen überall.
+- **Claude-App / Cowork:** Die Sandbox-Shell erreicht externe Hosts nur, wenn
+  sie freigegeben sind. Einzelnutzer: *Settings → Capabilities → Use the
+  internet while making files → Allowed websites → Add a website*; Team und
+  Enterprise: Admin unter *Allow network egress* bzw. *Domain allowlist*. Die
+  Voreinstellungen decken nur Paketquellen und GitHub, also weder
+  `overpass-api.de` noch Landes-WFS. **Dem Nutzer die freizugebenden Hosts
+  nennen**, bevor ein Abruf scheitert.
+- **Web Fetch in Cowork** läuft in der Desktop-App und nimmt nur eine URL, keine
+  Header, keinen Body. Overpass deshalb **als POST aus der Shell** absetzen
+  (Query im Body). Lange GET-URLs meiden; für das API-Tool `web_fetch` sind 250
+  Zeichen dokumentiert, für Cowork ist keine Grenze dokumentiert.
+- **Weder Shell noch Netz:** Layer **kuratiert von Hand** anlegen (bekannte oder
+  OSM-Koordinaten), mit den Attributen `quelle`, `konfidenz` und
+  `schematisch=true` kennzeichnen und später per CLI durch die echte Geometrie
+  ersetzen. Eine schematische Linie über gesicherte Stützpunkte ist nur als
+  gekennzeichneter Zwischenstand zulässig.
+
+Belege (Stand Dezember 2026):
+[Cowork: Netzwerkzugriff](https://claude.com/docs/cowork/guide/network-access),
+[Claude Desktop: Web-Tools](https://claude.com/docs/third-party/claude-desktop/web-tools),
+[API: Web-Fetch-Tool](https://platform.claude.com/docs/en/agents-and-tools/tool-use/web-fetch-tool).
+
 ## Arbeitsablauf
 
 1. **Zweck und Ausschnitt klären.** Was für ein Datum (Luftbild, Höhe, Grenze,

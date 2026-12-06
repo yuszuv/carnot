@@ -77,8 +77,8 @@ Codes. SPARQL (`query.wikidata.org`), Umkreis- oder Verwaltungs-Filter wie in
 5. **Ablage:** GeoPackage (mehrere Layer), Web-Export als schlankes GeoJSON.
 
 Ist exakte Geometrie (noch) nicht greifbar, ist eine **schematische Linie über
-gesicherte Bahnhofs-Stützpunkte** zulässig — mit `schematisch=true` kennzeichnen
-und später durch die echte Geometrie ersetzen.
+gesicherte Bahnhofs-Stützpunkte** zulässig; Kennzeichnung und Ersatz später
+siehe „Laufzeit & Grenzen“ in `SKILL.md`.
 
 ## Abgrenzung
 Diese Referenz liefert *Verkehrs-Geodaten*. Das **Aussehen** (Bahnsignatur mit
