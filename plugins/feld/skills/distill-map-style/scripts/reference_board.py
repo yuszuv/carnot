@@ -15,14 +15,19 @@ land where the measurement was taken.
 
 Output: reference-board.jpg (for the artifact's assets) and reference-board.json (marker index).
 
+Font: $DMS_FONT if set, else DejaVu Sans (Pillow's search, then fontconfig's), else Pillow's default.
+
 Rights: the board reproduces the source. For a protected source it goes into an artifact only if
 the user decided so in the tailoring round, and the artifact stays private.
 
 For a Ruby reader: PIL's ImageDraw is like ChunkyPNG/MiniMagick drawing — rectangle, ellipse, text.
 """
 import argparse
+import functools
 import json
 import os
+import shutil
+import subprocess
 
 from PIL import Image, ImageDraw, ImageFont
 
@@ -31,8 +36,24 @@ ROW = 46             # height of one panel row
 MARK = "#e6007e"     # marker colour: magenta, foreign to almost every map palette
 
 
+def font_candidates():
+    """Where to look for a font, most specific first: $DMS_FONT, Pillow's own search, fontconfig."""
+    if os.environ.get("DMS_FONT"):
+        yield os.environ["DMS_FONT"]
+    yield "DejaVuSans.ttf"
+    if shutil.which("fc-match"):
+        try:
+            found = subprocess.run(["fc-match", "-f", "%{file}", "DejaVuSans"],
+                                   capture_output=True, text=True, timeout=10).stdout.strip()
+        except (OSError, subprocess.SubprocessError):
+            found = ""
+        if found:
+            yield found
+
+
+@functools.lru_cache(maxsize=None)
 def font(size: int):
-    for name in ("DejaVuSans.ttf", "/usr/share/fonts/TTF/DejaVuSans.ttf"):
+    for name in font_candidates():
         try:
             return ImageFont.truetype(name, size)
         except OSError:

@@ -177,8 +177,8 @@ which assumed, and what to photograph or measure next to turn assumptions into m
 ## Where this runs
 
 - **Claude Code in the terminal** (the main place; install the skill as described in the README, *Install*): local files,
-  QGIS and the photos are at hand. Python: if `make -C <skill> deps` fails, run `make -C <skill> venv`
-  and use `<skill>/.venv/bin/python`. Questions via AskUserQuestion; visual variants for the
+  QGIS and the photos are at hand. Python: if `make -C <skill> deps` (or `deps-images` for the photo stages) fails, run `make -C <skill> venv`
+  and use the interpreter it prints (a virtualenv under the cache directory, not in the skill folder). Questions via AskUserQuestion; visual variants for the
   tailoring via `/design` or a comparison page with a "Copy as prompt" button; artifacts as in stage 6.
 - **Claude app** (claude.ai, desktop): the Design System and Design types, the reference board in the
   artifact; the skill is uploaded as a package (`make package`).
@@ -203,13 +203,13 @@ which assumed, and what to photograph or measure next to turn assumptions into m
 
 A message starting with `benchmark <name>` (e.g. `benchmark neuruppin` with the six leaflet photos)
 is a benchmark run: read `evals/<name>-benchmark/benchmark.md` and follow it — settings from the start
-line, run rules, the scripted answer sheet, the report format. The skill's version is in `VERSION`.
+line, run rules, the scripted answer sheet, the report format. The skill's version is the `version` in `../../.claude-plugin/plugin.json` (the plugin manifest), else `unversioned`.
 
 ## Tests
 
 - `make test` — unit tests (token checks, tailoring coverage, steps, colour matching).
 - `make synthetic` — stages 1–2 on the synthetic phone photos against the known truth (buildings #918eaa, courtyards #d0cede, solid #3c3955 within ΔE_OK 0.03). Run it after changing an image script.
-- `evals/`: scenario cases (synthetic photos, a MapLibre style as source, data first with CLC) and the Neuruppin benchmark (`bench/bench.sh`, log in `runs.tsv`).
+- `evals/`: scenario cases (synthetic photos, a MapLibre style as source, data first with CLC) and the Neuruppin benchmark (`bench/bench.sh`, log in `runs-<name>.tsv` next to the runs).
 
 ## References
 

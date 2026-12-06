@@ -16,12 +16,13 @@ Claude app takes a package built from the same folder (`make package`, upload th
 
 ```bash
 cd <this folder>
-make deps        # numpy, pillow, scikit-learn, scikit-image, opencv with SIFT importable?
-make venv        # only if not: .venv/ (git-ignored); Arch packages: see requirements.txt
+make deps        # numpy and pillow importable? (all that vector and data sources need)
+make deps-images # opencv with SIFT, scikit-learn, scikit-image importable? (photo and scan stages)
+make venv        # only if not: a virtualenv under ${XDG_CACHE_HOME:-$HOME/.cache}/distill-map-style/venv (override: VENV=…); Arch packages: see requirements.txt
 make test        # unit tests, seconds
 make synthetic   # pipeline on the synthetic photos against the known truth, a minute
 make package     # dist/distill-map-style.skill for the Claude app
-make version     # the stamp a run gets
+make version     # the stamp a run gets: `version` in ../../.claude-plugin/plugin.json, else `unversioned`
 ```
 
 ## Use it
@@ -50,19 +51,18 @@ nothing published:
 ```bash
 make bench ARGS="-p \"$DMS_PHOTOS\""          # folder with your photos
 make bench ARGS="-p \"$DMS_PHOTOS\" -m opus"  # another model
-column -t -s $'\t' evals/neuruppin-benchmark/runs.tsv   # all runs side by side
+column -t -s $'\t' "${DMS_BENCH_ROOT:-${TMPDIR:-/tmp}/dms-bench}/runs-neuruppin.tsv"   # all runs side by side
 ```
 
 `bench/bench.sh` copies the photos, runs `claude -p "/distill-map-style benchmark neuruppin photos/ <run>"`
 with fixed permissions, and appends one line (version, model, minutes, cost, key values, questions,
-assumptions, check results, deviations) to `runs.tsv`. The run itself follows
-`evals/neuruppin-benchmark/benchmark.md` and leaves `run-report.json` / `.md` in its folder. Score the
+assumptions, check results, deviations) to `runs-neuruppin.tsv` next to the runs (never into the skill folder). The run itself
+follows `evals/neuruppin-benchmark/benchmark.md` and leaves `run-report.json` / `.md` in its folder. Score the
 things a machine cannot judge in `scorecard.md`. Interactive runs (you answer the rounds, the
 artifact gets published): start `claude` yourself in an empty folder and type
 `benchmark neuruppin <photo-folder> interactive publish`.
 
-Commit after every change you benchmark, so the stamp means something (`-dirty` marks a run on
-uncommitted changes).
+Raise the plugin version before you benchmark a change worth comparing, so the stamp means something.
 
 ## Review process for the skill
 
@@ -73,7 +73,7 @@ Cheapest first:
 3. Scenario evals (`evals/*/`) with skill-creator after changing `SKILL.md` or a reference — each a
    prompt in your voice, files, and graders; ideally with and without the skill (a RED run
    shows what goes wrong without it, a GREEN run that the skill fixes it).
-4. `make bench` for the real photos; compare `runs.tsv` across versions.
+4. `make bench` for the real photos; compare `runs-neuruppin.tsv` across versions.
 
 After a real run: write what you learned into `references/findings.md` (keep / avoid), and if it
 changes a rule into `SKILL.md`; add a grader so it stays fixed.

@@ -13,7 +13,7 @@ instructions and the start is one line.
 |---|---|---|
 | RUN_ID | today's date + a two-digit counter (`2026-12-05-01`), next free number in `work/` | a token like `2026-12-05-03` |
 | PHOTOS | the attached files | a folder path (`photos/`) — use the image files in it |
-| SKILL | `git -C <skill folder> describe --always --dirty`, else the content of `VERSION` | — |
+| SKILL | `version` in `../../.claude-plugin/plugin.json` (relative to the skill folder), else `unversioned` | — |
 | MODE | `scripted` | `interactive` |
 | PUBLISH | `no` | `publish` |
 

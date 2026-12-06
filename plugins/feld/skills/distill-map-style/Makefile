@@ -1,18 +1,27 @@
 # distill-map-style — local workflow (run from the skill folder)
 #
-#   make test        unit tests (seconds)
-#   make synthetic   stages 1–2 on the synthetic photos, compared with the known truth (a minute)
-#   make deps        check that the Python packages are importable (and SIFT exists)
-#   make venv        create .venv with the packages, if the system Python lacks them
-#   make package     dist/distill-map-style.skill — the zip for the Claude app
-#   make bench       one headless benchmark run (see bench/bench.sh -h), e.g. make bench ARGS="-p \"$DMS_PHOTOS\""
-#   make version     the version stamped on runs: git describe, else VERSION
+#   make test          unit tests (seconds)
+#   make synthetic     stages 1–2 on the synthetic photos, compared with the known truth (a minute)
+#   make deps          check numpy and Pillow (all that vector and data sources need)
+#   make deps-images   check OpenCV (with SIFT), scikit-learn and scikit-image (photo and scan stages)
+#   make venv          create a virtualenv with the packages in $(VENV), if the system Python lacks them
+#   make package       dist/$(SKILL).skill — the zip for the Claude app
+#   make bench         one headless benchmark run (see bench/bench.sh -h), e.g. make bench ARGS="-p \"$DMS_PHOTOS\""
+#   make version       the version stamped on runs: "version" in ../../.claude-plugin/plugin.json, else unversioned
+#   make clean         remove dist/ and __pycache__
+#
+# Nothing here writes into the skill folder except dist/ (make package). The folder may be read-only
+# in a plugin cache, so the virtualenv lives under the cache directory instead.
 
-SKILL   := distill-map-style
-PY      ?= $(if $(wildcard .venv/bin/python),.venv/bin/python,python3)
-VERSION := $(shell git describe --always --dirty 2>/dev/null || cat VERSION)
+SKILL   ?= distill-map-style
+VENV    ?= $(or $(XDG_CACHE_HOME),$(HOME)/.cache)/$(SKILL)/venv
+PY      ?= $(if $(wildcard $(VENV)/bin/python),$(VENV)/bin/python,python3)
+PLUGIN_JSON ?= ../../.claude-plugin/plugin.json
+VERSION := $(shell python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["version"])' $(PLUGIN_JSON) 2>/dev/null || echo unversioned)
 
-.PHONY: test synthetic deps venv package bench version clean
+export PYTHONDONTWRITEBYTECODE := 1
+
+.PHONY: test synthetic deps deps-images venv package bench version clean
 
 test:
 	$(PY) -m unittest discover -s tests
@@ -21,22 +30,23 @@ synthetic:
 	$(PY) tests/synthetic_check.py
 
 deps:
-	$(PY) -c "import numpy, PIL, sklearn, skimage, cv2; cv2.SIFT_create(); print('ok: numpy, pillow, scikit-learn, scikit-image, opencv', cv2.__version__)"
+	$(PY) -c "import numpy, PIL; print('ok: numpy', numpy.__version__, '· pillow', PIL.__version__)"
+
+deps-images:
+	$(PY) -c "import cv2, sklearn, skimage; cv2.SIFT_create(); print('ok: opencv', cv2.__version__, '(SIFT) · scikit-learn', sklearn.__version__, '· scikit-image', skimage.__version__)"
 
 venv:
-	@if command -v uv >/dev/null; then uv venv .venv && uv pip install --python .venv/bin/python -r requirements.txt; \
-	else python3 -m venv .venv && .venv/bin/pip install -r requirements.txt; fi
+	@mkdir -p "$(dir $(VENV))"
+	@if command -v uv >/dev/null; then uv venv "$(VENV)" && uv pip install --python "$(VENV)/bin/python" -r requirements.txt; \
+	else python3 -m venv "$(VENV)" && "$(VENV)/bin/pip" install -r requirements.txt; fi
+	@echo "→ $(VENV)/bin/python"
 
 package:
+	@command -v zip >/dev/null || { echo "make package: zip not found" >&2; exit 1; }
 	@rm -rf dist && mkdir -p dist/$(SKILL)
-	@echo "$(VERSION)" > dist/VERSION.stamp
-	@if git rev-parse --git-dir >/dev/null 2>&1; then \
-	  git ls-files -z --cached --others --exclude-standard | xargs -0 cp --parents -t dist/$(SKILL)/; \
-	else \
-	  tar --exclude=./.git --exclude=./.venv --exclude=./dist --exclude=__pycache__ -cf - . | tar -xf - -C dist/$(SKILL); \
-	fi
-	@cp dist/VERSION.stamp dist/$(SKILL)/VERSION
-	@cd dist && zip -qr $(SKILL).skill $(SKILL) && rm -rf $(SKILL) VERSION.stamp
+	@tar --exclude=.git --exclude=.venv --exclude=dist --exclude=__pycache__ --exclude='*.pyc' --exclude=runs.tsv -cf - . | tar -xf - -C dist/$(SKILL)
+	@chmod -R u+w dist
+	@cd dist && zip -qr $(SKILL).skill $(SKILL) && rm -rf $(SKILL)
 	@echo "→ dist/$(SKILL).skill ($(VERSION))"
 
 bench:
@@ -46,4 +56,5 @@ version:
 	@echo $(VERSION)
 
 clean:
-	rm -rf dist .venv && find . -name __pycache__ -prune -exec rm -rf {} +
+	rm -rf dist
+	find . -name __pycache__ -prune -exec rm -rf {} +

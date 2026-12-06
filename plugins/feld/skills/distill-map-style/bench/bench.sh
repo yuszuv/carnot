@@ -12,7 +12,7 @@
 # The run starts in an empty folder under $DMS_BENCH_ROOT (default ${TMPDIR:-/tmp}/dms-bench), so no
 # project's CLAUDE.md, rules, hooks or .mcp.json colour it — only ~/.claude and the skill count.
 # MODE is scripted (claude -p cannot ask), PUBLISH is no (claude -p publishes no artifacts).
-# Afterwards one line is appended to evals/<NAME>-benchmark/runs.tsv in the skill folder.
+# Afterwards one line is appended to $DMS_BENCH_ROOT/runs-<NAME>.tsv, never into the skill folder.
 set -euo pipefail
 
 skill_dir="$(cd "$(dirname "$0")/.." && pwd)"
@@ -22,7 +22,7 @@ model=""
 run=""
 root="${DMS_BENCH_ROOT:-${TMPDIR:-/tmp}/dms-bench}"
 
-usage() { sed -n '2,17p' "$0" | sed 's/^# \{0,1\}//'; exit "${1:-0}"; }
+usage() { sed -n '2,15p' "$0" | sed 's/^# \{0,1\}//'; exit "${1:-0}"; }
 while getopts "p:n:m:r:h" opt; do
   case "$opt" in
     p) photos="$OPTARG" ;;
@@ -49,9 +49,9 @@ fi
 dir="$root/$run"
 mkdir -p "$dir/photos"
 find "$photos" -maxdepth 1 -type f \( -iname '*.jpg' -o -iname '*.jpeg' -o -iname '*.png' -o -iname '*.tif' -o -iname '*.tiff' \) \
-  -exec cp -t "$dir/photos/" {} +
+  -exec cp {} "$dir/photos/" \;
 count=$(find "$dir/photos" -type f | wc -l)
-version=$(git -C "$skill_dir" describe --always --dirty 2>/dev/null || cat "$skill_dir/VERSION")
+version=$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["version"])' "$skill_dir/../../.claude-plugin/plugin.json" 2>/dev/null || echo unversioned)
 
 echo "bench: run $run · skill $version · $count photos · $dir"
 cd "$dir"
@@ -78,7 +78,7 @@ row=$(jq -rn --arg run "$run" --arg version "$version" --arg model "${model:-def
    ($r.questions_asked // "" | tostring), ($r.decisions.by_assumption // "" | tostring),
    ($r.check.errors // "" | tostring), ($r.check.warnings // "" | tostring),
    (($r.deviations_from_skill // []) | length | tostring)] | @tsv')
-log="$skill_dir/evals/$name-benchmark/runs.tsv"
+log="$root/runs-$name.tsv"
 [[ -f "$log" ]] || printf 'run\tskill\tmodel\tminutes\tcost_usd\texit\tpaper\tviolet\tstrokes\ttype\tquestions\tby_assumption\tcheck_errors\tcheck_warnings\tdeviations\n' > "$log"
 printf '%s\n' "$row" >> "$log"
 
