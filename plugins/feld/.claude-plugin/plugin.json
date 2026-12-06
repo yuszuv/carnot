@@ -1,8 +1,10 @@
 {
   "name": "feld",
   "description": "Skills for geodata, maps, statistics, agriculture and botany: sourcing open geodata for QGIS and QField, and related fieldwork.",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "author": {
     "name": "Jan"
-  }
+  },
+  "license": "MIT",
+  "repository": "https://github.com/yuszuv/carnot"
 }
