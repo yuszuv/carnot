@@ -10,7 +10,7 @@
     {
       "name": "feld",
       "source": "./plugins/feld",
-      "description": "Geodata, maps, statistics, agriculture and botany skills for QGIS and QField."
+      "description": "Geodata, map styles, statistics, agriculture and botany skills for QGIS and QField."
     }
   ]
 }

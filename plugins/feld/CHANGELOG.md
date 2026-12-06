@@ -7,6 +7,21 @@ Format nach [Keep a Changelog](https://keepachangelog.com/de/1.1.0/), Versionen 
 Faustregel: Jede Änderung, die bei Nutzern ankommen soll, hebt die Version in
 `plugins/feld/.claude-plugin/plugin.json` und bekommt hier einen Eintrag.
 
+## [0.3.0] - 2026-12-06
+
+### Added
+- Skill `imhof`: leitet aus einer Kartenquelle (Fotos, Scans, QGIS-/MapLibre-Stile, Kataloge,
+  offene Daten) ein Stilsystem als `tokens.json` (DTCG 2025.10, Herkunft je Wert) ab, im Gespräch
+  mit dem Nutzer zugeschnitten. Daraus entstehen QGIS-Stilbibliothek, MapLibre-Farben,
+  Typst-Tokens und ein Design-System-Artifact mit Referenztafel, dazu eine Übergabe an Claude
+  Code, Claude Design oder Figma. Mit Python-Skripten, Tests (`make test`, `make synthetic`) und
+  einem Benchmark. Eingezogen aus der Account-Kopie `distill-map-style`.
+
+### Changed
+- `geodaten-quellen`: neuer Abschnitt „Laufzeit & Grenzen“ in `SKILL.md` (Claude Code, Claude-App/Cowork,
+  Web Fetch, ohne Shell oder Netz; Overpass als POST aus der Shell); `verkehr-bahn.md` verweist darauf
+  für schematische Linien.
+
 ## [0.2.0] - 2026-12-05
 
 Bis 2026-12-05 hieß das Plugin `hof-skills`, und der Stand vom 2026-08-14 wurde ohne Versionssprung als 0.1.0 ausgeliefert.
