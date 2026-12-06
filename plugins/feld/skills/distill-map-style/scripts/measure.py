@@ -7,8 +7,9 @@ known distance (scale bar, frame, grid):
     python3 measure.py image.png scale --points "120,940 860,942" --mm 50
 
     python3 measure.py image.png stroke --px-per-mm 12 --area x,y,w,h --color "#3c3a54" [--tolerance 0.12]
-        → stroke width: median of 2 × distance transform on the skeleton of the colour mask.
-          For dark lines use --darker-than 0.5 (OKLab L) instead of --color.
+        → stroke width: median of the ink cross-sections along the centre line of the colour mask
+          (anti-aliased edge pixels count with their ink share). For dark lines use --darker-than 0.5
+          (OKLab L) instead of --color.
 
     python3 measure.py image.png blobs --px-per-mm 12 --area x,y,w,h --darker-than 0.45 [--min-mm 0.8]
         → point symbols: equivalent diameter, bounding box, roundness and position per blob.
@@ -49,6 +50,87 @@ def crop(rgb: np.ndarray, area: str):
     return rgb[y:y + h, x:x + w], x, y
 
 
+MIN_SPECK_PX = 4     # smaller mask components are noise, not strokes
+FRINGE_PX = 3        # how far anti-aliasing / blur reaches beyond the mask edge
+
+
+def drop_specks(m: np.ndarray) -> np.ndarray:
+    """The mask without components smaller than MIN_SPECK_PX (keeps 1-px hairlines, unlike an opening)."""
+    n, lab, st, _ = cv2.connectedComponentsWithStats(m.astype(np.uint8), 8)
+    keep = np.zeros(n, bool)
+    keep[1:] = st[1:, cv2.CC_STAT_AREA] >= MIN_SPECK_PX
+    return keep[lab]
+
+
+def ink_coverage(rgb: np.ndarray, m: np.ndarray) -> np.ndarray:
+    """Ink share 0..1 per pixel: unmix each colour between the paper around the stroke and its ink.
+
+    Ink = median colour on the mask's centre line, paper = median colour of a ring just outside the
+    anti-aliased fringe. The mix is linear in sRGB values, as anti-aliasing and resampling blend.
+    """
+    from skimage.morphology import skeletonize
+    px = rgb.astype(np.float64)
+    outside = cv2.distanceTransform((~m).astype(np.uint8), cv2.DIST_L2, 5)
+    ring = (outside > FRINGE_PX) & (outside <= FRINGE_PX + 3)
+    if not ring.any():
+        ring = ~m
+    skel = skeletonize(m)
+    if not ring.any() or not skel.any():
+        return m.astype(np.float64)
+    paper, ink = np.median(px[ring], axis=0), np.median(px[skel], axis=0)
+    span = ink - paper
+    if span @ span < 1e-6:
+        return m.astype(np.float64)
+    return np.clip((px - paper) @ span / (span @ span), 0, 1)
+
+
+def sample(img: np.ndarray, x: np.ndarray, y: np.ndarray) -> np.ndarray:
+    """Bilinear interpolation of img at float positions (pixel centres at integers, 0 outside)."""
+    pad = np.pad(img, 1)
+    x, y = np.clip(x + 1, 0, pad.shape[1] - 1.001), np.clip(y + 1, 0, pad.shape[0] - 1.001)
+    x0, y0 = np.floor(x).astype(int), np.floor(y).astype(int)
+    fx, fy = x - x0, y - y0
+    return ((pad[y0, x0] * (1 - fx) + pad[y0, x0 + 1] * fx) * (1 - fy)
+            + (pad[y0 + 1, x0] * (1 - fx) + pad[y0 + 1, x0 + 1] * fx) * fy)
+
+
+def stroke_width_px(m: np.ndarray, coverage: np.ndarray = None) -> np.ndarray:
+    """Stroke widths in px, one per centre-line pixel of the bool mask m.
+
+    Each width is the integral of the ink share across the stroke, along the local normal through
+    the centre-line pixel. A sharp line of w px integrates to w whether w is even or odd; with
+    `coverage` (from ink_coverage) anti-aliased edge pixels add their fraction, so widths are
+    sub-pixel. Without it the mask itself is the coverage.
+    """
+    from skimage.morphology import skeletonize
+    m = drop_specks(m)
+    skel = skeletonize(m)
+    if not skel.any():
+        return np.zeros(0)
+    if coverage is None:
+        a = m.astype(np.float64)
+    else:                                            # only the fringe of this mask, not stray paper noise
+        near = cv2.dilate(m.astype(np.uint8), cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (2 * FRINGE_PX + 1,) * 2))
+        a = np.where(near > 0, coverage, 0.0)
+    a = a.astype(np.float32)
+    dt = cv2.distanceTransform(m.astype(np.uint8), cv2.DIST_L2, 5)
+    ys, xs = np.nonzero(skel)
+    half = dt[ys, xs]
+    # local normal: main axis of the structure tensor (gradients of both edges, smoothed)
+    gx, gy = cv2.Sobel(a, cv2.CV_32F, 1, 0), cv2.Sobel(a, cv2.CV_32F, 0, 1)
+    sigma = max(1.5, float(np.median(half)))
+    jxx, jxy, jyy = (cv2.GaussianBlur(g, (0, 0), sigma) for g in (gx * gx, gx * gy, gy * gy))
+    phi = 0.5 * np.arctan2(2 * jxy[ys, xs], jxx[ys, xs] - jyy[ys, xs])
+    nx, ny = np.cos(phi), np.sin(phi)
+    # profile across the stroke, reaching FRINGE_PX beyond the mask edge on both sides
+    step = 0.25
+    reach = half + FRINGE_PX + 0.5
+    t = np.arange(-reach.max(), reach.max() + step, step)
+    inside = np.abs(t)[None, :] <= reach[:, None]
+    profile = sample(a, xs[:, None] + t[None, :] * nx[:, None], ys[:, None] + t[None, :] * ny[:, None])
+    return (profile * inside).sum(axis=1) * step
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("image")
@@ -63,6 +145,12 @@ def main() -> None:
     parser.add_argument("--min-mm", type=float, default=0.5)
     parser.add_argument("--json", help="append the result to this JSON log")
     args = parser.parse_args()
+    if args.mode in ("scale", "distance") and not args.points:
+        parser.error(f"{args.mode} needs --points \"x1,y1 x2,y2\"")
+    if args.mode == "scale" and not args.mm:
+        parser.error("scale needs --mm (the known distance between the points)")
+    if args.mode == "distance" and not args.px_per_mm:
+        parser.error("distance needs --px-per-mm (from rectify.py or measure.py scale)")
     rgb = np.asarray(Image.open(args.image).convert("RGB"))
     res = {"image": os.path.basename(args.image), "mode": args.mode}
 
@@ -80,11 +168,9 @@ def main() -> None:
             res["mm"] = round(d / args.px_per_mm, 3)
             print(f"{d:.1f} px = {d / args.px_per_mm:.2f} mm")
     elif args.mode == "stroke":
-        from skimage.morphology import skeletonize
         part, _, _ = crop(rgb, args.area)
-        m = cv2.morphologyEx(mask(part, args).astype(np.uint8), cv2.MORPH_OPEN, np.ones((2, 2), np.uint8)) > 0
-        dt = cv2.distanceTransform(m.astype(np.uint8), cv2.DIST_L2, 5)
-        w = 2 * dt[skeletonize(m)] - 1
+        m = drop_specks(mask(part, args))
+        w = stroke_width_px(m, ink_coverage(part, m))
         w = w[w > 0]
         if len(w) == 0:
             raise SystemExit("no stroke pixels — check colour/tolerance/area")
