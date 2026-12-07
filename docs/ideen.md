@@ -114,12 +114,6 @@ eigene Projekte; die Test-Fixture ist das Glossar eines echten Projekts, und der
 klont ein privates Repo. Skripte dürfen nicht unter `~/.claude/skills/betonplatte/` gesucht
 werden, sondern relativ zum Skill-Ordner.
 
-## 2026-12-06 `rebase-refactor`: neuere Fassung abwarten
-Eingezogen ist der bisher genutzte Stand. Eine Überarbeitung, in der Claude selbst entscheidet
-und am Ende eine Übersicht je Commit vorlegt (mit eigenem Weg für Worktree-Sessions), ist noch
-offen. Wird sie übernommen, gehört die Regel zum Zeigen von Diffs, auf die sie verweist, in
-den Skill selbst.
-
 ## 2026-12-06 Bodenschätzung in zwei Skills erklärt
 `feldbotanik/references/standortkunde.md` und `regenerativer-ackerbau/SKILL.md` erklären die
 Bodenschätzung (Bodenzahl, Ackerzahl) je für sich. Das widerspricht der eigenen Regel „einen

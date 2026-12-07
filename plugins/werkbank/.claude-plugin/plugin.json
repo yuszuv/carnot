@@ -1,7 +1,7 @@
 {
   "name": "werkbank",
   "description": "Skills for ways of working with Claude Code: capturing notes before they get lost and cleaning up a series of AI-generated commits one by one.",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "author": {
     "name": "Jan"
   },
