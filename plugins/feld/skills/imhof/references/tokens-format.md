@@ -159,8 +159,8 @@ source.
 | `line` | `width` (mm), `color`, `dash` [mm, mm …], `cap` flat\|round\|square, `join` miter\|round\|bevel, `offset`, `opacity` |
 | `casing` | `width` (mm **per side**), `color` — lies directly under a `line` layer; drawn as that line's width + 2 × `width`, takes over its cap, join and dash |
 | `fill` | `color`, `outline`, `outlineWidth`, `opacity` |
-| `hatch` | `color`, `angle`, `spacing`, `width` |
-| `marker` | `shape` circle\|square\|diamond\|triangle\|cross\|line, `size`, `color`, `outline`, `outlineWidth` |
+| `hatch` | `color`, `angle` (° as QGIS reads it: 0 horizontal, 90 vertical, counter-clockwise), `spacing`, `width` |
+| `marker` | `shape` circle\|square\|diamond\|triangle\|cross\|line, `size`, `color`, `outline`, `outlineWidth`; the content, if any: `label` (a digit, `i`, `P`), `labelColor` (default white), `labelSize` (mm, default 0.7 × `size`), `labelFont` — drawn on top in the specimens and the legend, a FontMarker layer in QGIS |
 | `ticks` | `interval`, `tick` {`length`, `width`, `color`} — cross ties along a line (sleepers) |
 
 ## Rules

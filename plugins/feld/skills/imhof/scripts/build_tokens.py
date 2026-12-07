@@ -358,6 +358,23 @@ def qgis_layer(T: Tokens, layer: dict):
     raise SystemExit(f"unknown layer kind {kind}")
 
 
+def font_marker(T: Tokens, layer: dict) -> tuple:
+    """The content of a marker (a digit, "i", "P") as a QGIS FontMarker layer on top of it."""
+    size = T.number(layer["labelSize"]) if layer.get("labelSize") else round(0.7 * T.number(layer["size"]), 3)
+    colour = T.resolve(layer["labelColor"])[1] if layer.get("labelColor") else "#ffffff"
+    return "FontMarker", [opt("chr", layer["label"]), opt("font", layer.get("labelFont", "Sans Serif")),
+                          opt("font_style", "Bold"), opt("size", size), opt("size_unit", "MM"),
+                          opt("color", rgba(colour)), opt("outline_width", 0)]
+
+
+def qgis_layers(T: Tokens, layers: list):
+    """(token layer, QGIS layer) pairs, bottom to top; a marker with a label gets a FontMarker above it."""
+    for layer in layers:
+        yield layer, qgis_layer(T, layer)
+        if layer.get("kind") == "marker" and layer.get("label"):
+            yield layer, font_marker(T, layer)
+
+
 def qgis_xml(T: Tokens, symbols: list, prefix: str) -> str:
     """QGIS style library XML for all line, area and point symbols."""
     qgis_type = {"line": "line", "area": "fill", "point": "marker"}
@@ -370,8 +387,7 @@ def qgis_xml(T: Tokens, symbols: list, prefix: str) -> str:
         tags = ",".join(x for x in (prefix, symbol.get("group", "")) if x)
         out.append(f'  <symbol name={quoteattr(prefix + " · " + name)} type="{qgis_type[symbol["form"]]}" alpha="1" '
                    f'clip_to_extent="1" force_rhr="0" tags={quoteattr(tags)}>')
-        for index, layer in enumerate(expand_casing(T, symbol["layers"])):
-            layer_class, options = qgis_layer(T, layer)
+        for index, (layer, (layer_class, options)) in enumerate(qgis_layers(T, expand_casing(T, symbol["layers"]))):
             out.append(f'   <layer class="{layer_class}" enabled="1" locked="0" pass="{index}">')
             out.append('    <Option type="Map">')
             out += options

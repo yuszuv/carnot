@@ -174,6 +174,12 @@ def point_svg(T: Tokens, layers: list, factor: float) -> str:
             out.append(f'<polygon points="0,{-r:.3f} {r * .87:.3f},{r * .5:.3f} {-r * .87:.3f},{r * .5:.3f}" fill="{fill}"{stroke}/>')
         else:
             out.append(f'<circle r="{r:.3f}" fill="{fill}"{stroke}/>')
+        if layer.get("label"):          # the content: a digit, "i", "P"
+            colour = var(T, layer["labelColor"]) if layer.get("labelColor") else "#fff"
+            size = T.number(layer["labelSize"]) * factor if layer.get("labelSize") else 1.4 * r
+            font = html.escape(layer.get("labelFont", "sans-serif"), quote=True)
+            out.append(f'<text x="0" y="0" text-anchor="middle" dominant-baseline="central" font-family="{font}" '
+                       f'font-weight="700" font-size="{size:.3f}" fill="{colour}">{html.escape(str(layer["label"]))}</text>')
     out.append("</svg>")
     return "".join(out)
 
@@ -187,10 +193,12 @@ def area_svg(T: Tokens, layers: list, symbol_id: str, width: float = 40, height:
                 stroke = f' stroke="{var(T, layer["outline"])}" stroke-width="{T.number(layer.get("outlineWidth", .15))}"'
             out.append(f'<rect x="0.5" y="0.5" width="{width - 1}" height="{height - 1}" fill="{var(T, layer["color"])}"{stroke}/>')
         elif layer["kind"] == "hatch":
+            # QGIS LinePatternFill: 0° horizontal, 90° vertical, counter-clockwise. SVG turns clockwise
+            # (y points down), so a horizontal line turned by minus the angle.
             pattern = f"p{symbol_id}{index}"
             spacing = T.number(layer.get("spacing", 1.5))
             out.append(f'<defs><pattern id="{pattern}" width="{spacing}" height="{spacing}" patternUnits="userSpaceOnUse" '
-                       f'patternTransform="rotate({layer.get("angle", 45)})"><line x1="0" y1="0" x2="0" y2="{spacing}" '
+                       f'patternTransform="rotate({-float(layer.get("angle", 45)):g})"><line x1="0" y1="{spacing / 2:g}" x2="{spacing}" y2="{spacing / 2:g}" '
                        f'stroke="{var(T, layer["color"])}" stroke-width="{T.number(layer.get("width", .15))}"/></pattern></defs>'
                        f'<rect x="0.5" y="0.5" width="{width - 1}" height="{height - 1}" fill="url(#{pattern})"/>')
     out.append("</svg>")
@@ -211,7 +219,10 @@ def layer_text(T: Tokens, layers: list) -> str:
                 text += " dash " + "/".join(size_text(T, d) for d in layer["dash"])
             parts.append(text)
         elif kind == "marker":
-            parts.append(f'{layer.get("shape", "circle")} {size_text(T, layer["size"])} mm {colour}')
+            text = f'{layer.get("shape", "circle")} {size_text(T, layer["size"])} mm {colour}'
+            if layer.get("label"):
+                text += f' label "{html.escape(str(layer["label"]))}" {short(layer.get("labelColor", "white"))}'
+            parts.append(text)
         elif kind == "fill":
             text = f"fill {colour}"
             if layer.get("outline"):
