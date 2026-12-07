@@ -155,3 +155,24 @@ THG-Werte je Tonne für Abnehmer. Das Profil selbst rechnet bewusst keine Bilanz
 ## 2026-12-07 Review der Skill-Integration
 Wie greifen die vorhandenen und geplanten Skills ineinander? Fehlt ein Skill, ist etwas redundant
 oder schlecht gelöst? Jan, „bei Gelegenheit“. Ergebnis hierher oder in die Landkarte.
+
+## 2026-12-07 Agent `agrar-naturschutz-berater` einziehen oder ablösen
+Ein allgemeiner Fach-Agent für regenerative Landwirtschaft, Naturschutz und Förderung liegt noch
+privat. Er überschneidet sich mit `regenerativer-ackerbau`, `duengeberatung`, `feldbotanik` und
+`betriebsprofil`, liest aber das Profil nicht und belegt nichts. Offen: als Agent nach `feld`
+(dann mit Belegpflicht und Verweis auf die Skills) oder durch die Skills ablösen. Zurückgestellt.
+
+## 2026-12-07 `geodaten-quellen`: geprüfte Befunde aus dem privaten Daten-Agenten übernehmen
+Ein privater Agent für Datenanbindung hat Befunde gesammelt, die hier fehlen: WFS der
+Einzellagen RLP (LWK, `weinlagen_recht`; GeoJSON-Ausgabe immer EPSG:4326 mit 6 Nachkommastellen,
+dabei werden große Geometrien ungültig, GML in EPSG:25832 ist verlustfrei), keine offenen
+Einzellagen für Hessen, DGM1 RLP per Metalink je Verbandsgemeinde und DGM1 Hessen (dl-de/zero),
+Overpass (406 ohne User-Agent, 502 unter Last, Ausweich-Mirrors), JSON-Suche der Mapbender-
+Geoportale RLP/Hessen, InfoFer oft nicht erreichbar und ohne offene Lizenz. Vor der Übernahme
+erneut prüfen und ohne Projektbezug schreiben. Nach imhof (0.7.0), eigene Version. Der Agent
+selbst wird nicht eingezogen.
+
+## 2026-12-07 WikiVoyage und MediaWiki als Quelle
+Reiseinhalte aus WikiVoyage: MediaWiki-API oder Dumps, Listings aus den Vorlagen
+(see/do/eat/sleep), Koordinaten aus `{{geo}}`/`{{listing}}`, Verknüpfung über Wikidata-Q-IDs,
+CC BY-SA mit Namensnennung. Passt als Referenz zu `geodaten-quellen` oder als eigener Skill.
