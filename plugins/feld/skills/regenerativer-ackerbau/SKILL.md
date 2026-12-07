@@ -65,7 +65,11 @@ Tonnen je Hektar ist ein Bestand und braucht zusätzlich **Beprobungstiefe**
 und **Lagerungsdichte**. Ein „Humusaufbau von 0,3 %" ohne beides ist keine
 Angabe: bei flacherer Bearbeitung reichert sich Kohlenstoff oben an, ohne
 dass im Profil mehr davon da wäre. Wo eine Gehaltsangabe als Vorratsgewinn
-gelesen werden könnte, gehört der Unterschied in den Text.
+gelesen werden könnte, gehört der Unterschied in den Text. Vorratsvergleiche
+zwischen Varianten oder Terminen mit verschiedener Lagerungsdichte gehören auf
+**äquivalente Bodenmasse** (ESM) gerechnet, nicht auf feste Tiefe, und bei
+reduzierter Bearbeitung bis unter die frühere Bearbeitungstiefe beprobt (Ellert
+& Bettany 1995; Wendt & Hauser 2013; von Haden et al. 2020; Baker et al. 2007).
 
 **Keine Bewirtschaftungsempfehlung ohne Standortkenntnis.** Ein Text kann
 Verfahren, Bedingungen und Befunde darstellen. Was ein bestimmter Betrieb tun
@@ -115,7 +119,8 @@ Umrechnung. Ohne Methode kein Vergleich.
 - [ ] Verfahrensbeschreibung und Wirkungsnachweis nirgends vermischt; Urheber
       eines Verfahrens genannt
 - [ ] Jede Zahl mit Standort, Jahr, Beprobungstiefe und Methode
-- [ ] Humus: Gehalt und Vorrat auseinandergehalten
+- [ ] Humus: Gehalt und Vorrat auseinandergehalten, Vorräte auf äquivalente
+      Bodenmasse verglichen
 - [ ] Bodenkennzahlen als Potenzial dargestellt, nicht als Zustand
 - [ ] Grenzen des Verfahrens benannt, nicht nur die Erfolge
 - [ ] Keine Empfehlung für einen konkreten Betrieb

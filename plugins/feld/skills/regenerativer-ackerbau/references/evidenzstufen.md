@@ -34,9 +34,10 @@ solche vollständig zitierfähig; jede Wirkungsaussage daraus braucht ihre
 eigene Quelle, auch wenn sie in derselben Publikation steht.
 
 Ein Beispiel, an dem sich das üben lässt: Dietmar Näser, *Regenerative
-Landwirtschaft* (Verlag Eugen Ulmer, 2. Auflage 2021). Das Buch beschreibt ein
-zusammenhängendes Verfahren — Bodenleben als Bezugsgröße, Gründüngung,
-Pflanzenfermente, Komposttee, flache Bearbeitung — und das ist als
+Landwirtschaft. Bodenleben und Pflanzenstoffwechsel verstehen* (Verlag Eugen
+Ulmer, Stuttgart, 2., erweiterte Auflage 2021, ISBN 978-3-8186-1366-2). Das
+Buch beschreibt ein zusammenhängendes Verfahren — Bodenleben als Bezugsgröße,
+Gründüngung, Pflanzenfermente, Komposttee, flache Bearbeitung — und das ist als
 Verfahrensbeschreibung erstklassig und ohne Einschränkung zitierbar. Was es
 daneben über Wasserhaltefähigkeit, Beikraut- und Krankheitsunterdrückung und
 Humusaufbau sagt, sind Wirkungsaussagen und brauchen eigene Belege, auch wenn
@@ -79,3 +80,30 @@ sonst wird aus einem Bodenthema unbemerkt ein Finanzversprechen.
 **Meta-Analysen sind nicht automatisch A für die eigene Frage.** Sie mitteln
 über Standorte, die dem eigenen nicht gleichen. Die Stufe gilt für das
 Ergebnis, die Übertragbarkeit steht separat daneben.
+
+**Das „ideale“ Kationenverhältnis.** Basensättigungs-Verhältnisse nach
+Albrecht/Kinsey (Ca:Mg:K an der KAK, oft mit Mehlich-3 gemessen) sind ein
+Verfahren der Stufe C. Die Versuchslage spricht gegen ein ideales Verhältnis: Erträge
+bleiben über weite Spannen gleich, maßgeblich ist die ausreichende Versorgung
+mit jedem einzelnen Nährstoff (Kopittke & Menzies 2007; Chaganti & Culman
+2017). Solche Werte referieren, Aussagen auf absolute Gehalte stützen.
+
+## Belege (abgerufen 2026-12-07)
+
+- Baker, J. M. et al. (2007): Tillage and soil carbon sequestration — What do
+  we really know? Agric. Ecosyst. Environ. 118, 1–5. doi:10.1016/j.agee.2006.05.014
+- Chaganti, V. N.; Culman, S. W. (2017): Historical perspective of soil
+  balancing theory and identifying knowledge gaps. Crop Forage Turfgrass
+  Manag. 3, 1–7. doi:10.2134/cftm2016.10.0072
+- Ellert, B. H.; Bettany, J. R. (1995): Calculation of organic matter and
+  nutrients stored in soils under contrasting management regimes. Can. J.
+  Soil Sci. 75, 529–538. doi:10.4141/cjss95-075
+- Kopittke, P. M.; Menzies, N. W. (2007): A review of the use of the basic
+  cation saturation ratio and the „ideal“ soil. SSSAJ 71, 259–265.
+  doi:10.2136/sssaj2006.0186
+- von Haden, A. C. et al. (2020): Soils' dirty little secret: Depth-based
+  comparisons can be inadequate for quantifying changes in soil organic
+  carbon. Glob. Change Biol. 26, 3759–3770. doi:10.1111/gcb.15124
+- Wendt, J. W.; Hauser, S. (2013): An equivalent soil mass procedure for
+  monitoring soil organic carbon in multiple soil layers. Eur. J. Soil Sci.
+  64, 58–65. doi:10.1111/ejss.12002
