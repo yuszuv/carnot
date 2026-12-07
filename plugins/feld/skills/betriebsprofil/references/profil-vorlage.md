@@ -7,7 +7,8 @@ weil ein Skill es liest; die Spalte „Leser“ nennt ihn, „Wozu“ sagt, wof�
 ## Regeln für das Profil
 
 - **Kern** (Abschnitte 1–8) gibt es in jedem Profil. **Bausteine** nur, wenn ihre Bedingung
-  „Gilt, wenn …“ zutrifft; Runde 1 klärt das.
+  „Gilt, wenn …“ zutrifft; Runde 1 klärt das. Alle Abschnitte stehen in der Reihenfolge dieser
+  Vorlage.
 - Unter jeder Abschnittsüberschrift stehen zwei Zeilen, bei Bausteinen drei:
 
   ```
@@ -16,18 +17,41 @@ weil ein Skill es liest; die Spalte „Leser“ nennt ihn, „Wozu“ sagt, wof�
   Gilt, wenn: <Bedingung, nur bei Bausteinen>
   ```
 
-  `Stand` ist das Datum, an dem der Abschnitt zuletzt bestätigt oder geändert wurde. Wer einen
-  Abschnitt nicht anfasst, lässt seinen `Stand`.
-- Je Feld eine Zeile `- <Feld>: <Wert>`. Mehrere gleichartige Einträge (Erträge je Kultur,
-  Tierarten) dürfen eine kleine Tabelle sein. Hat ein einzelner Wert eine andere Quelle als der
-  Abschnitt, steht sie hinter dem Wert: `— Quelle: …`.
+- **Jeder Abschnitt ist in einem von drei Zuständen.** Die Zeilen `Stand` und `Quelle` zeigen,
+  in welchem:
+
+  | Zustand | Stand | Quelle | Felder |
+  |---|---|---|---|
+  | noch nicht erfragt | `–` | `noch nicht erfragt` | keine Feldzeilen |
+  | vorbefüllt | Datum der Vorbefüllung | `<Unterlage oder Angabe> — vorbefüllt, nicht bestätigt` | was schon bekannt ist, Rest `[offen]` |
+  | bestätigt | Datum der Bestätigung | Unterlagen und Gesprächspartner | alle Felder, Unbekanntes `[offen]` |
+
+  Vorbefüllt ist ein Abschnitt, sobald etwas darin steht, das nicht im Gespräch zu diesem
+  Abschnitt bestätigt wurde: aus Unterlagen, aus Nebenbemerkungen beim Sichten, aus Runde 1.
+  Bestätigt ist ein Abschnitt, wenn seine Werte im Gespräch gezeigt und bestätigt (gezeigt und
+  ohne Einwand zählt) oder geändert wurden; erst dann bekommt er einen neuen `Stand`. Ändert sich
+  bei einer Aktualisierung ein Wert, auch ein abhängiger, gilt der Abschnitt als geändert. Eine bloße Sammelfrage („hat sich etwas
+  geändert?“) setzt keinen neuen `Stand`. Wer einen Abschnitt nicht anfasst, lässt seinen
+  `Stand`. Lautet die Antwort auf „stimmt das Vorbefüllte?“ „weiß ich nicht“, bleibt er
+  vorbefüllt.
+- Je Feld eine Zeile `- <Feld>: <Wert>`, der Feldname kurz nach dieser Vorlage. Verbindlich für
+  lesende Skills sind die Überschriften, nicht der genaue Feldname. Ein Feld mit mehreren Teilen
+  (Flächen, Lage) darf je Teil eine Zeile bekommen: `- Ackerfläche: 460 ha`. Die Teile hinter
+  dem Doppelpunkt eines Feldnamens sagen, was dazugehört; sie werden zusammen erfragt.
+- Mehrere gleichartige Einträge (Erträge je Kultur, Tierarten) dürfen eine kleine Tabelle sein.
+  Hat ein einzelner Wert eine andere Quelle als der Abschnitt, steht sie hinter dem Wert:
+  `— Quelle: …`. Selbst gerechnete Werte bekommen `— abgeleitet aus …`.
+- Jede Angabe steht einmal, dort, wo diese Vorlage sie führt. Ein anderer Abschnitt verweist
+  darauf: `siehe 3 Anbausystem`. Ändert sich eine Angabe, werden Angaben, die davon abhängen
+  (LF, Viehbesatz, „nie untersucht“), mitgeprüft.
 - **Marker:**
   - `[offen]`: nicht bekannt, noch zu klären.
   - `(?)`: unsicher, geschätzt oder widersprüchlich. Dahinter steht, warum. Bei einem
     Widerspruch stehen beide Angaben mit Quelle da, keine wird stillschweigend gewählt:
     `- Ackerfläche: 480 ha (?) — Angabe Anbauleiter; Flächenübersicht 2025: 450 ha`
   - Trifft ein Feld nicht zu, steht der Wert da („keine“, „entfällt“), nicht `[offen]`.
-- Einheiten immer mitschreiben: ha, mm, dt/ha, kg N/ha, GV, t oder m³ je Jahr.
+- Einheiten immer mitschreiben: ha, mm, dt/ha (Feldfutter dt TM/ha, Hanfstroh t/ha), kg N/ha,
+  GV, t oder m³ je Jahr.
 - Pfade sind relativ zum Betriebsordner (`Antrag/2026/antrag_2026.zip`), nie absolut.
 - Personen mit Name und Funktion, keine privaten Kontaktdaten (Telefon, private Mail,
   Anschrift von Personen).
@@ -46,8 +70,13 @@ Privat: Dieses Profil gehört in den Betriebsordner und nie in ein öffentliches
 ```
 
 „Runden“ ist das Gedächtnis zwischen den Sitzungen: Die nächste Sitzung sieht dort, was schon
-gefragt wurde. „gilt nicht“ unterscheidet einen nicht zutreffenden Baustein von einem noch nicht
-erfragten.
+gefragt wurde. Eine spätere Sitzung an einem fertigen Profil heißt „Aktualisierung“:
+`2027-03-15 Aktualisierung (1 Betrieb und Ziele, 3 Anbausystem)`.
+
+„Bausteine“ sagt, ob ein Baustein gilt, nicht, ob er schon erfragt ist: „gilt nicht“ heißt
+geklärt und trifft nicht zu, „noch offen“ heißt, ob er gilt, ist noch nicht geklärt (nach
+Runde 0: alle). Ein geltender Baustein bekommt seinen Abschnitt sofort, zunächst im Zustand
+„noch nicht erfragt“.
 
 ## Kern
 
@@ -61,7 +90,7 @@ erfragten.
 | Wirtschaftsweise: konventionell, in Umstellung (seit), ökologisch (seit); Verband; ganzer Betrieb oder Teil | duengeberatung, braugerste-beratung, nutzhanf, regenerativer-ackerbau | zulässige Dünge- und Pflanzenschutzmittel, Verbandsregeln, Vergleichswerte |
 | Betriebszweige | alle betriebsnahen | bestimmt die Bausteine |
 | Flächen: LF gesamt, Acker, Dauergrünland, Dauerkulturen, Landschaftselemente (ha) | duengeberatung, agrarantrag-bb-gis, statistik-quellen | Bezugsgrößen, Abgleich mit dem Antrag, Vergleich mit der Region |
-| Ziele: Ertrag und Wirtschaftlichkeit, Boden und Humus, Wasser, Klimaschutz und Anpassung, Biodiversität, Arbeitswirtschaft | duengeberatung, braugerste-beratung, regenerativer-ackerbau, nutzhanf | Abwägungen in Empfehlungen an den Zielen des Betriebs ausrichten |
+| Ziele, etwa zu Ertrag und Wirtschaftlichkeit, Boden und Humus, Wasser, Klimaschutz und Anpassung, Biodiversität, Arbeitswirtschaft, Fruchtfolge | duengeberatung, braugerste-beratung, regenerativer-ackerbau, nutzhanf | Abwägungen in Empfehlungen an den Zielen des Betriebs ausrichten |
 | Zeithorizont und Hofnachfolge: was soll der Betrieb in 20 Jahren sein? | duengeberatung, regenerativer-ackerbau | lohnt sich eine langfristige Maßnahme (Humusaufbau, Kalkung, Agroforst)? |
 | Konkrete Vorhaben und Wünsche an die Beratung (z. B. Bodentexturkarte, neue Kultur) | duengeberatung, geodaten-quellen, nutzhanf | Arbeitsaufträge erkennen |
 
@@ -81,16 +110,16 @@ erfragten.
 | Feld | Leser | Wozu |
 |---|---|---|
 | Fruchtfolge: Glieder, Anteil Feldfutter und Leguminosen | duengeberatung, braugerste-beratung, nutzhanf, regenerativer-ackerbau | Vorfruchtwirkung, N-Nachlieferung, Stellung einer neuen Kultur |
-| Kulturen des laufenden Jahres mit Fläche (ha) | duengeberatung, agrarantrag-bb-gis, statistik-quellen | Düngebedarf je Kultur; Abgleich mit dem Antrag |
+| Kulturen des letzten Antragsjahrs mit Fläche (ha), dazu die schon bestellten Winterungen fürs nächste Jahr | duengeberatung, agrarantrag-bb-gis, statistik-quellen | Düngebedarf je Kultur; Abgleich mit dem Antrag |
 | Feldfutter: Art, Standjahre, Schnitte, Etablierung (Blanksaat oder Untersaat) | duengeberatung | N-Bindung, Vorfruchtwert, Umbruchtermin |
 | Zwischenfrüchte und Untersaaten: Umfang (ha), Arten, Saat- und Umbruchzeit | duengeberatung, regenerativer-ackerbau | N-Konservierung, Humus, Förderauflagen |
-| Stilllegung und Brache (ha) | duengeberatung, agrarantrag-bb-gis | Fläche ohne Düngebedarf; Abgleich mit dem Antrag |
+| Stilllegung, Brache und Blühflächen (ha), auch über Öko-Regelungen | duengeberatung, agrarantrag-bb-gis | Fläche ohne Düngebedarf; Abgleich mit dem Antrag |
 | Bodenbearbeitung: Pflug, Mulchsaat, Direktsaat, Strip-Till; Tiefe | regenerativer-ackerbau, duengeberatung, nutzhanf | Mineralisierung, Humus, Beikraut, Saatbett |
 | Düngestrategie: mineralisch, organisch oder beides; eingesetzte Dünger (Wirtschaftsdünger, Kompost, Gärrest, Zukaufdünger); Kalkung | duengeberatung, braugerste-beratung | welche Maßnahmen überhaupt infrage kommen |
 | Zukauf von Düngern: bisher, Budget | duengeberatung | Empfehlungen im Rahmen des Möglichen |
 | Pflanzenschutz: chemisch-synthetisch, integriert, nur mechanisch und biologisch; Saatgutbehandlung | duengeberatung, braugerste-beratung, nutzhanf | Bestandesführung, zulässige Mittel |
 | Bewässerung: ja oder nein, Fläche (ha) | duengeberatung, braugerste-beratung, nutzhanf | Ertragserwartung, N-Ausnutzung |
-| Ertragsniveaus je Kultur: Ø mehrerer Jahre (dt/ha), Spanne in Trockenjahren | duengeberatung, braugerste-beratung | Düngebedarfsermittlung und Nährstoffentzug |
+| Ertragsniveaus je Kultur: Ø mehrerer Jahre (dt/ha; Feldfutter dt TM/ha), Ertrag in Trockenjahren | duengeberatung, braugerste-beratung | Düngebedarfsermittlung und Nährstoffentzug |
 | Problem-Beikräuter, -Ungräser und Krankheiten | duengeberatung, braugerste-beratung, regenerativer-ackerbau, feldbegehung | Fruchtfolge und Bearbeitung; Erfassung bei der Begehung |
 | Schläge: Zahl, Größe Ø (ha) | duengeberatung, feldbegehung, bodenprobenverfahren-aufnehmen | Aufwand für Probenahme und Begehung, Teilflächen |
 
@@ -129,7 +158,6 @@ erfragten.
 | Gewässerrandstreifen und Hangneigung an Gewässern | duengeberatung, agrarantrag-bb-gis | Abstandsregeln beim Düngen |
 | Landschaftselemente (Art, Zahl) | agrarantrag-bb-gis, feldbotanik | Antrag und Naturschutz |
 | Agroforst: vorhanden, geplant | agrarantrag-bb-gis, regenerativer-ackerbau | Förderung und Flächennutzung |
-| Antragstellung: wer, mit welcher externen Hilfe | agrarantrag-bb-gis | an wen die Antragsfragen gehen |
 
 ### `## 7 Ablagen und Daten`
 
@@ -197,7 +225,8 @@ Je Kultur ein Unterabschnitt `### <Kultur>` mit diesen Feldern:
 | Sorte(n) | nutzhanf, braugerste-beratung | Sortenrecht, Qualität |
 | Nutzungsrichtung | nutzhanf, braugerste-beratung | Anbauziel und Erntetermin |
 | Abnehmer oder Verarbeiter: Name, Entfernung, Vertrag | nutzhanf, braugerste-beratung | Anforderungen und Logistik |
-| Anforderungen des Abnehmers | braugerste-beratung, nutzhanf, duengeberatung | Düngung und Bestandesführung auf das Qualitätsziel ausrichten |
+| Anforderungen des Abnehmers: Qualität, Sortenvorgabe, Liefermenge | braugerste-beratung, nutzhanf, duengeberatung | Düngung und Bestandesführung auf das Qualitätsziel ausrichten |
+| Ernte, Aufbereitung, Lagerung (Trocknung, Röste) | braugerste-beratung, nutzhanf | Qualität bis zur Abgabe halten |
 | Rechtliches | nutzhanf | Anzeige- und Meldepflichten |
 | Erfahrungen: Jahre, Erträge, Qualitäten, Probleme | braugerste-beratung, nutzhanf, duengeberatung | aus dem Bisherigen lernen |
 

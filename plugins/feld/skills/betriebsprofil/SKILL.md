@@ -42,25 +42,33 @@ Ordner der Betriebsordner ist, frag nach.
 
 - **Kein `betriebsprofil.md`:** neuer Betrieb, beginne mit Runde 0.
 - **Profil vorhanden:** Lies es und zeig Jan in wenigen Zeilen Stand und Lücken (aus Kopf und
-  Steckbrief). Frag dann nur ab:
-  - Felder mit `[offen]` oder `(?)`,
-  - Bausteine unter „noch offen“,
-  - Abschnitte, zu denen Jan eine Änderung nennt, und Abschnitte, deren `Stand` vor dem
-    laufenden Antragsjahr liegt (kurz bestätigen lassen).
+  Steckbrief). Frag mit einer Sammelfrage, ob sich etwas geändert hat und ob es Neues zu den
+  Klärungsschritten im Steckbrief gibt. Dann:
+  - **Sind noch Abschnitte nicht erfragt oder nur vorbefüllt** (Zustände siehe Vorlage), geht
+    es mit der nächsten Runde weiter. `[offen]` aus früheren Runden wird nicht einzeln neu
+    gefragt.
+  - **Sind alle Runden durch** (Aktualisierung), mit einem Zeitbudget, in dieser Reihenfolge:
+    1. was Jan als geändert nennt, und Angaben, die davon abhängen;
+    2. die Nächsten Schritte des Steckbriefs in ihrer Reihenfolge, so weit die Zeit reicht;
+    3. Abschnitte, deren `Stand` älter als ein Jahr ist: Werte zeigen und bestätigen lassen.
 
-  Bestätigte Angaben anderer Abschnitte bleiben, wie sie sind, samt ihrem `Stand`. Geänderte
-  Werte ersetzen die alten; steht der alte Wert für etwas, das sich geändert hat (Pacht
-  ausgelaufen), nenn die Änderung in einem Satz hinter dem Wert.
+  Ein Abschnitt, in dem sich dabei etwas ändert, auch nur eine abhängige Angabe, bekommt einen
+  neuen `Stand`; veraltete Angaben im selben Abschnitt („kommt mit dem Antrag 2026“) werden
+  dabei mitgezogen. Alle anderen Abschnitte bleiben, wie sie sind, samt ihrem `Stand`. Geänderte Werte ersetzen die
+  alten; steht der alte Wert für etwas, das sich geändert hat (Pacht ausgelaufen), nenn die
+  Änderung in einem Satz hinter dem Wert.
 
 ## Runden
 
 **Runde 0, Unterlagen.** Frag, was da ist: Flächenübersicht oder Flächenverzeichnis, Befunde der
 Bodenuntersuchung, Antrags-Export als ZIP, frühere Notizen oder eine Betriebsdatei, Fotos von
-Zetteln oder Plänen. Lies alles und füll die Vorlage vor, mit Quelle. Eine vorhandene
-Betriebsdatei ist Unterlage; ihre Gliederung muss nicht zur Vorlage passen.
+Zetteln oder Plänen. Lies alles und füll die Vorlage vor, mit Quelle; vorbefüllte Abschnitte sind
+„vorbefüllt, nicht bestätigt“. Eine vorhandene Betriebsdatei ist Unterlage; ihre Gliederung muss
+nicht zur Vorlage passen. Auch Runde 0 endet mit Schreiben (siehe unten).
 
-**Runde 1, Betrieb und Ziele.** Abschnitt 1 und 8, dazu die Betriebszweige. Daraus folgt, welche
-Bausteine gelten; trag sie im Kopf ein (zutreffend, gilt nicht, noch offen).
+**Runde 1, Betrieb und Ziele.** Abschnitt 1 und 8, dazu die Betriebszweige. Dann frag die
+Bedingung „Gilt, wenn …“ jedes Bausteins kurz ab und trag das Ergebnis im Kopf ein. Ein geltender
+Baustein bekommt seinen Abschnitt, erfragt wird er in seiner eigenen Runde.
 
 **Weitere Runden** mit einem Zeitbudget von 15–30 Minuten, das du vorab nennst. Bündle
 Abschnitte, die zusammengehören, etwa:
@@ -73,14 +81,15 @@ Abschnitte, die zusammengehören, etwa:
 **In jeder Runde:**
 
 1. Zeig das Vorbefüllte des Bündels auf einmal und lass es bestätigen oder korrigieren.
-2. Frag die übrigen Felder der Vorlage im Gespräch ab, Thema für Thema. Frag nur, was in der
-   Vorlage steht; was kein Skill liest, gehört nicht ins Profil.
+2. Frag die übrigen Felder der Vorlage im Gespräch ab, Thema für Thema; die Teile eines Feldes
+   zusammen in einer Frage. Frag nur, was in der Vorlage steht; was kein Skill liest, gehört
+   nicht ins Profil.
 3. „Weiß ich nicht“ wird `[offen]`. Nicht nachbohren, weiter.
 
 **Am Ende jeder Runde**, auch wenn Jan abbricht:
 
-1. Profil schreiben: geänderte Abschnitte mit neuem `Stand`, Kopf aktualisieren
-   (`Zuletzt bearbeitet`, Runde in `Runden`, Bausteine).
+1. Profil schreiben: bestätigte oder geänderte Abschnitte mit neuem `Stand`, Kopf
+   aktualisieren (`Zuletzt bearbeitet`, Runde in `Runden`, Bausteine).
 2. Steckbrief nach `references/steckbrief.md` vollständig neu erzeugen.
 3. Jan in zwei, drei Zeilen sagen, was offen ist und was die nächste Runde wäre.
 
@@ -93,21 +102,23 @@ Der Shapefile-Export aus dem Antragsprogramm spart das Abtippen von Schlägen un
 - Ansehen, ohne ihn zu verändern: `ogrinfo -so` je Layer zeigt Attributnamen und Zahl der
   Objekte. Umlaute prüfen; ältere Exporte sind oft ISO-8859-1 (`--config SHAPE_ENCODING`).
 - Summen ableiten: Fläche je Nutzungscode, Kulturen des Antragsjahrs mit ha, beantragte ÖR und
-  Bindungen, wenn der Export sie enthält, Betriebsnummer. Die Fläche aus dem Attribut ist die
-  beantragte; aus der Geometrie nur zur Kontrolle rechnen. Einheit prüfen (ha, a, m²).
+  Bindungen, wenn der Export sie enthält, Betriebsnummer. Für Summen je Code braucht `ogrinfo`
+  `-dialect SQLite`. Die Fläche aus dem Attribut ist die beantragte; aus der Geometrie nur zur
+  Kontrolle rechnen, oder, wenn kein Flächenattribut da ist, mit `— abgeleitet aus Geometrie`.
+  Einheit prüfen (ha, a, m²).
 - Codes, deren Bedeutung nicht im Export steht oder dir nicht sicher bekannt ist, nicht raten:
-  Summe des Codes mit `(?)` eintragen und nachfragen. Ist `agrarantrag-bb-gis` installiert, darf
+  Summe des Codes mit `(?)` eintragen und spätestens in Runde 1 nachfragen. Eine Deutung aus
+  einer Unterlage des Betriebs (Notiz, Legende) genügt, mit Quelle. Ist `agrarantrag-bb-gis` installiert, darf
   sein Datenmodell beim Deuten helfen.
 - Den ZIP unter `## 7 Ablagen und Daten` mit Antragsjahr und relativem Pfad eintragen.
-- Kein Export für das laufende Jahr: im Steckbrief der Schritt „Antragsdaten des aktuellen Jahres
-  zuliefern“.
+- Fehlt der Export des zuletzt gestellten Antrags: im Steckbrief der Schritt „Antragsdaten des
+  aktuellen Jahres zuliefern“.
 
 ## Werte eintragen
 
 - Marker und Format nach der Vorlage: `[offen]`, `(?)` mit Grund, Einheiten, Quelle.
 - **Widerspruch** zwischen Unterlage und mündlicher Angabe: beide Werte mit Quelle, `(?)`, und
   im Steckbrief ein Klärungsschritt. Nicht selbst entscheiden, nicht mitteln.
-- Selbst gerechnete Werte (GV je ha, Summen) bekommen `— abgeleitet aus …`.
 - Keine Wirtschaftsweise annehmen. Konventionell und ökologisch sind gleichrangig; frag Dünge-
   und Pflanzenschutzstrategie neutral ab.
 
@@ -140,4 +151,5 @@ Der Steckbrief dagegen spricht den Betrieb an: Fachsprache der Landwirtschaft, n
 | ein Abschnitt je Runde, Feld für Feld wie ein Formular | Abschnitte bündeln, Zeitbudget, Vorbefülltes gebündelt bestätigen |
 | Felder abfragen, die kein Skill liest | nur Felder der Vorlage |
 | offene Punkte als Liste im Profil | `[offen]` am Feld; der Steckbrief macht daraus Schritte mit Nutzen |
-| nur ein Datum für das ganze Profil | `Stand` je Abschnitt |
+| nur ein Datum für das ganze Profil | `Stand` je Abschnitt, neu nur, wenn bestätigt oder geändert |
+| bei der Aktualisierung alle `[offen]` abfragen und alles bestätigen lassen | Geändertes, dann die Nächsten Schritte, dann über ein Jahr Altes |

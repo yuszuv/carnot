@@ -13,11 +13,11 @@ Koordinatensysteme, Skillnamen und keine Marker wie `[offen]` oder `(?)`.
 ```markdown
 # Steckbrief <Name des Betriebs>
 
-Stand: JJJJ-MM-TT, nach Runde <Nummer>
+Stand: JJJJ-MM-TT, nach Runde <Nummer> | nach der Aktualisierung
 
 ## Der Betrieb
 
-<höchstens fünf Zeilen: Lage und Standort; Wirtschaftsweise, Betriebszweige und Flächen;
+<höchstens fünf kurze Sätze: Lage und Standort; Wirtschaftsweise, Betriebszweige und Flächen;
 Fruchtfolge oder Schwerpunkt; Ziel; Ansprechpartner mit Funktion>
 
 ## Geklärt
@@ -31,13 +31,15 @@ Fruchtfolge oder Schwerpunkt; Ziel; Ansprechpartner mit Funktion>
 
 ## So entsteht er aus dem Profil
 
-1. **Der Betrieb:** aus den Abschnitten 1, 2, 3 und 8, in ganzen Sätzen, höchstens fünf Zeilen.
-2. **Geklärt:** je Abschnitt oder Baustein mit bestätigtem Inhalt eine Zeile. Zusammenfassen,
+1. **Der Betrieb:** aus den Abschnitten 1, 2, 3 und 8, höchstens fünf kurze Sätze.
+2. **Geklärt:** je bestätigtem Abschnitt oder Baustein eine Zeile (Zustände siehe
+   `profil-vorlage.md`). Vorbefülltes, aber nicht Bestätigtes steht hier nicht. Zusammenfassen,
    nicht abschreiben.
 3. **Nächste Schritte:** Jede Lücke im Profil wird ein Schritt.
    - Lücken sind Felder mit `[offen]` oder `(?)`, Bausteine unter „noch offen“ im Kopf und ein
      fehlender Antrags-ZIP des laufenden Jahres. Fehlt der ZIP, heißt der Schritt
-     „Antragsdaten des aktuellen Jahres zuliefern“.
+     „Antragsdaten des aktuellen Jahres zuliefern“. Gemeint ist der Export des zuletzt
+     gestellten Antrags.
    - Jeder Schritt sagt, was konkret zu tun ist und, wenn bekannt, wer es tut. Hinter dem Pfeil
      steht der Nutzen: was danach in der Beratung möglich ist, in Worten des Betriebs.
    - Ein Widerspruch wird ein Klärungsschritt mit beiden Angaben:
@@ -45,8 +47,11 @@ Fruchtfolge oder Schwerpunkt; Ziel; Ansprechpartner mit Funktion>
    - Zusammengehöriges wird ein Schritt (alle Fragen zum Mist, alle Fragen zur Klimabilanz).
    - Reihenfolge: zuerst Lücken, die eine Beratung ausbremsen (Felder, deren Leser gerade
      gebraucht wird, etwa Erträge und Flächen für die Düngung), dann nach Nutzen.
-   - Noch nicht erfragte Bausteine werden ein Schritt „In der nächsten Runde (etwa 20 Minuten):
-     <Themen> → <Nutzen>“.
+   - Abschnitte, die noch nicht erfragt oder nur vorbefüllt sind, Kern wie Bausteine, werden
+     kein Schritt je Feld. Die nächste Runde wird ein Schritt: „In der nächsten Runde (etwa
+     20 Minuten): <Themen> → <Nutzen>“. Die Runden danach kommen in die letzte Zeile.
+   - Höchstens sieben Schritte. Was danach kommt, steht in einer letzten Zeile
+     „Außerdem offen: <Themen>“, nach Themen gebündelt, nicht Feld für Feld.
 
 ## Wann
 
