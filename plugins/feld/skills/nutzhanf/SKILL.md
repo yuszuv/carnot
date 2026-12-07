@@ -112,10 +112,22 @@ aus `../regenerativer-ackerbau/references/evidenzstufen.md`: ein
 Praxisbericht ist ein Praxisbericht, auch wenn er oft zitiert wird.
 
 Zwei Dinge, die im Text ohnehin hingehören, weil sie die Sortenwahl und den
-Anbau tatsächlich steuern: die **Zweihäusigkeit** — monözische und diözische
-Sorten verhalten sich bei Abreife und Ernte verschieden — und die
-**Selbstunverträglichkeit** in der Fruchtfolge. Beides mit Quelle, wie alles
+Anbau tatsächlich steuern: die **Ein- oder Zweihäusigkeit** (monözisch/diözisch)
+— die Sorten verhalten sich bei Abreife und Ernte verschieden — und die
+**Stellung in der Fruchtfolge**. Hanf gilt als selbstverträglich (LfL Sachsen
+2002); wo eine Anbaupause empfohlen wird (FiBL 2023: drei Jahre), ist der
+Grund im Text zu nennen, nicht Selbstunverträglichkeit zu unterstellen.
+Fruchtfolgerelevant sind vor allem *Sclerotinia sclerotiorum* und *Botrytis
+cinerea*, weltweit die bedeutendsten Pilze an Hanf; Sclerotinia-Sklerotien
+überdauern Jahre im Boden (Moyses et al. 2022), und Raps, Sonnenblume und
+Körnerleguminosen sind ebenfalls Wirte (AGES). Beides mit Quelle, wie alles
 andere.
+
+Belege (abgerufen 2026-12-07): Sächs. Landesanstalt für Landwirtschaft, *Hanf.
+Anbau und Verwertung* (2002), publikationen.sachsen.de/bdb/artikel/13656 ·
+FiBL, *Biohanf*, Merkblatt Nr. 1266 (2023, Ausgabe Schweiz) · Moyses et al.,
+J. Kulturpflanzen 74 (2022) 205–215, doi:10.5073/JfK.2022.09-10.02 · AGES,
+*Sklerotienkrankheit der Sojabohne* (aktualisiert 17.01.2022), ages.at.
 
 ## Vor dem Abschluss prüfen
 

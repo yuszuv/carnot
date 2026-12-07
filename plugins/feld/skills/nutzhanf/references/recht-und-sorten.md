@@ -50,6 +50,38 @@ Fassung aufrufen und Datum notieren.
 der BLE anzuzeigen. Ob daneben landesrechtliche Pflichten bestehen, ist
 länderweise zu klären und nicht zu verallgemeinern.
 
+**Anhaltspunkte zum Verfahren in Deutschland** (Stand 2026-12-07, gegen die
+geltende Fassung geprüft; vor Nennung erneut prüfen):
+
+- **Wer anbauen darf:** § 1 Nr. 9 Buchst. b KCanG (in Kraft seit 1.4.2024,
+  zuletzt geändert 22.10.2026): Unternehmen der Landwirtschaft, die § 1
+  Abs. 4 ALG erfüllen (ohne Forst, Garten- und Weinbau, Fischzucht,
+  Teichwirtschaft, Imkerei, Binnenfischerei, Wanderschäferei) oder für
+  Direktzahlungen in Betracht kommen; nur zertifiziertes Saatgut von Sorten,
+  die am 15. März im Gemeinsamen Sortenkatalog stehen.
+- **Anzeige:** § 32 KCanG: bis 1. Juli des Anbaujahres an die BLE, amtliches
+  Formblatt, mit den amtlichen Saatgutetiketten, soweit nicht schon beim
+  Agrarantrag vorgelegt; bei Aussaat nach dem 1. Juli Etiketten bis
+  1. September.
+- **Etiketten beim Agrarantrag:** § 15 GAPInVeKoSV (zuletzt geändert
+  12.8.2026): wer Direktzahlungen beantragt, reicht das amtliche Etikett ein;
+  bei Aussaat nach dem 30. Juni bis 1. September, sonst mit dem Sammelantrag
+  nach Landesverfahren (Bayern 2026: Upload bis 31. Mai).
+- **Blühbeginn:** § 25 Abs. 2 GAPInVeKoSV: melden muss nur, wen die BLE für
+  eine Kontrolle vorgesehen hat, dann unverzüglich. Eine allgemeine
+  Blühmeldung gibt es nicht mehr.
+- **Probenahme und Ernte:** VO (EU) 2022/126, Art. 5 und Anhang I Nr. 2.1
+  (konsolidiert 13.6.2025): Pflege bis zehn Tage nach Blühende; Probe
+  (Verfahren A) von 20 Tagen nach Blühbeginn bis zehn Tage nach Blühende,
+  auf Zulassung des Mitgliedstaats schon ab Blühbeginn. Ernte nach § 25
+  Abs. 1 und 3 GAPInVeKoSV, sobald die BLE die Ernte mitgeteilt oder die
+  Proben genommen hat. Eine Frist „Ernte binnen 30 Tagen nach Probenahme“
+  steht weder im EU- noch im Bundesrecht; sie ist US-Recht (7 CFR 990.26).
+
+Quellen: gesetze-im-internet.de (KCanG, GAPInVeKoSV) · eur-lex.europa.eu,
+CELEX 02022R0126 · StMELF Bayern, *Merkblatt Anbau von Nutzhanf 2026* (Stand
+20.3.2026) · ecfr.gov, 7 CFR 990.26.
+
 ## Wiederkehrende Fehler in Quellen
 
 - **Der alte Grenzwert ohne Datum.** Am häufigsten. Erkennbar daran, dass die
