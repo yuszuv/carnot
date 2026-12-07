@@ -7,6 +7,29 @@ Format nach [Keep a Changelog](https://keepachangelog.com/de/1.1.0/), Versionen 
 Faustregel: Jede Änderung, die bei Nutzern ankommen soll, hebt die Version in
 `plugins/feld/.claude-plugin/plugin.json` und bekommt hier einen Eintrag.
 
+## [0.7.0] - 2026-12-07
+
+### Added
+- `imhof`, `frame_fit.py`: Maßstab und Projektion einer Karte aus Passpunkten statt aus der
+  Maßstabsleiste. Passt eine Ähnlichkeitstransformation in Kandidaten-Projektionen ein; die mit
+  Drehung ≈ 0 und kleinsten Residuen ist die der Karte. Braucht pyproj (`requirements.txt`).
+- `imhof`, `build_specimens.py`: Karten, die das Skript nicht selbst geschrieben hat, bleiben beim
+  erneuten Lauf erhalten (`--force` ersetzt sie). `--size-family` benennt den Abschnitt der Maße in
+  der Sprache der Seite. Ein Maßstab `1:n` steht als Zahl im Wert und als `1:n` im `usage`-Text.
+- `imhof`, Token-Format: Punktsignaturen können einen Inhalt tragen (`label`: Ziffer, `i`, `P`).
+  Specimens und Legende zeichnen ihn, QGIS bekommt eine FontMarker-Ebene darüber.
+- `imhof`, SKILL.md: Showcase zuerst, Symbolkarten als klassischer Katalog, Kartenrand ×2–2,5
+  neben 1:1; Shell-Rezepte für bash und zsh, Geofabrik-GeoPackages und `OGR_GEOM_AREA`.
+
+### Changed
+- `imhof`: Das Laufprotokoll (Messungen, Farbproben, Skripte des Laufs) gehört nicht mehr nach
+  `project/tools/`, sondern liegt neben dem Artefakt. Die Übergabe enthält Daten und Text, keinen
+  Code aus dem Lauf.
+
+### Fixed
+- `imhof`, `build_specimens.py`: Schraffuren erscheinen in den Specimens im Winkel, den QGIS
+  zeichnet. Bisher kam 90° waagerecht statt senkrecht heraus.
+
 ## [0.6.1] - 2026-12-07
 
 ### Fixed
