@@ -79,19 +79,25 @@ Flag in der Probentabelle (etwa `flag_*`) und einen Eintrag in der Flag-Liste (e
 `flags.csv`). Wer später eine Zahl hinterfragt, muss sehen, ob daran gedreht wurde.
 
 **Parametercodes tragen das Verfahren.**
-Kalium ist nicht gleich Kalium. `VDLUFA_K_CAL` (CAL-Auszug), `ALBRECHT_K_SAT` (Sättigung in
-Prozent der KAK), `HANEY_K_PPM` (H3A-Auszug) und `MEHLICH3_K_PPM` messen Verschiedenes. Nie
+Kalium ist nicht gleich Kalium. `VDLUFA_K_CAL` (CAL-Auszug; VDLUFA MB I), `ALBRECHT_K_SAT`
+(Sättigung in Prozent der KAK; Kopittke/Menzies 2007), `HANEY_K_PPM` (H3A-Auszug; Haney 2010)
+und `MEHLICH3_K_PPM` (Mehlich 1984) messen Verschiedenes. Nie
 einen Code ohne Präfix vergeben. Das Präfix steht für das Verfahren, nicht bloß für den
 Methodennamen: Messen zwei Anbieter „nach Albrecht“, aber mit verschiedenem Auszug oder
 verschiedener KAK-Bestimmung, bekommen sie verschiedene Präfixe.
 
-**Absolute Gehalte sind über Verfahren hinweg ein Scheinvergleich, Sättigungen nicht.**
+**Absolute Gehalte sind über Verfahren hinweg ein Scheinvergleich, Sättigungen nur bedingt.**
 Dieselbe Probe ergibt mit Doppellactat, CAL, Bray, Olsen und Mehlich-3 verschiedene
-Phosphorwerte. Prozentuale Kationenbelegungen dagegen sind Verhältniszahlen und hängen weit
-weniger am Auszug; Albrecht-Verfahren sind dort untereinander vergleichbar, solange die KAK
-gleich bestimmt wird (gemessen oder als Summe der Kationen) und der Boden nicht kalkhaltig ist.
-Auch der pH gilt nur innerhalb desselben Auszugs: in Wasser gemessen liegt er meist etwa
-0,5–1 Einheit über CaCl₂.
+Phosphorwerte, teils um das Zwei- bis Dreifache (Neyroud/Lischer 2003; Shwiekh 2015; Culman
+2020; Verfahren: VDLUFA MB I, Bray/Kurtz 1945, Olsen 1954, Mehlich 1984). Prozentuale
+Kationenbelegungen sind Verhältniszahlen und verschieben sich zwischen Auszügen weniger
+(Culman 2020), vergleichbar aber nur bei gleicher KAK-Bestimmung: KAKpot (gepuffert, pH 8,1),
+KAKeff (beim Boden-pH) und Summe der Kationen sind verschiedene Nenner, auf sauren Böden weit
+auseinander (GD NRW 2023). Auf kalkhaltigen Böden löst der Auszug Ca und Mg aus Carbonaten,
+Ca-Sättigung und Summen-KAK fallen zu hoch aus (MB Manitoba): dort keine Sättigungen
+vergleichen. Auch der pH gilt nur in derselben Messlösung: in Wasser liegt er im Mittel rund
+0,5 Einheiten über CaCl₂, je nach Boden 0 bis gut 1; einen festen Umrechnungsfaktor gibt es
+nicht (Ryti 1965).
 
 **Benannt wird nach dem Anbieter, nicht nach der Methode.**
 Der Anbieter bestimmt Dateiformat und Extraktion. Messen mehrere Anbieter nach derselben
@@ -181,7 +187,8 @@ es ein eigenes Präfix bekommt, welche Eigenheiten die Quelldateien haben und wa
 **PDF-Extraktion.** `pdftotext -layout` reicht für viele Formate. Es liefert aber nur Text mit
 Leerzeichen-Auffüllung; die Spaltenzugehörigkeit muss aus Zeichenpositionen erschlossen werden,
 und genau daran gehen dreispaltige Tabellen kaputt. Für spaltenlastige Befunde ist
-**pdfplumber** die bessere Wahl: echte x/y-Koordinaten je Wort und Tabellen als Zellgitter. OCR
+**pdfplumber** die bessere Wahl: echte x/y-Koordinaten je Wort und Tabellen als Zellgitter
+(poppler; pdfplumber). OCR
 ist unnötig, solange die Befunde eine Textebene haben; Erkennung wäre schlechter als das
 Original.
 
@@ -206,7 +213,8 @@ Mitglied entfernen (oder automatisch entfernen lassen): Sie versprechen Vergleic
 nichts zu vergleichen gibt.
 
 Bezugsform und Einheit vom Befund übernehmen und im Code oder Wörterbuch festhalten: Element
-oder Oxid (P oder P₂O₅), mg/100 g oder mg/kg. Umrechnen nur mit Flag.
+oder Oxid (P₂O₅ = P × 2,291, K₂O = K × 1,205; LfULG Tab. 22), mg/100 g oder mg/kg (× 10).
+Umrechnen nur mit Flag.
 
 Anzeigetexte tragen echte Umlaute; Codes und Gruppenschlüssel bleiben ASCII, damit sie in URLs,
 SQL und Dateinamen unproblematisch sind.
@@ -338,3 +346,8 @@ vorhandene Dateien überspringt.
 - [ ] Validierung läuft vollständig durch
 - [ ] LIESMICH-Dateien mit den neuen Zahlen aktualisiert
 - [ ] Aktualisierung von `## 5 Analytik` im Betriebsprofil vorgeschlagen
+
+## Quellen
+
+Kürzel in Klammern verweisen auf [references/quellen.md](references/quellen.md). Belegt sind
+die bodenkundlich-analytischen Aussagen; die Pipeline-Regeln sind Erfahrungswissen.
