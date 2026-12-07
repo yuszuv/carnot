@@ -5,8 +5,8 @@ description: >-
   Claude jeden Diff prüft, selbst refaktoriert und amendiert und jeden Stand grün hält. Nutzen
   nach längeren KI-Sessions, vor dem Merge, auch nach dem ersten Push. Ergebnis: dieselbe Serie,
   Commit für Commit bereinigt, mit präzisen Messages und einer Übersicht je Commit zum
-  Abnicken; gepusht wird nie. Deckt Rebase-Sicherheit, Konfliktauflösung und
-  Commit-Message-Hygiene ab. NICHT für: Projektgrundlagen vor dem ersten Code (betonplatte),
+  Abnicken; gepusht wird nie. Deckt Rebase-Sicherheit, Konfliktauflösung, isolierte Sessions
+  und Commit-Message-Hygiene ab. NICHT für: Projektgrundlagen vor dem ersten Code (betonplatte),
   einzelne Notizen und Einfälle (wiggum).
 user-invocable: true
 ---
@@ -82,6 +82,27 @@ Fixups gehen genauso, die Fixup-Zeile vor der allgemeinen, etwa
 schreibt ein kleines Skript als `GIT_SEQUENCE_EDITOR`.
 
 Statt `git add -p` gezielt einzelne Dateien adden.
+
+## Isolierte Sessions
+
+Eine Session, die mit `claude --worktree` gestartet oder per `EnterWorktree` in
+einen Worktree gewechselt ist, verweigert git-Befehle in Formen, die Claude
+Code nicht prüfen kann: zusammengesetzte Befehle (`cd … && git …`,
+`git … | head`), `git -c …` und `GIT_SEQUENCE_EDITOR=… git rebase -i`. Abschalten
+lässt sich das nicht. Dann, in dieser Reihenfolge:
+
+1. **Cherry-Pick auf einen neuen Branch**, nur einfache git-Befehle:
+   `git switch -c <branch>-refactor <base>`, dann je Commit
+   `git cherry-pick <sha>`, refaktorieren, prüfen,
+   `git commit --amend --no-edit` (neue Message: `-F <datei>`).
+   Fixups: `git cherry-pick -n <sha>` und `git commit --amend --no-edit`. Am Ende zeigt
+   die Übersicht `git range-diff <base>..<branch> <base>..<branch>-refactor`;
+   den alten Branch setzt der Nutzer nach dem OK um.
+2. **Oder der Nutzer startet den Rebase** im eigenen Terminal, Claude arbeitet
+   die angehaltenen Commits ab.
+
+Besser ist es, Worktrees mit `git worktree add` anzulegen und Claude darin zu
+starten; dann gibt es die Sperre nicht.
 
 ## Ablauf
 
