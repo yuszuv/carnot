@@ -21,8 +21,10 @@ Inhalt: [Geltung](#geltung) · [N-Düngebedarfsermittlung](#n-düngebedarfsermit
 ## Geltung
 
 Die DüV gilt für Öko-Betriebe vollständig. Es gibt keine pauschale Öko-Ausnahme. In den
-Gebietskulissen nach § 13a gab es Erleichterungen für Betriebe mit niedrigem N-Einsatz
-(`PRÜFEN`, sobald wieder Kulissen gelten).
+Gebietskulissen nach § 13a galten die 20-%-Minderung und die schlagbezogene 170-kg-Grenze nicht
+für Betriebe, die dort im Durchschnitt höchstens 160 kg Gesamt-N/ha und Jahr aufbringen, davon
+höchstens 80 kg aus Mineraldünger (§ 13a Abs. 2 Nr. 1 und 2 DüV, Stand Dezember 2026). Ob eine
+künftige Kulissenregelung das übernimmt, bei ihrer Einführung prüfen.
 
 Von DBE und Aufzeichnung ausgenommen sind nach § 10 Abs. 3 DüV (Stand Dezember 2026) unter
 anderem:
@@ -47,12 +49,12 @@ Ermittlung (§ 3 Abs. 3 DüV).
 Rechenweg nach § 4 Abs. 1 DüV mit Anlage 4 Tabellen 1 bis 7:
 
 ```
-  N-Bedarfswert der Kultur (Anlage 4 Tab. 2, auf Standardertrag)    Werte PRÜFEN
-± Zu-/Abschlag Ertragsdifferenz (Anlage 4 Tab. 3)                    Werte PRÜFEN
+  N-Bedarfswert der Kultur (Anlage 4 Tab. 2, auf Standardertrag)    z. B. WW A/B 230 bei 80 dt/ha
+± Zu-/Abschlag Ertragsdifferenz (Anlage 4 Tab. 3)                    Getreide je 10 dt: +10 / −15
   Bezug: tatsächliches Ertragsniveau im Ø der letzten fünf Jahre
 − Nmin zu Vegetationsbeginn, 0–90 cm (Untersuchung oder Richtwert)
-− Abschlag N-Nachlieferung aus dem Bodenvorrat (Anlage 4 Tab. 6)     Werte PRÜFEN
-− N-Nachlieferung aus Vor- und Zwischenfrucht (Anlage 4 Tab. 7)      Werte PRÜFEN
+− Abschlag N-Nachlieferung aus dem Bodenvorrat (Anlage 4 Tab. 6)     mind. 20 bei Humus > 4 %
+− N-Nachlieferung aus Vor- und Zwischenfrucht (Anlage 4 Tab. 7)      z. B. Kleegras 20, Raps 10
 − organische Düngung zu den Vorkulturen des Vorjahres:
     10 % des aufgebrachten Gesamt-N; bei Kompost 4 % im ersten,
     3 % im zweiten und dritten Folgejahr
@@ -60,7 +62,10 @@ Rechenweg nach § 4 Abs. 1 DüV mit Anlage 4 Tabellen 1 bis 7:
 = N-Düngebedarf
 ```
 
-Geprüft (Dezember 2026): Ertragsniveau als Ø der letzten fünf Jahre (§ 4 Abs. 1 Satz 2 Nr. 1),
+Geprüft (Dezember 2026): Tabellenbezüge und Beispielwerte rechts (kg N/ha) nach Anlage 4
+Tab. 2, 3, 6 und 7 (Tab. 3: Höchstzuschlag bzw. Mindestabschlag); alle übrigen Werte in der
+Anlage nachschlagen, nicht aus dem Gedächtnis.
+Ertragsniveau als Ø der letzten fünf Jahre (§ 4 Abs. 1 Satz 2 Nr. 1),
 Nachwirkung 10 % bzw. Kompost 4/3/3 % (§ 4 Abs. 1 Satz 2 Nr. 5), Nmin durch Untersuchung
 repräsentativer Proben oder nach Empfehlung der Landesstelle (§ 4 Abs. 4 Nr. 1). In Brandenburg
 veröffentlicht das LELF jährlich Nmin-Richtwerte (2026: Stand 20.03.2026, Teil 1 Winterungen und
@@ -87,8 +92,11 @@ Dünger ist im Jahr des Aufbringens ein Mindestanteil des Gesamt-N als wirksam a
 mindestens aber sein Gehalt an verfügbarem N bzw. Ammonium-N; bei Gülle deutlich höher als bei
 Festmist, bei Kompost am niedrigsten. Geprüft am 07.12.2026 (Anlage 3, gesetze-im-internet.de):
 Rinder-, Schaf-, Ziegen- und Pferdefestmist 25 %, Schweinefestmist 30 %, Grünschnittkompost 3 %,
-sonstige Komposte 5 %; Nachwirkung siehe oben (10 %, bei Kompost 4/3/3 %).
-Werte für Gülle, Jauche und Gärreste `PRÜFEN`. Mineralischer N zählt voll. Praktische
+sonstige Komposte 5 %; Nachwirkung siehe oben (10 %, bei Kompost 4/3/3 %). Ebenfalls Anlage 3,
+Stand Dezember 2026: Rindergülle und flüssiger Biogasgärrückstand 60 %, Schweinegülle 70 % (auf
+Grünland seit 01.02.2025 gleich hoch wie auf Ackerland, vorher 50 bzw. 60 %), Rinder- und
+Schweinejauche 90 %, fester Gärrückstand 30 %, Geflügel- und Kaninchenfestmist 30 %,
+Hühnertrockenkot 60 %. Mineralischer N zählt voll. Praktische
 Folge: Kompost ist düngerechtlich im Anwendungsjahr fast „umsonst“, fachlich aber eine
 langfristige N-Quelle, die man in der Fruchtfolgebilanz mitführt.
 
@@ -124,14 +132,20 @@ Stand: DüV in der Fassung vom 11.12.2024 und VO (EU) 2018/848, geprüft Dezembe
 Folgen für die Praxis:
 
 - Kompost, auch rein pflanzlicher Grüngutkompost, fällt unter die DüV-Grenze, mit der
-  Dreijahresregel. Zugekaufter Bioabfallkompost unterliegt zusätzlich der BioAbfV mit eigenen
-  Aufbringmengen (Tonnage über drei Jahre, `PRÜFEN`).
+  Dreijahresregel. Zugekaufter Bioabfallkompost unterliegt zusätzlich der BioAbfV: höchstens
+  20 t Trockenmasse je ha in drei Jahren, 30 t, wenn die niedrigeren Schwermetallgrenzwerte
+  eingehalten sind (§ 6 Abs. 1 mit § 4 Abs. 3 Satz 2 BioAbfV, Fassung vom 13.07.2026, geprüft
+  Dezember 2026).
 - Haarmehlpellets, Vinasse und pflanzliche Gärreste zählen gegen die DüV-Grenze, nicht gegen die
   Öko-Grenze.
 - Flächen, auf denen N-Düngung nach anderem Recht oder vertraglich verboten ist (etwa
   ÖR-Brachen, Blühflächen), werden vor der Durchschnittsbildung abgezogen; Flächen mit
   Einschränkung zählen nur bis zur dort zulässigen Menge (§ 6 Abs. 4 DüV).
-- Verbandsobergrenzen können darunter liegen (Richtlinie des Verbands aus `## 1`, `PRÜFEN`).
+- Verbandsobergrenzen können darunter liegen. Maßgeblich ist die Richtlinie des Verbands aus
+  `## 1` in der aktuellen Fassung; Fassungsdatum vor jeder Beratung nachsehen. Beispiel
+  Bioland-Richtlinien vom 23./24.03.2026: N-Zukauf im Ackerbau und Grünland höchstens 40 kg
+  anrechenbarer N/ha und Jahr (Anh. 5.12.1), eigener Wirtschaftsdünger über den Viehbesatz
+  begrenzt.
 
 ## N-Anfall aus der Tierhaltung
 
@@ -157,8 +171,11 @@ Nach § 6 Abs. 8 DüV (Stand Dezember 2026) für Düngemittel mit wesentlichem N
 | **Festmist von Huf- oder Klauentieren, Komposte** | **01.12. – 15.01.** |
 | Düngemittel mit wesentlichem Phosphatgehalt | 01.12. – 15.01. |
 
-Die Landesstelle kann Beginn und Ende um bis zu vier Wochen verschieben, ohne die Dauer zu
-verkürzen (§ 6 Abs. 10); ob für das laufende Jahr eine Verschiebung gilt, `PRÜFEN`. Auf
+Die Landesstelle kann genehmigen, Beginn und Ende um bis zu vier Wochen zu verschieben, ohne die
+Dauer zu verkürzen (§ 6 Abs. 10). Für Brandenburg war im Dezember 2026 keine Verschiebung
+veröffentlicht; die LELF-Seite Düngung führt nur die Sperrzeiten-Übersicht (Stand 09/2021).
+Vor jeder Herbst- und Winterberatung (ab August) beim LELF, Referat L2 Bodenschutz, Düngung,
+nachfragen; andere Länder verschieben oft per jährlicher Allgemeinverfügung oder auf Antrag. Auf
 Grünland und mehrjährigem Feldfutter (Aussaat bis 15.05.) dürfen vom 01.09. bis zum Beginn der
 Sperrfrist mit flüssigen organischen Düngern höchstens 80 kg Gesamt-N/ha aufgebracht werden
 (§ 6 Abs. 11).
@@ -183,17 +200,22 @@ verhindern würde.
 Begründung des Verordnungsgebers: geringe Gehalte an verfügbarem N, entsprechend geringes
 Verlagerungsrisiko über Winter. Die Menge dient dann der Ernährung der Kultur im Folgejahr.
 
-**Praxisfalle DBE:** Bringt die Herbstgabe mehr als 50 kg Gesamt-N oder 30 kg P₂O₅ je ha, ist
-das eine wesentliche Nährstoffmenge; die Düngebedarfsermittlung für die Folgekultur muss dann
-schon **vor** dem Streuen stehen (§ 3 Abs. 2 DüV), nicht erst im Frühjahr. Wie sie ohne
-Frühjahrs-Nmin formal aufzustellen ist (Richtwerte des Landes, webBESyD), `PRÜFEN` beim LELF.
+**DBE vor der Herbstgabe:** Nach dem Wortlaut verlangt § 3 Abs. 2 DüV die DBE vor dem
+Aufbringen wesentlicher Nährstoffmengen (mehr als 50 kg Gesamt-N oder 30 kg P₂O₅ je ha). Das
+LELF verlangt vor Festmist von Huf- oder Klauentieren und Kompost im Herbst **keine N-DBE**;
+die Menge wird in der Frühjahrs-DBE als organische Düngung des Vorjahres angerechnet. Für P muss
+eine gültige DBE vorliegen. Quelle: LELF, Hinweise zur DBE Stickstoff Ackerland (Stand 02/2021)
+und Formblatt DBE Herbst (Stand 07/2021), im Dezember 2026 weiter auf der LELF-Seite Düngung. In
+anderen Ländern die dortige Landesstelle fragen.
 
 Was trotzdem gilt:
 
 - **Sperrfrist 01.12. – 15.01.**, die kurze, nicht die lange.
 - **Mengenbemessung** am N-Düngebedarf der Folgekultur, nicht am Lagerbestand.
-- **Anrechnung im Frühjahr** mit der Mindestwirksamkeit nach Anlage 3 DüV. Wer das vergisst,
-  hat die Frühjahrs-DBE bereits ausgeschöpft, ohne es zu wissen.
+- **Anrechnung im Frühjahr**: in Brandenburg nach LELF mit 10 % des Gesamt-N, bei Kompost
+  4/3/3 % (§ 4 Abs. 1 Satz 2 Nr. 5 DüV), nicht mit der Mindestwirksamkeit nach Anlage 3. Das
+  LELF nennt diese Anrechnung bundesweit nicht endgültig abgestimmt und kündigt bei Änderung
+  Information an; vor der Frühjahrs-DBE nachsehen.
 - **Keine Einarbeitungspflicht** nach DüV für Festmist von Huf- oder Klauentieren und Kompost
   (§ 6 Abs. 1 Satz 2). Fachlich trotzdem zügig einarbeiten, wo die Fläche es zulässt;
   Ammoniakverluste sind der teuerste Teil der Maßnahme.
@@ -224,12 +246,13 @@ oben. In Gebietskulissen galten strengere Regeln (siehe unten).
 ## Rote Gebiete (§ 13a): in Brandenburg derzeit aufgehoben
 
 **Stand Dezember 2026:** Brandenburg hat die Ausweisung der nitratbelasteten Gebiete zum
-01.02.2026 aufgehoben (Änderung der Landesdüngeverordnung; Bericht top agrar vom 30.01.2026,
-Hinweis in den LELF-Nmin-Richtwerten 2026). Anlass war das Urteil des
-Bundesverwaltungsgerichts vom Oktober 2025 zur bayerischen Gebietsausweisung (Begründung
-veröffentlicht am 26.01.2026), wonach die bundesrechtliche Grundlage der Ausweisung nicht
-ausreicht. Andere Länder sind gefolgt oder durch Gerichte zur Aufhebung gezwungen worden. Das
-allgemeine Düngerecht sowie Wasser- und Umweltrecht gelten unverändert.
+01.02.2026 aufgehoben (Verordnung zur Änderung der BbgDüV vom 30.01.2026, GVBl. II/26 Nr. 2;
+Hinweis in den LELF-Nmin-Richtwerten 2026 und auf der LfU-Seite zur Ausweisung). Anlass war das
+Urteil des Bundesverwaltungsgerichts vom 24.10.2025 (10 CN 1.25) zur bayerischen
+Gebietsausweisung (Begründung veröffentlicht am 26.01.2026), wonach die bundesrechtliche
+Grundlage der Ausweisung nicht ausreicht. Mehrere Länder haben ihre Ausweisung daraufhin ebenfalls
+aufgehoben (etwa Mecklenburg-Vorpommern, Nordrhein-Westfalen, Sachsen, Thüringen). Das allgemeine
+Düngerecht sowie Wasser- und Umweltrecht gelten unverändert.
 
 Praktische Folge in Brandenburg für 2026: keine pauschale Minderung um 20 %, keine
 schlagbezogene 170-kg-Grenze (die betriebliche gilt weiter), Nmin-Richtwerte des LELF für alle
@@ -239,21 +262,30 @@ Flächen nutzbar.
 anzupassen, sobald der Bund eine tragfähige Grundlage geschaffen hat. Der Entwurf zur Änderung
 des Düngegesetzes (BR-Drs. 251/26, erste Lesung im Bundestag Juni 2026) regelt laut
 Berichterstattung zur Anhörung im September 2026 die Gebietsausweisung nicht; der Bundesrat
-fordert eine eigene Ausweisungsverordnung. Eine neue Kulisse für Brandenburg war im
-Dezember 2026 nicht zu finden. Kehrt sie zurück, dann vermutlich mit anderer Abgrenzung und
-stärker am Verursacherprinzip orientiert.
+fordert eine eigene Ausweisungsverordnung (Stellungnahme vom 12.06.2026). Die
+Agrarministerkonferenz hat am 25.09.2026 ein Regionalisierungsmodell beschlossen: Die Länder
+sollen zwischen drei Varianten wählen, nur eine davon mit Roten Gebieten. Laut BMLEH soll die
+Rechtsgrundlage 2027 kommen und ab der Düngesaison 2028 gelten (Bericht agrarwelt vom
+24.11.2026). Eine neue Kulisse für Brandenburg gab es im Dezember 2026 nicht.
 
-**Deshalb: bei jeder Beratung, die sich auf diesen Status stützt, den aktuellen Stand prüfen**
-(`PRÜFEN`). Quellen: LELF (Düngung), MLEUV-Pressemitteilungen, die jährlichen Nmin-Richtwerte des
-LELF, in denen der Status im Klartext steht. Für andere Bundesländer gilt deren Stand, nicht
-dieser.
+**Deshalb: vor jeder Düngesaison (Herbst und Frühjahr) und bei jeder Beratung, die sich auf
+diesen Status stützt, den Stand nachsehen:** LfU-Seite „Ausweisung nitratbelasteter Gebiete“,
+BbgDüV auf bravors.brandenburg.de, die Nmin-Richtwerte des LELF (erscheinen im März, Status im
+Klartext), MLEUV-Pressemitteilungen; auf Bundesebene DüV-Stand auf Gesetze im Internet. Für
+andere Bundesländer gilt deren Stand, nicht dieser.
 
-Was bei Rückkehr einer Kulisse wieder relevant würde (`PRÜFEN`): Düngung 20 % unter Bedarf im
-Betriebsdurchschnitt mit Ausnahmen für Betriebe mit niedrigem N-Einsatz, schlagbezogene
-170-kg-Grenze, verlängerte Sperrfristen, eingeschränkte Herbstdüngung, verpflichtende
-Nmin-Untersuchung, Zwischenfruchtpflicht vor Sommerungen, sieben Monate Lagerkapazität für
-flüssige Wirtschaftsdünger. Ob ein Schlag in einer Kulisse läge, lässt sich über die WMS- und
-WFS-Dienste des Landes durch Verschneidung prüfen, siehe Skill `agrarantrag-bb-gis`.
+Was bei Rückkehr einer Kulisse nach dem bisherigen § 13a DüV wieder gelten würde (Text Stand
+Dezember 2026; eine Neuregelung kann abweichen): bundesweit nach Abs. 2 N-Düngung 20 % unter
+Bedarf im Betriebsdurchschnitt und schlagbezogene 170-kg-Grenze (beides nicht bei höchstens
+160 kg Gesamt-N/ha, davon 80 kg mineralisch), Sperrfrist Grünland ab 01.10., Festmist und
+Kompost 01.11. bis 31.01., keine Herbstdüngung zu Wintergerste und Zwischenfrüchten ohne
+Futternutzung, zu Winterraps nur bei Nmin bis 45 kg/ha, Herbstgülle auf Grünland höchstens
+60 kg Gesamt-N/ha, Zwischenfruchtpflicht vor Sommerungen (nicht unter 550 mm Niederschlag).
+Dazu mindestens zwei Länderauflagen nach Abs. 3; Brandenburg hatte Nmin-Untersuchung je Schlag
+und Untersuchung der Wirtschaftsdünger gewählt (§ 1 BbgDüV). Sieben Monate Lagerkapazität wäre
+eine solche Länderoption (Abs. 3 Nr. 10), in Brandenburg nicht gewählt. Ob ein Schlag in einer
+Kulisse läge, lässt sich über die WMS- und WFS-Dienste des Landes durch Verschneidung prüfen,
+siehe Skill `agrarantrag-bb-gis`.
 
 **Lehre für den Umgang mit dem Skill:** Diese Änderung lag zwischen zwei Düngesaisons und hat die
 wichtigste Auflage vieler Betriebe gestrichen. Wer sie nicht mitbekommt, berät ein Jahr lang zu
@@ -298,18 +330,20 @@ Zeiträumen anfällt:
 Berechnet wird mit dem Dunganfall je Stallplatz nach Anlage 9 Tabelle 1, zuzüglich Niederschlags-
 und Sickerwasser; Zeiten ohne Stallhaltung zwischen 01.10. und 01.04. dürfen abgezogen werden.
 Fehlt eigene Kapazität, braucht es einen schriftlichen Vertrag über überbetriebliche Lagerung
-oder Verwertung. In Gebietskulissen galten sieben Monate für flüssige Dünger (§ 13a).
+oder Verwertung. Sieben Monate für flüssige Dünger in Gebietskulissen waren eine Länderoption
+(§ 13a Abs. 3 Nr. 10), die Brandenburg nicht gewählt hatte.
 
 **Feldrandmiete:** Sie ist Zwischenlagerung und zählt nicht als Lagerkapazität nach § 12. In
 Brandenburg gilt dafür das LAWA-Merkblatt zur Lagerung von Silage und Festmist auf
-landwirtschaftlichen Flächen unter sechs Monaten, eingeführt per Erlass des Ministeriums vom
-März 2020 (geprüft Dezember 2026). Kernpunkte: Voraussetzung ist eine ortsfeste,
+landwirtschaftlichen Flächen unter sechs Monaten (Stand 10.10.2019), eingeführt per Erlass des
+Ministeriums vom 13.03.2020 (geprüft Dezember 2026). Kernpunkte: Voraussetzung ist eine ortsfeste,
 flüssigkeitsundurchlässige Lageranlage mit der Kapazität nach § 12; nur Festmist mit mindestens
 25 % Trockensubstanz (sonst erst nach drei Wochen Vorrotte auf der Platte); Menge auf den
 Düngebedarf des Schlags beschränkt; auf durchlässigen Böden wie Sand Unterflursicherung (etwa
 Strohpacklage); ohne wasserdichte Abdeckung höchstens vier Wochen, mit Abdeckung höchstens sechs
-Monate. Geflügelfrischmist und Mist unter 25 % TS nie am Feldrand. Ob ein neuerer Erlass gilt,
-`PRÜFEN`; in anderen Ländern gelten deren Merkblätter.
+Monate. Geflügelfrischmist und Mist unter 25 % TS nie am Feldrand. Erlass und Merkblatt standen im
+Dezember 2026 unverändert auf der MLEUV-Seite; eine Neufassung war nicht zu finden. In anderen
+Ländern gelten deren Merkblätter.
 
 ## Aufzeichnung
 
@@ -336,8 +370,12 @@ Die Stoffstrombilanzverordnung ist aufgehoben: Verordnung zur Aufhebung der
 Stoffstrombilanzverordnung vom 02.07.2025 (BGBl. 2025 I Nr. 155), außer Kraft seit 08.07.2025.
 Der Entwurf zur Änderung des Düngegesetzes (BR-Drs. 251/26) streicht die zugehörige
 Ermächtigung und führt stattdessen ein Wirkungsmonitoring zur DüV ein, mit Datenerhebung bei
-Betrieben. Ob das Gesetz verabschiedet ist und was das Monitoring vom Betrieb verlangt:
-`PRÜFEN` (Stand Dezember 2026: im parlamentarischen Verfahren).
+Betrieben. Stand Dezember 2026: nicht verabschiedet. Regierungsentwurf BT-Drs. 21/6135, erste
+Lesung 11.06.2026, Anhörung im Agrarausschuss 08.09.2026; das DüngG gilt in der Fassung vom
+20.12.2022. Die Monitoringverordnung kann laut Bundesregierung erst nach Inkrafttreten des
+Gesetzes erlassen werden (BT-Drs. 21/6811); was sie vom Betrieb verlangt, ist offen. Nachsehen
+im DIP-Vorgang „Zweites Gesetz zur Änderung des Düngegesetzes“ und in der Stand-Zeile des DüngG
+auf Gesetze im Internet, vor jeder Beratung zu Aufzeichnungs- oder Meldepflichten.
 
 Eine freiwillige Nährstoffbilanz (Hoftor oder Feld-Stall) bleibt fachlich sinnvoll; ob der
 Betrieb eine führt, steht im Profil im Baustein Klima und Nachhaltigkeit.

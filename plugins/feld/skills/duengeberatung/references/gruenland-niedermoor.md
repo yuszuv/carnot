@@ -60,15 +60,19 @@ Leguminosen null. **Das Ergebnis ist regelmäßig null oder nahe null.** Wer hie
 gegen die Verordnung und meist auch gegen den Ertrag.
 
 Zum Leguminosenanteil: Die Schätzung im Feld ist notorisch unzuverlässig, weil der Anteil
-räumlich und über das Jahr stark schwankt. Konservativ schätzen und die Schätzung begründen;
-was die Landesstelle als Vorgehen empfiehlt, `PRÜFEN`.
+räumlich und über das Jahr stark schwankt. Konservativ schätzen und die Schätzung begründen.
+Ein Schätzverfahren gibt das LELF in seinen Hinweisen zur DBE Grünland (Stand 25.09.2020) nicht
+vor; dort steht nur der Ertragsanteil nach Anlage 4 Tab. 12. Ob es inzwischen eine Anleitung
+empfiehlt, ist offen (`PRÜFEN` beim LELF, Hinweise zur Düngeverordnung).
 
 ## Niedermoor: der Sonderfall
 
-Entwässertes Niedermoor mineralisiert Torf und setzt dabei fortlaufend Stickstoff frei, in der
-Größenordnung von mehreren hundert kg N/ha und Jahr Bruttomineralisierung (`PRÜFEN` für eine
-zitierfähige Zahl), von der ein Teil pflanzenverfügbar wird und ein Teil als Nitrat ins
-Grundwasser oder als Lachgas in die Atmosphäre geht.
+Entwässertes Niedermoor mineralisiert Torf und setzt dabei fortlaufend Stickstoff frei: netto
+etwa 150 bis 300 kg N/ha und Jahr unter Grünland, 250 bis 500 unter Acker (LBEG Niedersachsen,
+GeoBerichte 2, 2007, Tab. 6, Faustzahlen aus der Literatur). Je tiefer das Grundwasser, desto
+mehr: Für Erd-Niedermoor unter Grünland setzt das LBEG 50 kg N/ha bei 3 dm und 150 kg N/ha ab
+10 dm mittlerem Grundwasserniedrigstand an (ebd. Tab. 7). Ein Teil davon wird pflanzenverfügbar,
+ein Teil geht als Nitrat ins Grundwasser oder als Lachgas in die Atmosphäre.
 
 Daraus folgt:
 
@@ -86,8 +90,12 @@ Torfzehrung. Das ist eine wasserrechtliche und betriebswirtschaftliche Entscheid
 jenseits der Düngeberatung, aber wenn über Humus und Klimabilanz gesprochen wird, gehört der
 Hinweis dazu, weil sonst am falschen Ende optimiert wird. Wer den Wasserstand steuert und wie
 der Betrieb zu Wiedervernässung steht, steht im Profil (Bausteine Grünland und Moor sowie Klima
-und Nachhaltigkeit). Länder haben Förderprogramme zu Moorbodenschutz und
-wiedervernässungsverträglicher Bewirtschaftung; Stand und Bedingungen `PRÜFEN`. GLÖZ 2 setzt
+und Nachhaltigkeit). Brandenburg fördert das über die Richtlinie AUKM Klimaschutz und
+Wasserqualität vom 31.03.2026 (Teil II B Moorbodenschutz, gilt bis 2029): Grundförderung mit
+Verzicht auf mineralischen N, Zuschläge für ganzjährige Stauziele von 40, 30, 20 oder 10 cm
+unter Flur; investiv über die Richtlinie Klima/Moorschutz investiv (gilt bis 30.06.2027). Übersicht
+beim LfU Brandenburg (Moorschutzförderung), Konditionen des Antragsjahrs in den
+ELER-Erläuterungen des MLEUV. GLÖZ 2 setzt
 in der Moorkulisse eigene Grenzen (`foerderrecht.md`).
 
 ## Kalium ist oft der limitierende Nährstoff
@@ -115,16 +123,20 @@ knapp und wird zugeteilt, ist Moorgrünland unter K-Gesichtspunkten ein guter Ka
 ## Kalk, Phosphor und Mikronährstoffe auf Moor
 
 - **pH:** Der anzustrebende pH liegt auf Moorböden deutlich niedriger als auf Mineralböden
-  (`PRÜFEN`, VDLUFA-Kalkbedarf für Bodenartengruppe 6). Werte aus dem Ackerbau nicht übertragen;
-  Überkalkung beschleunigt zusätzlich die Torfmineralisierung.
+  (VDLUFA-Standpunkt Kalkbedarf, 19.09.2000: Bodenartengruppe 6, Hochmoor und saures Niedermoor
+  über 30 % Humus, pH-Klasse C 4,3 in CaCl₂, Acker wie Grünland, keine Erhaltungskalkung; viele
+  Niedermoore liegen geogen über pH 6,5 und brauchen keinen Kalk). Werte aus dem Ackerbau nicht
+  übertragen; Überkalkung beschleunigt zusätzlich die Torfmineralisierung.
 - **Kupfer** ist auf Moorböden klassisch knapp, weil die organische Substanz Cu stark bindet.
   Relevant auch für die Tiergesundheit über das Futter, bei Rinder- und Schafhaltung mitdenken.
 - **Mangan, Bor, Zink** sind ebenfalls häufig limitiert.
 - **Phosphor:** Die Versorgung auf Niedermoor ist uneinheitlich. Gesamt-P kann hoch sein, der
   pflanzenverfügbare Anteil hängt an Zersetzungsgrad, Eisen- und Calciumbindung und Wasserstand
   und kann niedrig wie hoch ausfallen. Keine pauschale Annahme, sondern nach Bodenuntersuchung
-  beurteilen; auf Moor sind Gehalte oft auf das Volumen bezogen (mg/100 ml), nicht auf die Masse
-  (`PRÜFEN` im Befund).
+  beurteilen. Die Bezugsgröße wechselt: Bayern gibt Moorgehalte je Volumen an (mg/100 ml, LfL,
+  Verbindliche Hinweise zur Bodenuntersuchung, Stand 2018), das LELF Brandenburg in seinen
+  Niedermoorversuchen je Masse (mg/100 g, DL-Methode). Einheit und Methode im Befund ablesen und
+  nur mit Klassengrenzen derselben Einheit vergleichen.
 
 Vor jeder Mikronährstoffgabe: Bodenanalyse plus Futter- oder Pflanzenanalyse. Auf Moor sind
 Blattsymptome besonders mehrdeutig.
@@ -151,9 +163,13 @@ Prämienentscheidung. Rechne beides gegeneinander, statt nur den Futterertrag zu
 gedüngt wird, dann eher Festmist als Gülle und eher P und K als N; für die meisten Kennarten
 sind allenfalls geringe Gaben verträglich.
 
-Kennartenliste und Nachweisverfahren legt das Land fest; sie ändern sich (`PRÜFEN`, Skill
-`agrarantrag-bb-gis`, für die Erfassung im Feld `feldbegehung`). Liegt eine Fläche zusätzlich in
-einer AUKM oder im Vertragsnaturschutz, gelten deren Auflagen, oft mit Düngeverbot.
+Kennartenliste und Nachweisverfahren legt das Land fest; sie ändern sich. Brandenburg (Stand
+2026): Liste in Anlage 4 BbgGAPUV (zuletzt geändert 18.12.2025); Nachweis seit dem Antragsjahr
+2026 nur noch per Foto über die App „profil Berlin/Brandenburg“, Frist 30.09.; Verfahren im
+Methodendokument auf der MLEUV-Seite zur Öko-Regelung 5. Vor jeder Saison dort die geltende
+Fassung lesen (Skill `agrarantrag-bb-gis`, für die Erfassung im Feld `feldbegehung`). Liegt
+eine Fläche zusätzlich in einer AUKM oder im Vertragsnaturschutz, gelten deren Auflagen, oft mit
+Düngeverbot.
 
 ## Torfzehrung gegen Humusaufbau
 

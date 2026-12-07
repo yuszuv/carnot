@@ -4,7 +4,9 @@ Merkposten. Bezeichnungen, Kulissen und Konditionen ändern sich mit Förderperi
 Antragsjahr. Geprüfter Stand (Dezember 2026): GAP-Konditionalitäten-Gesetz (GAPKondG, zuletzt
 geändert 18.11.2024), GAP-Konditionalitäten-Verordnung (GAPKondV, zuletzt geändert 12.08.2026),
 GAP-Direktzahlungen-Verordnung (GAPDZV, Anlage 5, zuletzt geändert 12.08.2026), alle auf Gesetze
-im Internet. Für 2027 sind weitere Änderungen der Direktzahlungen angekündigt (`PRÜFEN`).
+im Internet. Für 2027 sind Änderungen der Direktzahlungen und Öko-Regelungen im Verfahren
+(Stand Dezember 2026 nicht in Kraft); vor dem Antragsjahr 2027 GAPDZG und GAPDZV in der dann
+geltenden Fassung lesen.
 Länderspezifische Auflagen in den Merkblättern zum Agrarantrag des Landes (Brandenburg: MLEUV,
 LELF). Für Antragstellung, Nutzungscodes und die GIS-Seite: Skill `agrarantrag-bb-gis`.
 
@@ -40,10 +42,15 @@ liegt, zeigt der Kartendienst des Landes.
 Auf Flächen an Gewässern dürfen Dünger, Pflanzenschutzmittel und Biozide innerhalb von **3 m**
 ab Böschungsoberkante nicht angewendet werden (GAPKondV § 15). Ausgenommen sind Gewässer, die
 nach DüV/WHG von der Anwendung ausgenommen sind; die Länder können den Abstand in
-grabenreichen Gebieten per Verordnung verringern (ob Brandenburg das getan hat und für welche
-Gräben: `PRÜFEN`). Daneben gelten der DüV-Abstand (4 m bzw. 1 m mit Grenzstreueinrichtung,
-`recht-duev.md`) und Wasserrecht. Es gilt das strengste Regime; die DüV-Abstände reichen für
-Antragsteller nicht automatisch aus.
+grabenreichen Gebieten per Verordnung verringern (§ 15 Abs. 2). Brandenburg hat das nicht getan:
+Die BbgGAPUV (zuletzt geändert 18.12.2025) regelt dazu nichts, und die Infobroschüre
+Konditionalität 2026 des MLEUV nennt 3 m für alle Gewässer einschließlich wasserführender
+Gräben. Ausgenommen sind nach Landeswasserrecht nur Gräben, die ein einziges Grundstück be- oder
+entwässern, Straßen- und Bahnseitengräben ohne Vorflut für Dritte und abgeschlossene Fischteiche
+(LELF, Hinweise zu Gewässerabständen). Die betroffenen Ränder zeigt im Antragsprogramm die Kulisse
+„Gewässerbemessungsgrenze (GLÖZ 4)“. Daneben gelten der DüV-Abstand (4 m bzw. 1 m mit
+Grenzstreueinrichtung, `recht-duev.md`) und Wasserrecht. Es gilt das strengste Regime; die
+DüV-Abstände reichen für Antragsteller nicht automatisch aus.
 
 **GLÖZ 5, 6, 7 (Erosionsschutz, Mindestbodenbedeckung, Fruchtwechsel)**
 Betreffen die Düngung nicht direkt, aber die Bearbeitung, die zur Einarbeitung des Düngers
@@ -91,8 +98,13 @@ Flächen mit Düngeverbot nicht in den Flächendurchschnitt der 170-kg-Grenze de
 Agrarumwelt- und Klimamaßnahmen der Länder, Vertragsnaturschutz und Moorschutzprogramme bringen
 häufig ein vollständiges Düngeverbot, N-Obergrenzen, ein Verbot mineralischer Dünger oder
 Terminbindungen (späte Mahd). Die Konditionen sind landesspezifisch und je Programmjahr
-verschieden (`PRÜFEN` im Merkblatt des Landes). Wenn eine Grünlandfläche im Spiel ist: nach der
-Bindung fragen, bevor du eine Menge nennst.
+verschieden. Brandenburg (Stand 2026): Richtlinien AUKM „Biodiversität, Ökolandbau und
+Bodenschutz“, AUKM „Klimaschutz und Wasserqualität“ (vom 31.03.2026, gilt 2026 bis 2029) und
+AUKM „Kooperative Maßnahmen“, dazu Natura-2000-Förderung und Vertragsnaturschutz. Die Auflagen
+des Antragsjahrs stehen in den „Erläuterungen und Hinweisen zum ELER-Antrag“ des MLEUV. Beispiel
+Klimaschutz-Richtlinie: Moorbodenschutz (Teil II B) verbietet mineralischen N, die Umwandlung von
+Acker in Grünland auf Moor (Teil II A) jede N-Düngung. Wenn eine Grünlandfläche im Spiel ist:
+nach der Bindung fragen, bevor du eine Menge nennst.
 
 ## Wie du das in Antworten unterbringst
 

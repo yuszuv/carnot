@@ -99,9 +99,13 @@ im Jahr der Anwendung voll (§ 3 Abs. 5 DüV).
 
 **Harnstoff-Auflage der DüV:** Harnstoff darf seit 01.02.2020 nur noch aufgebracht werden, wenn
 ihm ein Ureasehemmstoff zugegeben ist oder er spätestens vier Stunden nach dem Aufbringen
-eingearbeitet wird (§ 6 Abs. 2 DüV, Fassung vom 11.12.2024, geprüft Dezember 2026). Ob und wie
-das auch für harnstoffhaltige Mischdünger wie AHL gilt, legen die Länder aus (`PRÜFEN` bei der
-Landesstelle).
+eingearbeitet wird (§ 6 Abs. 2 DüV, Fassung vom 11.12.2024, geprüft Dezember 2026). Nach den
+Hinweisen der Länder gilt das nur für reinen Harnstoff (Typ „Harnstoff“, mindestens 44 %
+Carbamid-N) und für nachträglich mit Harnstoff gemischte Dünger, nicht für AHL und andere
+Dünger, deren Komponenten schon bei der Herstellung zusammenkommen (LLG Sachsen-Anhalt, Hinweise
+zum Einsatz von Harnstoff, 28.11.2019; LTZ Augustenberg, Merkblatt Harnstoffdüngung, 2020). Ein
+eigenes Brandenburger Hinweisblatt war im Dezember 2026 nicht auffindbar; im Zweifel beim LELF
+bestätigen lassen.
 
 **Stabilisierte Dünger** (mit Nitrifikations- oder Ureasehemmstoff) verzögern die Umsetzung und
 erlauben weniger Gaben. Auf auswaschungsgefährdetem Sand kann das sinnvoll sein; ob es den
@@ -129,7 +133,7 @@ Zulässigkeit nach DVO (EU) 2021/1165 Anhang II, Stand 15.06.2025; Verbandsregel
 |---|---|---|
 | Kaliumsulfat | ~50 % K₂O, ~18 % S | chloridfrei; aus Kalirohsalz durch physikalische Extraktion |
 | Patentkali (Kaliumsulfat mit Magnesium) | ~30 % K₂O, ~10 % MgO, ~17 % S | auf Sand oft die bessere Wahl: liefert Mg und S mit |
-| Kalirohsalz, Kaliumchlorid natürlichen Ursprungs | je nach Produkt | nach EU-Recht seit 2023 zulässig (KCl), Verbände schließen chloridhaltiges Kali teils aus |
+| Kalirohsalz, Kaliumchlorid natürlichen Ursprungs | je nach Produkt | nach EU-Recht seit 2023 zulässig (KCl); Bioland, Naturland und Demeter listen Kaliumchlorid nicht, erlauben aber Kainit |
 | Kieserit | ~25 % MgO, ~20 % S | wenn Mg fehlt und der pH nicht steigen soll |
 | Weicherdiges Rohphosphat | mind. 25 % P₂O₅ (gesamt) | nur bei niedrigem pH nennenswert verfügbar; auf kalkreichen oder frisch gekalkten Flächen weitgehend wirkungslos |
 | Elementarer Schwefel | — | langsam, mikrobiell umgesetzt; ansäuernd |
@@ -156,8 +160,11 @@ Knöllchenbildung der Leguminosen.
   ist also nicht das Problem. **Im Öko-Landbau nicht zulässig** (nicht in DVO 2021/1165
   Anhang II).
 
-Ziel-pH ist bodenartabhängig, auf leichtem Sand deutlich niedriger als auf Lehm (Kalkbedarf nach
-VDLUFA-Verfahren je Bodenartengruppe und Humusgehalt, Werte `PRÜFEN`). Nie pauschal kalken,
+Ziel-pH ist bodenartabhängig, auf leichtem Sand deutlich niedriger als auf Lehm. VDLUFA-Standpunkt
+Kalkbedarf (19.09.2000), pH-Klasse C in CaCl₂ für Ackerland bis 4 % Humus: Sand 5,4–5,8,
+schwach lehmiger Sand 5,8–6,3, stark lehmiger Sand 6,1–6,7, sandiger bis schluffiger Lehm
+6,3–7,0; mit mehr Humus jeweils niedriger. Grünland auf Sand bis 15 % Humus: 4,7–5,2. Die Länder
+dürfen den Rahmen anpassen; Werte des Labors bzw. des LELF haben Vorrang. Nie pauschal kalken,
 immer nach Bodenprobe. Überkalkung auf Sand ist ein realer Fehler mit Mikronährstoff-Folgen (Mn,
 B, Zn), die dann gern als „Sortenschwäche“ fehlgedeutet werden. Erhaltungskalkung besser
 regelmäßig in kleinen Gaben als selten in großen. Kalk mit weniger als 2 % P₂O₅ darf auf
