@@ -54,7 +54,7 @@ Status: `vorhanden` = liegt in carnot, `geplant` = steht auf der Liste und zieht
 | **duengeberatung** | feld | geplant | Düngeberatung für landwirtschaftliche Betriebe; Betriebsdaten kommen aus dem Betriebsprofil |
 | **braugerste-beratung** | feld | geplant | Anbau, Qualität, Ernte und Lagerung von Braugerste; Betriebsdaten kommen aus dem Betriebsprofil |
 | **bodenprobenverfahren-aufnehmen** | feld | geplant | ein neues Boden- oder Pflanzenanalyse-Verfahren in eine Bodenproben-Pipeline aufnehmen; Ablage und Betriebsdaten kommen aus dem Betriebsprofil |
-| **betriebsprofil** | feld | geplant | Fragebogen in Runden und Steckbrief eines Betriebs; liefert die Eingaben für die betriebsnahen Skills |
+| **betriebsprofil** | feld | vorhanden | Betriebsprofil und Steckbrief eines Betriebs, im Gespräch in Runden erhoben; das Profil im Betriebsordner ist die Eingabe der betriebsnahen Skills |
 | **feldbotanik** | feld | vorhanden | redaktionelle Arbeit an Texten über wildwachsende Pflanzen, mit Belegpflicht und Statusangaben |
 | **regenerativer-ackerbau** | feld | vorhanden | redaktionelle und fachliche Arbeit zu Ackerbau, Boden und regenerativer Landwirtschaft, mit Evidenzstufen |
 | **nutzhanf** | feld | vorhanden | redaktionelle und fachliche Arbeit zu Nutzhanf als Kulturpflanze, ohne Konsum- und Heilaussagen |
@@ -76,6 +76,7 @@ Status: `vorhanden` = liegt in carnot, `geplant` = steht auf der Liste und zieht
 - „Mach diese Karte im Stil von …" → **kartengestaltung**; „Leite aus dieser Karte einen Stil ab" → **imhof**
 - „Schreib einen Artbeitrag / Standorttext zu …" → **feldbotanik**; „Was bringt Direktsaat für den Humus?" → **regenerativer-ackerbau**; „Welche Hanfsorte darf ich anbauen?" → **nutzhanf**
 - „Braucht diese Seite ein Bild?", „Schreib ein Bildbriefing" → **bildlook**
+- „Leg ein Profil für Betrieb X an", „Was fehlt noch über den Betrieb?", „Mach den Steckbrief neu" → **betriebsprofil**
 - „Merk dir: …" → **wiggum**; „Räum die Commits auf dem Branch auf" → **rebase-refactor**
 - „Mach mir einen Reiseführer/ein Kapitel über …" → **Projekt**, das die Skills zieht
 
@@ -140,7 +141,15 @@ Betriebsspezifika (Flächen, Böden, Abnehmer, Ablageorte) sind **Eingaben** und
 Betriebsprofil (`betriebsprofil`), nicht aus dem Skill. Die Begründung steht in
 [entscheidungen.md](entscheidungen.md).
 
+Das Profil liegt als `betriebsprofil.md` im Arbeitsordner des Betriebs, dem Ordner, in dem Claude
+Code gestartet wird; daneben der Steckbrief `steckbrief.md`. Es hat feste Abschnitte (Kern 1–8 und
+Bausteine), je Abschnitt mit Stand und Quelle. Ein lesender Skill nennt die Abschnitte, die er
+liest; fehlt das Profil, fragt er nach dem Ort oder bietet `betriebsprofil` an. Welcher Skill
+welches Feld liest, steht in `plugins/feld/skills/betriebsprofil/references/profil-vorlage.md`.
+
 Abgrenzung der Nachbarn:
+
+- **betriebsprofil:** erhebt und pflegt die Betriebsdaten, berät nicht. Düngeempfehlung, Antrag und Fachtexte machen die lesenden Skills.
 
 - **agrarantrag-bb-gis:** Antrag, Nutzungsnachweis, Feldblock-Prüfung. geodaten-quellen liefert dort höchstens Referenz-Geometrien.
 - **feldbegehung:** Aufnahme im Feld mit QField. geodaten-quellen stellt die Layer *für* die Begehung bereit.
@@ -154,6 +163,7 @@ Abgrenzung der Nachbarn:
 
 - **Nutzhanf-Karte:** statistik-quellen (ha/Kreis/Jahr) → geodaten-quellen (Kreis-Geometrie) → kartengestaltung (Choroplethen-Look).
 - **Wildbienen-/Bären-Karte:** geodaten-quellen (GBIF-Punkte + Habitat) → kartengestaltung.
+- **Beratung eines Betriebs:** betriebsprofil (Profil und Steckbrief) → duengeberatung, braugerste-beratung, nutzhanf oder agrarantrag-bb-gis lesen das Profil.
 - **Reiseführer-Kapitel „Banat":** banat-recherche (Geschichte/Orte) + geodaten-quellen (Karte, Bahn) + statistik-quellen (Bevölkerung damals/heute) + bildlook (Illustration) → Schreiben.
 
 Getrennte Skills sind **keine** Zersplitterung: genau diese Zusammenarbeit ist der Gewinn.

@@ -10,7 +10,7 @@ scaffolding (this README, the manifests) is in English.
 
 | Plugin | Status | What it is for |
 |---|---|---|
-| `feld` | available | Subject matter: `geodaten-quellen` (open geodata for QGIS and QField), `statistik-quellen` (official statistics joined to geometry), `imhof` (distils a documented map style), `bildlook` (whether and which image), and three writing skills with sourcing rules: `feldbotanik` (wild plants), `regenerativer-ackerbau` (arable farming and soil), `nutzhanf` (industrial hemp). |
+| `feld` | available | Subject matter: `geodaten-quellen` (open geodata for QGIS and QField), `statistik-quellen` (official statistics joined to geometry), `imhof` (distils a documented map style), `bildlook` (whether and which image), `betriebsprofil` (a farm profile and status sheet, gathered in conversation rounds, as input for farm-specific advice skills), and three writing skills with sourcing rules: `feldbotanik` (wild plants), `regenerativer-ackerbau` (arable farming and soil), `nutzhanf` (industrial hemp). |
 | `werkbank` | available | Ways of working: `wiggum` (capture a note verbatim before it gets lost) and `rebase-refactor` (clean up a series of AI-generated commits one by one). Project setup (`betonplatte`) is planned. |
 
 The full map of planned skills is in [docs/landkarte.md](docs/landkarte.md).

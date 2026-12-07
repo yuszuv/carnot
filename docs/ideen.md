@@ -9,12 +9,6 @@ Eintrag im Changelog des Plugins und hier löschen → tragende Entscheidung: in
 
 ---
 
-## 2026-12-05 Skill `betriebsprofil`
-Ein Skill mit einem Fragebogen in Runden und einem Steckbrief als zweitem Ergebnis. Er liefert
-die Eingaben, die die betriebsnahen Skills brauchen, damit deren Betriebsspezifika nicht im Skill
-stehen. Ein vorhandener Aufnahmebogen für Naturschutzchecks dient als Inspiration; seine Inhalte
-kommen nicht ins Repo. Teilprojekt 2 des Neustarts.
-
 ## 2026-12-05 wiggum schreibt auch nach `docs/ideen.md`
 `wiggum` soll Einfälle auch in die `docs/ideen.md` des aktuellen Repos schreiben können, wenn das
 Repo so eine Datei hat, statt nur ins Projektgedächtnis oder ins Archiv.
@@ -136,3 +130,32 @@ Für INS TEMPO-Online und den rumänischen Zensus 2021 sind keine Nutzungsbeding
 (`references/lizenzen.md`). Die Referenzen tragen „Verifikationsstand August 2026" und eigene
 „Unbestätigt"-Abschnitte (REST-Pfade, Ratelimits, Kreis-Tabellencode für Hanf); bei Gelegenheit
 nachprüfen.
+
+## 2026-12-07 Ordnerstruktur für Betriebe
+Bei Jan und bei den Betrieben fehlt eine gemeinsame Ordnerstruktur. `betriebsprofil` legt nur
+`betriebsprofil.md` und `steckbrief.md` in den Betriebsordner und verweist auf Unterlagen relativ
+dazu. Eine Vorgabe (wo Antrag, Bodenproben, Karten, Korrespondenz liegen) würde den lesenden
+Skills die Suche ersparen. Eigenes Thema, nicht Teil des Skills.
+
+## 2026-12-07 Zulieferung über eine claude.ai-Seite
+Betriebe könnten Unterlagen (Antrags-ZIP, Befunde, Fotos) über eine claude.ai-Seite mit Upload
+zuliefern, statt sie per Mail zu schicken. Die Profildatei bleibt die Schnittstelle; die Seite
+würde nur Unterlagen sammeln. Offen: Konten der Betriebe, Diktat nur in manchen Browsern.
+
+## 2026-12-07 `bodenprobenverfahren-aufnehmen`: Pipeline als Eingabe oder Teil des Skills
+Der Account-Skill beschreibt im Kern genau eine Pipeline mit ihren Ordnern und Skriptnamen. Beim
+Einzug (TP3) entscheiden: bleibt die Pipeline Eingabe (Ablage im Betriebsprofil, Abschnitt
+Ablagen und Daten) oder wird sie verallgemeinert Teil des Skills?
+
+## 2026-12-07 `feldbegehung`: Lizenzzeile beim Einzug ersetzen
+Das Frontmatter der Account-Fassung hat eine `license`-Zeile mit Firmen- und Personennamen. Beim
+Einzug durch MIT ersetzen bzw. entfernen.
+
+## 2026-12-07 Skill für Klimabilanz und Nachhaltigkeitscheck
+Ein Skill, der das Betriebsprofil liest (Baustein Klima und Nachhaltigkeit, Anbausystem,
+Tierhaltung, Moor) und daraus eine grobe Klimabilanz oder einen Nachhaltigkeitscheck macht, etwa
+THG-Werte je Tonne für Abnehmer. Das Profil selbst rechnet bewusst keine Bilanz.
+
+## 2026-12-07 Review der Skill-Integration
+Wie greifen die vorhandenen und geplanten Skills ineinander? Fehlt ein Skill, ist etwas redundant
+oder schlecht gelöst? Jan, „bei Gelegenheit“. Ergebnis hierher oder in die Landkarte.
