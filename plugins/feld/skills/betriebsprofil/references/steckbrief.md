@@ -5,7 +5,7 @@ als Nächstes zu tun ist. Er ist kein Auszug des Profils: Quelle bleibt `betrieb
 Steckbrief wird daraus erzeugt.
 
 Er spricht Landwirte an. Landwirtschaftliche Fachsprache ist richtig (GV, Nmin, Ackerzahl, ÖR,
-Stoffstrombilanz). Nichts IT-Internes: keine Dateinamen, Pfade, Ordner, Datenbankschemata,
+Nährstoffbilanz). Nichts IT-Internes: keine Dateinamen, Pfade, Ordner, Datenbankschemata,
 Koordinatensysteme, Skillnamen und keine Marker wie `[offen]` oder `(?)`.
 
 ## Aufbau
@@ -37,19 +37,23 @@ Fruchtfolge oder Schwerpunkt; Ziel; Ansprechpartner mit Funktion>
    nicht abschreiben.
 3. **Nächste Schritte:** Jede Lücke im Profil wird ein Schritt.
    - Lücken sind Felder mit `[offen]` oder `(?)`, Bausteine unter „noch offen“ im Kopf und ein
-     fehlender Antrags-ZIP des laufenden Jahres. Fehlt der ZIP, heißt der Schritt
-     „Antragsdaten des aktuellen Jahres zuliefern“. Gemeint ist der Export des zuletzt
-     gestellten Antrags.
+     fehlender Export des zuletzt gestellten Antrags. Für ihn heißt der Schritt
+     „Antragsdaten des aktuellen Jahres zuliefern“.
    - Jeder Schritt sagt, was konkret zu tun ist und, wenn bekannt, wer es tut. Hinter dem Pfeil
      steht der Nutzen: was danach in der Beratung möglich ist, in Worten des Betriebs.
-   - Ein Widerspruch wird ein Klärungsschritt mit beiden Angaben:
+   - Ein Widerspruch, eine Unstimmigkeit zwischen Werten oder ein unklarer Code wird immer ein
+     eigener Klärungsschritt mit beiden Angaben, auch in einem nur vorbefüllten Abschnitt:
      „Ackerfläche klären: 450 ha laut Flächenübersicht, 480 ha laut Anbauleiter → …“.
+   - Der Nutzen verspricht nur, was die Werte hergeben: Reichen 60 ha bei 31 dt/ha nicht für
+     200 t Vertragsmenge, ist das ein Klärungsschritt, kein „die 200 t werden erreicht“.
    - Zusammengehöriges wird ein Schritt (alle Fragen zum Mist, alle Fragen zur Klimabilanz).
-   - Reihenfolge: zuerst Lücken, die eine Beratung ausbremsen (Felder, deren Leser gerade
+   - Reihenfolge: zuerst, was an einer Frist oder der Jahreszeit hängt (Antragsfrist, Aussaat,
+     Probenahme, Liefervertrag), dann Lücken, die eine Beratung ausbremsen (Felder, deren Leser gerade
      gebraucht wird, etwa Erträge und Flächen für die Düngung), dann nach Nutzen.
    - Abschnitte, die noch nicht erfragt oder nur vorbefüllt sind, Kern wie Bausteine, werden
      kein Schritt je Feld. Die nächste Runde wird ein Schritt: „In der nächsten Runde (etwa
-     20 Minuten): <Themen> → <Nutzen>“. Die Runden danach kommen in die letzte Zeile.
+     20 Minuten): <Themen> → <Nutzen>“; Unterlagen, die dafür bereitliegen sollten, gehören in
+     diesen Schritt. Die Runden danach kommen in die letzte Zeile.
    - Höchstens sieben Schritte. Was danach kommt, steht in einer letzten Zeile
      „Außerdem offen: <Themen>“, nach Themen gebündelt, nicht Feld für Feld.
 
@@ -80,19 +84,24 @@ THG-Werte je Tonne verlangt. Ansprechpartnerin ist die Betriebsleiterin, Maren V
 - Standort und Böden: Niederschlag, Bodenarten und Spanne der Ackerzahlen sind bekannt;
   Trockenphasen fallen in Mai und Juni.
 - Anbausystem: Fruchtfolge, Mulchsaat und mineralische Düngung stehen.
-- Klima: PV auf der Halle (120 kWp), bisher keine Klimabilanz.
+- Rollen: Die Betriebsleiterin entscheidet und ist Ansprechpartnerin; Antworten kurz und mit
+  Handlungsschritten.
 
 ## Nächste Schritte
 
 - Antragsdaten des aktuellen Jahres zuliefern → Schläge, Kulturen und Flächen müssen nicht
-  abgetippt werden, und die Ackerzahlen lassen sich je Schlag statt geschätzt angeben.
-- Saldo der Stoffstrombilanz 2025 beim Steuerberater anfragen (Maren Vogt) → zeigt, ob beim
-  Stickstoff Spielraum ist, und ist der erste Baustein für die THG-Werte der Mühle.
-- Dieselverbrauch 2025 aus den Tankbelegen überschlagen → zweiter Baustein der THG-Werte je
-  Tonne Weizen.
-- Klären, ob es eine Humusbilanz gibt → zeigt, ob Fruchtfolge und Strohabfuhr den Humus halten.
-- In der nächsten Runde (etwa 20 Minuten): Absatzwege und Naturschutz auf dem Betrieb → zeigt,
-  wo regionale Partner und Förderung für Blühstreifen oder Hecken infrage kommen.
+  abgetippt werden, und die Ackerfläche lässt sich mit dem Antrag abgleichen.
+- In der nächsten Runde (etwa 20 Minuten): Klima und Nachhaltigkeit mit dem Weizen für die
+  Mühle; dafür die Nährstoffbilanz 2025 vom Erzeugerring, die Tankbelege 2025 und, falls es
+  eine gibt, die Humusbilanz bereitlegen (Maren Vogt) → zeigt, welche Zahlen für die THG-Werte
+  der Mühle schon da sind und welche fehlen.
+- Kurz klären, ob es außer der Mühle weitere Absatzwege gibt und ob Flächen unter
+  Naturschutzauflagen liegen → zeigt, ob regionale Partner oder Förderung für Blühstreifen und
+  Hecken ein Thema werden.
+- Ø der Ackerzahl aus dem Flächenverzeichnis nachrechnen statt schätzen → Ertragserwartung und
+  Vergleich mit der Region stehen auf einer gerechneten Zahl.
 - Nächstgelegene Wetterstation festlegen → Niederschlag und Spätfröste lassen sich für jedes
   Jahr nachschlagen.
+
+Außerdem offen: Runden zu Struktur, Analytik und Ablagen sowie zu Förderung und Bindungen.
 ```

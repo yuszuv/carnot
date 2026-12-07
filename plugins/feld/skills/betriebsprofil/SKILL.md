@@ -6,7 +6,7 @@ description: >-
   Analytik, Förderung und Bindungen, Ablagen, Rollen, je nach Betrieb auch Tierhaltung,
   Grünland und Moor, Kulturen im Fokus, Vermarktung, Klima und Nachhaltigkeit, Naturschutz.
   Konventionell und ökologisch gleichermaßen; liest Unterlagen und den Antrags-Export vor. Nutzen
-  bei „Betriebsprofil anlegen“, „neuer Betrieb“, „Profil aktualisieren“, „Steckbrief“, „was
+  bei „Betriebsprofil anlegen“, „neuer Betrieb“, „Profil aktualisieren“, „Betriebssteckbrief“, „was
   fehlt noch über den Betrieb“. Ergebnis: Profil (Eingabe für betriebsnahe Beratungs-Skills) und
   Steckbrief (Stand und nächste Schritte) im Betriebsordner. NICHT für: Düngeempfehlung
   (duengeberatung), Agrarantrag und NN-Prüfung (agrarantrag-bb-gis), Fachtexte zu Ackerbau oder
@@ -41,22 +41,28 @@ Ordner der Betriebsordner ist, frag nach.
 ## Neu oder vorhanden
 
 - **Kein `betriebsprofil.md`:** neuer Betrieb, beginne mit Runde 0.
-- **Profil vorhanden:** Lies es und zeig Jan in wenigen Zeilen Stand und Lücken (aus Kopf und
-  Steckbrief). Frag mit einer Sammelfrage, ob sich etwas geändert hat und ob es Neues zu den
-  Klärungsschritten im Steckbrief gibt. Dann:
-  - **Sind noch Abschnitte nicht erfragt oder nur vorbefüllt** (Zustände siehe Vorlage), geht
-    es mit der nächsten Runde weiter. `[offen]` aus früheren Runden wird nicht einzeln neu
-    gefragt.
+- **Profil vorhanden:** Lies es und zeig deinem Gegenüber in wenigen Zeilen Stand und Lücken
+  (aus Kopf und Steckbrief). Frag mit einer Sammelfrage, ob sich etwas geändert hat und ob es
+  Neues zu den Klärungsschritten im Steckbrief gibt. Dann:
+  - **Sind noch Abschnitte nicht erfragt oder nur vorbefüllt oder Bausteine „noch offen“**
+    (Zustände siehe Vorlage), geht es mit der nächsten Runde weiter. `[offen]` aus früheren
+    Runden wird nicht einzeln neu gefragt.
   - **Sind alle Runden durch** (Aktualisierung), mit einem Zeitbudget, in dieser Reihenfolge:
-    1. was Jan als geändert nennt, und Angaben, die davon abhängen;
+    1. was als geändert genannt wird, und Angaben, die davon abhängen;
     2. die Nächsten Schritte des Steckbriefs in ihrer Reihenfolge, so weit die Zeit reicht;
     3. Abschnitte, deren `Stand` älter als ein Jahr ist: Werte zeigen und bestätigen lassen.
 
-  Ein Abschnitt, in dem sich dabei etwas ändert, auch nur eine abhängige Angabe, bekommt einen
-  neuen `Stand`; veraltete Angaben im selben Abschnitt („kommt mit dem Antrag 2026“) werden
-  dabei mitgezogen. Alle anderen Abschnitte bleiben, wie sie sind, samt ihrem `Stand`. Geänderte Werte ersetzen die
+  Ein Abschnitt, dessen Werte dabei gezeigt und bestätigt werden oder in dem sich etwas ändert,
+  auch nur eine abhängige Angabe, bekommt einen neuen `Stand`; veraltete Angaben im selben
+  Abschnitt („kommt mit dem Antrag 2026“) werden dabei mitgezogen. Abschnitte, die nicht
+  angefasst werden, bleiben, wie sie sind, samt ihrem `Stand`. Geänderte Werte ersetzen die
   alten; steht der alte Wert für etwas, das sich geändert hat (Pacht ausgelaufen), nenn die
   Änderung in einem Satz hinter dem Wert.
+
+  **Neue Unterlagen** (oft der Antrags-Export, um den der Steckbrief gebeten hat): lies sie wie
+  in Runde 0. Sie füllen Leeres und `[offen]`; zeig die neuen Werte, dann gilt der Abschnitt als
+  bestätigt. Widerspricht eine Unterlage einem bestätigten Wert, gilt die Regel für
+  Widersprüche; nichts still überschreiben.
 
 ## Runden
 
@@ -86,12 +92,12 @@ Abschnitte, die zusammengehören, etwa:
    nicht ins Profil.
 3. „Weiß ich nicht“ wird `[offen]`. Nicht nachbohren, weiter.
 
-**Am Ende jeder Runde**, auch wenn Jan abbricht:
+**Am Ende jeder Runde**, auch bei Abbruch:
 
 1. Profil schreiben: bestätigte oder geänderte Abschnitte mit neuem `Stand`, Kopf
    aktualisieren (`Zuletzt bearbeitet`, Runde in `Runden`, Bausteine).
 2. Steckbrief nach `references/steckbrief.md` vollständig neu erzeugen.
-3. Jan in zwei, drei Zeilen sagen, was offen ist und was die nächste Runde wäre.
+3. In zwei, drei Zeilen sagen, was offen ist und was die nächste Runde wäre.
 
 So setzt die nächste Sitzung dort an, wo diese aufgehört hat.
 
@@ -117,14 +123,21 @@ Der Shapefile-Export aus dem Antragsprogramm spart das Abtippen von Schlägen un
 ## Werte eintragen
 
 - Marker und Format nach der Vorlage: `[offen]`, `(?)` mit Grund, Einheiten, Quelle.
-- **Widerspruch** zwischen Unterlage und mündlicher Angabe: beide Werte mit Quelle, `(?)`, und
-  im Steckbrief ein Klärungsschritt. Nicht selbst entscheiden, nicht mitteln.
+- **Widerspruch** zwischen Unterlage und mündlicher Angabe: frag einmal nach, oft weiß es
+  jemand am Tisch. Bleibt er offen: beide Werte mit Quelle, `(?)`, und im Steckbrief ein
+  Klärungsschritt. Nicht selbst entscheiden, nicht mitteln.
+- **Werte gegeneinander prüfen**, bevor du schreibst, ohne zu beraten: Teilflächen gegen die LF;
+  Fläche × Ertragsniveau gegen Vertrags- oder Liefermengen; Fruchtfolge gegen die Kulturen des
+  Antragsjahrs; Feldfutter und Grünland gegen den Tierbestand; Ertragsniveau gegen Ackerzahl und
+  Niederschlag. Passt etwas nicht zusammen, wird es `(?)` mit `— abgeleitet aus …`, wie ein
+  Widerspruch. Ein Nutzen im Steckbrief verspricht nur, was die Werte hergeben.
 - Keine Wirtschaftsweise annehmen. Konventionell und ökologisch sind gleichrangig; frag Dünge-
   und Pflanzenschutzstrategie neutral ab.
 
 ## Gegenüber
 
-Im Gespräch sprichst du Jan an (du); oft sitzt jemand aus dem Betrieb mit am Tisch.
+Dein Gegenüber im Gespräch ist meist die Beraterin oder der Berater des Betriebs; duze es. Oft
+sitzt jemand aus dem Betrieb mit am Tisch.
 Fachbegriffe sind willkommen. Vorbefülltes zeigst du gebündelt je Abschnitt, nicht Feld für Feld.
 Der Steckbrief dagegen spricht den Betrieb an: Fachsprache der Landwirtschaft, nichts IT-Internes.
 
@@ -140,7 +153,8 @@ Der Steckbrief dagegen spricht den Betrieb an: Fachsprache der Landwirtschaft, n
 - Keine Daten je Schlag im Profil; es sagt nur, wo sie liegen.
 - Keine Bilanzen rechnen (Humus, Nährstoffe, THG); das Profil hält fest, was vorliegt.
 - Keine Beratung: Düngeempfehlung, Antragsprüfung oder Fachtexte machen die lesenden Skills.
-- Keine Ordnerstruktur anlegen; außer den beiden Dateien schreibt der Skill nichts.
+- Keine Ordnerstruktur anlegen; außer den beiden Dateien und, auf Wunsch, einem PDF des
+  Steckbriefs schreibt der Skill nichts.
 
 ## Häufige Fehler
 
@@ -153,3 +167,4 @@ Der Steckbrief dagegen spricht den Betrieb an: Fachsprache der Landwirtschaft, n
 | offene Punkte als Liste im Profil | `[offen]` am Feld; der Steckbrief macht daraus Schritte mit Nutzen |
 | nur ein Datum für das ganze Profil | `Stand` je Abschnitt, neu nur, wenn bestätigt oder geändert |
 | bei der Aktualisierung alle `[offen]` abfragen und alles bestätigen lassen | Geändertes, dann die Nächsten Schritte, dann über ein Jahr Altes |
+| Werte nur sammeln; der Steckbrief verspricht, was die Zahlen nicht hergeben | Werte gegeneinander prüfen; Unstimmiges wird `(?)` und ein Klärungsschritt |

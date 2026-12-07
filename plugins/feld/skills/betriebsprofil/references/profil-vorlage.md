@@ -2,7 +2,7 @@
 
 Aufbau von `betriebsprofil.md`. Die Überschriften der Abschnitte sind fest und werden wörtlich
 übernommen: Lesende Skills suchen ihre Angaben über diese Überschriften. Ein Feld steht hier nur,
-weil ein Skill es liest; die Spalte „Leser“ nennt ihn, „Wozu“ sagt, wofür.
+weil ein Skill es für die Arbeit an einem Betrieb braucht; die Spalte „Leser“ nennt ihn, „Wozu“ sagt, wofür.
 
 ## Regeln für das Profil
 
@@ -50,8 +50,10 @@ weil ein Skill es liest; die Spalte „Leser“ nennt ihn, „Wozu“ sagt, wof�
     Widerspruch stehen beide Angaben mit Quelle da, keine wird stillschweigend gewählt:
     `- Ackerfläche: 480 ha (?) — Angabe Anbauleiter; Flächenübersicht 2025: 450 ha`
   - Trifft ein Feld nicht zu, steht der Wert da („keine“, „entfällt“), nicht `[offen]`.
-- Einheiten immer mitschreiben: ha, mm, dt/ha (Feldfutter dt TM/ha, Hanfstroh t/ha), kg N/ha,
-  GV, t oder m³ je Jahr.
+- Einheiten immer mitschreiben: ha, mm, dt/ha mit Feuchtebasis (Getreide bei 86 % TS),
+  Feldfutter und Grünland dt TM/ha, Hanfstroh t/ha, Protein in % der TS, kg N/ha,
+  Wirtschaftsdünger kg/t Frischmasse mit TS-Gehalt, t oder m³ je Jahr, Diesel l/ha. GV nur mit
+  dem Schlüssel, nach dem sie gerechnet sind.
 - Pfade sind relativ zum Betriebsordner (`Antrag/2026/antrag_2026.zip`), nie absolut.
 - Personen mit Name und Funktion, keine privaten Kontaktdaten (Telefon, private Mail,
   Anschrift von Personen).
@@ -87,7 +89,7 @@ Runde 0: alle). Ein geltender Baustein bekommt seinen Abschnitt sofort, zunächs
 | Name und Rechtsform | alle | Kopf von Ausarbeitungen |
 | Lage: Ort, Gemeinde, Landkreis, Bundesland | duengeberatung, braugerste-beratung, agrarantrag-bb-gis, geodaten-quellen, statistik-quellen | Landesrecht und Förderkulisse; Landesportale für Geodaten; Gebietsschlüssel für Regionalstatistik |
 | Betriebsnummer | agrarantrag-bb-gis | Abgleich mit dem Antragsexport |
-| Wirtschaftsweise: konventionell, in Umstellung (seit), ökologisch (seit); Verband; ganzer Betrieb oder Teil | duengeberatung, braugerste-beratung, nutzhanf, regenerativer-ackerbau | zulässige Dünge- und Pflanzenschutzmittel, Verbandsregeln, Vergleichswerte |
+| Wirtschaftsweise: konventionell, in Umstellung (seit), ökologisch (seit); Verband, Kontrollstelle; ganzer Betrieb oder Teil; Standards und Programme (z. B. QS, Nachhaltigkeitszertifizierung für Raps) | duengeberatung, braugerste-beratung, nutzhanf, regenerativer-ackerbau | zulässige Dünge- und Pflanzenschutzmittel, Verbandsregeln, Vergleichswerte |
 | Betriebszweige | alle betriebsnahen | bestimmt die Bausteine |
 | Flächen: LF gesamt, Acker, Dauergrünland, Dauerkulturen, Landschaftselemente (ha) | duengeberatung, agrarantrag-bb-gis, statistik-quellen | Bezugsgrößen, Abgleich mit dem Antrag, Vergleich mit der Region |
 | Ziele, etwa zu Ertrag und Wirtschaftlichkeit, Boden und Humus, Wasser, Klimaschutz und Anpassung, Biodiversität, Arbeitswirtschaft, Fruchtfolge | duengeberatung, braugerste-beratung, regenerativer-ackerbau, nutzhanf | Abwägungen in Empfehlungen an den Zielen des Betriebs ausrichten |
@@ -98,11 +100,12 @@ Runde 0: alle). Ein geltender Baustein bekommt seinen Abschnitt sofort, zunächs
 
 | Feld | Leser | Wozu |
 |---|---|---|
-| Jahresniederschlag (mm), Verteilung, Trockenphasen | duengeberatung, braugerste-beratung, nutzhanf, regenerativer-ackerbau | Wasser als begrenzender Faktor: Ertragserwartung, N-Mineralisierung, Sortenwahl |
+| Jahresniederschlag (mm), Verteilung, Trockenphasen; Wasserhaltefähigkeit (nFK) oder Grundwasseranschluss | duengeberatung, braugerste-beratung, nutzhanf, regenerativer-ackerbau | Wasser als begrenzender Faktor: Ertragserwartung, N-Mineralisierung, Sortenwahl |
 | Klimabesonderheiten: Spätfrost, Hitze, Wind- und Wassererosion; genutzte Wetterstation | braugerste-beratung, nutzhanf, regenerativer-ackerbau, geodaten-quellen | Anbaurisiken; Klimadaten der passenden Station |
-| Bodenarten nach Bodenschätzung (vorherrschend, Spanne) | duengeberatung, bodenprobenverfahren-aufnehmen, regenerativer-ackerbau | Gehaltsklassen und Kalkbedarf hängen von der Bodenart ab |
+| Bodenarten mit System (Bodenschätzung oder Bodenartengruppe des Labors), vorherrschend und Spanne; Kürzel genau abschreiben (Bodenschätzung: SL stark lehmiger Sand, sL sandiger Lehm) | duengeberatung, bodenprobenverfahren-aufnehmen, regenerativer-ackerbau | Gehaltsklassen und Kalkbedarf hängen an der Bodenartengruppe; aus der Bodenschätzung ist die Zuordnung eine Näherung |
 | Ackerzahlen und Grünlandzahlen: Spanne, Ø | duengeberatung, braugerste-beratung, statistik-quellen | Ertragspotenzial, Vergleich mit der Region |
 | Heterogenität: Kuppen, Senken, Wechsel im Schlag | duengeberatung, bodenprobenverfahren-aufnehmen, feldbegehung | Teilflächen, Probenahme, Begehung |
+| Humusgehalte: Spanne | duengeberatung, regenerativer-ackerbau | Abschläge in der Düngebedarfsermittlung bei hohem Humusgehalt, Humusziele |
 | Besondere Standorte: Moor- und Anmoorböden, Auen, Hanglagen, Staunässe, Grundwassernähe | duengeberatung, regenerativer-ackerbau, geodaten-quellen | Sonderregeln und Bodenkarten; Moor im Detail im Baustein Grünland und Moor |
 
 ### `## 3 Anbausystem`
@@ -111,15 +114,17 @@ Runde 0: alle). Ein geltender Baustein bekommt seinen Abschnitt sofort, zunächs
 |---|---|---|
 | Fruchtfolge: Glieder, Anteil Feldfutter und Leguminosen | duengeberatung, braugerste-beratung, nutzhanf, regenerativer-ackerbau | Vorfruchtwirkung, N-Nachlieferung, Stellung einer neuen Kultur |
 | Kulturen des letzten Antragsjahrs mit Fläche (ha), dazu die schon bestellten Winterungen fürs nächste Jahr | duengeberatung, agrarantrag-bb-gis, statistik-quellen | Düngebedarf je Kultur; Abgleich mit dem Antrag |
-| Feldfutter: Art, Standjahre, Schnitte, Etablierung (Blanksaat oder Untersaat) | duengeberatung | N-Bindung, Vorfruchtwert, Umbruchtermin |
+| Stroh: Abfuhr oder Verbleib, je Kultur | regenerativer-ackerbau, duengeberatung | Humusbilanz, N-Festlegung, Einstreu |
+| Feldfutter: Art, Standjahre, Schnitte, Etablierung (Blanksaat oder Untersaat); Nutzung (eigene Tiere, Verkauf, Mulch, Biogas) | duengeberatung, regenerativer-ackerbau | N-Bindung, N-Rücklieferung, Vorfruchtwert, Umbruchtermin |
 | Zwischenfrüchte und Untersaaten: Umfang (ha), Arten, Saat- und Umbruchzeit | duengeberatung, regenerativer-ackerbau | N-Konservierung, Humus, Förderauflagen |
 | Stilllegung, Brache und Blühflächen (ha), auch über Öko-Regelungen | duengeberatung, agrarantrag-bb-gis | Fläche ohne Düngebedarf; Abgleich mit dem Antrag |
 | Bodenbearbeitung: Pflug, Mulchsaat, Direktsaat, Strip-Till; Tiefe | regenerativer-ackerbau, duengeberatung, nutzhanf | Mineralisierung, Humus, Beikraut, Saatbett |
-| Düngestrategie: mineralisch, organisch oder beides; eingesetzte Dünger (Wirtschaftsdünger, Kompost, Gärrest, Zukaufdünger); Kalkung | duengeberatung, braugerste-beratung | welche Maßnahmen überhaupt infrage kommen |
+| Düngestrategie: mineralisch, organisch oder beides; eingesetzte Dünger (Wirtschaftsdünger, Kompost, Gärrest mit Herkunft, Klärschlamm, Zukaufdünger); Kalkung | duengeberatung, braugerste-beratung | welche Maßnahmen überhaupt infrage kommen |
 | Zukauf von Düngern: bisher, Budget | duengeberatung | Empfehlungen im Rahmen des Möglichen |
-| Pflanzenschutz: chemisch-synthetisch, integriert, nur mechanisch und biologisch; Saatgutbehandlung | duengeberatung, braugerste-beratung, nutzhanf | Bestandesführung, zulässige Mittel |
+| Übliche Düngung je Kultur: Dünger, Menge (kg N, P₂O₅, K₂O je ha), Termine; betriebsübliche Gaben, keine Schlagdaten | duengeberatung, braugerste-beratung | Düngung der Vorjahre anrechnen, Qualität erklären (Protein), Dünger-N für THG-Werte |
+| Pflanzenschutz: Mittel (chemisch-synthetisch, nur im Ökolandbau zulässige, keine); Verfahren (Schadschwellen, Prognose, mechanisch); Saatgutbehandlung; bekannte Herbizidresistenzen | duengeberatung, braugerste-beratung, nutzhanf | Bestandesführung, zulässige Mittel, Abstandsauflagen |
 | Bewässerung: ja oder nein, Fläche (ha) | duengeberatung, braugerste-beratung, nutzhanf | Ertragserwartung, N-Ausnutzung |
-| Ertragsniveaus je Kultur: Ø mehrerer Jahre (dt/ha; Feldfutter dt TM/ha), Ertrag in Trockenjahren | duengeberatung, braugerste-beratung | Düngebedarfsermittlung und Nährstoffentzug |
+| Ertragsniveaus je Kultur: Ø der letzten fünf Jahre, Jahre nennen (dt/ha mit Feuchtebasis; Feldfutter dt TM/ha; Hanf: Stroh t/ha, geröstet oder nicht, Samen dt/ha); Ertrag in Trockenjahren | duengeberatung, braugerste-beratung, nutzhanf | Ertragsniveau der Düngebedarfsermittlung, Nährstoffentzug |
 | Problem-Beikräuter, -Ungräser und Krankheiten | duengeberatung, braugerste-beratung, regenerativer-ackerbau, feldbegehung | Fruchtfolge und Bearbeitung; Erfassung bei der Begehung |
 | Schläge: Zahl, Größe Ø (ha) | duengeberatung, feldbegehung, bodenprobenverfahren-aufnehmen | Aufwand für Probenahme und Begehung, Teilflächen |
 
@@ -129,7 +134,7 @@ Runde 0: alle). Ein geltender Baustein bekommt seinen Abschnitt sofort, zunächs
 |---|---|---|
 | Eigentum und Pacht (Anteile; Laufzeiten, wo sie eine Maßnahme betreffen) | duengeberatung, regenerativer-ackerbau | lohnt sich eine langfristige Maßnahme auf Pachtfläche? |
 | Arbeitskräfte: fest, Saison | duengeberatung, regenerativer-ackerbau, nutzhanf | arbeitswirtschaftliche Machbarkeit |
-| Technik: Bodenbearbeitung, Saat, Pflege, Düngerausbringung, Ernte; Lager und Trocknung | duengeberatung, braugerste-beratung, nutzhanf | Ausbringtechnik bestimmt die Düngerform; Hanf braucht Erntetechnik; Braugerste braucht Lagerung |
+| Technik: Bodenbearbeitung, Saat, Pflege, Düngerausbringung (Streuer, Arbeitsbreite; Mist- und Kalkstreuer eigen oder vom Lohnunternehmer), Ernte; Lager und Trocknung | duengeberatung, braugerste-beratung, nutzhanf | Ausbringtechnik bestimmt die Düngerform; Hanf braucht Erntetechnik; Braugerste braucht Lagerung |
 | Lohnunternehmer: welche Arbeiten | duengeberatung, nutzhanf | was ohne eigene Technik geht |
 | Kooperationen: Maschinenring, Betriebsgemeinschaft, Futter-Mist-Kooperation | duengeberatung, regenerativer-ackerbau | zusätzliche Nährstoffquellen und Technik |
 
@@ -138,9 +143,12 @@ Runde 0: alle). Ein geltender Baustein bekommt seinen Abschnitt sofort, zunächs
 | Feld | Leser | Wozu |
 |---|---|---|
 | Labor(e) für Boden, Pflanze, Wirtschaftsdünger | duengeberatung, bodenprobenverfahren-aufnehmen | Befunde richtig lesen und zuordnen |
-| Untersuchungsumfang und Turnus: Grundnährstoffe, pH, Humus, Nmin, Spurennährstoffe | duengeberatung, bodenprobenverfahren-aufnehmen | was vorliegt und was fehlt |
+| Untersuchungsumfang und Turnus: Grundnährstoffe, pH (in CaCl₂ oder H₂O), Humus (Methode), Nmin, Spurennährstoffe | duengeberatung, bodenprobenverfahren-aufnehmen | was vorliegt und was fehlt |
 | Extraktionsmethoden (z. B. CAL, DL, CaCl₂, Mehlich-3) | duengeberatung, bodenprobenverfahren-aufnehmen | Werte sind nur mit Methode vergleichbar, Gehaltsklassen hängen davon ab |
-| Bezugsform: Element (P, K) oder Oxid (P₂O₅, K₂O) | duengeberatung, bodenprobenverfahren-aufnehmen | Umrechnung, Verwechslung um Faktor 2,3 bzw. 1,2 vermeiden |
+| Bezugsform und Einheit: Element (P, K, Mg) oder Oxid (P₂O₅, K₂O, MgO); mg/100 g oder mg/kg | duengeberatung, bodenprobenverfahren-aufnehmen | Verwechslungen vermeiden: Faktor 2,29 (P), 1,20 (K), 1,66 (Mg), 10 (Einheit) |
+| Gehaltsklassen: amtliche (VDLUFA, A–E) oder Stufen des Labors | duengeberatung, bodenprobenverfahren-aufnehmen | Einstufungen vergleichbar machen |
+| Versorgungslage grob: pH-Spanne; Anteil der Schläge in Gehaltsklasse A oder B bei P, K, Mg | duengeberatung, regenerativer-ackerbau | Ausgangspunkt jeder Düngefrage, ohne Schlagdaten |
+| Weitere Bodendiagnosen: KAK und Basensättigung, Spatendiagnose | regenerativer-ackerbau, duengeberatung | einordnen, was der Betrieb schon misst |
 | Bodenartengruppen-Systematik des Labors | duengeberatung, bodenprobenverfahren-aufnehmen | Einstufung in Gehaltsklassen |
 | Pflanzen- und Pflanzensaftanalysen (Anbieter, Umfang) | duengeberatung | ergänzende Diagnose |
 | Probenahme: Raster oder Schlag, Tiefe, Nummernkreis der Probenpunkte | bodenprobenverfahren-aufnehmen, feldbegehung, duengeberatung | Befunde Punkten zuordnen, Folgebeprobung |
@@ -150,12 +158,12 @@ Runde 0: alle). Ein geltender Baustein bekommt seinen Abschnitt sofort, zunächs
 
 | Feld | Leser | Wozu |
 |---|---|---|
-| Öko-Regelungen (ÖR), beantragt | agrarantrag-bb-gis, duengeberatung | Auflagen, z. B. Verzicht auf Dünger oder Pflanzenschutz |
+| Öko-Regelungen (ÖR), beantragt: Nummer und Fläche (ha) | agrarantrag-bb-gis, duengeberatung | Auflagen, z. B. Verzicht auf Dünger oder Pflanzenschutz |
 | Agrarumwelt- und Klimamaßnahmen (AUKM), Öko-Förderung, Landesprogramme | agrarantrag-bb-gis, duengeberatung | Auflagen und Fristen |
-| Nitratbelastete und eutrophierte Gebiete (Rote Gebiete) | duengeberatung, agrarantrag-bb-gis | verschärfte Regeln der Düngeverordnung |
+| Rote und gelbe Gebiete (nitratbelastet, eutrophiert): Stand der Landesverordnung, Flächenanteil | duengeberatung, agrarantrag-bb-gis | verschärfte Regeln der Düngeverordnung |
 | Schutzgebiete: FFH, Vogelschutz, NSG, LSG, Wasserschutz (ungefährer Umfang) | agrarantrag-bb-gis, duengeberatung, geodaten-quellen, feldbotanik | Auflagen; Gebietskulisse als Layer |
-| Konditionalität: Besonderheiten (Erosionskulisse, Feuchtgebiets- und Moorkulisse) | agrarantrag-bb-gis, duengeberatung | GLÖZ-Auflagen zu Erosionsschutz und zum Schutz von Feuchtgebieten und Mooren |
-| Gewässerrandstreifen und Hangneigung an Gewässern | duengeberatung, agrarantrag-bb-gis | Abstandsregeln beim Düngen |
+| Konditionalität: Besonderheiten nach GLÖZ, etwa Dauergrünland (GLÖZ 1), Moor- und Feuchtgebietskulisse (GLÖZ 2), Erosionskulisse (GLÖZ 5), umweltsensibles Dauergrünland in FFH-Gebieten (GLÖZ 9) | agrarantrag-bb-gis, duengeberatung | Umbruch-, Pflug- und Bearbeitungsauflagen |
+| Gewässer: Randstreifen, Hangneigung an Gewässern | duengeberatung, agrarantrag-bb-gis | Abstandsregeln beim Düngen und im Pflanzenschutz |
 | Landschaftselemente (Art, Zahl) | agrarantrag-bb-gis, feldbotanik | Antrag und Naturschutz |
 | Agroforst: vorhanden, geplant | agrarantrag-bb-gis, regenerativer-ackerbau | Förderung und Flächennutzung |
 
@@ -169,7 +177,7 @@ Runde 0: alle). Ein geltender Baustein bekommt seinen Abschnitt sofort, zunächs
 | GIS und Datenbank: System, Schemata bzw. Ebenen, Inhalte, Koordinatensystem | geodaten-quellen, bodenprobenverfahren-aufnehmen, feldbegehung, agrarantrag-bb-gis | neue Layer passend einbinden |
 | QGIS- und QField-Projekte | feldbegehung, geodaten-quellen | Erfassung im Feld |
 | Schlagnummern-Schema: Teilstücke, interne Nummer ↔ Name ↔ Feldblock | bodenprobenverfahren-aufnehmen, duengeberatung, agrarantrag-bb-gis, feldbegehung | Angaben aus verschiedenen Quellen demselben Schlag zuordnen |
-| Ackerschlagkartei oder Betriebssoftware | duengeberatung | Erträge und Düngung je Schlag |
+| Ackerschlagkartei, Düngebedarfsermittlung und Düngedokumentation: Werkzeug, wer sie führt, wo sie liegen | duengeberatung | Erträge, Vorfrucht und Düngung der Vorjahre je Schlag |
 | Cloud-Ablage und ihre Eigenheiten (Sync, Freigaben) | bodenprobenverfahren-aufnehmen, feldbegehung | Dateien zuverlässig austauschen |
 
 ### `## 8 Rollen`
@@ -187,18 +195,18 @@ Runde 0: alle). Ein geltender Baustein bekommt seinen Abschnitt sofort, zunächs
 
 ### `## Baustein: Tierhaltung und Wirtschaftsdünger`
 
-Gilt, wenn: Tiere auf dem Betrieb gehalten werden oder Wirtschaftsdünger von außen kommt
-(Kooperation, Gärrest).
+Gilt, wenn: Tiere auf dem Betrieb gehalten werden, fremde Tiere auf seinen Flächen weiden
+(Pensionsvieh, Schäfer) oder Wirtschaftsdünger von außen kommt (Kooperation, Gärrest).
 
 | Feld | Leser | Wozu |
 |---|---|---|
-| Tierarten, Zahl, GV | duengeberatung, regenerativer-ackerbau | N-Anfall, Viehbesatz je ha |
-| Haltung: Stall, Einstreu; Weidezeit und Weideanteil | duengeberatung | Anteil des N, der auf der Weide anfällt |
+| Tierbestand je Kategorie (z. B. Mutterkühe, Kälber, Jungrinder nach Alter): Durchschnittsbestand; GV nur abgeleitet, mit Schlüssel | duengeberatung, regenerativer-ackerbau | N-Anfall je Tierkategorie, Viehbesatz |
+| Haltung: Stall, Einstreu; Weidetage und Weideanteil | duengeberatung | Anteil des N, der auf der Weide anfällt |
 | Wirtschaftsdünger: Art (Festmist, Gülle, Jauche, Gärrest), Anfall (t oder m³ je Jahr) | duengeberatung | Nährstoffmenge, die verteilt werden kann |
-| Lagerung: Kapazität (Monate), Platte oder Feldrand | duengeberatung | Ausbringzeiten und Regeln der Düngeverordnung |
-| Analysen: Nährstoffgehalte, Datum; sonst Richtwerte | duengeberatung | Gehalte statt Annahmen |
+| Lagerung je Art: Stall oder Tiefstreu (Monate), Platte oder Behälter (Größe, Monate), Feldrandmiete (Dauer) | duengeberatung | Lagerkapazität und Ausbringzeiten nach Düngerecht; eine Feldrandmiete ist Zwischenlagerung und zählt in der Regel nicht als Lagerkapazität |
+| Analysen: Nährstoffgehalte je t Frischmasse mit TS-Gehalt, Datum; sonst Richtwerte | duengeberatung | Gehalte statt Annahmen |
 | Kompostierung, Aufbereitung | duengeberatung, regenerativer-ackerbau | Wirkung auf Humus und N-Verfügbarkeit |
-| Aufnahme und Abgabe von Wirtschaftsdünger | duengeberatung | betriebliche Obergrenze für organischen N |
+| Aufnahme und Abgabe von Wirtschaftsdünger: Menge, Partner | duengeberatung | Obergrenzen für N aus organischen Düngern (Düngerecht) und im Ökolandbau aus Wirtschaftsdünger (EU-Öko-Recht); Meldepflichten |
 
 ### `## Baustein: Grünland und Moor`
 
@@ -206,11 +214,12 @@ Gilt, wenn: der Betrieb Dauergrünland oder Moor- und Anmoorböden bewirtschafte
 
 | Feld | Leser | Wozu |
 |---|---|---|
-| Grünland nach Nutzung: Wiese, Weide, Mähweide (ha); Schnitte; Nutzungstermine | duengeberatung, feldbotanik | Entzug, Düngebedarf, Artenzusammensetzung |
-| Feuchtgrünland, späte Nutzung, Auflagen | duengeberatung, feldbotanik, agrarantrag-bb-gis | Bindungen und Naturschutz |
+| Grünland nach Nutzung: Wiese, Weide, Mähweide (ha); Schnitte; Nutzungstermine; Weidesystem und Besatzstärke | duengeberatung, feldbotanik | Entzug, Düngebedarf, Artenzusammensetzung |
+| Ertragsniveau Grünland: dt TM/ha, Rohprotein, Leguminosenanteil der Narbe | duengeberatung | Düngebedarf Grünland |
+| Feuchtgrünland, späte Nutzung, Auflagen; Schutzstatus (GLÖZ 9, gesetzlich geschützte Biotope) | duengeberatung, feldbotanik, agrarantrag-bb-gis | Bindungen und Naturschutz |
 | Bestand: Kennarten, Bestandszusammensetzung, vorhandene Kennartenerfassung | feldbotanik, agrarantrag-bb-gis, duengeberatung | ÖR für Kennarten, Futterwert |
 | Moor: Umfang (ha), Moortyp, Torfmächtigkeit, wenn bekannt | duengeberatung, regenerativer-ackerbau, geodaten-quellen | N-Nachlieferung aus Torfzehrung, Moorkulisse |
-| Wasserstand: wer steuert (Stau, Wasser- und Bodenverband), typische Flurabstände im Sommer | duengeberatung, regenerativer-ackerbau | Torfzehrung, Befahrbarkeit, Klimawirkung |
+| Wasserstand: wer steuert (Stau, Wasser- und Bodenverband), typische Flurabstände im Sommer und im Winter und Frühjahr | duengeberatung, regenerativer-ackerbau | Torfzehrung, Befahrbarkeit, Klimawirkung |
 
 ### `## Baustein: Kulturen im Fokus`
 
@@ -228,15 +237,17 @@ Je Kultur ein Unterabschnitt `### <Kultur>` mit diesen Feldern:
 | Anforderungen des Abnehmers: Qualität, Sortenvorgabe, Liefermenge | braugerste-beratung, nutzhanf, duengeberatung | Düngung und Bestandesführung auf das Qualitätsziel ausrichten |
 | Ernte, Aufbereitung, Lagerung (Trocknung, Röste) | braugerste-beratung, nutzhanf | Qualität bis zur Abgabe halten |
 | Rechtliches | nutzhanf | Anzeige- und Meldepflichten |
-| Erfahrungen: Jahre, Erträge, Qualitäten, Probleme | braugerste-beratung, nutzhanf, duengeberatung | aus dem Bisherigen lernen |
+| Erfahrungen: Jahre, Erträge und Qualitäten je Jahr, Probleme | braugerste-beratung, nutzhanf, duengeberatung | aus dem Bisherigen lernen |
 
 Beispiele, welche Angaben dort zählen (ohne Werte):
 
-- **Hanf:** Sorte aus dem EU-Sortenkatalog; Nutzung (Faser, Schäben, Samen, Doppelnutzung);
-  Anzeige des Anbaus und THC-Probenahme; Verarbeiter und Entfernung zum Hof; Ernte- und
-  Rösteverfahren.
-- **Braugerste:** Proteinrahmen und Zielwert des Abnehmers; Vollgerstenanteil, Keimfähigkeit;
-  Sortenvorgabe des Abnehmers; Lagerung und Trocknung; Vertragsmenge.
+- **Hanf:** Sorte aus dem EU-Sortenkatalog; zertifiziertes Saatgut, Etiketten aufbewahrt;
+  Saatstärke; Nutzung (Faser, Schäben, Samen, Doppelnutzung); Anzeige des Anbaus und
+  THC-Probenahme; Erntezeitpunkt zur Blüte; Ernte- und Rösteverfahren, Feuchte beim Pressen und
+  im Lager; Verarbeiter und Entfernung zum Hof.
+- **Braugerste:** Saattermin und Saatstärke; Proteinrahmen und Zielwert des Abnehmers (% der
+  TS); Vollgerstenanteil, Keimfähigkeit, Kornfeuchte, Besatz; Zu- und Abschläge; Sortenvorgabe;
+  Reinigung und Sortierung, Lagerung und Trocknung; Vertragsmenge.
 
 ### `## Baustein: Vermarktung und Region`
 
@@ -259,15 +270,16 @@ Das Profil hält fest, was vorliegt; es rechnet keine Bilanz.
 | Feld | Leser | Wozu |
 |---|---|---|
 | Moor: Wiedervernässung, Paludikultur: Stand, Bereitschaft, Bedingungen (Wasserstand selbst im Baustein Grünland und Moor) | regenerativer-ackerbau, duengeberatung | größter Klimahebel auf Moorstandorten |
-| Humus- oder C-Bilanz: vorhanden, Methode, Ergebnis grob | regenerativer-ackerbau, duengeberatung | Humusaufbau belegen, Fruchtfolge bewerten |
-| N-Bilanz bzw. Stoffstrombilanz: Saldo, Jahr | duengeberatung | N-Überschuss als Klima- und Wasserthema |
-| Energie: Diesel grob (l/ha), eigene PV, Biogas | regenerativer-ackerbau; ein späterer Skill für Klimabilanz | Bearbeitungsintensität; Grundlage einer Bilanz |
+| Humus- oder C-Bilanz: vorhanden, gerechnet oder gemessen (Methode, Beprobungstiefe), Ergebnis grob | regenerativer-ackerbau, duengeberatung | Humusaufbau belegen, Fruchtfolge bewerten |
+| Nährstoffbilanz (z. B. Hoftor- oder Feld-Stall-Bilanz): Art, Jahr, N-Saldo (kg N/ha) | duengeberatung | N-Überschuss als Klima- und Wasserthema |
+| Energie: Diesel grob (l/ha), eigene PV, Biogas (Mineraldünger-N: siehe übliche Düngung in 3 Anbausystem) | regenerativer-ackerbau; ein späterer Skill für Klimabilanz | Bearbeitungsintensität; Grundlage einer Bilanz |
 | Vorhandene Klimabilanz: Werkzeug, Jahr, Ergebnis grob | braugerste-beratung, nutzhanf, duengeberatung | THG-Werte für Abnehmer |
 | Zertifikate und Programme: Humuszertifikate, Carbon Farming, Klimaprogramme der Abnehmer | regenerativer-ackerbau | Bindungen und Nachweispflichten |
 
 ### `## Baustein: Naturschutz`
 
-Gilt, wenn: Schutzgüter auf dem Betrieb bekannt sind oder der Betrieb Naturschutz als Ziel nennt.
+Gilt, wenn: Schutzgüter auf dem Betrieb bekannt sind, Flächen in Schutzgebieten mit Auflagen
+liegen, Vertragsnaturschutz läuft oder der Betrieb Naturschutz als Ziel nennt.
 
 Lage von Arten nur grob (Schlag oder Bereich), nie als Fundortkoordinaten.
 
@@ -286,7 +298,7 @@ Ein Auszug aus einem erfundenen Profil: Kopf, ein Kernabschnitt, ein Baustein.
 # Betriebsprofil Agrar Lindenhaag GmbH
 
 Angelegt: 2026-11-20 · Zuletzt bearbeitet: 2026-12-03
-Runden: 2026-11-20 Runde 0 (Unterlagen), Runde 1 (Betrieb und Ziele); 2026-12-03 Runde 2 (2 Standort und Böden, 3 Anbausystem)
+Runden: 2026-11-20 Runde 0 (Unterlagen), Runde 1 (1 Betrieb und Ziele, 8 Rollen); 2026-12-03 Runde 2 (2 Standort und Böden, 3 Anbausystem)
 Bausteine: Kulturen im Fokus, Klima und Nachhaltigkeit · gilt nicht: Tierhaltung und Wirtschaftsdünger, Grünland und Moor · noch offen: Vermarktung und Region, Naturschutz
 Privat: Dieses Profil gehört in den Betriebsordner und nie in ein öffentliches Repo.
 
@@ -297,7 +309,7 @@ Quelle: Angabe Betriebsleiterin; Bodenschätzung laut Flächenverzeichnis 2026
 
 - Jahresniederschlag: 610 mm, Trockenphasen im Mai und Juni
 - Klimabesonderheiten: Spätfrost in den Senken; Wetterstation [offen]
-- Bodenarten: sandige Lehme, an den Hängen lehmige Sande
+- Bodenarten (Bodenschätzung): sL und L, an den Hängen lS
 - Ackerzahlen: 35–68, Ø 52 (?) — Ø geschätzt, nicht gerechnet
 - Heterogenität: deutlich an den Hängen, sonst gering
 - Besondere Standorte: keine
@@ -305,11 +317,11 @@ Quelle: Angabe Betriebsleiterin; Bodenschätzung laut Flächenverzeichnis 2026
 ## Baustein: Klima und Nachhaltigkeit
 
 Stand: 2026-11-20
-Quelle: Angabe Betriebsleiterin
+Quelle: Angabe Betriebsleiterin in Runde 1 — vorbefüllt, nicht bestätigt
 Gilt, wenn: Abnehmer des Weizens verlangt ab 2027 THG-Werte je Tonne.
 
 - Humus- oder C-Bilanz: [offen]
-- N-Bilanz: Stoffstrombilanz 2025, Saldo [offen] — liegt beim Steuerberater
+- Nährstoffbilanz: Hoftorbilanz 2025, N-Saldo [offen] — liegt beim Erzeugerring
 - Energie: Diesel [offen]; PV auf der Halle, 120 kWp
 - Vorhandene Klimabilanz: keine
 - Zertifikate und Programme: keine

@@ -150,7 +150,6 @@ welches Feld liest, steht in `plugins/feld/skills/betriebsprofil/references/prof
 Abgrenzung der Nachbarn:
 
 - **betriebsprofil:** erhebt und pflegt die Betriebsdaten, berät nicht. Düngeempfehlung, Antrag und Fachtexte machen die lesenden Skills.
-
 - **agrarantrag-bb-gis:** Antrag, Nutzungsnachweis, Feldblock-Prüfung. geodaten-quellen liefert dort höchstens Referenz-Geometrien.
 - **feldbegehung:** Aufnahme im Feld mit QField. geodaten-quellen stellt die Layer *für* die Begehung bereit.
 - **duengeberatung / braugerste-beratung:** fachliche Bewertung und Empfehlung. Daten-Skills liefern Zahlen und Layer, bewerten nicht.
