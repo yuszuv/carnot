@@ -7,7 +7,7 @@ Format nach [Keep a Changelog](https://keepachangelog.com/de/1.1.0/), Versionen 
 Faustregel: Jede Änderung, die bei Nutzern ankommen soll, hebt die Version in
 `plugins/werkbank/.claude-plugin/plugin.json` und bekommt hier einen Eintrag.
 
-## [Unreleased]
+## [0.2.0] - 2026-12-07
 
 ### Changed
 - Skill `rebase-refactor`: Claude entscheidet je Commit selbst (*muss weg* und *sollte weg*
