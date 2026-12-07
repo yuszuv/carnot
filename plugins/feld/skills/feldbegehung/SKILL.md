@@ -1,7 +1,7 @@
 ---
 name: feldbegehung
 description: >-
-  Feldbegehung und mobile Datenerfassung mit QField (Coral Sea), von der Kampagnenplanung bis
+  Feldbegehung und mobile Datenerfassung mit QField 4, von der Kampagnenplanung bis
   zum Rücksync: Begehung vorbereiten, Erfassungsschema und Codelisten festlegen, Projekt packen
   (QFieldSync), Offline-Basiskarten und Ausschnitt, GPS-Genauigkeit und Verortung, Foto- und
   Notizdisziplin, Tourenplanung, Datensicherung, Rücksync und Konflikte,
@@ -29,6 +29,10 @@ die Interpretation passiert zu Hause, wo man Quellen und Ruhe hat. Ein Feld
 Dieser Skill plant und führt die Aufnahme. Wie die Karte aussieht: `kartengestaltung`.
 Ob das Aufgenommene fachlich stimmt, entscheidet der jeweilige Fach-Skill oder der
 Fachverstand des Auftraggebers, nicht dieser hier.
+
+Die Zahlen zu Feldern, Punkten pro Tag und Fotos sind Erfahrungswerte aus der Praxis, keine
+Messwerte: ein Ausgangspunkt, den Gelände und Team verschieben. Technische Angaben sind belegt
+(Kürzel in Klammern, siehe [Quellen](#quellen)).
 
 ## Betriebsprofil
 
@@ -65,7 +69,7 @@ nicht ins Formular. Zwei Zwecke = zwei Kampagnen.
 **Erfassungsschema festlegen — und einfrieren.** Ein Schema, das man draußen ändern
 will, ist ein Schema, das schon falsch ist. Regeln:
 
-- **5–8 Felder**, mehr schafft niemand bei 30 Punkten am Tag.
+- **5–8 Felder**, mehr schafft niemand bei 20 Punkten am Tag.
 - Jedes Feld ist entweder eine **Auswahl** oder ein **Foto** oder ein **Freitext**.
   Auswahl schlägt Freitext immer, wenn die Werte vorher bekannt sind — Freitext ist
   nicht auswertbar und wird abends nicht mehr gelesen.
@@ -74,37 +78,53 @@ will, ist ein Schema, das schon falsch ist. Regeln:
   Kategorien oder lässt das Pflichtfeld leer stehen und bricht ab.
 - **Verortungs-Sicherheit als eigenes Feld** (1–5). Die ehrlichste Angabe der ganzen
   Aufnahme und die einzige, die man später nicht rekonstruieren kann.
-- Selbstfüllende Felder: Datum `now()`, Erfasser `@user_full_name`. Niemand tippt
-  draußen ein Datum.
+- Selbstfüllende Felder (*Vorgabewert*): Datum `now()`; Erfasser `@cloud_username` mit
+  QFieldCloud, sonst eine globale Variable je Gerät (QField: *Einstellungen ▸ Variablen*),
+  nicht `@user_full_name`, das am Telefon nicht verlässlich ist; die GNSS-Genauigkeit
+  `@position_horizontal_accuracy` neben der eigenen Sicherheit. Niemand tippt draußen ein
+  Datum (QF-Doku).
 
-Widgets und Codelisten in QGIS (*Layereigenschaften ▸ Attributformular*):
+Widgets und Codelisten in QGIS (*Layereigenschaften ▸ Attributformular*, QGIS-HB, QF-Doku):
 
-- **Auswahl als Werteliste** (Value Map) mit kurzem gespeichertem Wert und lesbarer Anzeige;
+- **Auswahl als Value Map** mit kurzem gespeichertem Wert und lesbarer Anzeige;
   die Reihenfolge nach Häufigkeit im Feld, nicht alphabetisch, die Restkategorie zuletzt.
-- **Pflichtfelder** nur dort, wo eine leere Angabe die Aufnahme wertlos macht (Kategorie,
-  Sicherheit); sonst bricht man draußen ab, statt zu speichern.
-- **Formular per Drag-and-Drop** ordnen: was an jedem Punkt ausgefüllt wird, oben; Foto und
-  Notiz zuletzt.
-- **Foto-Feld** als Anhang mit relativem Pfad im Projektordner, sonst finden sich die Bilder
-  nach dem Rücksync nicht.
+  Kurze Listen zeigt QField als Schaltflächen (Schwelle im Reiter *QField*).
+- **Pflichtfelder** (Restriktion *Nicht Null*, *Beschränkung erzwingen*) nur dort, wo eine
+  leere Angabe die Aufnahme wertlos macht (Kategorie, Sicherheit); sonst bricht man draußen
+  ab, statt zu speichern.
+- **Formular im Drag-and-drop-Designer** ordnen: was an jedem Punkt ausgefüllt wird, oben;
+  Foto und Notiz zuletzt.
+- **Foto-Feld** als Widget *Anhang* mit relativem Pfad im Projektordner, sonst finden sich
+  die Bilder nach dem Rücksync nicht.
 
 **Kontext mitnehmen, gesperrt.** Genau ein schreibbarer Erfassungslayer; alles
-andere reist als Kontext mit `QFieldSync/is_geometry_locked`. Sinnvoller Kontext ist
-das, was die Orientierung trägt und die Frage beantwortet „bin ich richtig hier":
-amtliche Bezugsflächen, eigene Gebietsgrenzen, Wege, Ortsnamen, ggf. eine historische
-Karte.
+andere reist als Kontext, gesperrt unter *Layereigenschaften ▸ QField ▸ Befugnisse*
+(Hinzufügen, Löschen, Attribute und Geometrie deaktivieren). Die alte Eigenschaft
+`QFieldSync/is_geometry_locked` ist seit QFieldSync 4.15 abgelöst (QF-Doku, QFS-Code).
+Sinnvoller Kontext ist das, was die Orientierung trägt und die Frage beantwortet „bin ich
+richtig hier": amtliche Bezugsflächen, eigene Gebietsgrenzen, Wege, Ortsnamen, ggf. eine
+historische Karte.
 
-**Basiskarte offline und klein.** Vor dem Packen den Ausschnitt auf das Arbeitsgebiet
-plus einen Kilometer Puffer begrenzen — QFieldSync rendert sonst die volle Ausdehnung
-und das Paket wird unhandlich. Zwei Kacheltypen sind die Regel: **Luftbild** (was ist
-da) und **Strichkarte/Feldblöcke** (wie heißt es). Ein Umschalter, nicht fünf Layer.
+**Basiskarte offline und klein.** In den QFieldSync-Projekteinstellungen den
+*Interessensbereich* auf das Arbeitsgebiet plus einen Kilometer Puffer setzen. Ohne ihn
+nimmt QFieldSync den Kartenausschnitt, der beim Packen gerade zu sehen ist; weit
+herausgezoomt wird das Paket unhandlich. Größe treiben auch Kachelgröße und maximaler
+Zoom-Level (QF-Doku, QFS-Code). Zwei Kacheltypen sind die Regel: **Luftbild** (was ist
+da) und **Strichkarte/Feldblöcke** (wie heißt es). Ein Umschalter, nicht fünf Layer:
+QFieldSync rendert genau eine Basiskarte, aus einer Rasterebene oder einem Kartenthema;
+die zweite reist als eigene Rasterdatei mit der Aktion *Kopieren*.
 
-**Mischmodi aus.** Sie erzwingen einen Zwischenpuffer pro Layer; auf dem Telefon ist
-das der Unterschied zwischen flüssigem und ruckelndem Verschieben.
+**Mischmodi aus.** Erfahrungswert, in der QField-Doku nicht belegt: auf dem Telefon
+ruckelt das Verschieben damit spürbar. Reicht das nicht, in QField die Darstellungsqualität
+der Karte senken (QF-Doku).
 
 **Packen und auf dem Desktop öffnen.** Das gepackte Projekt einmal selbst öffnen,
 einen Testpunkt setzen, alle Felder ausfüllen, wieder löschen. Fehler im Formular
 zeigen sich in 30 Sekunden — oder erst 60 km entfernt.
+
+Beschrieben ist der Kabel-Weg mit QFieldSync. Mit QFieldCloud übernimmt die Cloud Packen
+und Sync; Interessensbereich und Basiskarte aus QFieldSync gelten dort nicht, Offline-Layer
+vorher am Desktop anlegen (QF-Doku).
 
 ## 2 · Tourenplanung
 
@@ -122,19 +142,20 @@ zeigen sich in 30 Sekunden — oder erst 60 km entfernt.
 ## 3 · Ausrüstung
 
 Pflicht: geladenes Gerät, **Powerbank**, Kabel. Ein Feldbuch aus Papier und ein
-Bleistift (Kugelschreiber versagen bei Nässe und Kälte). Zollstock oder Maßband für
-Größenangaben im Bild. Warnweste, wenn es an Verkehrswege geht.
+Bleistift (Kugelschreiber versagen bei Nässe und Kälte). Zollstock oder
+Maßband für Größenangaben im Bild. Warnweste, wenn es an Verkehrswege geht.
 
-Sinnvoll: externer GNSS-Empfänger, wenn es auf besser als 3 m ankommt; sonst reicht
-das Telefon. Ersatzgerät oder wenigstens die Bereitschaft, notfalls auf Papier
-weiterzumachen.
+Sinnvoll: externer GNSS-Empfänger, wenn es auf besser als 3 m ankommt; Korrekturdaten
+per NTRIP bezieht QField seit 4.2 selbst (QF-Rel). Sonst reicht das Telefon. Ersatzgerät
+oder wenigstens die Bereitschaft, notfalls auf Papier weiterzumachen.
 
 ## 4 · Draußen
 
 **Verortung.** Erst stehen bleiben, GPS setzen lassen, dann erfassen. Das Telefon
-liefert 3–10 m unter freiem Himmel, deutlich schlechter unter Kronendach, an
-Hauswänden und in Einschnitten. Bei schlechter Lage nicht die Koordinate erzwingen,
-sondern **den Punkt versetzt setzen und die Sicherheit herabstufen** — oder ihn an
+liefert unter freiem Himmel typisch um 5 m (GPSGOV), unter belaubtem Kronendach eher
+7–12 m (Tomaštík 2017), schlechter auch an Hauswänden und in Einschnitten (GPSGOV). Bei
+schlechter Lage nicht die Koordinate erzwingen, sondern **den Punkt versetzt setzen und
+die Sicherheit herabstufen** — oder ihn an
 ein sichtbares Objekt in der Basiskarte snappen (Wegekreuz, Gebäudeecke) und das in
 der Notiz vermerken.
 
@@ -169,12 +190,15 @@ und wenn Netz vorhanden ist, zwischensynchronisieren. Ein verlorenes Gerät ist
 
 **Am selben Abend**, solange das Gedächtnis die Lücken füllen kann:
 
-1. **Zurücksynchronisieren** (QFieldSync → *Aus QField synchronisieren*). Danach das
+1. **Zurücksynchronisieren** (QFieldSync → *Von QField synchronisieren*). Danach das
    Feldpaket **nicht** weiterverwenden — der nächste Ausflug bekommt ein frisch
-   gepacktes.
-2. **Konflikte auflösen.** Sie entstehen, wenn dieselbe Datenquelle zwischenzeitlich
-   am Desktop geändert wurde. Regel: **Feldaufnahme gewinnt bei Beobachtungen,
-   Desktop gewinnt bei Stammdaten.**
+   gepacktes; ein schon synchronisiertes Paket weist QFieldSync ab (QF-Doku, QFS-Code).
+2. **Konflikte vermeiden.** Der Kabel-Sync spielt die Feldänderungen ohne Konfliktprüfung
+   auf die Quelle; was am Desktop zwischenzeitlich an denselben Objekten geändert wurde,
+   wird überschrieben. QFieldCloud entscheidet standardmäßig nach *Last Wins*, auf Wunsch
+   manuell (QF-Doku, QFS-Code). Regel: **Feldaufnahme gewinnt bei Beobachtungen,
+   Desktop gewinnt bei Stammdaten** — darum Stammdaten im Paket sperren und den
+   Erfassungslayer am Desktop bis zum Rücksync nicht anfassen.
 3. **Fotos prüfen.** Sind alle Anhänge mitgekommen, liegen sie relativ im
    Projektordner, ist jedes Foto einem Punkt zugeordnet? Verwaiste Bilder jetzt
    zuordnen, nicht später.
@@ -211,8 +235,8 @@ allein erklärt sich nicht selbst.
 | Alles Freitext | nicht auswertbar | Auswahllisten, ein Notizfeld |
 | Kein Sicherheitsfeld | Genauigkeit nicht rekonstruierbar | Range 1–5, Pflicht |
 | Fotos ohne Übersicht | Punkt später nicht wiederzufinden | immer drei Bilder |
-| Kontextlayer schreibbar | Grenze mit dem Daumen verschoben | Geometrie sperren |
-| Basiskarte zu groß gepackt | Paket unhandlich, Speicher voll | Ausschnitt + 1 km |
+| Kontextlayer schreibbar | Grenze mit dem Daumen verschoben | Befugnisse sperren |
+| Basiskarte zu groß gepackt | Paket unhandlich, Speicher voll | Interessensbereich + 1 km |
 | Sync erst nach Tagen | Konflikte, Gedächtnis weg | am selben Abend |
 | Punkt trotz schlechtem GPS erzwungen | falsche Koordinate, gleiche Sicherheit | versetzen + herabstufen |
 
@@ -222,7 +246,7 @@ allein erklärt sich nicht selbst.
 - [ ] Zweck in einem Satz, Schema eingefroren, Restkategorie vorhanden
 - [ ] Testpunkt am Desktop gesetzt und gelöscht
 - [ ] Erfassungslayer schreibbar, Kontext gesperrt
-- [ ] Basiskarte offline, Ausschnitt begrenzt, Mischmodi aus
+- [ ] Basiskarte offline, Interessensbereich gesetzt, Mischmodi aus
 - [ ] Gerät voll, Powerbank, Feldbuch, Bleistift
 - [ ] Zutritt geklärt, Route nach Fahrweg sortiert
 
@@ -232,3 +256,18 @@ allein erklärt sich nicht selbst.
 - [ ] Plausibilität gerechnet
 - [ ] offene Punkte notiert
 - [ ] Protokoll geschrieben
+
+## Quellen
+
+Geprüft gegen QField 4.4 „Euphrates“, QGIS 4.4 und QFieldSync 4.24.2, abgerufen im Dezember
+2026. Menünamen ändern sich mit den Versionen; vor Weitergabe gegen die laufende Version prüfen.
+
+| Kürzel | Quelle | Stand |
+|---|---|---|
+| QF-Rel | OPENGIS.ch: QField-Releases, github.com/opengisch/QField/releases (4.4.0 „Euphrates“; 4.2 „Coral Sea“ mit NTRIP in der App, qfield.org/blog, 09.06.2026) | 06.12.2026 |
+| QGIS-RM | QGIS-Release-Plan, qgis.org/resources/roadmap (4.0 am 06.03.2026, 4.4 am 20.11.2026, nächste LTR) | Dezember 2026 |
+| QF-Doku | QField-Dokumentation, docs.qfield.org: QFieldSync for Cable Packaging; Attributes Form; Expression Variables; Variables; QFieldCloud Jobs (Konflikte); Settings | abgerufen Dezember 2026 |
+| QFS-Code | QFieldSync und libqfieldsync, github.com/opengisch/qfieldsync, …/libqfieldsync: `package_dialog.py` (Interessensbereich, sonst Kartenausschnitt), `layer.py` (Befugnisse, Altlast `is_geometry_locked`), `synchronize_dialog.py` (QgsOfflineEditing); deutsche Oberfläche aus Plugin 4.24.2 | 05.12.2026 |
+| QGIS-HB | QGIS-Benutzerhandbuch, docs.qgis.org/latest/de: Eigenschaften von Vektorlayern, Attributformular | Handbuch 3.44 |
+| GPSGOV | GPS.gov: GPS Accuracy (Smartphones typisch 4,9 m unter freiem Himmel, nach van Diggelen/Enge, ION GNSS+ 2015) | Seite seit Februar 2025 nicht aktualisiert |
+| Tomaštík 2017 | J. Tomaštík jr. u. a.: Horizontal accuracy and applicability of smartphone GNSS positioning in forests. Forestry 90 (2), 187–198 | 2017 |
