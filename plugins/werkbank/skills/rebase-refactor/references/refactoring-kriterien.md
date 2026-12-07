@@ -65,9 +65,12 @@ und Geschmacksfragen gehören ans Ende oder gar nicht in die Liste.
 
 Einordnen:
 
-- **muss weg** — falsch, unsicher, oder bricht eine Zusage des Codes
-- **sollte weg** — funktioniert, aber kostet beim nächsten Lesen Zeit
-- **Geschmack** — höchstens erwähnen, nie aufzählen
+- **muss weg** — falsch, unsicher, oder bricht eine Zusage des Codes. Claude
+  ändert es.
+- **sollte weg** — funktioniert, aber kostet beim nächsten Lesen Zeit. Claude
+  ändert es.
+- **Geschmack** — Claude ändert es nicht; ein Satz unter „Gesehen, nicht
+  angefasst“, nie eine Aufzählung
 
 Wenn in einem Commit nichts in den ersten beiden Kategorien landet: das sagen
 und weitergehen. Ein sauberer Commit braucht keine erfundene Verbesserung.
