@@ -7,6 +7,20 @@ Format nach [Keep a Changelog](https://keepachangelog.com/de/1.1.0/), Versionen 
 Faustregel: Jede Änderung, die bei Nutzern ankommen soll, hebt die Version in
 `plugins/feld/.claude-plugin/plugin.json` und bekommt hier einen Eintrag.
 
+## [0.5.0] - 2026-12-07
+
+### Added
+- `betriebsprofil`: erhebt die Betriebsspezifika eines landwirtschaftlichen Betriebs im Gespräch,
+  in Runden, und schreibt zwei Dateien in den Betriebsordner: `betriebsprofil.md`, die Eingabe
+  der betriebsnahen Beratungs-Skills, und `steckbrief.md` mit Stand und nächsten Schritten für den
+  Betrieb. Das Profil hat einen Kern für jeden Betrieb (Betrieb und Ziele, Standort und Böden,
+  Anbausystem, Struktur, Analytik, Förderung und Bindungen, Ablagen und Daten, Rollen) und
+  Bausteine, die nur gelten, wenn sie zutreffen (Tierhaltung und Wirtschaftsdünger, Grünland und
+  Moor, Kulturen im Fokus, Vermarktung und Region, Klima und Nachhaltigkeit, Naturschutz).
+  Konventionell und ökologisch gleichrangig. Je Abschnitt Stand und Quelle, Marker für Unsicheres
+  und Offenes; der Antrags-Export als Shapefile-ZIP wird gelesen, unklare Codes werden erfragt.
+  Ohne Skripte.
+
 ## [0.4.1] - 2026-12-06
 
 ### Fixed
