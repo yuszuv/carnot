@@ -7,6 +7,34 @@ Format nach [Keep a Changelog](https://keepachangelog.com/de/1.1.0/), Versionen 
 Faustregel: Jede Änderung, die bei Nutzern ankommen soll, hebt die Version in
 `plugins/feld/.claude-plugin/plugin.json` und bekommt hier einen Eintrag.
 
+## [0.6.1] - 2026-12-07
+
+### Fixed
+- `duengeberatung`: offene Prüfpunkte gegen Primärquellen geklärt, Stand Dezember 2026; drei
+  bleiben offen und nennen, wo sie sich klären. Korrigiert: Nmin-Pflicht und sieben Monate
+  Lagerkapazität in Roten Gebieten waren Länderoptionen, die Harnstoff-Einarbeitungspflicht gilt
+  nicht für AHL, vor Herbst-Festmist und -Kompost verlangt das LELF keine N-DBE (Anrechnung im
+  Frühjahr mit 10 %, Kompost 4/3/3 %). Neu belegt: Mindestwirksamkeiten nach DüV Anlage 3,
+  BioAbfV-Mengen, N-Obergrenzen von Bioland, Naturland und Demeter, Kalisalze bei den Verbänden,
+  GLÖZ 4 an Gräben in Brandenburg, Moorschutzförderung, Kalkbedarf nach VDLUFA, N-Mineralisierung
+  auf Niedermoor.
+- `feldbegehung`: gegen QField 4.4 und QFieldSync 4.24 geprüft und mit Quellen belegt.
+  Kontextlayer über *Befugnisse* sperren statt `is_geometry_locked`, `@cloud_username` statt
+  `@user_full_name`, Ausschnitt der Basiskarte über den Interessensbereich, der Kabel-Sync
+  überschreibt statt Konflikte zu lösen, GNSS-Genauigkeit belegt. Praxiszahlen als Erfahrungswerte
+  gekennzeichnet.
+- `bodenprobenverfahren-aufnehmen`: analytische Aussagen belegt (`references/quellen.md`).
+  Sättigungen sind nur bei gleicher KAK-Bestimmung vergleichbar und auf kalkhaltigen Böden nicht;
+  pH in Wasser liegt im Mittel etwa 0,5 über CaCl₂.
+- `nutzhanf`: Hanf gilt als selbstverträglich, Anbaupausen werden mit Sclerotinia und Botrytis
+  begründet. Neu in `recht-und-sorten.md`: wer anbauen darf (KCanG), Anzeige, Saatgutetiketten,
+  Blühmeldung nur auf Anforderung der BLE, Probenahme und Ernte.
+- `regenerativer-ackerbau`: Humusvorräte auf äquivalente Bodenmasse vergleichen; Albrecht/Kinsey
+  als Stufe C eingeordnet; Näser-Zitat vollständig.
+- `feldbotanik`: Bodenzahl 7–100, Grünlandgrundzahl 7–88, nur die Ackerzahl kann über 100 liegen;
+  ÖR-5-Kennarten erfasst der Betrieb selbst nach Landesverfahren; Instrument beim geschützten
+  Biotop.
+
 ## [0.6.0] - 2026-12-07
 
 ### Added
