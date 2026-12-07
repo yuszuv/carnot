@@ -7,6 +7,44 @@ Format nach [Keep a Changelog](https://keepachangelog.com/de/1.1.0/), Versionen 
 Faustregel: Jede Änderung, die bei Nutzern ankommen soll, hebt die Version in
 `plugins/feld/.claude-plugin/plugin.json` und bekommt hier einen Eintrag.
 
+## [0.6.0] - 2026-12-07
+
+### Added
+- Fünf betriebsnahe Skills aus dem Claude-Account, anonymisiert. Betriebsdaten, Personen,
+  Abnehmer, Labore und Ablageorte stehen in keinem davon; sie lesen das Betriebsprofil
+  (`betriebsprofil.md` im Betriebsordner) über einen Abschnitt `## Betriebsprofil`, der nennt,
+  welche Profil-Abschnitte sie brauchen. Für Profil-Marker gilt in allen fünf dieselbe Regel:
+  Öffentlich Prüfbares klären sie selbst, bestätigen lassen sie nur, woran die Antwort hängt, und
+  fehlen Angaben, liefern sie Rechenweg und Spanne statt einer geratenen Zahl.
+- `duengeberatung`: Düngeberatung, konventionell und ökologisch, Schwerpunkt leichte Böden und
+  Brandenburger Landesrecht. Evidenzstufen A/B/C wie `regenerativer-ackerbau`; neu ein Teil zu
+  Mineraldüngern. Rechtsstand Dezember 2026: die zwei 170er-Grenzen getrennt (DüV für alle
+  organischen Dünger einschließlich Kompost, EU-Öko-VO nur für Wirtschaftsdünger),
+  Ertragsniveau im Ø von fünf Jahren, Aufzeichnung binnen 14 Tagen seit 2025, GLÖZ 1, 2, 4, 8, 9
+  und Öko-Regelungen nach aktuellem Verordnungstext (keine Pflichtbrache mehr, ÖR 2 ohne
+  Düngeverbot), Lagerkapazität und Feldrandmiete, Gewässerabstände, Aufhebung der Roten Gebiete
+  in Brandenburg als Schwebezustand markiert, Branntkalk im Öko-Landbau unzulässig,
+  Kaliumchlorid natürlichen Ursprungs zulässig.
+- `braugerste-beratung`: Anbau, Qualität, Ernte und Lagerung von Braugerste, ökologisch und
+  konventionell; Vertragsmenge in der Anbauplanung. Korrigiert: N-Größen getrennt (Entzug,
+  DüV-Bedarfswert, Düngebedarf), Vollbauchigkeit ist erwünscht, niedriges Protein im Öko-Anbau
+  nicht selten, Sortenliste mit Stand Februar 2026, Trocknungstemperatur nach Eingangsfeuchte.
+  Neu: Fruchtfolgeplatz als Obergrenze der Fläche, Fusarium und DON nach Mais als Vorfrucht,
+  Nmin aus dem Profil für die Schlagwahl. Quellen in `references/quellen.md`.
+- `agrarantrag-bb-gis`: Agrarantrag Brandenburg mit QGIS und QField, Plausibilitätsprüfung des
+  Nutzungsnachweises mit `scripts/nn_check.py` (pyshp, shapely); Abgleich mit dem Profil. GLÖZ 8
+  ohne Pflichtbrache.
+- `feldbegehung`: Begehung und mobile Erfassung mit QField, von der Planung bis zum
+  Begehungsprotokoll; Widget-Regeln und Fundortschutz im Skill selbst.
+- `bodenprobenverfahren-aufnehmen`: ein neues Boden- oder Pflanzenanalyse-Verfahren in eine
+  Bodenproben-Pipeline aufnehmen; beschreibt die Rollen einer Pipeline dieser Bauart, ihre
+  Entscheidungsregeln und Fallen. Die konkrete Pipeline ist Eingabe (Profil und LIESMICH).
+
+### Changed
+- `betriebsprofil`: Die Vorlage kennt den Vermerk `— bestätigt <wer>, <Datum>` für einzelne Werte
+  in vorbefüllten Abschnitten und das Feld „Saattermin und Saatstärke“ unter Kulturen im Fokus;
+  `braugerste-beratung` liest Nmin aus `## 5 Analytik`.
+
 ## [0.5.0] - 2026-12-07
 
 ### Added

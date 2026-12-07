@@ -40,7 +40,9 @@ weil ein Skill es für die Arbeit an einem Betrieb braucht; die Spalte „Leser�
   dem Doppelpunkt eines Feldnamens sagen, was dazugehört; sie werden zusammen erfragt.
 - Mehrere gleichartige Einträge (Erträge je Kultur, Tierarten) dürfen eine kleine Tabelle sein.
   Hat ein einzelner Wert eine andere Quelle als der Abschnitt, steht sie hinter dem Wert:
-  `— Quelle: …`. Selbst gerechnete Werte bekommen `— abgeleitet aus …`.
+  `— Quelle: …`. Selbst gerechnete Werte bekommen `— abgeleitet aus …`. Ist in einem
+  vorbefüllten Abschnitt ein einzelner Wert schon im Gespräch bestätigt, steht dahinter
+  `— bestätigt <wer>, <Datum>`; lesende Skills nehmen ihn als bestätigt.
 - Jede Angabe steht einmal, dort, wo diese Vorlage sie führt. Ein anderer Abschnitt verweist
   darauf: `siehe 3 Anbausystem`. Ändert sich eine Angabe, werden Angaben, die davon abhängen
   (LF, Viehbesatz, „nie untersucht“), mitgeprüft.
@@ -145,7 +147,7 @@ bestätigt das. Alle anderen Bausteine sind nach Runde 0 „noch offen“.
 | Feld | Leser | Wozu |
 |---|---|---|
 | Labor(e) für Boden, Pflanze, Wirtschaftsdünger | duengeberatung, bodenprobenverfahren-aufnehmen | Befunde richtig lesen und zuordnen |
-| Untersuchungsumfang und Turnus: Grundnährstoffe, pH (in CaCl₂ oder H₂O), Humus (Methode), Nmin, Spurennährstoffe | duengeberatung, bodenprobenverfahren-aufnehmen | was vorliegt und was fehlt |
+| Untersuchungsumfang und Turnus: Grundnährstoffe, pH (in CaCl₂ oder H₂O), Humus (Methode), Nmin, Spurennährstoffe | duengeberatung, bodenprobenverfahren-aufnehmen, braugerste-beratung | was vorliegt und was fehlt; Nmin für die Schlagwahl |
 | Extraktionsmethoden (z. B. CAL, DL, CaCl₂, Mehlich-3) | duengeberatung, bodenprobenverfahren-aufnehmen | Werte sind nur mit Methode vergleichbar, Gehaltsklassen hängen davon ab |
 | Bezugsform und Einheit: Element (P, K, Mg) oder Oxid (P₂O₅, K₂O, MgO); mg/100 g oder mg/kg | duengeberatung, bodenprobenverfahren-aufnehmen | Verwechslungen vermeiden: Faktor 2,29 (P), 1,20 (K), 1,66 (Mg), 10 (Einheit) |
 | Gehaltsklassen: amtliche (VDLUFA, A–E) oder Stufen des Labors | duengeberatung, bodenprobenverfahren-aufnehmen | Einstufungen vergleichbar machen |
@@ -236,7 +238,8 @@ Je Kultur ein Unterabschnitt `### <Kultur>` mit diesen Feldern:
 | Sorte(n) | nutzhanf, braugerste-beratung | Sortenrecht, Qualität |
 | Nutzungsrichtung | nutzhanf, braugerste-beratung | Anbauziel und Erntetermin |
 | Abnehmer oder Verarbeiter: Name, Entfernung, Vertrag | nutzhanf, braugerste-beratung | Anforderungen und Logistik |
-| Anforderungen des Abnehmers: Qualität, Sortenvorgabe, Liefermenge | braugerste-beratung, nutzhanf, duengeberatung | Düngung und Bestandesführung auf das Qualitätsziel ausrichten |
+| Saattermin und Saatstärke | braugerste-beratung, nutzhanf | Bestandesführung und Qualität |
+| Anforderungen des Abnehmers: Qualität, Sortenvorgabe, Liefer- bzw. Vertragsmenge | braugerste-beratung, nutzhanf, duengeberatung | Düngung und Bestandesführung auf das Qualitätsziel ausrichten |
 | Ernte, Aufbereitung, Lagerung (Trocknung, Röste) | braugerste-beratung, nutzhanf | Qualität bis zur Abgabe halten |
 | Rechtliches | nutzhanf | Anzeige- und Meldepflichten |
 | Erfahrungen: Jahre, Erträge und Qualitäten je Jahr, Probleme | braugerste-beratung, nutzhanf, duengeberatung | aus dem Bisherigen lernen |
