@@ -37,6 +37,7 @@ script, so vector and data-first sources need no OpenCV:
 | `mosaic.py` | numpy, Pillow, OpenCV ≥ 4.4 **with SIFT** (feature matching; in the main package since 4.4) |
 | `colors.py` | numpy, Pillow, OpenCV ≥ 4.4, plus scikit-learn |
 | `measure.py stroke` | numpy, Pillow, OpenCV ≥ 4.4, plus scikit-image |
+| `frame_fit.py` | numpy, pyproj |
 
 `make deps` checks numpy and Pillow, `make deps-images` the photo-stage packages (see *Where this
 runs*). The scripts keep to plain idioms; `references/reading-python.md` explains the numpy parts
@@ -89,6 +90,16 @@ Check samples for plausibility: a “building” sample that returns paper white
 For `stroke`, pass the line's colour from `05-colors` as `--ink`; without it, blur makes thin strokes
 read too wide and the log marks them `"width_is_upper_bound": true`. A reference lighter than the
 line's core (a centroid that took in edge pixels) reads slightly wide: 20 % towards paper ≈ +0.03 mm.
+
+**Scale and projection from control points, not from the scale bar.** A printed bar can be wrong (Landpartie: bar
+1:506 000, content 1:436 000). Measure three or more well-spread points on the rectified sheet whose coordinates you
+know (stations, towers, bridges) and let `frame_fit.py` fit them in candidate projections; the one with rotation ≈ 0 and
+the smallest residuals is the map's projection. Record the fit as evidence of `map.scale`; round only to a value that
+keeps the layout (check that the area still fits the sheet).
+
+```bash
+python3 $S/frame_fit.py --point "name=u_mm,v_mm,lon,lat" … [--scale <rounded>] --json 06-measurements/frame.json
+```
 
 ### 3 · Write the source into tokens.json and prepare the questions
 
@@ -152,14 +163,29 @@ skill runs (see *Where this runs*). README order, specimens, rights and QGIS cra
 
 ```bash
 mkdir -p <dir>/project/assets && cp 07-build/reference-board.jpg <dir>/project/assets/   # only if the rights round allowed the board
-python3 $S/build_specimens.py tokens.json --out <dir>/project [--board assets/reference-board.jpg]
+python3 $S/build_specimens.py tokens.json --out <dir>/project [--board assets/reference-board.jpg] [--size-family abmessungen]
 # after the hand-written components exist, once more with:  --single-page <dir>/project/preview.html
 ```
 
+The page titles the sizes section from its key: name it in the page's language (`--size-family`, a–z only, no
+umlauts). `build_specimens.py` keeps cards it did not write (`--force` replaces them), so a hand-made card survives a
+re-run.
+
+- **Showcase first:** a component `A0_Showcase` (the prefix sorts it first) draws the whole sheet from the tokens on
+  real data, plus a 1:1 detail — the system at work. When the sandbox cannot reach the data, give the user a recipe
+  that filters for the scale on their machine and keeps the file small (≈ 50 MB; the desktop bridge times out on
+  ≈ 100 MB). Private data still missing (hosts) may be fictional dummies, labelled as such in the card.
+- **Symbol cards as a classic catalogue:** a row per symbol — legend swatch 1:1, the same ×4 (casings, caps, joins,
+  dashes, hatch; translucent symbols half over a test strip of base areas), construction layer by layer, legend label.
+  Tiles of real geometry did not read (Landpartie).
+- **Readable furniture:** at 1:1 on screen a legend or info panel is illegible — show it ×2–2.5 beside the 1:1.
+
 By hand: `README.md` (with the tailoring section), **MapFragment** (every symbol together on invented
 geometry, reading size), **SheetLayout**, **Cover**, `components/bundle.css`, `design-system.json`
-(last). `project/tools/`: the DTCG `tokens.json`, the build outputs, `steps.md`, `measurements/`, the
-handover files. `project/assets/`: the reference board if the tailoring allowed it. Then show it:
+(last). `project/tools/`: the DTCG `tokens.json`, the build outputs, `steps.md`, the handover files.
+`project/assets/`: the reference board if the tailoring allowed it. The run log (measurements, colour
+samples, scripts written for this run) stays in the work folder, never in the artifact; hand it over
+beside it (the folder, or a zip in a sandbox). Then show it:
 
 1. Artifact tool lists the type **Design System** → create from it and follow the type's instructions.
 2. Artifact tool without that type (e.g. Claude Code) → publish `project/preview.html` (one
@@ -186,8 +212,20 @@ Fill every slot, then check:
 grep -nE '<[^>]*$|^[^<]*>|<[^>]+>' project/tools/handover/*
 ```
 
+**The handover holds data and text, no code from the run.** The only code is the skill's own `build_tokens.py`,
+which the receiving session copies (kickoff, section 3). Scripts written during the run carry its paths and stay in
+the run log; the receiving session writes its own. Code worth reading goes separately, labelled as reading material.
+Nothing may sound like “copy this and run it” to the user.
+
+Shell recipes the user pastes (data the sandbox cannot reach) must run in bash and zsh: arrays for optional flags
+(`U=(); [ -f x ] && U=(-update -append); … "${U[@]}"`), no `#` comments inside pasted functions, `curl -f` so an error
+page is not saved as data. OSM extracts from Geofabrik (2026) are GeoPackages, `*-latest-free.gpkg.zip` (layers
+`gis_osm_*_free`, geometry `geom`, CRS84); take the URLs from `https://download.geofabrik.de/index-v1-nogeom.json` —
+the old `.shp.zip` paths redirect to the start page. Filter with `-dialect OGRSQL` and `-t_srs` (`OGR_GEOM_AREA` counts
+in source units: square degrees), then `-simplify` in metres on the projected copy.
+
 Hand over in this order: decisions and assumptions → what the checks found → one copyable block per
-target → the files (`project/tools/handover/`). Close with which values are measured,
+target → the files (`project/tools/handover/`) → where the run log is. Close with which values are measured,
 which assumed, and what to photograph or measure next to turn assumptions into measurements.
 
 ## Where this runs

@@ -43,11 +43,12 @@ Written by hand per system:
   8. *Tools*: QGIS (load the library, field contract), MapLibre, Typst, `.gpl`
   9. *What this system does not claim*: assumptions and disclaimer (from `assumptions`)
   10. *Tailoring*: the brief and the decision table from `report.md` — what was kept, adapted, dropped, added, and which decisions are still assumptions
-  11. *Measurement log*: pointer to `colors.json`, `measurements.json`, `registration.json`, `balance.json`, `reference-board.json`
+  11. *Measurement log*: where the run log is (`colors.json`, `measurements.json`, `registration.json`, `balance.json`, `reference-board.json`); it travels beside the artifact, not in it
 - **MapFragment**: every symbol together in reading size on invented geometry.
 - **SheetLayout**: where things sit on the sheet, folds, what is absent.
 - **Cover** (last; the type's `cover.md`), `components/bundle.css` (web-font import), `design-system.json` (written last of all).
-- **tools/**: the DTCG source `tokens.json`, the generated tool files, `steps.md`, `steps-design.md` / `steps-design.json` (stage 5: raw numbers left in the design system), `measurements/` and the handover files (`handover/`).
+- **tools/**: the DTCG source `tokens.json`, the generated tool files, `steps.md`, `steps-design.md` / `steps-design.json` (stage 5: raw numbers left in the design system) and the handover files (`handover/`: data and text, no code from the run).
+- **Not in the artifact**: the run log — measurements, colour samples, scripts written for this run. A Neuruppin run carried 47 such files (19 measurements, 14 scripts, 14 duplicate SVGs) among 88; they belong in the work folder, handed over beside the artifact.
 - **assets/**: `reference-board.jpg` if the tailoring allowed it.
 
 - **SourceReference** (`build_specimens.py --board assets/reference-board.jpg`): the reference board

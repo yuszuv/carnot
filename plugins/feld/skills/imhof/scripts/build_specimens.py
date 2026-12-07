@@ -418,7 +418,7 @@ def board_card(board: str) -> str:
             f'<div style="padding:12px 16px;font:12px/1.4 var(--font-list, system-ui);color:var(--role-text-primary,#333)">'
             f'<img src="../../{html.escape(board)}" alt="Reference board: the prepared source with numbered measurement markers" '
             f'style="display:block;max-width:100%;height:auto;border:1px solid color-mix(in oklab, currentColor 20%, transparent)">'
-            f'<p style="margin:8px 0 0;opacity:.8">Reference only. Numbers match the measurement log in tools/measurements/.</p></div>\n')
+            f'<p style="margin:8px 0 0;opacity:.8">Reference only. Numbers match the measurement log of the run (06-measurements/), handed over beside this page.</p></div>\n')
 
 
 def single_page(out: str, listing: dict, title: str) -> str:

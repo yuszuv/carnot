@@ -27,7 +27,7 @@ Further habits worth copying from the strongest earlier systems: keep the **sour
 
 ## The traps (avoid)
 
-- **One source, two truths** (two systems built from the same 1952 atlas read it differently: in one the land is paper and only bands are tinted, in the other territories get washes) → ship `colors.json`/`measurements.json` with the system, so a measurement log can settle it.
+- **One source, two truths** (two systems built from the same 1952 atlas read it differently: in one the land is paper and only bands are tinted, in the other territories get washes) → ship `colors.json`/`measurements.json` with the system, so a measurement log can settle it — as the run log beside the artifact, not inside it (see the last line of this list).
 - **Inventing context** (a system dated its 1952 source to “~1895, lithography”) → metadata only from the source or a cited reference.
 - **Huge font packs** (64 font files, 123 MB) → one family per role with the cuts needed, woff2, licence noted.
 - **Contradictions inside one README** (“dashed” railway in one place, “sleepers” in another) → a value lives in exactly one place (`tokens.json`); prose quotes it.
@@ -41,6 +41,11 @@ Further habits worth copying from the strongest earlier systems: keep the **sour
 - **Unrecorded contradictions between projects** (railway red in one system, sepia dashed in another) → record an intended deviation with its reason.
 - **Source = design system** (every earlier system; the Neuruppin trial) → raw values become `source`, the design system is tailored from it with the user, decision by decision (`tailoring.md`).
 - **Messy values** (every symbol with its own number; 26.67 px from a pt → px conversion) → name and group first: `steps.py` clusters the source's own values into a few named steps, symbols refer to them by alias, casings are stated per side; type stays in pt. An outside grid (ISO pens) only on request.
+- **Trusting the scale bar** (Landpartie, Dec 2026: bar ≈ 1:506 000, content ≈ 1:436 000 in a TM at 12° E) → fit control points (`frame_fit.py`); the rotation tells the projection.
+- **Cards nobody can read** (Landpartie: legend and info panel at 1:1 on screen; area tiles of real geometry) → classic catalogue rows (1:1 · ×4 · construction · legend label), furniture ×2–2.5 beside the 1:1.
+- **Generators overwriting hand work** (Landpartie: a re-run of `build_specimens.py` would have replaced the catalogue cards) → a generated card carries a mark; cards without it are kept.
+- **Code in the handover** (Neuruppin: the kickoff package held the run's generator scripts with sandbox paths, and the prompt read like “copy and run”) → the handover holds data and text; scripts stay in the run log, reading code goes separately and labelled.
+- **The run log in the artifact** (Neuruppin: 47 of 88 files were measurements, scripts and duplicates) → the artifact carries tokens, docs, specimens, symbols and build outputs; the run log travels beside it.
 
 ## Conclusions
 
