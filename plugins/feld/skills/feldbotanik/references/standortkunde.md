@@ -18,7 +18,7 @@ Einordnung im Text — kurz, benannt, belegt. Nicht als Ersatz für Bodenkunde.
 | Atmosphärische Stickstoffeinträge | Eutrophierung auch ohne Düngung — Hintergrund für den Rückgang von Magerkeitszeigern |
 | Verdichtung und Bodengefüge | Poren, Durchwurzelbarkeit, Staunässe; erklärt Trittzeiger und Wegränder |
 | Wärmehaushalt | Dunkle, trockene Sandböden erwärmen sich schnell — relevant für kontinentale und mediterrane Florenelemente |
-| Bodenschätzung, Acker- und Grünlandzahl | Flächenscharfe Bewertung des Ertragspotenzials, 1 bis 100 — siehe unten |
+| Bodenschätzung, Acker- und Grünlandzahl | Flächenscharfe Bewertung des Ertragspotenzials, Bodenzahl 7 bis 100 — siehe unten |
 
 ## Bodenschätzung als Quelle
 
@@ -26,9 +26,14 @@ Die auf dem Bodenschätzungsgesetz von 1934 beruhende Schätzung des
 Kulturbodens („Reichsbodenschätzung") ist bis heute fortgeführt und liefert
 etwas, das kaum eine andere Quelle bietet: eine **flächenscharfe, bundesweit
 einheitliche** Bewertung von Boden und Ertragspotenzial, ausgedrückt in
-Bodenzahl und Ackerzahl beziehungsweise Grünlandzahl auf einer Skala von 1 bis
-100, ergänzt um Angaben zu Bodenart, Zustandsstufe und Entstehung. Sie wird
-steuerlich geführt und ist in den meisten Ländern als Geodatensatz verfügbar.
+Bodenzahl und Ackerzahl beziehungsweise Grünlandgrundzahl und Grünlandzahl,
+ergänzt um Angaben zu Bodenart, Zustandsstufe und Entstehung. Die
+Schätzungsrahmen reichen für die Bodenzahl von 7 bis 100, für die
+Grünlandgrundzahl von 7 bis 88; die Ackerzahl weicht durch Zu- und Abschläge
+davon ab und kann über 100 liegen, die Grünlandzahl nur durch Abschläge
+(BodSchätzG § 4 und Anlagen 1–2, Stand 22.12.2023, gesetze-im-internet.de,
+abgerufen 2026-12-07). Sie wird steuerlich geführt und ist in den meisten
+Ländern als Geodatensatz verfügbar.
 
 Für Standorttexte ist das doppelt nützlich:
 

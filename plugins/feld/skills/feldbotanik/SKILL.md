@@ -140,7 +140,7 @@ derselbe Fehler wie „geschützt" ohne Angabe des Instruments.
 | Sinn | Was es ist | Verbindlichkeit |
 |---|---|---|
 | **Charakterart** (pflanzensoziologisch) | Art mit Verbreitungsoptimum in einer Pflanzengesellschaft; „Gesellschaftstreue" nach Braun-Blanquet. Nicht ausschließlich dort, aber gebunden | wissenschaftliche Klassifikation, keine Rechtsfolge |
-| **Kartier-Kennart** | Artenlisten der Biotoptyp-Kartierschlüssel. Dort sind dominante Arten und ökologische Zeigerartengruppen oft relevanter als Braun-Blanquet-Charakterarten | Grundlage für die Einstufung als geschützter Biotop |
+| **Kartier-Kennart** | Artenlisten der Biotoptyp-Kartierschlüssel. Dort sind dominante Arten und ökologische Zeigerartengruppen oft relevanter als Braun-Blanquet-Charakterarten | Grundlage für die Einstufung als gesetzlich geschützter Biotop nach § 30 BNatSchG und Landesrecht (Brandenburg: § 18 BbgNatSchAG) |
 | **Förder-Kennart** | Feste, zählbare Liste — „mindestens N Arten auf der Fläche" — als Voraussetzung für Agrarumweltprämien | **bindend: daran hängt Geld** |
 
 **Was eine Kennart-Angabe immer braucht:**
@@ -150,15 +150,19 @@ derselbe Fehler wie „geschützt" ohne Angabe des Instruments.
 - **Welcher Stand.** Förderlisten werden mit den Programmperioden novelliert.
 - **Welche Schwelle**, wenn es eine gibt: die Zahl der geforderten Arten und die
   Bezugsfläche gehören zur Aussage, nicht die Artnennung allein.
-- **Welcher Erfassungszeitpunkt.** Förder-Kennarten werden typischerweise im
-  Frühjahr erhoben, wenn die meisten blühen und noch nicht gemäht oder beweidet
-  wurde — eine Art im August nicht zu finden, heißt nicht, dass sie fehlt.
+- **Welcher Erfassungszeitpunkt.** Zeitraum und Frist gibt das Land vor; erhoben
+  wird, wenn die Arten blühen und vor Mahd oder Beweidung — eine Art im August
+  nicht zu finden, heißt nicht, dass sie fehlt.
 
 **Was nie passieren darf:** aus dem Vorkommen einer Kennart folgern, dass eine
 Fläche förderfähig ist oder einen Biotopstatus erfüllt. Das ist eine
 Einzelbeobachtung, keine Kartierung — die Schwelle bezieht sich auf einen
-Bestand, erhoben nach Verfahren, oft von befugten Personen. Der Artbeitrag
-stellt fest, dass die Art auf einer Liste steht; alles Weitere ist Fachberatung.
+Bestand, erhoben nach Verfahren: beim Biotop für das Verzeichnis der
+Naturschutzbehörde (§ 30 Abs. 7 BNatSchG), bei der Öko-Regelung 5 vom Betrieb
+selbst nach Landesverfahren (GAPDZV § 17 Abs. 3, Anlage 5 Nr. 5; Brandenburg
+2026: Fotonachweis per profil-App bis 30. September, § 5 BbgGAPUV). Der
+Artbeitrag stellt fest, dass die Art auf einer Liste steht; alles Weitere ist
+Fachberatung.
 
 **Aufbau:** die *Liste* ist ein Begriffs- und Verfahrenseintrag — was sie
 auslöst, wie gezählt wird, wann erhoben. Die *Zugehörigkeit* (Art X steht auf
