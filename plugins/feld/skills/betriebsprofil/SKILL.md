@@ -69,8 +69,10 @@ Ordner der Betriebsordner ist, frag nach.
 **Runde 0, Unterlagen.** Frag, was da ist: Flächenübersicht oder Flächenverzeichnis, Befunde der
 Bodenuntersuchung, Antrags-Export als ZIP, frühere Notizen oder eine Betriebsdatei, Fotos von
 Zetteln oder Plänen. Lies alles und füll die Vorlage vor, mit Quelle; vorbefüllte Abschnitte sind
-„vorbefüllt, nicht bestätigt“. Eine vorhandene Betriebsdatei ist Unterlage; ihre Gliederung muss
-nicht zur Vorlage passen. Auch Runde 0 endet mit Schreiben (siehe unten).
+„vorbefüllt, nicht bestätigt“. Belegt eine Unterlage die Bedingung eines Bausteins, wird auch er
+vorbefüllt (siehe Vorlage). Eine vorhandene Betriebsdatei ist Unterlage; ihre Gliederung muss
+nicht zur Vorlage passen. Mehrere Unterlagen zum selben Betrieb gegeneinander lesen: Was eine
+Unterlage aus einer anderen übernommen hat, steht mit der ursprünglichen Quelle im Profil. Auch Runde 0 endet mit Schreiben (siehe unten).
 
 **Runde 1, Betrieb und Ziele.** Abschnitt 1 und 8, dazu die Betriebszweige. Dann frag die
 Bedingung „Gilt, wenn …“ jedes Bausteins kurz ab und trag das Ergebnis im Kopf ein. Ein geltender

@@ -76,9 +76,11 @@ gefragt wurde. Eine spätere Sitzung an einem fertigen Profil heißt „Aktualis
 `2027-03-15 Aktualisierung (1 Betrieb und Ziele, 3 Anbausystem)`.
 
 „Bausteine“ sagt, ob ein Baustein gilt, nicht, ob er schon erfragt ist: „gilt nicht“ heißt
-geklärt und trifft nicht zu, „noch offen“ heißt, ob er gilt, ist noch nicht geklärt (nach
-Runde 0: alle). Ein geltender Baustein bekommt seinen Abschnitt sofort, zunächst im Zustand
-„noch nicht erfragt“.
+geklärt und trifft nicht zu, „noch offen“ heißt, ob er gilt, ist noch nicht geklärt. Ein
+geltender Baustein bekommt seinen Abschnitt sofort, zunächst im Zustand „noch nicht erfragt“.
+Belegt schon eine Unterlage in Runde 0 seine Bedingung (Tierbestand, Moorflächen, ein
+Abnehmervertrag), gilt er und wird vorbefüllt, mit der Quelle hinter `Gilt, wenn:`; Runde 1
+bestätigt das. Alle anderen Bausteine sind nach Runde 0 „noch offen“.
 
 ## Kern
 
