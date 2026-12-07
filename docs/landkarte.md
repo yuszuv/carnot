@@ -49,11 +49,11 @@ Status: `vorhanden` = liegt in carnot, `geplant` = steht auf der Liste und zieht
 | **kartengestaltung** | feld | geplant | eine Karte in einem vorhandenen Stil gestalten |
 | **imhof** | feld | vorhanden | aus einer Kartenquelle ein eigenes Stilsystem (Design-Tokens) ableiten, getrennt von `kartengestaltung`; Quellen: Fotos, Scans, QGIS-/MapLibre-Stile, offene Daten |
 | **bildlook** | feld | vorhanden | Bildmaterial und Illustration: ob ein Bild hilft und welches, Look, Format, Bildbriefing |
-| **agrarantrag-bb-gis** | feld | geplant | Agrarantrag in Brandenburg mit GIS (Nutzungsnachweis, Feldblöcke, Landschaftselemente); betriebsspezifische Angaben kommen aus dem Betriebsprofil |
-| **feldbegehung** | feld | geplant | Begehung vorbereiten und Daten mobil mit QField erfassen, vom Erfassungsschema bis zum Rücksync |
-| **duengeberatung** | feld | geplant | Düngeberatung für landwirtschaftliche Betriebe; Betriebsdaten kommen aus dem Betriebsprofil |
-| **braugerste-beratung** | feld | geplant | Anbau, Qualität, Ernte und Lagerung von Braugerste; Betriebsdaten kommen aus dem Betriebsprofil |
-| **bodenprobenverfahren-aufnehmen** | feld | geplant | ein neues Boden- oder Pflanzenanalyse-Verfahren in eine Bodenproben-Pipeline aufnehmen; Ablage und Betriebsdaten kommen aus dem Betriebsprofil |
+| **agrarantrag-bb-gis** | feld | vorhanden | Agrarantrag in Brandenburg mit GIS (Nutzungsnachweis, Feldblöcke, Landschaftselemente); betriebsspezifische Angaben kommen aus dem Betriebsprofil |
+| **feldbegehung** | feld | vorhanden | Begehung vorbereiten und Daten mobil mit QField erfassen, vom Erfassungsschema bis zum Rücksync; liest das Betriebsprofil, wenn die Begehung auf einem Betrieb ist |
+| **duengeberatung** | feld | vorhanden | Düngeberatung für landwirtschaftliche Betriebe, ökologisch und konventionell, Schwerpunkt leichte Böden und Brandenburger Landesrecht; Betriebsdaten kommen aus dem Betriebsprofil |
+| **braugerste-beratung** | feld | vorhanden | Anbau, Qualität, Ernte und Lagerung von Braugerste, Schwerpunkt Öko-Anbau auf leichten Böden; Betriebsdaten und Abnehmer kommen aus dem Betriebsprofil |
+| **bodenprobenverfahren-aufnehmen** | feld | vorhanden | ein neues Boden- oder Pflanzenanalyse-Verfahren in eine Bodenproben-Pipeline aufnehmen; Ablage und Betriebsdaten kommen aus dem Betriebsprofil |
 | **betriebsprofil** | feld | vorhanden | Betriebsprofil und Steckbrief eines Betriebs, im Gespräch in Runden erhoben; das Profil im Betriebsordner ist die Eingabe der betriebsnahen Skills |
 | **feldbotanik** | feld | vorhanden | redaktionelle Arbeit an Texten über wildwachsende Pflanzen, mit Belegpflicht und Statusangaben |
 | **regenerativer-ackerbau** | feld | vorhanden | redaktionelle und fachliche Arbeit zu Ackerbau, Boden und regenerativer Landwirtschaft, mit Evidenzstufen |
@@ -77,6 +77,10 @@ Status: `vorhanden` = liegt in carnot, `geplant` = steht auf der Liste und zieht
 - „Schreib einen Artbeitrag / Standorttext zu …" → **feldbotanik**; „Was bringt Direktsaat für den Humus?" → **regenerativer-ackerbau**; „Welche Hanfsorte darf ich anbauen?" → **nutzhanf**
 - „Braucht diese Seite ein Bild?", „Schreib ein Bildbriefing" → **bildlook**
 - „Leg ein Profil für Betrieb X an", „Was fehlt noch über den Betrieb?", „Mach den Steckbrief neu" → **betriebsprofil**
+- „Was fahren wir auf den Roggen?", „Dürfen wir den Kompost noch ausbringen?" → **duengeberatung**; „Das Protein der Gerste war zu hoch" → **braugerste-beratung**
+- „Stimmt mein NN?", „Die Parzelle ragt über den Feldblock" → **agrarantrag-bb-gis**
+- „Ich fahr morgen raus", „QField synct nicht" → **feldbegehung**
+- „Die neuen Bodenproben sind da", „Der Parser findet die Werte nicht" → **bodenprobenverfahren-aufnehmen**
 - „Merk dir: …" → **wiggum**; „Räum die Commits auf dem Branch auf" → **rebase-refactor**
 - „Mach mir einen Reiseführer/ein Kapitel über …" → **Projekt**, das die Skills zieht
 
@@ -136,16 +140,18 @@ mit Geltungsbereich); das gemeinsame Dach steht in `plugins/feld/skills/_landwis
 ## Betriebsnahe Skills
 
 `agrarantrag-bb-gis`, `duengeberatung`, `braugerste-beratung` und `bodenprobenverfahren-aufnehmen`
-arbeiten mit den Daten eines konkreten Betriebs. In carnot stehen sie nur in allgemeiner Form:
+arbeiten mit den Daten eines konkreten Betriebs; `feldbegehung` liest das Profil, wenn die Begehung
+auf einem Betrieb stattfindet. In carnot stehen sie nur in allgemeiner Form:
 Betriebsspezifika (Flächen, Böden, Abnehmer, Ablageorte) sind **Eingaben** und kommen aus dem
 Betriebsprofil (`betriebsprofil`), nicht aus dem Skill. Die Begründung steht in
 [entscheidungen.md](entscheidungen.md).
 
 Das Profil liegt als `betriebsprofil.md` im Arbeitsordner des Betriebs, dem Ordner, in dem Claude
 Code gestartet wird; daneben der Steckbrief `steckbrief.md`. Es hat feste Abschnitte (Kern 1–8 und
-Bausteine), je Abschnitt mit Stand und Quelle. Ein lesender Skill nennt die Abschnitte, die er
-liest; fehlt das Profil, fragt er nach dem Ort oder bietet `betriebsprofil` an. Welcher Skill
-welches Feld liest, steht in `plugins/feld/skills/betriebsprofil/references/profil-vorlage.md`.
+Bausteine), je Abschnitt mit Stand und Quelle. Ein lesender Skill nennt in einem Abschnitt
+`## Betriebsprofil` die Abschnitte, die er liest, und schreibt das Profil nicht selbst; fehlt das
+Profil, fragt er nach dem Ort oder bietet `betriebsprofil` an. Welcher Skill welches Feld liest,
+steht in `plugins/feld/skills/betriebsprofil/references/profil-vorlage.md`.
 
 Abgrenzung der Nachbarn:
 

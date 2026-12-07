@@ -146,10 +146,12 @@ würde nur Unterlagen sammeln. Offen: Konten der Betriebe, Diktat nur in manchen
 Der Account-Skill beschreibt im Kern genau eine Pipeline mit ihren Ordnern und Skriptnamen. Beim
 Einzug (TP3) entscheiden: bleibt die Pipeline Eingabe (Ablage im Betriebsprofil, Abschnitt
 Ablagen und Daten) oder wird sie verallgemeinert Teil des Skills?
+Entschieden 2026-12-07: Die Pipeline bleibt Eingabe, siehe [entscheidungen.md](entscheidungen.md).
 
 ## 2026-12-07 `feldbegehung`: Lizenzzeile beim Einzug ersetzen
 Das Frontmatter der Account-Fassung hat eine `license`-Zeile mit Firmen- und Personennamen. Beim
 Einzug durch MIT ersetzen bzw. entfernen.
+Erledigt 2026-12-07: Die Zeile ist entfernt; es gilt die MIT-Lizenz des Repos.
 
 ## 2026-12-07 Skill für Klimabilanz und Nachhaltigkeitscheck
 Ein Skill, der das Betriebsprofil liest (Baustein Klima und Nachhaltigkeit, Anbausystem,

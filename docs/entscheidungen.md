@@ -110,3 +110,45 @@ Verworfen: die Referenzen in jeden Skill kopieren (drei Fassungen, die auseinand
 Entscheidung: `betriebsprofil` schreibt `betriebsprofil.md` und `steckbrief.md` in den Arbeitsordner des Betriebs, den Ordner, in dem Claude Code gestartet wird. Das Profil ist Markdown mit festen Abschnitten: ein Kern für jeden Betrieb und Bausteine, die nur gelten, wenn ihre Bedingung zutrifft. Je Abschnitt stehen Stand und Quelle, unsichere Werte sind mit `(?)` markiert, fehlende mit `[offen]`. Ein Feld kommt nur hinein, wenn ein Skill es liest; die Vorlage nennt je Feld Leser und Zweck. Konventionell und ökologisch sind gleichrangig. Erhoben wird im Gespräch, in Runden; nach jeder Runde werden Profil und Steckbrief geschrieben.
 Warum: KISS. Ein kopierbarer Skill ohne Skripte, die Feldliste an einer Stelle, kein Pfad und keine Variable im Skill. Die Datei ist auch die Schnittstelle für eine spätere Eingabe über eine Webseite.
 Verworfen: Feldlisten in den lesenden Skills, die `betriebsprofil` einsammelt (fragil, geht erst nach dem Einzug der Leser); YAML oder JSON mit Schema und Prüfskripten (Maschinerie); eine claude.ai-Seite oder ein selbst gehostetes Formular als Eingabe (Konten, Betrieb, DSGVO; für Zulieferung später denkbar).
+
+## 2026-12-07 Betriebsnahe Skills lesen das Profil über einen festen Abschnitt
+Entscheidung: `duengeberatung`, `braugerste-beratung`, `agrarantrag-bb-gis`,
+`bodenprobenverfahren-aufnehmen` und `feldbegehung` haben je einen Abschnitt `## Betriebsprofil`
+mit einer Tabelle „Abschnitt | Was du daraus brauchst“ und denselben Regeln: fehlt das Profil,
+nach dem Ort fragen oder `betriebsprofil` anbieten; `[offen]` nachfragen, `(?)` mit Vorbehalt;
+das Profil nicht selbst schreiben, sondern eine Aktualisierung vorschlagen. Betriebsdaten,
+Personen, Abnehmer, Labore und Ablageorte stehen in keinem Skill mehr; feste Adressaten werden
+durch den Abschnitt `## 8 Rollen` ersetzt.
+Warum: Umsetzung von 2026-12-05 „Betriebsnahe Skills anonymisiert, das Profil ist Eingabe“. Die
+Regeln stehen in jedem Skill selbst, damit er einzeln kopiert funktioniert (einzug.md Punkt 1).
+Verworfen: eine gemeinsame Lese-Anleitung in `betriebsprofil`, auf die die Skills verweisen.
+
+## 2026-12-07 duengeberatung nutzt die Evidenzstufen A/B/C
+Entscheidung: `duengeberatung` kennzeichnet Wirkungsaussagen mit den Stufen A/B/C aus
+`regenerativer-ackerbau` statt mit eigenen Symbolen; die Legende steht knapp im Skill, die
+ausführliche Fassung bleibt in `regenerativer-ackerbau/references/evidenzstufen.md`.
+Warum: Zwei Systeme für dieselbe Frage in einem Plugin widersprechen sich (Fachreview
+2026-12-07).
+Verworfen: eine Zuordnungstabelle zwischen beiden Systemen.
+
+## 2026-12-07 duengeberatung und braugerste-beratung für jede Wirtschaftsweise
+Entscheidung: Beide Skills lesen die Wirtschaftsweise aus dem Profil. Öko-Recht und
+Verbandsregeln gelten nur für Öko-Betriebe; für konventionelle Betriebe gibt es einen knappen,
+belegten Teil zu Mineraldüngung bzw. zu N-Düngung und Pflanzenschutz der Braugerste, Mittel nur
+mit Verweis auf die aktuelle Zulassung. Fachlicher Schwerpunkt bleiben leichte Böden und, bei
+`duengeberatung`, Brandenburger Landesrecht; der Standort selbst kommt aus dem Profil.
+Warum: Das Profil behandelt konventionell und ökologisch gleichrangig (2026-12-07 „Betriebsprofil
+als Markdown im Betriebsordner“); ein Skill, der nur einen Betriebstyp kennt, passt nicht dazu.
+Verworfen: die Skills als reine Öko-Skills belassen und das in der Description sagen.
+
+## 2026-12-07 bodenprobenverfahren-aufnehmen beschreibt die Bauart, die Pipeline ist Eingabe
+Entscheidung: Der Skill beschreibt die Rollen einer Bodenproben-Pipeline (Parser je Anbieter,
+Geometrie-Join, Parameterwörterbuch, Manifest, Quellenexport, Validierung …), ihre
+Entscheidungsregeln und Fallen. Wo eine konkrete Pipeline liegt und wie ihre Skripte heißen,
+steht im Profil (`## 7 Ablagen und Daten`) und in ihrer LIESMICH; die Liste der
+Registrierungsstellen gehört dorthin. Ohne Pipeline dient die Rollentabelle als Bauplan.
+Parametercodes in den Beispielen tragen Methodenpräfixe, keine Anbieterkürzel.
+Warum: Die Account-Fassung beschrieb genau eine Pipeline eines Betriebs mit Ordnern,
+Skriptnamen und Laboren; der Code ist nicht öffentlich. Die Regeln taugen für jede Pipeline
+dieser Bauart.
+Verworfen: die Pipeline als Code in den Skill holen; den Skill privat lassen.
