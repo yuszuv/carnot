@@ -176,3 +176,10 @@ selbst wird nicht eingezogen.
 Reiseinhalte aus WikiVoyage: MediaWiki-API oder Dumps, Listings aus den Vorlagen
 (see/do/eat/sleep), Koordinaten aus `{{geo}}`/`{{listing}}`, Verknüpfung über Wikidata-Q-IDs,
 CC BY-SA mit Namensnennung. Passt als Referenz zu `geodaten-quellen` oder als eigener Skill.
+
+## 2026-12-08 Skill `praesentation` für Decks und Vorträge
+Pitch-Decks und Vorträge für Kundentermine, Workshops und Fachtagungen, im Slides-Typ (Export
+.pptx/PDF). Titel als Aussage, Beleg als Bild (Assertion-Evidence), Zahlen nur mit Quelle, sonst
+`[__]`, kundenfest. Standard schlank mit Belegliste, zuschaltbar ein Ablauf mit Freigabe am
+Folienplan. Das Design-System kommt aus dem Projekt. Läuft in Claude Code und auf claude.ai.
+Geplant für `werkbank`; Design in `wip/specs/2026-12-08-praesentation-design.md`.

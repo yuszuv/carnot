@@ -61,6 +61,7 @@ Status: `vorhanden` = liegt in carnot, `geplant` = steht auf der Liste und zieht
 | **betonplatte** | werkbank | geplant | Projektgrundlagen klären, bevor der erste Code-Prompt kommt; zurückgestellt, bis die offene Überarbeitung in hausrat entschieden ist |
 | **wiggum** | werkbank | vorhanden | einen Einfall oder eine Notiz wortgetreu festhalten, bevor er verlorengeht |
 | **rebase-refactor** | werkbank | vorhanden | eine Serie KI-generierter Commits Commit für Commit aufräumen |
+| **praesentation** | werkbank | geplant | Pitch-Decks und Vorträge im Slides-Typ: Titel als Aussage, Beleg als Bild, Zahlen nur mit Quelle, kundenfest; Design-System des Projekts ist Eingabe |
 | **(Projekt) rumänien-reiseführer** | — | Projekt | fertiger Reiseführer; nutzt mehrere Skills, **kein** Skill |
 
 ---
