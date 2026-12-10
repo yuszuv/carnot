@@ -66,7 +66,7 @@ def read_csv(path: str) -> list:
 
 
 def read_json(path: str) -> list:
-    with open(path) as f:
+    with open(path, encoding="utf-8") as f:
         data = json.load(f)
     return [(name, value.lower()) for name, value in data.items()]
 
@@ -175,7 +175,7 @@ def main() -> None:
         if skipped:
             notes.append(f"{os.path.basename(path)}: {skipped} CMYK/LAB entries skipped (need an ICC profile)")
 
-    with open(args.tokens) as f:
+    with open(args.tokens, encoding="utf-8") as f:
         T = Tokens(json.load(f))
     prefix = "source.palette." if args.source else "palette."
     rows = []
@@ -196,9 +196,9 @@ def main() -> None:
         nearest = " · ".join(f"{m['name']} {m['hex']} ({m['delta_e']:.3f})" for m in row["matches"])
         lines.append(f"| {row['token']} | {row['hex']} | {row['verdict'] or '—'} | {nearest} |")
     os.makedirs(args.out, exist_ok=True)
-    with open(os.path.join(args.out, "colour-standards.md"), "w") as f:
+    with open(os.path.join(args.out, "colour-standards.md"), "w", encoding="utf-8") as f:
         f.write("\n".join(lines) + "\n")
-    with open(os.path.join(args.out, "colour-standards.json"), "w") as f:
+    with open(os.path.join(args.out, "colour-standards.json"), "w", encoding="utf-8") as f:
         json.dump(rows, f, indent=2, ensure_ascii=False)
     close = sum(1 for row in rows if row["verdict"].startswith("close"))
     candidates = sum(1 for row in rows if row["verdict"].startswith("candidate"))
@@ -206,4 +206,5 @@ def main() -> None:
 
 
 if __name__ == "__main__":
+    sys.stdout.reconfigure(encoding="utf-8")  # a Windows pipe defaults to cp1252, which has no "→"
     main()

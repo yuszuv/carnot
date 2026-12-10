@@ -383,7 +383,7 @@ def main() -> None:
     parser.add_argument("--grid", default="", help="comma list: iso-pens, pt-scale — only if the user wants an outside grid")
     args = parser.parse_args()
 
-    with open(args.tokens) as f:
+    with open(args.tokens, encoding="utf-8") as f:
         data = json.load(f)
     T = Tokens(data)
     for flag in ("ink", "paper"):
@@ -468,9 +468,9 @@ def main() -> None:
     # The source run (stage 3) owns steps.md/steps.json; the design-system run (stage 5) must not overwrite them.
     stem = "steps" if args.source else "steps-design"
     os.makedirs(args.out, exist_ok=True)
-    with open(os.path.join(args.out, stem + ".md"), "w") as f:
+    with open(os.path.join(args.out, stem + ".md"), "w", encoding="utf-8") as f:
         f.write("\n".join(lines))
-    with open(os.path.join(args.out, stem + ".json"), "w") as f:
+    with open(os.path.join(args.out, stem + ".json"), "w", encoding="utf-8") as f:
         systems = {}
         for family, result in families.items():
             systems[family] = {"chosen": result["chosen"], "candidates": result["systems"]}
@@ -481,4 +481,5 @@ def main() -> None:
 
 
 if __name__ == "__main__":
+    sys.stdout.reconfigure(encoding="utf-8")  # a Windows pipe defaults to cp1252, which has no "→"
     main()

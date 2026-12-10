@@ -99,11 +99,12 @@ def main() -> None:
         print(f"{os.path.basename(p):40s} {k['size_px'][0]:>5}×{k['size_px'][1]:<5} "
               f"sharpness {k['sharpness']:7.1f} {k['sharpness_verdict']:8s} cast {k['cast_verdict']:16s} "
               f"glare {k['glare_share']*100:5.2f} %  paper {k['paper_hex']}")
-    with open(os.path.join(args.out, "inventory.json"), "w") as f:
+    with open(os.path.join(args.out, "inventory.json"), "w", encoding="utf-8") as f:
         json.dump({os.path.basename(p): k for p, k in entries}, f, indent=2, ensure_ascii=False)
     contact_sheet(entries, os.path.join(args.out, "contact-sheet.jpg"))
     print("→", os.path.join(args.out, "inventory.json"), "and contact-sheet.jpg")
 
 
 if __name__ == "__main__":
+    sys.stdout.reconfigure(encoding="utf-8")  # a Windows pipe defaults to cp1252, which has no "→"
     main()

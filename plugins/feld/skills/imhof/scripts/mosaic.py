@@ -25,7 +25,7 @@ the mosaic: mean error ≤ 2 px is good, > 4 px means a fold or a bulge between 
 For a Ruby reader: references/reading-python.md explains the numpy idioms used here (arrays, boolean
 masks, `[..., None]`, `@`).
 """
-import argparse, json, os
+import argparse, json, os, sys
 import numpy as np
 import cv2
 from PIL import Image, ImageOps
@@ -185,10 +185,11 @@ def main() -> None:
         cov[winner == i] = pal[i % len(pal)]
     cov = cv2.addWeighted(cov, 0.55, cv2.cvtColor(cv2.cvtColor(b_up, cv2.COLOR_RGB2GRAY), cv2.COLOR_GRAY2RGB), 0.45, 0)
     Image.fromarray(cov).save(os.path.join(args.out, "coverage.png"))
-    with open(os.path.join(args.out, "registration.json"), "w") as fh:
+    with open(os.path.join(args.out, "registration.json"), "w", encoding="utf-8") as fh:
         json.dump(report, fh, indent=2, ensure_ascii=False)
     print(f"→ mosaic.png {W}×{H}, coverage.png, registration.json")
 
 
 if __name__ == "__main__":
+    sys.stdout.reconfigure(encoding="utf-8")  # a Windows pipe defaults to cp1252, which has no "→"
     main()

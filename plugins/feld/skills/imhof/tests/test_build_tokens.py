@@ -19,17 +19,17 @@ def build(data: dict, name: str = "report.md"):
     """Write data to a temp tokens.json, run build_tokens --check, return (exit code, stdout, the file `name`)."""
     with tempfile.TemporaryDirectory() as tmp:
         path = os.path.join(tmp, "tokens.json")
-        with open(path, "w") as f:
+        with open(path, "w", encoding="utf-8") as f:
             json.dump(data, f)
         out = os.path.join(tmp, "build")
-        run = subprocess.run([sys.executable, SCRIPT, path, "--out", out, "--check"], capture_output=True, text=True)
-        with open(os.path.join(out, name)) as f:
+        run = subprocess.run([sys.executable, SCRIPT, path, "--out", out, "--check"], capture_output=True, encoding="utf-8")
+        with open(os.path.join(out, name), encoding="utf-8") as f:
             report = f.read()
         return run.returncode, run.stdout, report
 
 
 def fixture() -> dict:
-    with open(FIXTURE) as f:
+    with open(FIXTURE, encoding="utf-8") as f:
         return json.load(f)
 
 

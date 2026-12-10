@@ -53,7 +53,7 @@ class StepsTest(unittest.TestCase):
         self.assertEqual((r["hairlines"], r["steps"]), (["a", "b"], []))
 
     def test_design_mode_skips_step_tokens(self):
-        with open(FIXTURE) as f:
+        with open(FIXTURE, encoding="utf-8") as f:
             data = json.load(f)
         found = steps.collect(Tokens(data), data, False)
         self.assertFalse([w for w, _v in found["stroke"] if w.startswith("size.")])
@@ -61,17 +61,17 @@ class StepsTest(unittest.TestCase):
 
 class StepsCommandTest(unittest.TestCase):
     def run_steps(self, *args):
-        return subprocess.run([sys.executable, SCRIPT, FIXTURE, *args], capture_output=True, text=True)
+        return subprocess.run([sys.executable, SCRIPT, FIXTURE, *args], capture_output=True, encoding="utf-8")
 
     def test_design_mode_keeps_steps_md(self):
         with tempfile.TemporaryDirectory() as out:
             for name in ("steps.md", "steps.json"):
-                with open(os.path.join(out, name), "w") as f:
+                with open(os.path.join(out, name), "w", encoding="utf-8") as f:
                     f.write("x")
             result = self.run_steps("--out", out)
             self.assertEqual(result.returncode, 0, result.stderr)
             for name in ("steps.md", "steps.json"):
-                with open(os.path.join(out, name)) as f:
+                with open(os.path.join(out, name), encoding="utf-8") as f:
                     self.assertEqual(f.read(), "x")
             self.assertTrue(os.path.exists(os.path.join(out, "steps-design.md")))
             self.assertTrue(os.path.exists(os.path.join(out, "steps-design.json")))
@@ -111,16 +111,16 @@ class StepsCommandTest(unittest.TestCase):
 
     def test_hairline_line_in_the_report(self):
         with tempfile.TemporaryDirectory() as out:
-            with open(FIXTURE) as f:
+            with open(FIXTURE, encoding="utf-8") as f:
                 data = json.load(f)
             data["source"]["line-zero"] = {"$type": "number", "$value": 0,
                                           "$extensions": {"de.sternprodukt": {"unit": "mm", "status": "measured"}}}
             path = os.path.join(out, "t.json")
-            with open(path, "w") as f:
+            with open(path, "w", encoding="utf-8") as f:
                 json.dump(data, f)
-            result = subprocess.run([sys.executable, SCRIPT, path, "--out", out, "--source"], capture_output=True, text=True)
+            result = subprocess.run([sys.executable, SCRIPT, path, "--out", out, "--source"], capture_output=True, encoding="utf-8")
             self.assertEqual(result.returncode, 0, result.stderr)
-            with open(os.path.join(out, "steps.md")) as f:
+            with open(os.path.join(out, "steps.md"), encoding="utf-8") as f:
                 self.assertIn("hairline (0) — kept as QGIS hairline", f.read())
 
 

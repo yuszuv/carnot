@@ -17,7 +17,7 @@ With --scale the frame at that (rounded) scale is reported too: rotation 0 in th
 points' centroid, with its residuals — the frame a map build should use. Landpartie (Dec 2026): the poster's own bar read
 1:506 000, the content was 1:436 000 in a TM at 12° E (rotation 0.04°, residuals ≤ 3.8 mm).
 """
-import argparse, json, math
+import argparse, json, math, sys
 
 import numpy as np
 from pyproj import Transformer
@@ -92,10 +92,11 @@ def main():
         out["frame"] = {"scale": a.scale, "crs": best["crs"], "centre_lonlat": list(Transformer.from_crs(best["crs"], 4326, always_xy=True).transform(mx, my)),
                         "centre_sheet_mm": [round(mu, 2), round(mv, 2)], "residuals_mm": [[round(dx, 2), round(dy, 2)] for dx, dy in res]}
     if a.json:
-        with open(a.json, "w") as f:
+        with open(a.json, "w", encoding="utf-8") as f:
             json.dump(out, f, indent=2, ensure_ascii=False)
         print(f"→ {a.json}")
 
 
 if __name__ == "__main__":
+    sys.stdout.reconfigure(encoding="utf-8")  # a Windows pipe defaults to cp1252, which has no "→"
     main()

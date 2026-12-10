@@ -66,7 +66,7 @@ def render_line(path, width_mm, px_per_mm=12, angle_deg=0, aa=True, fill=None, g
 
 
 def run(*args):
-    return subprocess.run([sys.executable, SCRIPT, *args], capture_output=True, text=True)
+    return subprocess.run([sys.executable, SCRIPT, *args], capture_output=True, encoding="utf-8")
 
 
 def measure_stroke(width_mm, angle_deg=0, aa=True, px_per_mm=12, options=("--darker-than", "0.5"), **look):
@@ -77,7 +77,7 @@ def measure_stroke(width_mm, angle_deg=0, aa=True, px_per_mm=12, options=("--dar
         result = run(image, "stroke", "--px-per-mm", str(px_per_mm), *options, "--json", log)
         if result.returncode != 0:
             raise AssertionError(f"measure.py failed ({result.returncode}): {result.stderr.strip()}")
-        with open(log) as f:
+        with open(log, encoding="utf-8") as f:
             return json.load(f)[-1]
 
 

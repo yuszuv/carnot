@@ -138,9 +138,9 @@ def write(out: str, name: str, content: str, readme: str) -> None:
         return
     os.makedirs(folder, exist_ok=True)
     first, _, rest = content.partition("\n")
-    with open(target, "w") as f:
+    with open(target, "w", encoding="utf-8") as f:
         f.write(first + "\n" + MARK + "\n" + rest)
-    with open(os.path.join(folder, "README.md"), "w") as f:
+    with open(os.path.join(folder, "README.md"), "w", encoding="utf-8") as f:
         f.write(readme.strip() + "\n")
 
 
@@ -437,7 +437,7 @@ def single_page(out: str, listing: dict, title: str) -> str:
     bundle = ""
     bundle_path = os.path.join(out, "components", "bundle.css")
     if os.path.exists(bundle_path):
-        with open(bundle_path) as f:
+        with open(bundle_path, encoding="utf-8") as f:
             bundle = f.read()
     sections = []
     order = ["Cover", "Palette", "Roles", "LineSymbols", "AreaSymbols", "PointSymbols", "TypeRoles", "Legend",
@@ -446,7 +446,7 @@ def single_page(out: str, listing: dict, title: str) -> str:
     names = [os.path.basename(os.path.dirname(p)) for p in found]
     names = [n for n in order if n in names] + [n for n in names if n not in order]
     for name in names:
-        with open(os.path.join(out, "components", name, "preview.html")) as f:
+        with open(os.path.join(out, "components", name, "preview.html"), encoding="utf-8") as f:
             body = re.sub(r"^<!--\s*@dsCard.*?-->\s*", "", f.read())
         for src in re.findall(r'src="([^"]+\.(?:jpg|jpeg|png))"', body):
             image = os.path.normpath(os.path.join(out, "components", name, src))
@@ -484,7 +484,7 @@ def main() -> None:
     if not re.fullmatch(r"[a-z0-9][a-z0-9_.-]{0,63}", args.size_family):
         parser.error("--size-family: lower-case a-z, 0-9, _ . - only")
 
-    with open(args.tokens) as f:
+    with open(args.tokens, encoding="utf-8") as f:
         data = json.load(f)
     T = Tokens(data)
     palette = T.of_type("palette.", "color")
@@ -499,7 +499,7 @@ def main() -> None:
     os.makedirs(args.out, exist_ok=True)
 
     listing = artifact_tokens(T, data, palette, roles, sizes, typography, args.size_family)
-    with open(os.path.join(args.out, "tokens.json"), "w") as f:
+    with open(os.path.join(args.out, "tokens.json"), "w", encoding="utf-8") as f:
         json.dump(listing, f, indent=2, ensure_ascii=False)
 
     write(args.out, "Palette", palette_card(T, palette),
@@ -529,7 +529,7 @@ def main() -> None:
 
     if args.single_page:
         page = single_page(args.out, listing, ext(data).get("name", "Design system"))
-        with open(args.single_page, "w") as f:
+        with open(args.single_page, "w", encoding="utf-8") as f:
             f.write(page)
         print(f"→ {args.single_page} ({len(page) / 1048576:.1f} MiB; a plain artifact allows 16 MiB)")
     for error in dict.fromkeys(T.errors):
@@ -538,4 +538,5 @@ def main() -> None:
 
 
 if __name__ == "__main__":
+    sys.stdout.reconfigure(encoding="utf-8")  # a Windows pipe defaults to cp1252, which has no "→"
     main()

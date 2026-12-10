@@ -42,7 +42,7 @@ def image(paper, area=None, colour=None, noise=0, seed=1):
 
 
 def run(*args):
-    return subprocess.run([sys.executable, SCRIPT, *args], capture_output=True, text=True)
+    return subprocess.run([sys.executable, SCRIPT, *args], capture_output=True, encoding="utf-8")
 
 
 def oklab(rgb):
@@ -209,7 +209,7 @@ class CliTest(unittest.TestCase):
             Image.fromarray(img).save(src)
             result = run(src, "--out", tmp)
             self.assertEqual(result.returncode, 0, result.stderr)
-            with open(os.path.join(tmp, "balance.json")) as fh:
+            with open(os.path.join(tmp, "balance.json"), encoding="utf-8") as fh:
                 factors = np.array(json.load(fh)["channel_factors_linear"], np.float64)
             meas = np.asarray(Image.open(os.path.join(tmp, "measure.png")).convert("RGB"))
         self.assertTrue(np.all(np.isfinite(factors)), factors)

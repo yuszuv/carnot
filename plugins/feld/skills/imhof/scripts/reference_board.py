@@ -30,6 +30,7 @@ import json
 import os
 import shutil
 import subprocess
+import sys
 
 from PIL import Image, ImageDraw, ImageFont
 
@@ -39,10 +40,12 @@ MARK = "#e6007e"     # marker colour: magenta, foreign to almost every map palet
 
 
 def font_candidates():
-    """Where to look for a font, most specific first: $IMHOF_FONT, Pillow's own search, fontconfig."""
+    """Where to look for a font, most specific first: $IMHOF_FONT, Pillow's own search, fontconfig, Windows Arial."""
     if os.environ.get("IMHOF_FONT"):
         yield os.environ["IMHOF_FONT"]
     yield "DejaVuSans.ttf"
+    if os.name == "nt":
+        yield "arial.ttf"  # Pillow looks in %WINDIR%\Fonts; Windows has neither DejaVu nor fc-match
     if shutil.which("fc-match"):
         try:
             found = subprocess.run(["fc-match", "-f", "%{file}", "DejaVuSans"],
@@ -67,7 +70,7 @@ def load_markers(paths: list, with_clusters: bool) -> list:
     """All samples (and optionally cluster examples) from one or more colors.json files."""
     markers = []
     for path in paths:
-        with open(path) as f:
+        with open(path, encoding="utf-8") as f:
             colors = json.load(f)
         origin = os.path.relpath(path)
         for sample in colors.get("samples", []):
@@ -178,10 +181,11 @@ def main() -> None:
     os.makedirs(args.out, exist_ok=True)
     board.save(os.path.join(args.out, "reference-board.jpg"), quality=88)
     index = {"image": os.path.relpath(args.image), "scale": round(scale, 5), "markers": markers}
-    with open(os.path.join(args.out, "reference-board.json"), "w") as f:
+    with open(os.path.join(args.out, "reference-board.json"), "w", encoding="utf-8") as f:
         json.dump(index, f, indent=2, ensure_ascii=False)
     print(f"→ {args.out}/reference-board.jpg ({board.width}×{board.height}, {len(markers)} markers)")
 
 
 if __name__ == "__main__":
+    sys.stdout.reconfigure(encoding="utf-8")  # a Windows pipe defaults to cp1252, which has no "→"
     main()

@@ -360,11 +360,12 @@ def main() -> None:
             "flatten": args.flatten,
             "evidence_note": ("colours from measure.png are 'measured, white-balanced to paper=" + args.paper_target +
                               "'. With 'neutral' and no white reference this is an assumption about the paper.")}
-    with open(os.path.join(args.out, "balance.json"), "w") as fh:
+    with open(os.path.join(args.out, "balance.json"), "w", encoding="utf-8") as fh:
         json.dump(info, fh, indent=2, ensure_ascii=False)
     print(f"paper {info['paper_before_hex']} → {info['paper_after_hex']}  factors {info['channel_factors_linear']}")
     print("→ measure.png, view.png, balance.json" + ("" if args.paper else ", paper-mask.png"))
 
 
 if __name__ == "__main__":
+    sys.stdout.reconfigure(encoding="utf-8")  # a Windows pipe defaults to cp1252, which has no "→"
     main()

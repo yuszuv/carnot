@@ -156,7 +156,7 @@ def main() -> None:
                         "spread": round(float(np.linalg.norm(px.std(axis=0))), 4), "n": int(len(px))})
     res = {"source": os.path.basename(args.image), "evaluated_pixels": int(len(xs)), "clusters": cl,
            "tint_series": tint_series(cl, paper), "samples": samples, "paper_cluster_hex": oklab_to_hex(paper)}
-    with open(os.path.join(args.out, "colors.json"), "w") as f:
+    with open(os.path.join(args.out, "colors.json"), "w", encoding="utf-8") as f:
         json.dump(res, f, indent=2, ensure_ascii=False)
     try:
         font = ImageFont.truetype("DejaVuSans.ttf", 14)
@@ -186,4 +186,5 @@ def main() -> None:
 
 
 if __name__ == "__main__":
+    sys.stdout.reconfigure(encoding="utf-8")  # a Windows pipe defaults to cp1252, which has no "→"
     main()

@@ -24,7 +24,7 @@ Output: <name>.png (lossless) + <name>.json (corners, homography, px_per_mm, siz
 For a Ruby reader: references/reading-python.md explains the numpy idioms used here (arrays, boolean
 masks, `[..., None]`, `@`).
 """
-import argparse, json, os
+import argparse, json, os, sys
 import numpy as np
 import cv2
 from PIL import Image, ImageOps
@@ -166,10 +166,11 @@ def main() -> None:
             "px_per_mm": round(ppmm, 3) if ppmm else None,
             "source_px_per_mm": round(source_ppmm, 3) if source_ppmm else None,
             "note": None if wmm else "no --mm: no scale reference; determine px_per_mm later with measure.py scale"}
-    with open(os.path.join(args.out, f"{name}.json"), "w") as f:
+    with open(os.path.join(args.out, f"{name}.json"), "w", encoding="utf-8") as f:
         json.dump(meta, f, indent=2, ensure_ascii=False)
     print(f"→ {name}.png  {W}×{H} px" + (f", {ppmm:.2f} px/mm (source allows {source_ppmm:.2f})" if ppmm else ""))
 
 
 if __name__ == "__main__":
+    sys.stdout.reconfigure(encoding="utf-8")  # a Windows pipe defaults to cp1252, which has no "→"
     main()

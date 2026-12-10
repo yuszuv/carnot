@@ -68,7 +68,7 @@ class CliTest(unittest.TestCase):
             Image.fromarray(np.full((200, 300, 3), 255, np.uint8)).save(src)
             r = subprocess.run([sys.executable, SCRIPT, src, "--out", os.path.join(tmp, "out"),
                                 "--corners", "10,10 290,10 290,190 10,190", "--px-per-mm", "8"],
-                               capture_output=True, text=True)
+                               capture_output=True, encoding="utf-8")
         self.assertEqual(r.returncode, 2)
         self.assertIn("--mm", r.stderr)
 
@@ -78,7 +78,7 @@ class CliTest(unittest.TestCase):
             Image.fromarray(np.full((200, 300, 3), 255, np.uint8)).save(src)
             return subprocess.run([sys.executable, SCRIPT, src, "--out", os.path.join(tmp, "out"),
                                    "--corners", "10,10 290,10 290,190 10,190", *extra],
-                                  capture_output=True, text=True)
+                                  capture_output=True, encoding="utf-8")
 
     def test_zero_px_per_mm_is_usage_error(self):
         r = self.run_cli("--mm", "297x210", "--px-per-mm", "0")

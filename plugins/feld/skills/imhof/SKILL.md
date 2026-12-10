@@ -234,6 +234,9 @@ which assumed, and what to photograph or measure next to turn assumptions into m
   QGIS and the photos are at hand. Python: if `make -C <skill> deps` (or `deps-images` for the photo stages) fails, run `make -C <skill> venv`
   and use the interpreter it prints (a virtualenv under the cache directory, not in the skill folder). Questions via AskUserQuestion; visual variants for the
   tailoring via `/design` or a comparison page with a "Copy as prompt" button; artifacts as in stage 6.
+- **Windows:** `python` or `py` instead of `python3`, and no `make`: `python -m venv <dir>`, then
+  `<dir>\Scripts\python -m pip install -r requirements.txt`, tests with `python -m unittest discover -s tests`.
+  The scripts read and write UTF-8 themselves; the reference board falls back to Arial.
 - **Claude app** (claude.ai, desktop): the Design System and Design types, the reference board in the
   artifact; the skill is uploaded as a package (`make package`).
 - **Headless** (`claude -p`, e.g. `bench/bench.sh`): no questions and no artifacts — only benchmark

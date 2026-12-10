@@ -43,7 +43,7 @@ def border_is_filled(path: str) -> bool:
 
 
 def run(*command: str) -> str:
-    result = subprocess.run([sys.executable, *command], capture_output=True, text=True)
+    result = subprocess.run([sys.executable, *command], capture_output=True, encoding="utf-8")
     if result.returncode != 0:
         sys.exit(f"✗ {os.path.basename(command[0])} failed:\n{result.stderr[-2000:]}")
     return result.stdout
@@ -65,9 +65,9 @@ def main() -> None:
     run(s("enhance.py"), w("03-mosaic/mosaic.png"), "--out", w("04-prepared"), "--flatten")
     run(s("colors.py"), w("04-prepared/measure.png"), "--out", w("05-colors"), "--k", "8")
 
-    with open(w("03-mosaic/registration.json")) as f:
+    with open(w("03-mosaic/registration.json"), encoding="utf-8") as f:
         registration = json.load(f)
-    with open(w("05-colors/colors.json")) as f:
+    with open(w("05-colors/colors.json"), encoding="utf-8") as f:
         clusters = json.load(f)["clusters"]
     failures = 0
     for name, image in registration["images"].items():
@@ -89,4 +89,5 @@ def main() -> None:
 
 
 if __name__ == "__main__":
+    sys.stdout.reconfigure(encoding="utf-8")  # a Windows pipe defaults to cp1252, which has no "✓"
     main()

@@ -409,7 +409,7 @@ def qgis_xml(T: Tokens, symbols: list, prefix: str) -> str:
 # ---------------------------------------------------------------- outputs
 
 def write(directory: str, name: str, text: str) -> None:
-    with open(os.path.join(directory, name), "w") as f:
+    with open(os.path.join(directory, name), "w", encoding="utf-8") as f:
         f.write(text)
 
 
@@ -504,7 +504,7 @@ def main() -> None:
     parser.add_argument("--check", action="store_true")
     args = parser.parse_args()
 
-    with open(args.tokens) as f:
+    with open(args.tokens, encoding="utf-8") as f:
         data = json.load(f)
     T = Tokens(data)
     meta = ext(data)
@@ -587,4 +587,5 @@ def main() -> None:
 
 
 if __name__ == "__main__":
+    sys.stdout.reconfigure(encoding="utf-8")  # a Windows pipe defaults to cp1252, which has no "→"
     main()

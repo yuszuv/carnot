@@ -40,18 +40,18 @@ class GuardTest(unittest.TestCase):
             folder = os.path.join(out, "components", "AreaSymbols")
             os.makedirs(folder)
             mine = '<!-- @dsCard group="Map" height=700 -->\n<style>.sk{}</style>\n<div class="sk">hand-made</div>\n'
-            with open(os.path.join(folder, "preview.html"), "w") as f:
+            with open(os.path.join(folder, "preview.html"), "w", encoding="utf-8") as f:
                 f.write(mine)
             with redirect_stdout(io.StringIO()) as log:
                 build_specimens.write(out, "AreaSymbols", CARD, "x")
             self.assertIn("kept", log.getvalue())
-            with open(os.path.join(folder, "preview.html")) as f:
+            with open(os.path.join(folder, "preview.html"), encoding="utf-8") as f:
                 self.assertEqual(f.read(), mine)
             old = '<!-- @dsCard group="Map" height=1 -->\n<div class="sp">\nold generated\n'
-            with open(os.path.join(folder, "preview.html"), "w") as f:
+            with open(os.path.join(folder, "preview.html"), "w", encoding="utf-8") as f:
                 f.write(old)
             build_specimens.write(out, "AreaSymbols", CARD, "x")
-            with open(os.path.join(folder, "preview.html")) as f:
+            with open(os.path.join(folder, "preview.html"), encoding="utf-8") as f:
                 text = f.read()
             self.assertIn("new", text)
             self.assertIn(build_specimens.MARK, text.splitlines()[1])
@@ -60,14 +60,14 @@ class GuardTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as out:
             folder = os.path.join(out, "components", "AreaSymbols")
             os.makedirs(folder)
-            with open(os.path.join(folder, "preview.html"), "w") as f:
+            with open(os.path.join(folder, "preview.html"), "w", encoding="utf-8") as f:
                 f.write('<!-- @dsCard group="Map" -->\n<div class="sk">hand-made</div>\n')
             build_specimens.FORCE = True
             try:
                 build_specimens.write(out, "AreaSymbols", CARD, "x")
             finally:
                 build_specimens.FORCE = False
-            with open(os.path.join(folder, "preview.html")) as f:
+            with open(os.path.join(folder, "preview.html"), encoding="utf-8") as f:
                 self.assertIn("new", f.read())
 
 

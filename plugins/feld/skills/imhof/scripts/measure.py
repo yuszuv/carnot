@@ -275,7 +275,7 @@ def main() -> None:
         os.makedirs(os.path.dirname(os.path.abspath(args.json)), exist_ok=True)
         log = []
         if os.path.exists(args.json):
-            with open(args.json) as f:
+            with open(args.json, encoding="utf-8") as f:
                 log = json.load(f)
         used = {}
         for key, value in vars(args).items():        # the call's options, for the log
@@ -284,9 +284,10 @@ def main() -> None:
         entry = dict(res)
         entry["args"] = used
         log.append(entry)
-        with open(args.json, "w") as f:
+        with open(args.json, "w", encoding="utf-8") as f:
             json.dump(log, f, indent=2, ensure_ascii=False)
 
 
 if __name__ == "__main__":
+    sys.stdout.reconfigure(encoding="utf-8")  # a Windows pipe defaults to cp1252, which has no "→"
     main()
