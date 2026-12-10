@@ -7,6 +7,13 @@ Format nach [Keep a Changelog](https://keepachangelog.com/de/1.1.0/), Versionen 
 Faustregel: Jede Änderung, die bei Nutzern ankommen soll, hebt die Version in
 `plugins/feld/.claude-plugin/plugin.json` und bekommt hier einen Eintrag.
 
+## [0.7.1] - 2026-12-10
+
+### Fixed
+- `imhof` läuft unter Windows: Die Skripte lesen und schreiben UTF-8 und geben UTF-8 aus, statt mit
+  `UnicodeEncodeError` abzubrechen, wo Python nicht in UTF-8 arbeitet (Windows vor Python 3.15).
+  Das Reference Board nimmt unter Windows Arial. `SKILL.md` nennt die Befehle ohne `make` und `python3`.
+
 ## [0.7.0] - 2026-12-07
 
 ### Added

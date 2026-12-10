@@ -1,7 +1,7 @@
 {
   "name": "feld",
   "description": "Skills for geodata, maps, statistics, agriculture and botany: sourcing open geodata and official statistics for QGIS and QField, distilling map styles, choosing images, gathering farm profiles and using them for fertilisation and malting barley advice, the Brandenburg subsidy application, field surveys and soil sample pipelines, and writing well-sourced texts on wild plants, arable farming and industrial hemp.",
-  "version": "0.7.0",
+  "version": "0.7.1",
   "author": {
     "name": "Jan"
   },
