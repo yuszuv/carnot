@@ -28,6 +28,30 @@ make package     # dist/imhof.skill for the Claude app
 make version     # the stamp a run gets: `version` in ../../.claude-plugin/plugin.json, else `unversioned`
 ```
 
+### Windows 11
+
+Windows has no `make` and calls Python `python` or `py`, not `python3`. Steps:
+
+1. Install Claude Code for Windows as Anthropic's setup guide describes, and Python 3.12 or newer from
+   python.org.
+2. In Claude Code: `/plugin marketplace add yuszuv/carnot`, then `/plugin install feld@carnot`.
+3. In PowerShell, a virtualenv with the packages:
+
+   ```powershell
+   $versions = Get-ChildItem "$env:USERPROFILE\.claude\plugins\cache\carnot\feld" | Sort-Object { [version]$_.Name }
+   $skill = Join-Path $versions[-1].FullName "skills\imhof"
+   python -m venv "$env:LOCALAPPDATA\imhof\venv"
+   & "$env:LOCALAPPDATA\imhof\venv\Scripts\python" -m pip install -r "$skill\requirements.txt"
+   ```
+
+   Vector styles and data-first sources need only numpy and Pillow; the rest is for photos and scans.
+4. Check it: `cd $skill`, then `& "$env:LOCALAPPDATA\imhof\venv\Scripts\python" -m unittest discover -s tests`.
+5. Tell Claude in the first run where the virtualenv is (`%LOCALAPPDATA%\imhof\venv`).
+
+The scripts read, write and print UTF-8 themselves (since feld 0.7.1), so no `PYTHONUTF8` setting is
+needed. This was checked on Linux under an ASCII locale, which is stricter than Windows' cp1252, but has
+not yet run on a Windows machine; reports welcome.
+
 ## Use it
 
 In Claude Code (main place) or the Claude app, just talk:

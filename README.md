@@ -51,6 +51,7 @@ to each other's references; copy all four folders if you want those links to wor
 
 Vector styles and data-first sources need none of the photo packages. The skill's own
 `requirements.txt` and `make venv` set up a virtualenv; on Arch Linux the distribution packages work too.
+On Windows 11, see [the imhof README](plugins/feld/skills/imhof/README.md#windows-11).
 
 ## Develop
 
