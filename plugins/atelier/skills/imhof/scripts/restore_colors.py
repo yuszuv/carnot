@@ -35,7 +35,11 @@ source.palette.* is never touched.
 
 The residual per reference is ΔE_OK between the restored measured value and its target. Above 0.05 the
 reference is an outlier and is named with its residual (a wrongly assigned reference is not averaged away
-silently). The tailoring recommends "restored" when the median residual is ≤ 0.03 and the maximum ≤ 0.06.
+silently); outliers are listed largest first, as the largest is the most likely wrongly assigned one. A factor
+estimate outside 0…1 (beyond a 0.02 tolerance) is clamped and recorded under "bounded" with its raw value.
+
+A target_cmyk with C, M and Y all above 0 is compared in naive (GCR) space: the conversion moves the grey share
+of such a coverage into K (K = 1 − max), so the fit sees the K the naive conversion gives, not the K as printed. The tailoring recommends "restored" when the median residual is ≤ 0.03 and the maximum ≤ 0.06.
 
 For a Ruby reader: `x[..., 0]` is the first channel of an array of any shape (like `map(&:first)` over the last
 axis); `np.where(mask, a, b)` picks per element; `np.clip(x, 0, 1)` is `x.clamp(0, 1)` for a whole array.
@@ -58,6 +62,7 @@ from build_tokens import Tokens  # noqa: E402
 INKS = ("c", "m", "y", "k")
 USED = 0.1                  # an ink counts as constrained by a reference where its printed coverage exceeds this
 CLIP_TOLERANCE = 0.02       # coverage up to this far beyond 1 is rounding noise (8-bit photo), not a clip
+BOUND_TOLERANCE = 0.02      # a factor estimate this far outside 0…1 is noise, not a bound that was hit
 OUTLIER = 0.05              # ΔE_OK above which a reference is named an outlier
 MEDIAN_OK, MAX_OK = 0.03, 0.06
 METHOD = "ink fade model per process ink (naive CMYK, no ICC profile), least squares from in-image references"
@@ -103,22 +108,26 @@ def fit(measured: list, target: list, paper_measured: str, paper_target: str = "
 
     measured: hex colours seen in the image. target: per reference a hex (converted naively to CMYK) or a CMYK
     tuple (the coverage as printed). Both are divided by their paper first. An ink without a reference gets
-    f = 1 and is listed under "unconstrained".
+    f = 1 and is listed under "unconstrained". An estimate outside 0…1 is clamped; if it is beyond the tolerance
+    the ink is listed under "bounded" with its raw estimate, as {"ink", "estimate"}.
     """
     paper_m, paper_t = hex_to_rgb(paper_measured), hex_to_rgb(paper_target)
     m = np.array([rgb_to_cmyk(_unpapered(hex_to_rgb(h), paper_m)) for h in measured]).reshape(-1, 4)
     t = np.array([np.asarray(x, dtype=np.float64) if not isinstance(x, str)
                   else rgb_to_cmyk(_unpapered(hex_to_rgb(x), paper_t)) for x in target]).reshape(-1, 4)
-    factors, unconstrained = {}, []
+    factors, unconstrained, bounded = {}, [], []
     for i, ink in enumerate(INKS):
         used = t[:, i] > USED
         if used.any():
-            factors[ink] = float(np.clip((m[used, i] * t[used, i]).sum() / (t[used, i] ** 2).sum(), 0, 1))
+            raw = float((m[used, i] * t[used, i]).sum() / (t[used, i] ** 2).sum())
+            factors[ink] = float(np.clip(raw, 0, 1))
+            if not -BOUND_TOLERANCE <= raw <= 1 + BOUND_TOLERANCE:
+                bounded.append({"ink": ink, "estimate": round(raw, 3)})
         else:
             factors[ink] = 1.0
             unconstrained.append(ink)
     return {"factors": factors, "paper": [normalise_hex(paper_measured), normalise_hex(paper_target)],
-            "unconstrained": unconstrained}
+            "unconstrained": unconstrained, "bounded": bounded}
 
 
 def restore_array(rgb, model: dict):
@@ -158,7 +167,7 @@ def parse_cmyk(text: str, name: str) -> tuple:
 
 def disk_median(img: np.ndarray, x: float, y: float, r: float) -> str:
     h, w = img.shape[:2]
-    yy, xx = np.mgrid[0:h, 0:w]
+    yy, xx = np.ogrid[0:h, 0:w]      # a column and a row of numbers, broadcast against each other
     inside = (xx - x) ** 2 + (yy - y) ** 2 <= r * r
     if not inside.any():
         raise SystemExit(f"measuring disk x={x} y={y} r={r} lies outside the {w}×{h} image")
@@ -234,6 +243,7 @@ def build_group(tones: dict, model: dict, residuals: list, outliers: list, paper
         "references": names,
         "factors": {ink: round(f, 3) for ink, f in model["factors"].items()},
         "unconstrained": model["unconstrained"],
+        "bounded": model["bounded"],
         "paper": paper_info,
         "residual_dE_ok": {"median": round(statistics.median(residuals), 4) if residuals else None,
                            "max": round(max(residuals), 4) if residuals else None},
@@ -258,12 +268,14 @@ def report_text(model: dict, rows: list, outliers: list, paper_info: dict, tones
              "restored, not measured: the values below are estimates; `source.palette.*` is unchanged.", "",
              "## Fade factors", "", "| ink | factor | |", "|---|---|---|"]
     for ink in INKS:
-        note = "no reference, left at 1" if ink in model["unconstrained"] else ""
+        bound = next((b for b in model["bounded"] if b["ink"] == ink), None)
+        note = ("no reference, left at 1" if ink in model["unconstrained"]
+                else f"bounded: raw estimate {bound['estimate']:.3f}, clamped to 0…1" if bound else "")
         lines.append(f"| {ink.upper()} | {model['factors'][ink]:.3f} | {note} |")
     assumed = " (assumed: no target given)" if paper_info["target_assumed"] else ""
     lines += ["", f"Paper: measured {paper_info['measured']}, target {paper_info['target']}{assumed}", ""]
-    lines += ["## References", "", "| reference | measured | target | restored | ΔE_OK | |", "|---|---|---|---|---|---|"]
-    for r in rows:
+    lines += ["## References", "", "_largest residual first_", "", "| reference | measured | target | restored | ΔE_OK | |", "|---|---|---|---|---|---|"]
+    for r in sorted(rows, key=lambda r: -r["residual"]):     # largest residual first
         mark = "outlier" if r["residual"] > OUTLIER else ""
         lines.append(f"| {r['name']} | {r['measured']} | {r['target_text']} | {r['restored']} | {r['residual']:.3f} | {mark} |")
     if residuals:
@@ -272,6 +284,7 @@ def report_text(model: dict, rows: list, outliers: list, paper_info: dict, tones
                       + ("recommended" if recommend_restored(residuals) else "not recommended")]
     lines += ["", "## Outliers", ""]
     if outliers:
+        lines += ["_largest residual first: the most likely wrongly assigned reference_", ""]
         lines += [f"- {o['name']}: ΔE_OK {o['residual_dE_ok']:.3f} (above {OUTLIER}); check that its target is the right one" for o in outliers]
     else:
         lines.append(f"none (every residual ≤ {OUTLIER})")
@@ -328,6 +341,7 @@ def main() -> None:
                       "residual": residual})
         if residual > OUTLIER:
             outliers.append({"name": r["name"], "residual_dE_ok": round(residual, 4)})
+    outliers.sort(key=lambda o: -o["residual_dE_ok"])
     status, method = ("derived", METHOD) if refs else ("assumed", METHOD_PAPER_ONLY)
 
     with open(args.tokens, encoding="utf-8") as f:

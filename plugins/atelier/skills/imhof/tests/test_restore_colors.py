@@ -25,7 +25,7 @@ FIXTURE = os.path.join(HERE, "fixtures", "tailored.json")
 sys.path.insert(0, os.path.join(HERE, "..", "scripts"))
 
 from colorspace import hex_to_rgb, rgb_to_hex, srgb_to_oklab, delta_e_ok  # noqa: E402
-from restore_colors import fade, fit, restore, recommend_restored  # noqa: E402
+from restore_colors import cmyk_to_rgb, fade, fit, restore, recommend_restored  # noqa: E402
 
 FACTORS = {"c": 0.85, "m": 0.6, "y": 0.4, "k": 0.95}
 PAPER = "#f2e8cf"
@@ -116,10 +116,19 @@ class ModelTest(unittest.TestCase):
         self.assertIn("c", model["unconstrained"])
         self.assertEqual(model["factors"]["c"], 1.0)
 
+    def test_factor_beyond_the_bounds_is_recorded(self):
+        # the reference is more saturated than its target ever was: the estimate exceeds 1, the factor is clamped
+        measured = [rgb_to_hex(cmyk_to_rgb(np.array((0.8, 0, 0, 0))) * hex_to_rgb(PAPER)),
+                    rgb_to_hex(cmyk_to_rgb(np.array((0, 0.5, 0, 0))) * hex_to_rgb(PAPER))]
+        model = fit(measured, [(0.5, 0, 0, 0), (0, 0.5, 0, 0)], paper_measured=PAPER)
+        self.assertEqual(model["factors"]["c"], 1.0)
+        self.assertEqual([b["ink"] for b in model["bounded"]], ["c"])
+        self.assertAlmostEqual(model["bounded"][0]["estimate"], 1.6, delta=0.05)
+        self.assertEqual(fit([faded(t) for t in TARGETS], TARGETS, paper_measured=PAPER)["bounded"], [])
+
     def test_cmyk_target_wins_over_hex(self):
         # M100 Y100 printed; the stated hex is a different red than the print can reach
         cmyk_targets = [(1, 0.35, 0, 0.36), (0, 1, 1, 0), (0, 0.2, 1, 0), (1, 0, 1, 0.1), (0, 0, 0, 1)]
-        from restore_colors import cmyk_to_rgb
         measured = [rgb_to_hex(fade(cmyk_to_rgb(np.array(t)), FACTORS, PAPER)) for t in cmyk_targets]
         model = fit(measured, cmyk_targets, paper_measured=PAPER)
         for ink, f in FACTORS.items():
@@ -178,6 +187,19 @@ class CliTest(unittest.TestCase):
             del data["restored"]
             self.assertEqual(after, data)
 
+    def test_bounded_ink_reaches_evidence_and_report(self):
+        rows = [{"name": "paper", "measured_hex": PAPER},
+                {"name": "Zyan", "target_cmyk": "0.5 0 0 0", "measured_hex": rgb_to_hex(
+                    cmyk_to_rgb(np.array((0.8, 0, 0, 0))) * hex_to_rgb(PAPER))}]
+        with tempfile.TemporaryDirectory() as tmp:
+            result, out, _ = run_cli(tmp, rows, self.PALETTE)
+            self.assertEqual(result.returncode, 0, result.stderr)
+            evidence = read_json(os.path.join(out, "restored.json"))["restored"]["palette"]["water"][
+                "$extensions"]["de.sternprodukt"]["evidence"]
+            self.assertEqual([b["ink"] for b in evidence["bounded"]], ["c"])
+            with open(os.path.join(out, "restore-report.md"), encoding="utf-8") as f:
+                self.assertIn("bounded: raw estimate", f.read())
+
     def test_good_references_recommend_restored(self):
         with tempfile.TemporaryDirectory() as tmp:
             result, out, _ = run_cli(tmp, reference_rows(), self.PALETTE)
@@ -199,11 +221,15 @@ class CliTest(unittest.TestCase):
             named = {o["name"]: o["residual_dE_ok"] for o in evidence["outliers"]}
             self.assertIn("Flaggenblau", named)
             self.assertGreater(named["Flaggenblau"], 0.05)
+            self.assertEqual(evidence["outliers"][0]["name"], "Flaggenblau")     # largest residual first
+            residuals = [o["residual_dE_ok"] for o in evidence["outliers"]]
+            self.assertEqual(residuals, sorted(residuals, reverse=True))
             self.assertFalse(evidence["recommend_restored"])
             with open(os.path.join(out, "restore-report.md"), encoding="utf-8") as f:
                 report = f.read()
             outlier_section = report.split("## Outliers")[1]
-            self.assertIn("Flaggenblau", outlier_section)
+            self.assertIn("Flaggenblau", outlier_section.split("\n- ")[1])      # listed first
+            self.assertIn("most likely wrongly assigned", outlier_section)
 
     def test_paper_only_is_assumed(self):
         with tempfile.TemporaryDirectory() as tmp:
