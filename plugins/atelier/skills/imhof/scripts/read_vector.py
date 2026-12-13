@@ -24,7 +24,10 @@ SVG: colours come from attributes, from `style="..."` and from simple class rule
 they inherit over `<g>`. A stroke width or font size is multiplied by the uniform scale of the transforms of the
 element and its ancestors (sqrt(|det|)); a non-uniform scale gives a note. The physical size comes from
 `width`/`height` in mm, cm, in or pt against the `viewBox`, otherwise from --sheet-mm, otherwise the file has
-`units: "user"`, widths stay in `width_user` and a note asks for --sheet-mm (no millimetres are invented).
+`units: "user"`, widths stay in `width_user` and a note asks for --sheet-mm (no millimetres are invented). Without a viewBox a width in mm is
+a defined size (one user unit = one CSS pixel). Lengths with units (stroke-width:0.35mm) are CSS lengths: 1 mm =
+96/25.4 user units, as for font sizes. References count every element of a tag in the whole document, also
+those inside <defs>.
 Gradients and patterns (`url(...)` paints) are skipped with a note.
 
 PDF (pdfplumber, page --page, default 1): fills, strokes and characters give the colour as a number (grey), a
@@ -33,15 +36,18 @@ PDF (pdfplumber, page --page, default 1): fills, strokes and characters give the
 Spot colours: pdfplumber gives only the tint (0.5), not the name of the separation. The script reads the
 Separation and DeviceN colour spaces from the page resources and lists them under "spot_colours" with the
 alternate at full tint (only when the tint transform is a plain exponential function with C1 and the alternate
-is DeviceCMYK, else null with a note). A one-component colour on a page with exactly one separation gets
-"spot": "<name>" and "tint": 0.5; with several separations "spot" is null and a note says so; on a page without
-separations it is a grey. For rectangles and lines the colour space is not exposed, so a plain grey on a page
-with separations is read as a tint too (a note says so); characters know their colour space and are exact.
+is DeviceCMYK, else null with a note; the hex of a partial tint follows C0 and N). A one-component colour on
+a page with exactly one separation gets "spot": "<name>" and "tint": 0.5; with several separations "spot" is null and a note says so; on a page without
+separations it is a grey. pdfminer knows the colour space of a path only while it paints it, so the script
+copies it onto the objects during that one page (a patch of pdfminer's paint_path, undone afterwards); a
+DeviceGray line beside a separation stays grey. Without that, a note says one-component colours are read as tints.
+A /All or /None separation is listed but never taken for "the one separation". A broken or encrypted PDF exits 2.
 
 For a Ruby reader: `dict.setdefault(key, {...})` is `hash[key] ||= {...}`; `sorted(..., key=...)` is `sort_by`;
 `f"{x:.2f}"` is `format("%.2f", x)`; a tuple used as a dict key is an array used as a hash key.
 """
 import argparse
+import contextlib
 import json
 import math
 import os
@@ -53,6 +59,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from colorspace import normalise_hex  # noqa: E402
 
 PT_PER_MM = 72 / 25.4
+PX_MM = 25.4 / 96                    # one CSS pixel, the SVG user unit when the file has no viewBox
 MAX_EXAMPLES = 5
 PHYSICAL_UNITS_MM = {"mm": 1.0, "cm": 10.0, "in": 25.4, "pt": 25.4 / 72}
 CSS_PX_PER_UNIT = {"px": 1.0, "pt": 96 / 72, "mm": 96 / 25.4, "cm": 96 / 2.54, "in": 96.0, "pc": 16.0}
@@ -66,6 +73,12 @@ SKIPPED_CONTAINERS = {"defs", "clipPath", "mask", "pattern", "marker", "symbol",
 SHAPES = {"rect", "circle", "ellipse", "path", "polygon", "polyline", "line"}
 TEXTS = {"text", "tspan", "textPath"}
 INHERITED = ("fill", "stroke", "stroke-width", "font-family", "font-size")
+
+
+def fail(message: str):
+    """One line on stderr, exit 2 (as for a missing pdfplumber)."""
+    print(f"read_vector.py: {message}", file=sys.stderr)
+    sys.exit(2)
 
 
 class Collector:
@@ -207,34 +220,52 @@ def parse_paint(value: str, collector):
 
 
 def svg_scale(root, sheet_mm, collector) -> dict:
-    """Sheet size and mm per user unit: from width/height with a physical unit, else --sheet-mm, else unknown."""
+    """Sheet size and mm per user unit: from width/height with a physical unit, else --sheet-mm, else unknown.
+
+    With a viewBox the width (and the height, or the viewBox aspect) in mm, cm, in or pt gives the scale. Without
+    a viewBox the user unit is one CSS pixel (25.4/96 mm), so a width in mm is a defined size. A width in px or
+    without unit is no physical size: CSS pixels are not paper.
+    """
     view_box = [float(x) for x in re.findall(r"[-+]?\d*\.?\d+(?:[eE][-+]?\d+)?", root.get("viewBox", ""))]
     width, height = parse_length(root.get("width")), parse_length(root.get("height"))
-    if len(view_box) == 4:
-        width_user, height_user = view_box[2], view_box[3]
-    elif width and height and width[1] in ("", "px"):
-        width_user, height_user = width[0], height[0]
-    else:
-        width_user = height_user = None
-    info = {"width_user": width_user, "height_user": height_user, "units": "user", "mm_per_unit": None,
+
+    def millimetres(length):
+        return length[0] * PHYSICAL_UNITS_MM[length[1]] if length and length[1] in PHYSICAL_UNITS_MM else None
+
+    w_mm, h_mm = millimetres(width), millimetres(height)
+    info = {"width_user": None, "height_user": None, "units": "user", "mm_per_unit": None,
             "width_mm": None, "height_mm": None}
-    if not width_user:
-        collector.note("no viewBox and no pixel size: the user units are unknown; give --sheet-mm WxH")
-        return info
-    if width and height and width[1] in PHYSICAL_UNITS_MM:
-        w_mm = width[0] * PHYSICAL_UNITS_MM[width[1]]
-        h_mm = height[0] * PHYSICAL_UNITS_MM[height[1]] if height[1] in PHYSICAL_UNITS_MM else None
+    if len(view_box) == 4 and view_box[2] > 0 and view_box[3] > 0:
+        info.update(width_user=view_box[2], height_user=view_box[3])
+        if w_mm is None and h_mm is not None:
+            w_mm = h_mm * view_box[2] / view_box[3]
+        elif h_mm is None and w_mm is not None:
+            h_mm = w_mm * view_box[3] / view_box[2]
+        elif w_mm is not None and abs(h_mm / view_box[3] - w_mm / view_box[2]) > 0.01 * w_mm / view_box[2]:
+            collector.note("width and height give different scales (preserveAspectRatio?): the width is used")
+        if w_mm is not None:
+            if sheet_mm:
+                collector.note("--sheet-mm ignored: the file has a physical size")
+            info.update(units="mm", mm_per_unit=w_mm / view_box[2], width_mm=w_mm, height_mm=h_mm)
+        elif sheet_mm:
+            info.update(units="mm", mm_per_unit=sheet_mm[0] / view_box[2], width_mm=sheet_mm[0],
+                        height_mm=sheet_mm[1])
+            if abs(sheet_mm[1] / view_box[3] - sheet_mm[0] / view_box[2]) > 0.01 * sheet_mm[0] / view_box[2]:
+                collector.note("--sheet-mm has a different aspect ratio than the viewBox: the width is used")
+        else:
+            collector.note("no physical size: give --sheet-mm WxH (widths are reported in user units)")
+    elif w_mm is not None:                       # no viewBox: one user unit is one CSS pixel
+        info.update(units="mm", mm_per_unit=PX_MM, width_user=w_mm / PX_MM, width_mm=w_mm,
+                    height_user=h_mm / PX_MM if h_mm is not None else None, height_mm=h_mm)
         if sheet_mm:
             collector.note("--sheet-mm ignored: the file has a physical size")
-        info.update(units="mm", mm_per_unit=w_mm / width_user, width_mm=w_mm, height_mm=h_mm)
-        if h_mm is not None and abs(h_mm / height_user - w_mm / width_user) > 0.01 * w_mm / width_user:
-            collector.note("width and height give different scales (preserveAspectRatio?): the width is used")
-    elif sheet_mm:
-        info.update(units="mm", mm_per_unit=sheet_mm[0] / width_user, width_mm=sheet_mm[0], height_mm=sheet_mm[1])
-        if abs(sheet_mm[1] / height_user - sheet_mm[0] / width_user) > 0.01 * sheet_mm[0] / width_user:
-            collector.note("--sheet-mm has a different aspect ratio than the viewBox: the width is used")
+    elif width and height and width[1] in ("", "px"):
+        info.update(width_user=width[0], height_user=height[0])
+        collector.note("no physical size: give --sheet-mm WxH (widths are reported in user units)"
+                       if not sheet_mm else "--sheet-mm ignored: no viewBox to relate it to; user units stay")
     else:
-        collector.note("no physical size: give --sheet-mm WxH (widths are reported in user units)")
+        collector.note("no viewBox and no size: the user units are unknown, widths stay in user units"
+                       + ("; --sheet-mm ignored" if sheet_mm else ""))
     return info
 
 
@@ -243,7 +274,12 @@ def read_svg(path: str, sheet_mm, collector: Collector) -> dict:
     info = svg_scale(root, sheet_mm, collector)
     mm_per_unit = info["mm_per_unit"]
     rules = parse_class_rules(root, collector)
+    refs: dict = {}                         # numbered over the whole document, before anything is skipped
     counters: dict[str, int] = {}
+    for el in root.iter():
+        tag = local(el.tag)
+        counters[tag] = counters.get(tag, 0) + 1
+        refs[el] = el.get("id") or f"{tag}#{counters[tag]}"
 
     def style_of(el, inherited: dict) -> tuple[dict, bool]:
         """The element's computed style, and whether it is display:none."""
@@ -262,8 +298,7 @@ def read_svg(path: str, sheet_mm, collector: Collector) -> dict:
             return
         matrix = multiply(matrix, parse_transform(el.get("transform")))
         scale, non_uniform = uniform_scale(matrix)
-        counters[tag] = counters.get(tag, 0) + 1
-        ref = el.get("id") or f"{tag}#{counters[tag]}"
+        ref = refs[el]
         if tag in SHAPES:
             shape(style, scale, non_uniform, tag, ref)
         elif tag in TEXTS and (el.text or "").strip():
@@ -277,10 +312,12 @@ def read_svg(path: str, sheet_mm, collector: Collector) -> dict:
             collector.add("fills", (fill,), {"hex": fill, "cmyk": None}, ref)
         stroke = parse_paint(style.get("stroke", "none"), collector)
         width = parse_length(style.get("stroke-width", "1"))
-        if stroke and width:
+        if stroke and not (width and width[1] in ("", *CSS_PX_PER_UNIT)):
+            collector.note(f"stroke width not read: {style.get('stroke-width')!r} (only plain lengths)")
+        elif stroke:
             if non_uniform:
                 collector.note("non-uniform scale in a transform: stroke widths use sqrt(|det|)")
-            user = width[0] * scale
+            user = width[0] * CSS_PX_PER_UNIT.get(width[1], 1.0) * scale     # as for font sizes: CSS units are px
             if user > 0:
                 if mm_per_unit is not None:
                     mm = round(user * mm_per_unit, 2)
@@ -325,7 +362,11 @@ def pdf_name(obj):
 
 
 def read_colour_spaces(page, collector: Collector) -> list[dict]:
-    """Separation and DeviceN colour spaces of the page and of the forms it draws, with their full-tint alternate."""
+    """Separation and DeviceN colour spaces of the page and of the forms it draws, with their full-tint alternate.
+
+    A Type 2 tint transform is C0 + t^N (C1 - C0); at full tint that is C1. The entry keeps C0 and N to give the
+    hex of a partial tint.
+    """
     from pdfminer.pdftypes import resolve1
     found: dict[str, dict] = {}
     seen: set = set()
@@ -350,7 +391,7 @@ def read_colour_spaces(page, collector: Collector) -> list[dict]:
         name = " + ".join(pdf_name(resolve1(n)) for n in names) if isinstance(names, list) else pdf_name(names)
         if name in found:
             return
-        alternate_cmyk, why = None, None
+        alternate_cmyk, c0, n, why = None, [0.0] * 4, 1.0, None
         alternate = resolve1(cs[2])
         function = resolve1(cs[3])
         function = function.attrs if hasattr(function, "attrs") else function
@@ -363,89 +404,142 @@ def read_colour_spaces(page, collector: Collector) -> list[dict]:
             why = "tint transform does not give four CMYK values for one tint"
         else:
             alternate_cmyk = [round(float(resolve1(v)), 4) for v in c1]
+            c0_raw = resolve1(function.get("C0"))
+            c0 = [float(resolve1(v)) for v in c0_raw] if c0_raw and len(c0_raw) == 4 else c0
+            n = float(resolve1(function.get("N", 1)))
+            if any(c0) or n != 1:
+                collector.note(f"spot colour {name}: the tint transform has C0 other than 0 or N other than 1, "
+                               "the hex of a tint follows the function")
         if why:
             collector.note(f"spot colour {name}: alternate CMYK not read ({why})")
-        found[name] = {"name": name, "alternate_cmyk": alternate_cmyk, "components": components}
+        found[name] = {"name": name, "alternate_cmyk": alternate_cmyk, "components": components, "c0": c0, "n": n}
 
     visit(page.page_obj.resources)
     return list(found.values())
 
 
+@contextlib.contextmanager
+def colour_spaces_on_paths():
+    """While pdfplumber interprets a page, copy the graphics state's colour spaces onto every path it paints.
+
+    pdfminer knows the colour space at paint time (gstate.ncs, gstate.scs) but exposes it only on characters;
+    pdfplumber copies `ncs`/`scs` onto any object that has them. So a rectangle drawn in DeviceGray beside a
+    separation is not mistaken for a tint. The patch lives only inside the `with` and is undone in `finally`.
+    Without the expected pdfminer internals nothing is patched and read_pdf falls back to a note.
+    """
+    try:
+        from pdfminer.converter import PDFLayoutAnalyzer
+        original = PDFLayoutAnalyzer.paint_path
+    except (ImportError, AttributeError):
+        yield
+        return
+
+    def paint_path(self, gstate, *args, **kwargs):
+        objs = getattr(getattr(self, "cur_item", None), "_objs", None)
+        before = len(objs) if isinstance(objs, list) else None
+        original(self, gstate, *args, **kwargs)
+        if before is not None:
+            for item in objs[before:]:
+                item.ncs = getattr(gstate, "ncs", None)
+                item.scs = getattr(gstate, "scs", None)
+                if item.ncs is None:
+                    del item.ncs
+                if item.scs is None:
+                    del item.scs
+
+    PDFLayoutAnalyzer.paint_path = paint_path
+    try:
+        yield
+    finally:
+        PDFLayoutAnalyzer.paint_path = original
+
+
 def read_pdf(path: str, page_number: int, collector: Collector) -> dict:
     try:
         import pdfplumber
+        from pdfplumber.utils.exceptions import MalformedPDFException, PdfminerException
     except ImportError:
         print("PDF needs pdfplumber (make deps-vector)", file=sys.stderr)
         sys.exit(2)
-    with pdfplumber.open(path) as pdf:
-        if not 1 <= page_number <= len(pdf.pages):
-            sys.exit(f"read_vector.py: {os.path.basename(path)} has {len(pdf.pages)} page(s), not page {page_number}")
-        page = pdf.pages[page_number - 1]
-        spaces = read_colour_spaces(page, collector)
-        single = [s for s in spaces if s["components"] == 1]
-        if any(s["components"] > 1 for s in spaces):
-            collector.note("DeviceN colour space on the page: colours with 3 or 4 components may be DeviceN, "
-                           "not RGB or CMYK")
-        if spaces and len(page.rects) + len(page.lines) + len(page.curves):
-            collector.note("page has separations: one-component colours on rectangles and lines are read as "
-                           "tints, a plain grey there would be misread")
+    try:
+        with pdfplumber.open(path) as pdf, colour_spaces_on_paths():
+            if not 1 <= page_number <= len(pdf.pages):
+                fail(f"{os.path.basename(path)} has {len(pdf.pages)} page(s), not page {page_number}")
+            page = pdf.pages[page_number - 1]
+            page.objects          # interpret the page now, while the colour-space patch is active
+            return read_pdf_page(page, page_number, collector)
+    except (PdfminerException, MalformedPDFException) as e:
+        fail(f"cannot read {os.path.basename(path)} as a PDF ({str(e).splitlines()[0] if str(e) else 'unreadable'})")
 
-        def colour(value, ncs=None):
-            """{'hex', 'cmyk'[, 'spot', 'tint']} or None."""
-            if isinstance(value, (int, float)):
-                value = (value,)
-            if not isinstance(value, (tuple, list)) or not value or not all(
-                    isinstance(v, (int, float)) for v in value):
-                if value:
-                    collector.note("pattern or unsupported colour skipped")
-                return None
-            if len(value) == 4:
-                cmyk = [float(v) for v in value]
-                return {"hex": naive_cmyk_hex(cmyk), "cmyk": cmyk}
-            if len(value) == 3:
-                return {"hex": "#%02x%02x%02x" % tuple(round(255 * min(max(v, 0), 1)) for v in value),
-                        "cmyk": None}
-            if len(value) != 1:
-                collector.note(f"colour with {len(value)} components skipped")
-                return None
-            tint = round(float(value[0]), 2)
-            if single and ncs in (None, "Separation", "DeviceN"):
-                if len(single) == 1:
-                    spot = single[0]
-                    alternate = spot["alternate_cmyk"]
-                    return {"hex": naive_cmyk_hex([v * tint for v in alternate]) if alternate else None,
-                            "cmyk": None, "spot": spot["name"], "tint": tint}
-                collector.note("tint without a known separation: one of " + ", ".join(s["name"] for s in single))
-                return {"hex": None, "cmyk": None, "spot": None, "tint": tint}
-            return {"hex": grey_hex(value[0]), "cmyk": None}
 
-        def key(c):
-            return (c["hex"], tuple(c["cmyk"]) if c["cmyk"] else None, c.get("spot"), c.get("tint"))
+def read_pdf_page(page, page_number: int, collector: Collector) -> dict:
+    spaces = read_colour_spaces(page, collector)
+    single = [s for s in spaces if s["components"] == 1]
+    candidates = [s for s in single if s["name"] not in ("All", "None")]    # not inks of their own
+    if any(s["components"] > 1 for s in spaces):
+        collector.note("DeviceN colour space on the page: colours with 3 or 4 components may be DeviceN, "
+                       "not RGB or CMYK")
 
-        for kind, objects in (("rect", page.rects), ("curve", page.curves), ("line", page.lines)):
-            for n, obj in enumerate(objects, start=1):
-                ref = f"p{page_number}:{kind}#{n}"
-                if obj.get("fill"):
-                    c = colour(obj.get("non_stroking_color"))
-                    if c:
-                        collector.add("fills", key(c), c, ref)
-                if obj.get("stroke"):
-                    c = colour(obj.get("stroking_color"))
-                    width = round((obj.get("linewidth") or 0) / PT_PER_MM, 2)
-                    if c and width > 0:
-                        collector.add("strokes", key(c) + (width,), dict(c, width_mm=width, width_user=None), ref)
-        for n, char in enumerate(page.chars, start=1):
-            c = colour(char.get("non_stroking_color"), char.get("ncs"))
-            if not c:
-                continue
-            family = re.sub(r"^[A-Z]{6}\+", "", char.get("fontname") or "")
-            size = round(float(char.get("size") or 0), 1)
-            entry = {"family": family, "size_pt": size, "size_user": None, **c}
-            collector.add("type", (family, size) + key(c), entry, f"p{page_number}:char#{n}")
-        return {"width_user": float(page.width), "height_user": float(page.height), "units": "mm",
-                "mm_per_unit": 1 / PT_PER_MM, "width_mm": round(float(page.width) / PT_PER_MM, 1),
-                "height_mm": round(float(page.height) / PT_PER_MM, 1),
-                "spot_colours": [{"name": s["name"], "alternate_cmyk": s["alternate_cmyk"]} for s in spaces]}
+    def spot_hex(spot, tint):
+        if not spot["alternate_cmyk"]:
+            return None
+        return naive_cmyk_hex([a + tint ** spot["n"] * (b - a) for a, b in zip(spot["c0"], spot["alternate_cmyk"])])
+
+    def colour(value, ncs=None):
+        """{'hex', 'cmyk'[, 'spot', 'tint']} or None. `ncs` is the colour space family when pdfminer gave it."""
+        if isinstance(value, (int, float)):
+            value = (value,)
+        if not isinstance(value, (tuple, list)) or not value or not all(isinstance(v, (int, float)) for v in value):
+            if value:
+                collector.note("pattern or unsupported colour skipped")
+            return None
+        if len(value) == 4:
+            cmyk = [float(v) for v in value]
+            return {"hex": naive_cmyk_hex(cmyk), "cmyk": cmyk}
+        if len(value) == 3:
+            return {"hex": "#%02x%02x%02x" % tuple(round(255 * min(max(v, 0), 1)) for v in value), "cmyk": None}
+        if len(value) != 1:
+            collector.note(f"colour with {len(value)} components skipped")
+            return None
+        tint = round(float(value[0]), 2)
+        if ncs is None and single:
+            collector.note("colour space of a rectangle or line unknown (pdfminer internals changed?): "
+                           "one-component colours are read as tints, a plain grey would be misread")
+        if ncs in ("Separation", "DeviceN") or (ncs is None and single):
+            if len(candidates) == 1:
+                spot = candidates[0]
+                return {"hex": spot_hex(spot, tint), "cmyk": None, "spot": spot["name"], "tint": tint}
+            collector.note("tint without a known separation: one of " + ", ".join(s["name"] for s in single))
+            return {"hex": None, "cmyk": None, "spot": None, "tint": tint}
+        return {"hex": grey_hex(value[0]), "cmyk": None}
+
+    def key(c):
+        return (c["hex"], tuple(c["cmyk"]) if c["cmyk"] else None, c.get("spot"), c.get("tint"))
+
+    for kind, objects in (("rect", page.rects), ("curve", page.curves), ("line", page.lines)):
+        for n, obj in enumerate(objects, start=1):
+            ref = f"p{page_number}:{kind}#{n}"
+            if obj.get("fill"):
+                c = colour(obj.get("non_stroking_color"), obj.get("ncs"))
+                if c:
+                    collector.add("fills", key(c), c, ref)
+            if obj.get("stroke"):
+                c = colour(obj.get("stroking_color"), obj.get("scs"))
+                width = round((obj.get("linewidth") or 0) / PT_PER_MM, 2)
+                if c and width > 0:
+                    collector.add("strokes", key(c) + (width,), dict(c, width_mm=width, width_user=None), ref)
+    for n, char in enumerate(page.chars, start=1):
+        c = colour(char.get("non_stroking_color"), char.get("ncs"))
+        if not c:
+            continue
+        family = re.sub(r"^[A-Z]{6}\+", "", char.get("fontname") or "")
+        size = round(float(char.get("size") or 0), 1)
+        entry = {"family": family, "size_pt": size, "size_user": None, **c}
+        collector.add("type", (family, size) + key(c), entry, f"p{page_number}:char#{n}")
+    return {"width_user": float(page.width), "height_user": float(page.height), "units": "mm",
+            "mm_per_unit": 1 / PT_PER_MM, "width_mm": round(float(page.width) / PT_PER_MM, 1),
+            "height_mm": round(float(page.height) / PT_PER_MM, 1),
+            "spot_colours": [{"name": s["name"], "alternate_cmyk": s["alternate_cmyk"]} for s in spaces]}
 
 
 # ---------------------------------------------------------------- output
@@ -497,16 +591,16 @@ def main():
     args = ap.parse_args()
 
     if not os.path.isfile(args.file):
-        sys.exit(f"read_vector.py: no such file: {args.file}")
+        fail(f"no such file: {args.file}")
     kind = os.path.splitext(args.file)[1].lower().lstrip(".")
     if kind not in ("pdf", "svg"):
-        sys.exit("read_vector.py: expected a .pdf or .svg file")
+        fail("expected a .pdf or .svg file")
     collector = Collector()
     try:
         info = read_pdf(args.file, args.page, collector) if kind == "pdf" else read_svg(args.file, args.sheet_mm,
                                                                                         collector)
     except ET.ParseError as e:
-        sys.exit(f"read_vector.py: not valid SVG/XML: {e}")
+        fail(f"not valid SVG/XML: {e}")
     if kind == "pdf" and args.sheet_mm:
         collector.note("--sheet-mm ignored: a PDF knows its page size")
     if kind == "pdf" and info["spot_colours"]:

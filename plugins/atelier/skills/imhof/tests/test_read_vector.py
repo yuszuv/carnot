@@ -127,6 +127,66 @@ class SvgTest(unittest.TestCase):
             data = read(write(tmp, "map.svg", svg), tmp)
         self.assertTrue(any("non-uniform" in note for note in data["notes"]))
 
+    def test_stroke_width_with_a_unit_is_converted(self):
+        svg = ('<svg xmlns="http://www.w3.org/2000/svg" width="100mm" height="100mm">'      # no viewBox: 1 unit = 1 px
+               '<path d="M0 0L1 1" style="stroke:#112233;stroke-width:0.35mm"/></svg>')
+        with tempfile.TemporaryDirectory() as tmp:
+            data = read(write(tmp, "map.svg", svg), tmp)
+        self.assertEqual(data["units"], "mm")
+        self.assertAlmostEqual(data["strokes"][0]["width_mm"], 0.35, places=2)
+        css = svg.replace('<svg xmlns="http://www.w3.org/2000/svg" width="100mm" height="100mm">',
+                          '<svg xmlns="http://www.w3.org/2000/svg" width="100mm" height="100mm" viewBox="0 0 100 100">')
+        with tempfile.TemporaryDirectory() as tmp:
+            data = read(write(tmp, "map.svg", css), tmp)
+        self.assertAlmostEqual(data["strokes"][0]["width_mm"], 1.32, places=2)     # 0.35 mm = 1.32 px = 1.32 units
+
+    def test_stroke_width_in_percent_gives_a_note(self):
+        svg = ('<svg xmlns="http://www.w3.org/2000/svg" width="100mm" height="100mm" viewBox="0 0 100 100">'
+               '<path d="M0 0L1 1" stroke="#112233" stroke-width="50%"/></svg>')
+        with tempfile.TemporaryDirectory() as tmp:
+            data = read(write(tmp, "map.svg", svg), tmp)
+        self.assertEqual(data["strokes"], [])
+        self.assertTrue(any("stroke width not read" in note for note in data["notes"]))
+
+    def test_references_count_elements_inside_defs_too(self):
+        svg = ('<svg xmlns="http://www.w3.org/2000/svg" width="100mm" height="100mm" viewBox="0 0 100 100">'
+               '<defs><clipPath id="c"><path d="M0 0L9 9"/></clipPath></defs>'
+               '<path d="M0 0L1 1" stroke="#112233"/></svg>')
+        with tempfile.TemporaryDirectory() as tmp:
+            data = read(write(tmp, "map.svg", svg), tmp)
+        self.assertEqual(data["strokes"][0]["examples"], ["path#2"])
+
+    def test_pixel_size_with_viewbox_is_no_physical_size(self):
+        svg = ('<svg xmlns="http://www.w3.org/2000/svg" width="800px" height="800px" viewBox="0 0 100 100">'
+               '<path d="M0 0L1 1" stroke="#112233" stroke-width="2"/></svg>')
+        with tempfile.TemporaryDirectory() as tmp:
+            data = read(write(tmp, "map.svg", svg), tmp)
+        self.assertEqual(data["units"], "user")
+        self.assertIsNone(data["width_mm"])
+        self.assertTrue(any("--sheet-mm" in note for note in data["notes"]))
+
+    def test_width_without_viewbox_is_a_defined_size(self):
+        svg = '<svg xmlns="http://www.w3.org/2000/svg" width="100mm" height="50mm"><path d="M0 0L1 1" stroke="#112233"/></svg>'
+        with tempfile.TemporaryDirectory() as tmp:
+            data = read(write(tmp, "map.svg", svg), tmp)
+        self.assertEqual(data["units"], "mm")
+        self.assertAlmostEqual(data["mm_per_unit"], 25.4 / 96)
+        self.assertEqual(data["width_mm"], 100.0)
+
+    def test_height_is_derived_from_the_viewbox_aspect(self):
+        svg = '<svg xmlns="http://www.w3.org/2000/svg" width="100mm" viewBox="0 0 200 100"><path d="M0 0L1 1" stroke="#112233"/></svg>'
+        with tempfile.TemporaryDirectory() as tmp:
+            data = read(write(tmp, "map.svg", svg), tmp)
+        self.assertEqual(data["height_mm"], 50.0)
+
+    def test_sheet_mm_without_anything_to_relate_it_to_is_named_as_ignored(self):
+        svg = '<svg xmlns="http://www.w3.org/2000/svg"><path d="M0 0L1 1" stroke="#112233"/></svg>'
+        with tempfile.TemporaryDirectory() as tmp:
+            data = read(write(tmp, "map.svg", svg), tmp, "--sheet-mm", "200x100")
+        self.assertEqual(data["units"], "user")
+        self.assertTrue(any("--sheet-mm ignored" in note for note in data["notes"]))
+        self.assertFalse(any("give --sheet-mm" in note for note in data["notes"]))
+
     def test_markdown_tables_are_written(self):
         with tempfile.TemporaryDirectory() as tmp:
             read(write(tmp, "map.svg", SVG), tmp)
@@ -138,6 +198,9 @@ class SvgTest(unittest.TestCase):
 
 @unittest.skipUnless(HAS_PDFPLUMBER, "needs pdfplumber (make deps-vector)")
 class PdfTest(unittest.TestCase):
+    ONE_SPOT = (b"/ColorSpace << /CS0 [/Separation /PANTONE#20185#20C /DeviceCMYK "
+                b"<< /FunctionType 2 /Domain [0 1] /C0 [0 0 0 0] /C1 [0 0.9 0.76 0] /N 1 >>] >>")
+
     def test_pdf_cmyk_fill_and_font(self):
         content = b"0 0 1 0 k 10 10 100 50 re f\n0.5 w 1 0 0 RG 0 0 m 100 0 l S\nBT /F1 9 Tf 20 70 Td (Ab) Tj ET"
         with tempfile.TemporaryDirectory() as tmp:
@@ -183,6 +246,59 @@ class PdfTest(unittest.TestCase):
             data = read(write(tmp, "map.pdf", minimal_pdf(b"0.5 g 10 10 100 50 re f"), "wb"), tmp)
         self.assertEqual(data["fills"][0]["hex"], "#808080")
         self.assertNotIn("spot", data["fills"][0])
+
+    def test_pdf_spot_tint_on_characters_uses_the_colour_space(self):
+        content = b"/CS0 cs 0.5 scn BT /F1 9 Tf 20 70 Td (Ab) Tj ET 0.5 g BT /F1 9 Tf 20 40 Td (C) Tj ET"
+        with tempfile.TemporaryDirectory() as tmp:
+            data = read(write(tmp, "map.pdf", minimal_pdf(content, self.ONE_SPOT), "wb"), tmp)
+        spot = next(t for t in data["type"] if t.get("spot"))
+        self.assertEqual((spot["spot"], spot["tint"], spot["count"]), ("PANTONE 185 C", 0.5, 2))
+        grey = next(t for t in data["type"] if not t.get("spot"))
+        self.assertEqual(grey["hex"], "#808080")
+
+    def test_pdf_gray_rect_and_line_beside_a_separation_stay_grey(self):
+        content = (b"/CS0 cs 0.5 scn 10 10 100 50 re f\n0 g 20 20 30 30 re f\n0 G 1 w 0 0 m 100 0 l S")
+        with tempfile.TemporaryDirectory() as tmp:
+            data = read(write(tmp, "map.pdf", minimal_pdf(content, self.ONE_SPOT), "wb"), tmp)
+        self.assertEqual(len(data["fills"]), 2)
+        black = next(f for f in data["fills"] if f["hex"] == "#000000")
+        self.assertNotIn("spot", black)
+        self.assertEqual(data["strokes"][0]["hex"], "#000000")
+        self.assertNotIn("spot", data["strokes"][0])
+        self.assertFalse(any("misread" in note for note in data["notes"]))
+
+    def test_pdf_all_separation_is_not_the_one_separation(self):
+        resources = (b"/ColorSpace << /CS0 [/Separation /PANTONE#20185#20C /DeviceCMYK "
+                     b"<< /FunctionType 2 /Domain [0 1] /C0 [0 0 0 0] /C1 [0 0.9 0.76 0] /N 1 >>] "
+                     b"/CS1 [/Separation /All /DeviceCMYK "
+                     b"<< /FunctionType 2 /Domain [0 1] /C0 [0 0 0 0] /C1 [1 1 1 1] /N 1 >>] >>")
+        with tempfile.TemporaryDirectory() as tmp:
+            data = read(write(tmp, "map.pdf", minimal_pdf(b"/CS0 cs 0.5 scn 10 10 100 50 re f", resources), "wb"), tmp)
+        self.assertEqual(data["fills"][0]["spot"], "PANTONE 185 C")
+
+    def test_pdf_tint_transform_with_c0_and_n_is_noted_and_followed(self):
+        resources = (b"/ColorSpace << /CS0 [/Separation /Gold /DeviceCMYK "
+                     b"<< /FunctionType 2 /Domain [0 1] /C0 [0 0 0 0.2] /C1 [0 0 1 0.2] /N 2 >>] >>")
+        with tempfile.TemporaryDirectory() as tmp:
+            data = read(write(tmp, "map.pdf", minimal_pdf(b"/CS0 cs 0.5 scn 10 10 100 50 re f", resources), "wb"), tmp)
+        self.assertTrue(any("C0 other than 0 or N other than 1" in note for note in data["notes"]))
+        self.assertEqual(data["fills"][0]["hex"], "#cccc99")   # C0 + 0.5^2 (C1 - C0) = 0 0 0.25 0.2
+
+    def test_paint_path_patch_does_not_leak(self):
+        sys.path.insert(0, os.path.join(HERE, "..", "scripts"))
+        import read_vector
+        from pdfminer.converter import PDFLayoutAnalyzer
+        original = PDFLayoutAnalyzer.paint_path
+        with tempfile.TemporaryDirectory() as tmp:
+            path = write(tmp, "map.pdf", minimal_pdf(b"0 g 10 10 5 5 re f"), "wb")
+            read_vector.read_pdf(path, 1, read_vector.Collector())
+        self.assertIs(PDFLayoutAnalyzer.paint_path, original)
+
+    def test_broken_pdf_exits_2_with_one_line(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            result = run_script(write(tmp, "map.pdf", "this is not a pdf"), os.path.join(tmp, "out"))
+        self.assertEqual(result.returncode, 2)
+        self.assertEqual(len(result.stderr.decode("utf-8", "replace").strip().splitlines()), 1)
 
 
 class PdfWithoutLibraryTest(unittest.TestCase):
