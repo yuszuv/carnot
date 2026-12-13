@@ -2,7 +2,8 @@
 
 Windows (Dec 2026): the scripts printed "→" and "—" to a pipe in cp1252 and stopped with UnicodeEncodeError, and
 they read and wrote tokens.json in the locale encoding. The tests run them under an ASCII locale, which is stricter
-than cp1252: the token scripts on tokens with umlauts, mosaic.py --deglare into a folder with umlauts.
+than cp1252: the token scripts on tokens with umlauts, restore_colors.py with an umlaut in a reference name,
+mosaic.py --deglare into a folder with umlauts.
 Run: python3 -m unittest discover -s tests   (or python3 -m unittest tests.test_windows_encoding)
 """
 import importlib.util
@@ -51,6 +52,30 @@ class AsciiLocaleTest(unittest.TestCase):
                     self.assertEqual(result.returncode, 0, result.stderr.decode("utf-8", "replace"))
             with open(os.path.join(tmp, "project", "tokens.json"), encoding="utf-8") as f:
                 self.assertIn("Gut Bösel", f.read())
+
+    def test_restore_colors_keeps_a_reference_name_with_umlaut(self):
+        with open(FIXTURE, encoding="utf-8") as f:
+            data = json.load(f)
+        with tempfile.TemporaryDirectory() as tmp:
+            tokens = os.path.join(tmp, "tokens.json")
+            with open(tokens, "w", encoding="utf-8") as f:
+                json.dump(data, f, ensure_ascii=False)
+            references = os.path.join(tmp, "references.csv")
+            with open(references, "w", encoding="utf-8", newline="") as f:
+                f.write("name,target_cmyk,target_hex,target_source,measured_hex,x,y,r\n"
+                        "paper,,,,#f2e8cf,,,\n"
+                        "Flaggenrot-Ä,0 1 1 0,,Flaggenspezifikation für Größe A3,#a8503f,,,\n")
+            out = os.path.join(tmp, "restored")     # an ASCII path: see the deglare test on non-ASCII argv
+            result = run("restore_colors.py", "--references", references, "--tokens", tokens, "--out", out,
+                         "--into", tokens)
+            self.assertEqual(result.returncode, 0, result.stderr.decode("utf-8", "replace"))
+            self.assertIn("→".encode("utf-8"), result.stdout)
+            with open(os.path.join(out, "restore-report.md"), encoding="utf-8") as f:
+                report = f.read()
+            self.assertIn("Flaggenrot-Ä", report)
+            self.assertIn("Flaggenspezifikation für Größe A3", report)
+            with open(tokens, encoding="utf-8") as f:
+                self.assertIn("Flaggenrot-Ä", f.read())
 
 
 @unittest.skipUnless(HAS_CV, "needs opencv")
