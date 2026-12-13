@@ -13,6 +13,11 @@
       "description": "Geodata, map styles, statistics, agriculture and botany skills for QGIS and QField, plus farm profiles and the farm advice skills that read them."
     },
     {
+      "name": "atelier",
+      "source": "./plugins/atelier",
+      "description": "Map and image design: distil a map style from a source (imhof), choose and brief images and illustration (bildlook); map building (kartengestaltung) follows."
+    },
+    {
       "name": "werkbank",
       "source": "./plugins/werkbank",
       "description": "Ways of working with Claude Code: quick notes and commit-by-commit cleanup of AI-generated commits."

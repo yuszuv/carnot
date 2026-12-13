@@ -32,6 +32,7 @@ Die Plugins sind nach Publikum getrennt: Wer Landwirtschaft und Karten macht, be
 Entwickler-Skills mit.
 
 - **`feld`**: Fach. Geodaten, Karten, Statistik, Agrar, Botanik, Recherche.
+- **`atelier`**: Gestaltung von Karten und Bildern (imhof, bildlook, später kartengestaltung).
 - **`werkbank`**: Arbeitsweise (Notizen, Commit-Serien aufräumen, Projektgrundlagen).
 
 ---
@@ -46,9 +47,9 @@ Status: `vorhanden` = liegt in carnot, `geplant` = steht auf der Liste und zieht
 | **geodaten-quellen** | feld | vorhanden | räumliche Layer (GeoPackage/GeoJSON, QGIS/QField); BKG, LGB/Geobroker, DWD, BfN, EEA, OSM, Copernicus, GTFS/CFR … |
 | **statistik-quellen** | feld | vorhanden | Tabellen/Zeitreihen, Join an Geometrie über den Gebietsschlüssel; Regionalstatistik.de, GENESIS, Agrarstatistik, historische Jahrbücher, INS Tempo (RO) |
 | **banat-recherche** | feld | geplant | Kultur-, Geschichts-, Personen- und Ortsdaten; Matricula, Ortssippenbücher, DVHH/banaterra, Staatsarchive, historische Volkszählungen |
-| **kartengestaltung** | feld | geplant | eine Karte in einem vorhandenen Stil gestalten |
-| **imhof** | feld | vorhanden | aus einer Kartenquelle ein eigenes Stilsystem (Design-Tokens) ableiten, getrennt von `kartengestaltung`; Quellen: Fotos, Scans, QGIS-/MapLibre-Stile, offene Daten |
-| **bildlook** | feld | vorhanden | Bildmaterial und Illustration: ob ein Bild hilft und welches, Look, Format, Bildbriefing |
+| **kartengestaltung** | atelier | geplant | eine Karte in einem vorhandenen Stil gestalten |
+| **imhof** | atelier | vorhanden | aus einer Kartenquelle ein eigenes Stilsystem (Design-Tokens) ableiten, getrennt von `kartengestaltung`; Quellen: Fotos, Scans, QGIS-/MapLibre-Stile, offene Daten |
+| **bildlook** | atelier | vorhanden | Bildmaterial und Illustration: ob ein Bild hilft und welches, Look, Format, Bildbriefing |
 | **agrarantrag-bb-gis** | feld | vorhanden | Agrarantrag in Brandenburg mit GIS (Nutzungsnachweis, Feldblöcke, Landschaftselemente); betriebsspezifische Angaben kommen aus dem Betriebsprofil |
 | **feldbegehung** | feld | vorhanden | Begehung vorbereiten und Daten mobil mit QField erfassen, vom Erfassungsschema bis zum Rücksync; liest das Betriebsprofil, wenn die Begehung auf einem Betrieb ist |
 | **duengeberatung** | feld | vorhanden | Düngeberatung für landwirtschaftliche Betriebe, ökologisch und konventionell, Schwerpunkt leichte Böden und Brandenburger Landesrecht; Betriebsdaten kommen aus dem Betriebsprofil |

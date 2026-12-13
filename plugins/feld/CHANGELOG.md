@@ -7,6 +7,12 @@ Format nach [Keep a Changelog](https://keepachangelog.com/de/1.1.0/), Versionen 
 Faustregel: Jede Änderung, die bei Nutzern ankommen soll, hebt die Version in
 `plugins/feld/.claude-plugin/plugin.json` und bekommt hier einen Eintrag.
 
+## [Unreleased]
+
+### Changed
+- `imhof` und `bildlook` sind in das neue Plugin `atelier` umgezogen. Wer sie braucht, installiert
+  `atelier@carnot` zusätzlich; in `feld` fehlen sie damit. Inhalt und Verhalten der Skills bleiben gleich.
+
 ## [0.7.1] - 2026-12-10
 
 ### Fixed
