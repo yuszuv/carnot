@@ -25,7 +25,7 @@ FIXTURE = os.path.join(HERE, "fixtures", "tailored.json")
 sys.path.insert(0, os.path.join(HERE, "..", "scripts"))
 
 from colorspace import hex_to_rgb, rgb_to_hex, srgb_to_oklab, delta_e_ok  # noqa: E402
-from restore_colors import cmyk_to_rgb, fade, fit, restore, recommend_restored  # noqa: E402
+from restore_colors import cmyk_to_rgb, fade, fit, restore, recommend_restored, why_not_restored  # noqa: E402
 
 FACTORS = {"c": 0.85, "m": 0.6, "y": 0.4, "k": 0.95}
 PAPER = "#f2e8cf"
@@ -135,10 +135,16 @@ class ModelTest(unittest.TestCase):
             self.assertAlmostEqual(model["factors"][ink], f, delta=0.05)
 
     def test_recommendation_follows_the_thresholds(self):
-        self.assertTrue(recommend_restored([0.01, 0.02, 0.05]))     # median 0.02, max 0.05
-        self.assertFalse(recommend_restored([0.04, 0.04, 0.05]))    # median 0.04
-        self.assertFalse(recommend_restored([0.01, 0.02, 0.07]))    # max 0.07
-        self.assertFalse(recommend_restored([]))                    # nothing measured, nothing to recommend
+        two = {"m": 2, "y": 2}                                         # every fitted ink checked twice
+        self.assertTrue(recommend_restored([0.01, 0.02, 0.05], two))     # median 0.02, max 0.05
+        self.assertFalse(recommend_restored([0.04, 0.04, 0.05], two))    # median 0.04
+        self.assertFalse(recommend_restored([0.01, 0.02, 0.07], two))    # max 0.07
+        self.assertFalse(recommend_restored([], {}))                     # nothing measured, nothing to recommend
+
+    def test_no_fitted_ink_is_named(self):
+        reason = why_not_restored([0.01], {})
+        self.assertIn("no ink was fitted", reason)
+        self.assertFalse(recommend_restored([0.01], {}))
 
     def test_recommendation_needs_a_second_reference_per_fitted_ink(self):
         # an ink seen in one reference only is fitted exactly to it: a residual of 0 proves nothing
@@ -148,9 +154,17 @@ class ModelTest(unittest.TestCase):
 
     def test_fit_counts_the_references_per_ink(self):
         model = fit([faded(t) for t in TARGETS], TARGETS, paper_measured=PAPER)
-        self.assertEqual(model["references_per_ink"], {"c": 2, "m": 3, "y": 3, "k": 3})
+        # strong coverage (≥ 0.5) only: the blue flag's M 0.48 and the naive K of blue and green do not count
+        self.assertEqual(model["references_per_ink"], {"c": 2, "m": 1, "y": 3, "k": 1})
         model = fit([faded("#000000")], [(0, 0, 0, 1)], paper_measured=PAPER)
         self.assertEqual(model["references_per_ink"], {"k": 1})
+
+    def test_a_weak_coverage_is_fitted_but_no_spare(self):
+        targets = [(0, 0, 0, 1), (0, 0, 0, 0.15)]
+        model = fit([rgb_to_hex(fade(cmyk_to_rgb(np.array(t)), FACTORS, PAPER)) for t in targets], targets,
+                    paper_measured=PAPER)
+        self.assertNotIn("k", model["unconstrained"])             # both enter the fit
+        self.assertEqual(model["references_per_ink"], {"k": 1})   # only one counts as a check
 
 
 class CliTest(unittest.TestCase):
@@ -213,14 +227,17 @@ class CliTest(unittest.TestCase):
                 self.assertIn("bounded: raw estimate", f.read())
 
     def test_good_references_recommend_restored(self):
+        # the five flags plus a second black and a magenta: every ink strongly in at least two references
+        names, targets = NAMES + ["Text", "Magenta"], TARGETS + ["#000000", "#e5007d"]
         with tempfile.TemporaryDirectory() as tmp:
-            result, out, _ = run_cli(tmp, reference_rows(), self.PALETTE)
+            result, out, _ = run_cli(tmp, reference_rows(names, targets), self.PALETTE)
             self.assertEqual(result.returncode, 0, result.stderr)
             evidence = read_json(os.path.join(out, "restored.json"))["restored"]["palette"]["water"][
                 "$extensions"]["de.sternprodukt"]["evidence"]
             self.assertEqual(evidence["outliers"], [])
             self.assertTrue(evidence["recommend_restored"], evidence)
-            self.assertEqual(sorted(evidence["references"]), sorted(NAMES))
+            self.assertEqual(sorted(evidence["references"]), sorted(names))
+            self.assertEqual(evidence["references_per_ink"], {"c": 2, "m": 2, "y": 3, "k": 2})
             self.assertEqual(evidence["spare_references"], 1)
             self.assertIsNone(evidence["recommend_reason"])
 
@@ -241,7 +258,7 @@ class CliTest(unittest.TestCase):
             with open(os.path.join(out, "restore-report.md"), encoding="utf-8") as f:
                 report = f.read()
             self.assertIn("not recommended", report)
-            self.assertIn("only one reference", report)
+            self.assertIn("fewer than two strong references", report)
 
     def test_wrong_reference_is_named_as_outlier(self):
         # the blue flag field is given the red target: a wrongly assigned reference, never silently averaged

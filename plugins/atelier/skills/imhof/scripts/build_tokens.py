@@ -565,7 +565,7 @@ def restored_report(T: Tokens, rows: list) -> list:
         reason = evidence.get("recommend_reason")
         because = f" — {reason}" if verdict == "no" and reason else ""
         lines.append(f"Recommend restored for the design system: {verdict} (median ≤ 0.03, max ≤ 0.06, every fitted "
-                     f"ink in at least two references){because}.")  # limits of restore_colors.py
+                     f"ink in at least two strong references){because}.")  # limits of restore_colors.py
     outliers = evidence.get("outliers")
     if isinstance(outliers, list):
         named = ", ".join(f"{o.get('name')} ({o.get('residual_dE_ok')})" for o in outliers if isinstance(o, dict))

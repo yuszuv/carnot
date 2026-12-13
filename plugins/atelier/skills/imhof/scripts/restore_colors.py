@@ -42,11 +42,13 @@ A target_cmyk with C, M and Y all above 0 is compared in naive (GCR) space: the 
 of such a coverage into K (K = 1 − max), so the fit sees the K the naive conversion gives, not the K as printed.
 
 The tailoring recommends "restored" when the median residual is ≤ 0.03, the maximum ≤ 0.06, and every fitted ink
-has a spare reference: it is used (coverage > 0.1) by at least two references. An ink seen in one reference only is
-fitted exactly to that reference, so its residual is 0 by construction and proves nothing (one K100 text sample:
-K fitted, residual 0). The evidence records "references_per_ink" (fitted inks only), "spare_references" (the
-smallest count minus one, 0 when an ink has a single reference or nothing was fitted) and "recommend_reason"
-(why not, or null).
+has a spare reference: at least two references whose target coverage of that ink is strong (≥ 0.5). An ink seen in
+one reference only is fitted exactly to it, so its residual is 0 by construction and proves nothing (one K100 text
+sample: K fitted, residual 0). A weak coverage (above 0.1, so it enters the fit) barely weighs in the least squares
+(0.15² against 1²) and does not count as a check; this also keeps out the K a hex target picks up in the naive
+conversion. The evidence records "references_per_ink" (per fitted ink, the references with a strong coverage),
+"spare_references" (the smallest count minus one, 0 when nothing was fitted) and "recommend_reason" (why not, or
+null).
 
 For a Ruby reader: `x[..., 0]` is the first channel of an array of any shape (like `map(&:first)` over the last
 axis); `np.where(mask, a, b)` picks per element; `np.clip(x, 0, 1)` is `x.clamp(0, 1)` for a whole array.
@@ -68,6 +70,7 @@ from build_tokens import Tokens  # noqa: E402
 
 INKS = ("c", "m", "y", "k")
 USED = 0.1                  # an ink counts as constrained by a reference where its printed coverage exceeds this
+STRONG = 0.5                # a reference checks an ink's factor (counts towards its spares) from this coverage on
 CLIP_TOLERANCE = 0.02       # coverage up to this far beyond 1 is rounding noise (8-bit photo), not a clip
 BOUND_TOLERANCE = 0.02      # a factor estimate this far outside 0…1 is noise, not a bound that was hit
 OUTLIER = 0.05              # ΔE_OK above which a reference is named an outlier
@@ -126,7 +129,7 @@ def fit(measured: list, target: list, paper_measured: str, paper_target: str = "
     for i, ink in enumerate(INKS):
         used = t[:, i] > USED
         if used.any():
-            per_ink[ink] = int(used.sum())
+            per_ink[ink] = int((t[:, i] >= STRONG).sum())
             raw = float((m[used, i] * t[used, i]).sum() / (t[used, i] ** 2).sum())
             factors[ink] = float(np.clip(raw, 0, 1))
             if not -BOUND_TOLERANCE <= raw <= 1 + BOUND_TOLERANCE:
@@ -152,26 +155,26 @@ def restore(hex: str, model: dict) -> tuple:
     return rgb_to_hex(rgb), bool(clipped)
 
 
-def why_not_restored(residuals: list, per_ink: dict = None):
+def why_not_restored(residuals: list, per_ink: dict):
     """None if "restored" can be recommended, else the reason in one sentence.
 
-    Recommended when the median residual is ≤ 0.03, the maximum ≤ 0.06 and, if `per_ink` (references per fitted
-    ink, from fit) is given, every fitted ink is used by at least two references."""
+    Recommended when the median residual is ≤ 0.03, the maximum ≤ 0.06 and every fitted ink in `per_ink` (from fit:
+    the references with a strong coverage of it) has at least two."""
     if not residuals:
         return "no ink references: white point only"
-    single = [ink.upper() for ink, n in (per_ink or {}).items() if n < 2]
-    if per_ink is not None and not per_ink:
-        return "no reference has an ink coverage above 0.1: no ink was fitted"
+    if not per_ink:
+        return f"no reference has an ink coverage above {USED}: no ink was fitted"
+    single = [ink.upper() for ink, n in per_ink.items() if n < 2]
     if single:
-        return (f"only one reference for {', '.join(single)}: its factor is fitted exactly to it, so the residual "
-                "proves nothing; add a second reference with that ink")
+        return (f"fewer than two strong references (coverage ≥ {STRONG}) for {', '.join(single)}: a factor with one "
+                "is fitted exactly to it, so the residual proves nothing; add a second reference with that ink")
     median, largest = statistics.median(residuals), max(residuals)
     if median > MEDIAN_OK or largest > MAX_OK:
         return f"residual median {median:.3f}, max {largest:.3f} (limits {MEDIAN_OK}, {MAX_OK})"
     return None
 
 
-def recommend_restored(residuals: list, per_ink: dict = None) -> bool:
+def recommend_restored(residuals: list, per_ink: dict) -> bool:
     """The tailoring recommends "restored" when why_not_restored finds nothing against it."""
     return why_not_restored(residuals, per_ink) is None
 
@@ -269,7 +272,7 @@ def tone_value(hex_: str) -> dict:
 
 
 def build_group(tones: dict, model: dict, residuals: list, outliers: list, paper_info: dict, status: str,
-                method: str, names: list) -> dict:
+                method: str, names: list, reason) -> dict:
     evidence = {
         "method": method,
         "references": names,
@@ -282,8 +285,8 @@ def build_group(tones: dict, model: dict, residuals: list, outliers: list, paper
         "outliers": outliers,
         "references_per_ink": model["references_per_ink"],
         "spare_references": spare_references(model["references_per_ink"]),
-        "recommend_restored": recommend_restored(residuals, model["references_per_ink"]),
-        "recommend_reason": why_not_restored(residuals, model["references_per_ink"]),
+        "recommend_restored": reason is None,
+        "recommend_reason": reason,
     }
     palette = {}
     for path, (hex_, clipped) in tones.items():
@@ -298,7 +301,7 @@ def build_group(tones: dict, model: dict, residuals: list, outliers: list, paper
 
 
 def report_text(model: dict, rows: list, outliers: list, paper_info: dict, tones: dict, evidence_method: str,
-                residuals: list) -> str:
+                residuals: list, reason) -> str:
     lines = ["# Restore report", "", f"_{evidence_method}_", "",
              "restored, not measured: the values below are estimates; `source.palette.*` is unchanged.", "",
              "## Fade factors", "", "| ink | factor | |", "|---|---|---|"]
@@ -314,13 +317,11 @@ def report_text(model: dict, rows: list, outliers: list, paper_info: dict, tones
         mark = "outlier" if r["residual"] > OUTLIER else ""
         lines.append(f"| {r['name']} | {r['measured']} | {r['target_text']} | {r['restored']} | {r['residual']:.3f} | {mark} |")
     if residuals:
-        per_ink = model["references_per_ink"]
-        reason = why_not_restored(residuals, per_ink)
-        counts = ", ".join(f"{ink.upper()} {n}" for ink, n in per_ink.items())
+        counts = ", ".join(f"{ink.upper()} {n}" for ink, n in model["references_per_ink"].items())
         lines += ["", f"Residual: median {statistics.median(residuals):.3f}, max {max(residuals):.3f}; "
-                      f"references per fitted ink: {counts} "
+                      f"strong references per fitted ink: {counts} "
                       f"(restored recommended: median ≤ {MEDIAN_OK}, max ≤ {MAX_OK}, every fitted ink in at least two "
-                      "references) — " + ("recommended" if reason is None else f"not recommended: {reason}")]
+                      f"references with coverage ≥ {STRONG}) — " + ("recommended" if reason is None else f"not recommended: {reason}")]
     lines += ["", "## Outliers", ""]
     if outliers:
         lines += ["_largest residual first: the most likely wrongly assigned reference_", ""]
@@ -398,12 +399,13 @@ def main() -> None:
     if T.errors:
         raise SystemExit(f"{args.tokens}: " + "; ".join(T.errors))
 
-    group = build_group(tones, model, residuals, outliers, paper_info, status, method, [r["name"] for r in refs])
+    reason = why_not_restored(residuals, model["references_per_ink"])
+    group = build_group(tones, model, residuals, outliers, paper_info, status, method, [r["name"] for r in refs], reason)
     os.makedirs(args.out, exist_ok=True)
     with open(os.path.join(args.out, "restored.json"), "w", encoding="utf-8") as f:
         f.write(json.dumps(group, indent=2, ensure_ascii=False) + "\n")
     with open(os.path.join(args.out, "restore-report.md"), "w", encoding="utf-8") as f:
-        f.write(report_text(model, table, outliers, paper_info, report_tones, method, residuals))
+        f.write(report_text(model, table, outliers, paper_info, report_tones, method, residuals, reason))
     written = ["restored.json", "restore-report.md"]
     if image is not None:
         restored_view(image, model).save(os.path.join(args.out, "restored-view.png"))

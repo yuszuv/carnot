@@ -252,7 +252,7 @@ class RestoredReportTest(unittest.TestCase):
         code, out, report = build(with_restored(violet=tone))
         self.assertEqual(code, 0, out)
         self.assertIn("Recommend restored for the design system: no", report)
-        self.assertIn("every fitted ink in at least two references", report)
+        self.assertIn("every fitted ink in at least two strong references", report)
         self.assertIn("only one reference for K", report)
 
     def test_paper_only_is_stated_and_assumed(self):
