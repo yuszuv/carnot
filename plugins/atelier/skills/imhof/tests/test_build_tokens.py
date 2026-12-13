@@ -244,6 +244,17 @@ class RestoredReportTest(unittest.TestCase):
         self.assertIn("Recommend restored for the design system: no", report)
         self.assertIn("railway (0.071), heading (0.052)", report)
 
+    def test_reason_against_restored_is_shown(self):
+        tone = restored_tone()
+        tone["$extensions"]["de.sternprodukt"]["evidence"].update({
+            "recommend_restored": False, "spare_references": 0, "references_per_ink": {"k": 1},
+            "recommend_reason": "only one reference for K: its factor is fitted exactly to it"})
+        code, out, report = build(with_restored(violet=tone))
+        self.assertEqual(code, 0, out)
+        self.assertIn("Recommend restored for the design system: no", report)
+        self.assertIn("every fitted ink in at least two references", report)
+        self.assertIn("only one reference for K", report)
+
     def test_paper_only_is_stated_and_assumed(self):
         tone = restored_tone()
         mine = tone["$extensions"]["de.sternprodukt"]

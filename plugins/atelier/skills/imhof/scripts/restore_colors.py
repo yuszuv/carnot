@@ -39,7 +39,14 @@ silently); outliers are listed largest first, as the largest is the most likely 
 estimate outside 0…1 (beyond a 0.02 tolerance) is clamped and recorded under "bounded" with its raw value.
 
 A target_cmyk with C, M and Y all above 0 is compared in naive (GCR) space: the conversion moves the grey share
-of such a coverage into K (K = 1 − max), so the fit sees the K the naive conversion gives, not the K as printed. The tailoring recommends "restored" when the median residual is ≤ 0.03 and the maximum ≤ 0.06.
+of such a coverage into K (K = 1 − max), so the fit sees the K the naive conversion gives, not the K as printed.
+
+The tailoring recommends "restored" when the median residual is ≤ 0.03, the maximum ≤ 0.06, and every fitted ink
+has a spare reference: it is used (coverage > 0.1) by at least two references. An ink seen in one reference only is
+fitted exactly to that reference, so its residual is 0 by construction and proves nothing (one K100 text sample:
+K fitted, residual 0). The evidence records "references_per_ink" (fitted inks only), "spare_references" (the
+smallest count minus one, 0 when an ink has a single reference or nothing was fitted) and "recommend_reason"
+(why not, or null).
 
 For a Ruby reader: `x[..., 0]` is the first channel of an array of any shape (like `map(&:first)` over the last
 axis); `np.where(mask, a, b)` picks per element; `np.clip(x, 0, 1)` is `x.clamp(0, 1)` for a whole array.
@@ -115,10 +122,11 @@ def fit(measured: list, target: list, paper_measured: str, paper_target: str = "
     m = np.array([rgb_to_cmyk(_unpapered(hex_to_rgb(h), paper_m)) for h in measured]).reshape(-1, 4)
     t = np.array([np.asarray(x, dtype=np.float64) if not isinstance(x, str)
                   else rgb_to_cmyk(_unpapered(hex_to_rgb(x), paper_t)) for x in target]).reshape(-1, 4)
-    factors, unconstrained, bounded = {}, [], []
+    factors, unconstrained, bounded, per_ink = {}, [], [], {}
     for i, ink in enumerate(INKS):
         used = t[:, i] > USED
         if used.any():
+            per_ink[ink] = int(used.sum())
             raw = float((m[used, i] * t[used, i]).sum() / (t[used, i] ** 2).sum())
             factors[ink] = float(np.clip(raw, 0, 1))
             if not -BOUND_TOLERANCE <= raw <= 1 + BOUND_TOLERANCE:
@@ -127,7 +135,7 @@ def fit(measured: list, target: list, paper_measured: str, paper_target: str = "
             factors[ink] = 1.0
             unconstrained.append(ink)
     return {"factors": factors, "paper": [normalise_hex(paper_measured), normalise_hex(paper_target)],
-            "unconstrained": unconstrained, "bounded": bounded}
+            "unconstrained": unconstrained, "bounded": bounded, "references_per_ink": per_ink}
 
 
 def restore_array(rgb, model: dict):
@@ -144,9 +152,33 @@ def restore(hex: str, model: dict) -> tuple:
     return rgb_to_hex(rgb), bool(clipped)
 
 
-def recommend_restored(residuals: list) -> bool:
-    """The tailoring recommends "restored" when the median residual is ≤ 0.03 and the maximum ≤ 0.06."""
-    return bool(residuals) and statistics.median(residuals) <= MEDIAN_OK and max(residuals) <= MAX_OK
+def why_not_restored(residuals: list, per_ink: dict = None):
+    """None if "restored" can be recommended, else the reason in one sentence.
+
+    Recommended when the median residual is ≤ 0.03, the maximum ≤ 0.06 and, if `per_ink` (references per fitted
+    ink, from fit) is given, every fitted ink is used by at least two references."""
+    if not residuals:
+        return "no ink references: white point only"
+    single = [ink.upper() for ink, n in (per_ink or {}).items() if n < 2]
+    if per_ink is not None and not per_ink:
+        return "no reference has an ink coverage above 0.1: no ink was fitted"
+    if single:
+        return (f"only one reference for {', '.join(single)}: its factor is fitted exactly to it, so the residual "
+                "proves nothing; add a second reference with that ink")
+    median, largest = statistics.median(residuals), max(residuals)
+    if median > MEDIAN_OK or largest > MAX_OK:
+        return f"residual median {median:.3f}, max {largest:.3f} (limits {MEDIAN_OK}, {MAX_OK})"
+    return None
+
+
+def recommend_restored(residuals: list, per_ink: dict = None) -> bool:
+    """The tailoring recommends "restored" when why_not_restored finds nothing against it."""
+    return why_not_restored(residuals, per_ink) is None
+
+
+def spare_references(per_ink: dict) -> int:
+    """References beyond the first for the worst-covered fitted ink; 0 when nothing was fitted."""
+    return min(per_ink.values()) - 1 if per_ink else 0
 
 
 def _lab(hex_: str) -> np.ndarray:
@@ -248,7 +280,10 @@ def build_group(tones: dict, model: dict, residuals: list, outliers: list, paper
         "residual_dE_ok": {"median": round(statistics.median(residuals), 4) if residuals else None,
                            "max": round(max(residuals), 4) if residuals else None},
         "outliers": outliers,
-        "recommend_restored": recommend_restored(residuals),
+        "references_per_ink": model["references_per_ink"],
+        "spare_references": spare_references(model["references_per_ink"]),
+        "recommend_restored": recommend_restored(residuals, model["references_per_ink"]),
+        "recommend_reason": why_not_restored(residuals, model["references_per_ink"]),
     }
     palette = {}
     for path, (hex_, clipped) in tones.items():
@@ -279,9 +314,13 @@ def report_text(model: dict, rows: list, outliers: list, paper_info: dict, tones
         mark = "outlier" if r["residual"] > OUTLIER else ""
         lines.append(f"| {r['name']} | {r['measured']} | {r['target_text']} | {r['restored']} | {r['residual']:.3f} | {mark} |")
     if residuals:
-        lines += ["", f"Residual: median {statistics.median(residuals):.3f}, max {max(residuals):.3f} "
-                      f"(restored recommended: median ≤ {MEDIAN_OK}, max ≤ {MAX_OK}) — "
-                      + ("recommended" if recommend_restored(residuals) else "not recommended")]
+        per_ink = model["references_per_ink"]
+        reason = why_not_restored(residuals, per_ink)
+        counts = ", ".join(f"{ink.upper()} {n}" for ink, n in per_ink.items())
+        lines += ["", f"Residual: median {statistics.median(residuals):.3f}, max {max(residuals):.3f}; "
+                      f"references per fitted ink: {counts} "
+                      f"(restored recommended: median ≤ {MEDIAN_OK}, max ≤ {MAX_OK}, every fitted ink in at least two "
+                      "references) — " + ("recommended" if reason is None else f"not recommended: {reason}")]
     lines += ["", "## Outliers", ""]
     if outliers:
         lines += ["_largest residual first: the most likely wrongly assigned reference_", ""]

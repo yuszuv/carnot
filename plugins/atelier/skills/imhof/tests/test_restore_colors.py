@@ -140,6 +140,18 @@ class ModelTest(unittest.TestCase):
         self.assertFalse(recommend_restored([0.01, 0.02, 0.07]))    # max 0.07
         self.assertFalse(recommend_restored([]))                    # nothing measured, nothing to recommend
 
+    def test_recommendation_needs_a_second_reference_per_fitted_ink(self):
+        # an ink seen in one reference only is fitted exactly to it: a residual of 0 proves nothing
+        self.assertFalse(recommend_restored([0.0], {"k": 1}))
+        self.assertFalse(recommend_restored([0.0, 0.01, 0.0], {"m": 2, "y": 2, "k": 1}))
+        self.assertTrue(recommend_restored([0.0, 0.01, 0.0], {"m": 2, "y": 2, "k": 2}))
+
+    def test_fit_counts_the_references_per_ink(self):
+        model = fit([faded(t) for t in TARGETS], TARGETS, paper_measured=PAPER)
+        self.assertEqual(model["references_per_ink"], {"c": 2, "m": 3, "y": 3, "k": 3})
+        model = fit([faded("#000000")], [(0, 0, 0, 1)], paper_measured=PAPER)
+        self.assertEqual(model["references_per_ink"], {"k": 1})
+
 
 class CliTest(unittest.TestCase):
     PALETTE = {"water": "#9fb7d0", "red": "#bc4034"}
@@ -209,6 +221,27 @@ class CliTest(unittest.TestCase):
             self.assertEqual(evidence["outliers"], [])
             self.assertTrue(evidence["recommend_restored"], evidence)
             self.assertEqual(sorted(evidence["references"]), sorted(NAMES))
+            self.assertEqual(evidence["spare_references"], 1)
+            self.assertIsNone(evidence["recommend_reason"])
+
+    def test_single_reference_does_not_recommend(self):
+        # one K100 reference: K is fitted exactly to it, the residual is 0 by construction
+        rows = [{"name": "paper", "measured_hex": PAPER},
+                {"name": "text", "target_cmyk": "0 0 0 1", "measured_hex": faded("#000000")}]
+        with tempfile.TemporaryDirectory() as tmp:
+            result, out, _ = run_cli(tmp, rows, self.PALETTE)
+            self.assertEqual(result.returncode, 0, result.stderr)
+            evidence = read_json(os.path.join(out, "restored.json"))["restored"]["palette"]["water"][
+                "$extensions"]["de.sternprodukt"]["evidence"]
+            self.assertLess(evidence["residual_dE_ok"]["max"], 0.001)
+            self.assertFalse(evidence["recommend_restored"])
+            self.assertEqual(evidence["references_per_ink"], {"k": 1})
+            self.assertEqual(evidence["spare_references"], 0)
+            self.assertIn("K", evidence["recommend_reason"])
+            with open(os.path.join(out, "restore-report.md"), encoding="utf-8") as f:
+                report = f.read()
+            self.assertIn("not recommended", report)
+            self.assertIn("only one reference", report)
 
     def test_wrong_reference_is_named_as_outlier(self):
         # the blue flag field is given the red target: a wrongly assigned reference, never silently averaged

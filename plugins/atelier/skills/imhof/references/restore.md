@@ -104,8 +104,12 @@ may go beside the reference board for looking, never in place of `measure.png` f
   `measure.png` and at its target. A wrong location or target is corrected in the row and the script
   run again; a reference that is right stays in, and its residual is reported. Removing rows until
   the numbers look good is not allowed.
-- **Recommendation**: `recommend_restored` is true when the median residual is ≤ 0.03 and the
-  maximum ≤ 0.06 ΔE_OK.
+- **Recommendation**: `recommend_restored` is true when the median residual is ≤ 0.03, the
+  maximum ≤ 0.06 ΔE_OK, **and every fitted ink has a spare reference** (it is used by at least two
+  references; `references_per_ink`, `spare_references` ≥ 1). An ink seen in one reference only is
+  fitted exactly to it: its residual is 0 by construction and proves nothing (one black text sample
+  gives K and a residual of 0). `recommend_reason` says why not; pass it on and ask for the missing
+  second reference.
 - **Tones**: measured and restored side by side; `clipped` when the restored colour left the sRGB
   gamut and was clipped.
 

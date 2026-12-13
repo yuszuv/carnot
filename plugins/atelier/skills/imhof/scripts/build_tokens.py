@@ -562,7 +562,10 @@ def restored_report(T: Tokens, rows: list) -> list:
         lines.append(f"Fit residual ΔE_OK: median {residual['median']}, max {residual['max']} ({evidence.get('method')}).")
     if "recommend_restored" in evidence:
         verdict = "yes" if evidence["recommend_restored"] else "no"
-        lines.append(f"Recommend restored for the design system: {verdict} (median ≤ 0.03 and max ≤ 0.06).")  # limits of restore_colors.py
+        reason = evidence.get("recommend_reason")
+        because = f" — {reason}" if verdict == "no" and reason else ""
+        lines.append(f"Recommend restored for the design system: {verdict} (median ≤ 0.03, max ≤ 0.06, every fitted "
+                     f"ink in at least two references){because}.")  # limits of restore_colors.py
     outliers = evidence.get("outliers")
     if isinstance(outliers, list):
         named = ", ".join(f"{o.get('name')} ({o.get('residual_dE_ok')})" for o in outliers if isinstance(o, dict))
