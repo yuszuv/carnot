@@ -3,7 +3,7 @@
 Windows (Dec 2026): the scripts printed "→" and "—" to a pipe in cp1252 and stopped with UnicodeEncodeError, and
 they read and wrote tokens.json in the locale encoding. The tests run them under an ASCII locale, which is stricter
 than cp1252: the token scripts on tokens with umlauts, restore_colors.py with an umlaut in a reference name,
-mosaic.py --deglare into a folder with umlauts.
+mosaic.py --deglare into a folder with umlauts, read_vector.py on an SVG with umlauts in ids and type.
 Run: python3 -m unittest discover -s tests   (or python3 -m unittest tests.test_windows_encoding)
 """
 import importlib.util
@@ -76,6 +76,27 @@ class AsciiLocaleTest(unittest.TestCase):
             self.assertIn("Flaggenspezifikation für Größe A3", report)
             with open(tokens, encoding="utf-8") as f:
                 self.assertIn("Flaggenrot-Ä", f.read())
+
+
+class AsciiLocaleVectorTest(unittest.TestCase):
+    def test_read_vector_keeps_non_ascii_ids_classes_and_text(self):
+        svg = ('<svg xmlns="http://www.w3.org/2000/svg" width="100mm" height="100mm" viewBox="0 0 100 100">'
+               '<style>.Gewässer{fill:#aad3df}</style>'
+               '<rect id="Größe-1" class="Gewässer" width="5" height="5"/>'
+               '<text id="Beschriftung-ä" style="font-family:Straße Sans;font-size:5px">Müggelsee</text></svg>')
+        with tempfile.TemporaryDirectory() as tmp:
+            path = os.path.join(tmp, "map.svg")
+            with open(path, "w", encoding="utf-8") as f:
+                f.write(svg)
+            out = os.path.join(tmp, "vector")
+            result = run("read_vector.py", path, "--out", out)
+            self.assertEqual(result.returncode, 0, result.stderr.decode("utf-8", "replace"))
+            self.assertIn("→".encode("utf-8"), result.stdout)
+            for name in ("vector.json", "vector.md"):
+                with open(os.path.join(out, name), encoding="utf-8") as f:
+                    text = f.read()
+                self.assertIn("Größe-1", text)
+                self.assertIn("Straße Sans", text)
 
 
 class AsciiLocaleVariantsTest(unittest.TestCase):

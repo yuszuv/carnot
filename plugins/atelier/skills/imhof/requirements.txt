@@ -7,3 +7,4 @@ pillow>=9
 scikit-learn>=1.2
 scikit-image>=0.20
 pyproj>=3.3                   # frame_fit.py only
+pdfplumber>=0.11              # read_vector.py, PDF only; MIT

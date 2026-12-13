@@ -4,6 +4,7 @@
 #   make synthetic     stages 1–2 on the synthetic photos and their glare and faded variants, compared with the known truth (about 40 seconds)
 #   make deps          check numpy and Pillow (all that vector and data sources need)
 #   make deps-images   check OpenCV (with SIFT), scikit-learn and scikit-image (photo and scan stages)
+#   make deps-vector   check pdfplumber (only read_vector.py on a PDF; SVG needs nothing extra)
 #   make venv          create a virtualenv with the packages in $(VENV), if the system Python lacks them
 #   make package       dist/$(SKILL).skill — the zip for the Claude app
 #   make bench         one headless benchmark run (see bench/bench.sh -h), e.g. make bench ARGS="-p \"$IMHOF_PHOTOS\""
@@ -21,7 +22,7 @@ VERSION := $(shell python3 -c 'import json,sys; print(json.load(open(sys.argv[1]
 
 export PYTHONDONTWRITEBYTECODE := 1
 
-.PHONY: test synthetic deps deps-images venv package bench version clean
+.PHONY: test synthetic deps deps-images deps-vector venv package bench version clean
 
 test:
 	$(PY) -m unittest discover -s tests
@@ -34,6 +35,9 @@ deps:
 
 deps-images:
 	$(PY) -c "import cv2, sklearn, skimage; cv2.SIFT_create(); print('ok: opencv', cv2.__version__, '(SIFT) · scikit-learn', sklearn.__version__, '· scikit-image', skimage.__version__)"
+
+deps-vector:
+	$(PY) -c "import pdfplumber; print('ok: pdfplumber', pdfplumber.__version__)"
 
 venv:
 	@mkdir -p "$(dir $(VENV))"

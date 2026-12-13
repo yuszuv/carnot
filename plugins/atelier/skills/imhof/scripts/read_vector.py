@@ -1,0 +1,531 @@
+#!/usr/bin/env python3
+"""Read fill colours, strokes and type from a vector PDF or an SVG map, so imhof can adopt the values with evidence.
+
+Needs: Python 3, numpy (via colorspace.py). SVG: nothing else (standard library XML). PDF: pdfplumber
+(`make deps-vector`); without it a PDF exits 2 with "PDF needs pdfplumber (make deps-vector)".
+
+    python3 read_vector.py FILE --out DIR [--sheet-mm WxH] [--page N]
+
+Writes DIR/vector.json and DIR/vector.md (the same as tables). vector.json:
+
+    {"file", "kind": "svg|pdf", "units": "mm|user", "mm_per_unit", "width_mm", "height_mm", "width_user",
+     "height_user", "notes": [...],
+     "fills":   [{"hex", "cmyk", "count", "examples"}],
+     "strokes": [{"hex", "cmyk", "width_mm", "width_user", "count", "examples"}],
+     "type":    [{"family", "size_pt", "size_user", "hex", "cmyk", "count", "examples"}],
+     "spot_colours": [{"name", "alternate_cmyk"}]}        (PDF only)
+
+Everything is sorted by count, descending. Identical values are merged: hex and width_mm are rounded to 0.01 mm,
+sizes to 0.1 pt. `examples` lists at most 5 references: the SVG `id` or `<tag>#n` (n counts the elements of that
+tag in document order), for PDF `p<page>:<rect|curve|line|char>#n`. A PDF type entry counts characters, an SVG
+type entry counts text elements.
+
+SVG: colours come from attributes, from `style="..."` and from simple class rules `.cls{...}` in `<style>`;
+they inherit over `<g>`. A stroke width or font size is multiplied by the uniform scale of the transforms of the
+element and its ancestors (sqrt(|det|)); a non-uniform scale gives a note. The physical size comes from
+`width`/`height` in mm, cm, in or pt against the `viewBox`, otherwise from --sheet-mm, otherwise the file has
+`units: "user"`, widths stay in `width_user` and a note asks for --sheet-mm (no millimetres are invented).
+Gradients and patterns (`url(...)` paints) are skipped with a note.
+
+PDF (pdfplumber, page --page, default 1): fills, strokes and characters give the colour as a number (grey), a
+3-tuple (RGB) or a 4-tuple (CMYK, kept in `cmyk`; the hex is naive, no ICC profile). Line widths come in pt
+(already scaled by pdfplumber with the current transformation) and are converted to mm.
+Spot colours: pdfplumber gives only the tint (0.5), not the name of the separation. The script reads the
+Separation and DeviceN colour spaces from the page resources and lists them under "spot_colours" with the
+alternate at full tint (only when the tint transform is a plain exponential function with C1 and the alternate
+is DeviceCMYK, else null with a note). A one-component colour on a page with exactly one separation gets
+"spot": "<name>" and "tint": 0.5; with several separations "spot" is null and a note says so; on a page without
+separations it is a grey. For rectangles and lines the colour space is not exposed, so a plain grey on a page
+with separations is read as a tint too (a note says so); characters know their colour space and are exact.
+
+For a Ruby reader: `dict.setdefault(key, {...})` is `hash[key] ||= {...}`; `sorted(..., key=...)` is `sort_by`;
+`f"{x:.2f}"` is `format("%.2f", x)`; a tuple used as a dict key is an array used as a hash key.
+"""
+import argparse
+import json
+import math
+import os
+import re
+import sys
+import xml.etree.ElementTree as ET
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from colorspace import normalise_hex  # noqa: E402
+
+PT_PER_MM = 72 / 25.4
+MAX_EXAMPLES = 5
+PHYSICAL_UNITS_MM = {"mm": 1.0, "cm": 10.0, "in": 25.4, "pt": 25.4 / 72}
+CSS_PX_PER_UNIT = {"px": 1.0, "pt": 96 / 72, "mm": 96 / 25.4, "cm": 96 / 2.54, "in": 96.0, "pc": 16.0}
+NAMED_COLOURS = {"black": "#000000", "white": "#ffffff", "red": "#ff0000", "lime": "#00ff00", "blue": "#0000ff",
+                 "yellow": "#ffff00", "cyan": "#00ffff", "aqua": "#00ffff", "magenta": "#ff00ff",
+                 "fuchsia": "#ff00ff", "gray": "#808080", "grey": "#808080", "silver": "#c0c0c0",
+                 "maroon": "#800000", "olive": "#808000", "green": "#008000", "purple": "#800080",
+                 "teal": "#008080", "navy": "#000080", "orange": "#ffa500"}
+SKIPPED_CONTAINERS = {"defs", "clipPath", "mask", "pattern", "marker", "symbol", "linearGradient",
+                      "radialGradient", "style", "title", "desc", "metadata"}
+SHAPES = {"rect", "circle", "ellipse", "path", "polygon", "polyline", "line"}
+TEXTS = {"text", "tspan", "textPath"}
+INHERITED = ("fill", "stroke", "stroke-width", "font-family", "font-size")
+
+
+class Collector:
+    """Merges identical values: `add(table, key, entry, example)` counts and keeps at most 5 examples."""
+
+    def __init__(self):
+        self.tables = {"fills": {}, "strokes": {}, "type": {}}
+        self.notes: list[str] = []
+
+    def add(self, table: str, key: tuple, entry: dict, example: str):
+        found = self.tables[table].setdefault(key, dict(entry, count=0, examples=[]))
+        found["count"] += 1
+        if len(found["examples"]) < MAX_EXAMPLES and example not in found["examples"]:
+            found["examples"].append(example)
+
+    def note(self, text: str):
+        if text not in self.notes:
+            self.notes.append(text)
+
+    def sorted(self, table: str) -> list[dict]:
+        return sorted(self.tables[table].values(), key=lambda e: -e["count"])    # stable: ties keep file order
+
+
+def naive_cmyk_hex(cmyk) -> str:
+    c, m, y, k = (min(max(float(v), 0.0), 1.0) for v in cmyk)
+    return "#%02x%02x%02x" % tuple(round(255 * (1 - v) * (1 - k)) for v in (c, m, y))
+
+
+def grey_hex(value: float) -> str:
+    g = round(255 * min(max(float(value), 0.0), 1.0))
+    return "#%02x%02x%02x" % (g, g, g)
+
+
+# ---------------------------------------------------------------- SVG
+
+def local(tag) -> str:
+    return tag.rsplit("}", 1)[-1] if isinstance(tag, str) else ""
+
+
+def parse_declarations(text: str) -> dict:
+    out = {}
+    for part in text.split(";"):
+        if ":" in part:
+            name, value = part.split(":", 1)
+            out[name.strip().lower()] = value.strip()
+    return out
+
+
+def parse_class_rules(root, collector) -> dict:
+    """{class name: declarations} from every <style>; selectors other than a single `.class` are counted in a note."""
+    rules, skipped = {}, 0
+    for el in root.iter():
+        if local(el.tag) != "style" or not el.text:
+            continue
+        css = re.sub(r"/\*.*?\*/", "", el.text, flags=re.S)
+        for selectors, body in re.findall(r"([^{}]+)\{([^{}]*)\}", css):
+            declarations = parse_declarations(body)
+            for selector in selectors.split(","):
+                match = re.fullmatch(r"\s*\.([\w-]+)\s*", selector)
+                if match:
+                    rules.setdefault(match.group(1), {}).update(declarations)
+                else:
+                    skipped += 1
+    if skipped:
+        collector.note(f"{skipped} <style> selector(s) other than a plain .class were not read")
+    return rules
+
+
+def parse_transform(text: str) -> tuple:
+    """A transform list as one matrix (a, b, c, d, e, f)."""
+    result = (1.0, 0.0, 0.0, 1.0, 0.0, 0.0)
+    for name, args in re.findall(r"(\w+)\s*\(([^)]*)\)", text or ""):
+        v = [float(x) for x in re.findall(r"[-+]?(?:\d+\.?\d*|\.\d+)(?:[eE][-+]?\d+)?", args)]
+        if name == "matrix" and len(v) == 6:
+            m = tuple(v)
+        elif name == "translate" and v:
+            m = (1, 0, 0, 1, v[0], v[1] if len(v) > 1 else 0)
+        elif name == "scale" and v:
+            m = (v[0], 0, 0, v[1] if len(v) > 1 else v[0], 0, 0)
+        elif name == "rotate" and v:
+            t = math.radians(v[0])
+            cos, sin = math.cos(t), math.sin(t)
+            m = (cos, sin, -sin, cos, 0, 0)
+            if len(v) == 3:
+                m = multiply((1, 0, 0, 1, v[1], v[2]), multiply(m, (1, 0, 0, 1, -v[1], -v[2])))
+        elif name == "skewX" and v:
+            m = (1, 0, math.tan(math.radians(v[0])), 1, 0, 0)
+        elif name == "skewY" and v:
+            m = (1, math.tan(math.radians(v[0])), 0, 1, 0, 0)
+        else:
+            continue
+        result = multiply(result, m)
+    return result
+
+
+def multiply(p: tuple, q: tuple) -> tuple:
+    a1, b1, c1, d1, e1, f1 = p
+    a2, b2, c2, d2, e2, f2 = q
+    return (a1 * a2 + c1 * b2, b1 * a2 + d1 * b2, a1 * c2 + c1 * d2, b1 * c2 + d1 * d2,
+            a1 * e2 + c1 * f2 + e1, b1 * e2 + d1 * f2 + f1)
+
+
+def uniform_scale(matrix: tuple) -> tuple[float, bool]:
+    """sqrt(|det|), and whether the scale differs between the axes."""
+    a, b, c, d = matrix[:4]
+    sx, sy = math.hypot(a, b), math.hypot(c, d)
+    return math.sqrt(abs(a * d - b * c)), max(sx, sy) > 0 and abs(sx - sy) > 0.01 * max(sx, sy)
+
+
+def parse_length(text):
+    """(number, unit) from '200mm', '12', '3.5pt'; None when it is not a plain length (%, em, empty)."""
+    match = re.fullmatch(r"\s*([-+]?(?:\d+\.?\d*|\.\d+)(?:[eE][-+]?\d+)?)\s*([a-zA-Z]*)\s*", text or "")
+    if not match:
+        return None
+    return float(match.group(1)), match.group(2).lower()
+
+
+def parse_paint(value: str, collector):
+    """'#rrggbb' for a colour, None for none/transparent or a paint that is not a plain colour."""
+    value = (value or "").strip().lower()
+    if value in ("", "none", "transparent"):
+        return None
+    if value.startswith("url("):
+        collector.note("fills or strokes with url(...) paints (gradients, patterns) were skipped")
+        return None
+    if value in NAMED_COLOURS:
+        return NAMED_COLOURS[value]
+    match = re.fullmatch(r"rgba?\(\s*([^,)\s]+)[,\s]+([^,)\s]+)[,\s]+([^,)\s/]+)", value)
+    try:
+        if match:
+            channels = []
+            for part in match.groups():
+                channels.append(round(float(part[:-1]) * 2.55) if part.endswith("%") else round(float(part)))
+            return "#%02x%02x%02x" % tuple(min(max(c, 0), 255) for c in channels)
+        return normalise_hex(value)
+    except ValueError:
+        collector.note(f"colour not read: {value!r}")
+        return None
+
+
+def svg_scale(root, sheet_mm, collector) -> dict:
+    """Sheet size and mm per user unit: from width/height with a physical unit, else --sheet-mm, else unknown."""
+    view_box = [float(x) for x in re.findall(r"[-+]?\d*\.?\d+(?:[eE][-+]?\d+)?", root.get("viewBox", ""))]
+    width, height = parse_length(root.get("width")), parse_length(root.get("height"))
+    if len(view_box) == 4:
+        width_user, height_user = view_box[2], view_box[3]
+    elif width and height and width[1] in ("", "px"):
+        width_user, height_user = width[0], height[0]
+    else:
+        width_user = height_user = None
+    info = {"width_user": width_user, "height_user": height_user, "units": "user", "mm_per_unit": None,
+            "width_mm": None, "height_mm": None}
+    if not width_user:
+        collector.note("no viewBox and no pixel size: the user units are unknown; give --sheet-mm WxH")
+        return info
+    if width and height and width[1] in PHYSICAL_UNITS_MM:
+        w_mm = width[0] * PHYSICAL_UNITS_MM[width[1]]
+        h_mm = height[0] * PHYSICAL_UNITS_MM[height[1]] if height[1] in PHYSICAL_UNITS_MM else None
+        if sheet_mm:
+            collector.note("--sheet-mm ignored: the file has a physical size")
+        info.update(units="mm", mm_per_unit=w_mm / width_user, width_mm=w_mm, height_mm=h_mm)
+        if h_mm is not None and abs(h_mm / height_user - w_mm / width_user) > 0.01 * w_mm / width_user:
+            collector.note("width and height give different scales (preserveAspectRatio?): the width is used")
+    elif sheet_mm:
+        info.update(units="mm", mm_per_unit=sheet_mm[0] / width_user, width_mm=sheet_mm[0], height_mm=sheet_mm[1])
+        if abs(sheet_mm[1] / height_user - sheet_mm[0] / width_user) > 0.01 * sheet_mm[0] / width_user:
+            collector.note("--sheet-mm has a different aspect ratio than the viewBox: the width is used")
+    else:
+        collector.note("no physical size: give --sheet-mm WxH (widths are reported in user units)")
+    return info
+
+
+def read_svg(path: str, sheet_mm, collector: Collector) -> dict:
+    root = ET.parse(path).getroot()
+    info = svg_scale(root, sheet_mm, collector)
+    mm_per_unit = info["mm_per_unit"]
+    rules = parse_class_rules(root, collector)
+    counters: dict[str, int] = {}
+
+    def style_of(el, inherited: dict) -> tuple[dict, bool]:
+        """The element's computed style, and whether it is display:none."""
+        own = {name: el.get(name) for name in (*INHERITED, "display") if el.get(name) is not None}
+        for cls in (el.get("class") or "").split():
+            own.update({k: v for k, v in rules.get(cls, {}).items()})
+        own.update(parse_declarations(el.get("style") or ""))
+        return {**inherited, **own}, own.get("display") == "none"
+
+    def walk(el, inherited: dict, matrix: tuple):
+        tag = local(el.tag)
+        if tag in SKIPPED_CONTAINERS:
+            return
+        style, hidden = style_of(el, inherited)
+        if hidden:
+            return
+        matrix = multiply(matrix, parse_transform(el.get("transform")))
+        scale, non_uniform = uniform_scale(matrix)
+        counters[tag] = counters.get(tag, 0) + 1
+        ref = el.get("id") or f"{tag}#{counters[tag]}"
+        if tag in SHAPES:
+            shape(style, scale, non_uniform, tag, ref)
+        elif tag in TEXTS and (el.text or "").strip():
+            text(style, scale, non_uniform, ref)
+        for child in el:
+            walk(child, {k: style[k] for k in INHERITED if k in style}, matrix)
+
+    def shape(style, scale, non_uniform, tag, ref):
+        fill = parse_paint(style.get("fill", "#000000"), collector) if tag != "line" else None
+        if fill:
+            collector.add("fills", (fill,), {"hex": fill, "cmyk": None}, ref)
+        stroke = parse_paint(style.get("stroke", "none"), collector)
+        width = parse_length(style.get("stroke-width", "1"))
+        if stroke and width:
+            if non_uniform:
+                collector.note("non-uniform scale in a transform: stroke widths use sqrt(|det|)")
+            user = width[0] * scale
+            if user > 0:
+                if mm_per_unit is not None:
+                    mm = round(user * mm_per_unit, 2)
+                    collector.add("strokes", (stroke, mm), {"hex": stroke, "cmyk": None, "width_mm": mm,
+                                                           "width_user": None}, ref)
+                else:
+                    user = round(user, 2)
+                    collector.add("strokes", (stroke, None, user), {"hex": stroke, "cmyk": None, "width_mm": None,
+                                                                    "width_user": user}, ref)
+
+    def text(style, scale, non_uniform, ref):
+        colour = parse_paint(style.get("fill", "#000000"), collector)
+        if not colour:
+            return
+        family = (style.get("font-family") or "").split(",")[0].strip().strip("'\"") or None
+        size = parse_length(style.get("font-size"))
+        size_pt = size_user = None
+        if size and size[1] in ("", *CSS_PX_PER_UNIT):
+            if non_uniform:
+                collector.note("non-uniform scale in a transform: font sizes use sqrt(|det|)")
+            user = size[0] * CSS_PX_PER_UNIT.get(size[1], 1.0) * scale
+            if mm_per_unit is not None:
+                size_pt = round(user * mm_per_unit * PT_PER_MM, 1)
+            else:
+                size_user = round(user, 1)
+        elif style.get("font-size"):
+            collector.note(f"font size not read: {style['font-size']!r} (only plain lengths)")
+        collector.add("type", (family, size_pt, size_user, colour),
+                      {"family": family, "size_pt": size_pt, "size_user": size_user, "hex": colour, "cmyk": None},
+                      ref)
+
+    walk(root, {}, (1.0, 0.0, 0.0, 1.0, 0.0, 0.0))
+    return info
+
+
+# ---------------------------------------------------------------- PDF
+
+def pdf_name(obj):
+    """The text of a PDF name object (pdfminer PSLiteral); '#20' is already decoded to a space."""
+    name = getattr(obj, "name", obj)
+    return name.decode("latin-1") if isinstance(name, bytes) else str(name)
+
+
+def read_colour_spaces(page, collector: Collector) -> list[dict]:
+    """Separation and DeviceN colour spaces of the page and of the forms it draws, with their full-tint alternate."""
+    from pdfminer.pdftypes import resolve1
+    found: dict[str, dict] = {}
+    seen: set = set()
+
+    def visit(resources):
+        resources = resolve1(resources)
+        if not isinstance(resources, dict) or id(resources) in seen:
+            return
+        seen.add(id(resources))
+        for cs in (resolve1(resources.get("ColorSpace")) or {}).values():
+            describe(resolve1(cs))
+        for xobject in (resolve1(resources.get("XObject")) or {}).values():
+            xobject = resolve1(xobject)
+            if hasattr(xobject, "attrs") and pdf_name(resolve1(xobject.attrs.get("Subtype"))) == "Form":
+                visit(xobject.attrs.get("Resources"))
+
+    def describe(cs):
+        if not isinstance(cs, list) or len(cs) < 4 or pdf_name(resolve1(cs[0])) not in ("Separation", "DeviceN"):
+            return
+        names = resolve1(cs[1])
+        components = len(names) if isinstance(names, list) else 1
+        name = " + ".join(pdf_name(resolve1(n)) for n in names) if isinstance(names, list) else pdf_name(names)
+        if name in found:
+            return
+        alternate_cmyk, why = None, None
+        alternate = resolve1(cs[2])
+        function = resolve1(cs[3])
+        function = function.attrs if hasattr(function, "attrs") else function
+        c1 = resolve1(function.get("C1")) if isinstance(function, dict) else None
+        if pdf_name(alternate) != "DeviceCMYK":
+            why = f"alternate space is {pdf_name(alternate) if not isinstance(alternate, list) else 'not DeviceCMYK'}"
+        elif not (isinstance(function, dict) and resolve1(function.get("FunctionType")) == 2 and c1):
+            why = "tint transform is not a plain exponential function with C1"
+        elif components != 1 or len(c1) != 4:
+            why = "tint transform does not give four CMYK values for one tint"
+        else:
+            alternate_cmyk = [round(float(resolve1(v)), 4) for v in c1]
+        if why:
+            collector.note(f"spot colour {name}: alternate CMYK not read ({why})")
+        found[name] = {"name": name, "alternate_cmyk": alternate_cmyk, "components": components}
+
+    visit(page.page_obj.resources)
+    return list(found.values())
+
+
+def read_pdf(path: str, page_number: int, collector: Collector) -> dict:
+    try:
+        import pdfplumber
+    except ImportError:
+        print("PDF needs pdfplumber (make deps-vector)", file=sys.stderr)
+        sys.exit(2)
+    with pdfplumber.open(path) as pdf:
+        if not 1 <= page_number <= len(pdf.pages):
+            sys.exit(f"read_vector.py: {os.path.basename(path)} has {len(pdf.pages)} page(s), not page {page_number}")
+        page = pdf.pages[page_number - 1]
+        spaces = read_colour_spaces(page, collector)
+        single = [s for s in spaces if s["components"] == 1]
+        if any(s["components"] > 1 for s in spaces):
+            collector.note("DeviceN colour space on the page: colours with 3 or 4 components may be DeviceN, "
+                           "not RGB or CMYK")
+        if spaces and len(page.rects) + len(page.lines) + len(page.curves):
+            collector.note("page has separations: one-component colours on rectangles and lines are read as "
+                           "tints, a plain grey there would be misread")
+
+        def colour(value, ncs=None):
+            """{'hex', 'cmyk'[, 'spot', 'tint']} or None."""
+            if isinstance(value, (int, float)):
+                value = (value,)
+            if not isinstance(value, (tuple, list)) or not value or not all(
+                    isinstance(v, (int, float)) for v in value):
+                if value:
+                    collector.note("pattern or unsupported colour skipped")
+                return None
+            if len(value) == 4:
+                cmyk = [float(v) for v in value]
+                return {"hex": naive_cmyk_hex(cmyk), "cmyk": cmyk}
+            if len(value) == 3:
+                return {"hex": "#%02x%02x%02x" % tuple(round(255 * min(max(v, 0), 1)) for v in value),
+                        "cmyk": None}
+            if len(value) != 1:
+                collector.note(f"colour with {len(value)} components skipped")
+                return None
+            tint = round(float(value[0]), 2)
+            if single and ncs in (None, "Separation", "DeviceN"):
+                if len(single) == 1:
+                    spot = single[0]
+                    alternate = spot["alternate_cmyk"]
+                    return {"hex": naive_cmyk_hex([v * tint for v in alternate]) if alternate else None,
+                            "cmyk": None, "spot": spot["name"], "tint": tint}
+                collector.note("tint without a known separation: one of " + ", ".join(s["name"] for s in single))
+                return {"hex": None, "cmyk": None, "spot": None, "tint": tint}
+            return {"hex": grey_hex(value[0]), "cmyk": None}
+
+        def key(c):
+            return (c["hex"], tuple(c["cmyk"]) if c["cmyk"] else None, c.get("spot"), c.get("tint"))
+
+        for kind, objects in (("rect", page.rects), ("curve", page.curves), ("line", page.lines)):
+            for n, obj in enumerate(objects, start=1):
+                ref = f"p{page_number}:{kind}#{n}"
+                if obj.get("fill"):
+                    c = colour(obj.get("non_stroking_color"))
+                    if c:
+                        collector.add("fills", key(c), c, ref)
+                if obj.get("stroke"):
+                    c = colour(obj.get("stroking_color"))
+                    width = round((obj.get("linewidth") or 0) / PT_PER_MM, 2)
+                    if c and width > 0:
+                        collector.add("strokes", key(c) + (width,), dict(c, width_mm=width, width_user=None), ref)
+        for n, char in enumerate(page.chars, start=1):
+            c = colour(char.get("non_stroking_color"), char.get("ncs"))
+            if not c:
+                continue
+            family = re.sub(r"^[A-Z]{6}\+", "", char.get("fontname") or "")
+            size = round(float(char.get("size") or 0), 1)
+            entry = {"family": family, "size_pt": size, "size_user": None, **c}
+            collector.add("type", (family, size) + key(c), entry, f"p{page_number}:char#{n}")
+        return {"width_user": float(page.width), "height_user": float(page.height), "units": "mm",
+                "mm_per_unit": 1 / PT_PER_MM, "width_mm": round(float(page.width) / PT_PER_MM, 1),
+                "height_mm": round(float(page.height) / PT_PER_MM, 1),
+                "spot_colours": [{"name": s["name"], "alternate_cmyk": s["alternate_cmyk"]} for s in spaces]}
+
+
+# ---------------------------------------------------------------- output
+
+def table(headers: list[str], rows: list[list]) -> str:
+    def cell(v):
+        return "" if v is None else str(v).replace("|", "\\|")
+    lines = ["| " + " | ".join(headers) + " |", "|" + "---|" * len(headers)]
+    lines += ["| " + " | ".join(cell(v) for v in row) + " |" for row in rows]
+    return "\n".join(lines)
+
+
+def markdown(result: dict) -> str:
+    size = (f"{result['width_mm']} x {result['height_mm']} mm" if result["width_mm"]
+            else f"{result['width_user']} x {result['height_user']} user units")
+    parts = [f"# Vector values: {result['file']}", "", f"{result['kind'].upper()}, units: {result['units']}, "
+             f"sheet {size}"]
+    if result["notes"]:
+        parts += ["", "Notes:", ""] + [f"- {n}" for n in result["notes"]]
+    if result.get("spot_colours"):
+        parts += ["", "## Spot colours", "", table(["name", "alternate CMYK (full tint)"],
+                                                    [[s["name"], s["alternate_cmyk"]] for s in result["spot_colours"]])]
+    parts += ["", "## Fills", "", table(["hex", "cmyk", "spot", "tint", "count", "examples"],
+                                        [[f["hex"], f["cmyk"], f.get("spot"), f.get("tint"), f["count"],
+                                          ", ".join(f["examples"])] for f in result["fills"]])]
+    parts += ["", "## Strokes", "", table(["hex", "cmyk", "width mm", "width user", "count", "examples"],
+                                          [[s["hex"], s["cmyk"], s["width_mm"], s["width_user"], s["count"],
+                                            ", ".join(s["examples"])] for s in result["strokes"]])]
+    parts += ["", "## Type", "", table(["family", "size pt", "size user", "hex", "cmyk", "count", "examples"],
+                                       [[t["family"], t["size_pt"], t["size_user"], t["hex"], t["cmyk"], t["count"],
+                                         ", ".join(t["examples"])] for t in result["type"]])]
+    return "\n".join(parts) + "\n"
+
+
+def parse_sheet(text: str):
+    match = re.fullmatch(r"\s*(\d+(?:\.\d+)?)\s*[xX×]\s*(\d+(?:\.\d+)?)\s*", text)
+    if not match:
+        raise argparse.ArgumentTypeError("expected WxH in mm, e.g. 420x297")
+    return float(match.group(1)), float(match.group(2))
+
+
+def main():
+    ap = argparse.ArgumentParser(description="Read fills, strokes and type from a vector PDF or an SVG map.")
+    ap.add_argument("file", help=".pdf or .svg")
+    ap.add_argument("--out", required=True, help="output folder: vector.json and vector.md")
+    ap.add_argument("--sheet-mm", type=parse_sheet, metavar="WxH",
+                    help="sheet size in mm for an SVG without physical width/height, e.g. 420x297")
+    ap.add_argument("--page", type=int, default=1, help="PDF page, counted from 1 (default 1)")
+    args = ap.parse_args()
+
+    if not os.path.isfile(args.file):
+        sys.exit(f"read_vector.py: no such file: {args.file}")
+    kind = os.path.splitext(args.file)[1].lower().lstrip(".")
+    if kind not in ("pdf", "svg"):
+        sys.exit("read_vector.py: expected a .pdf or .svg file")
+    collector = Collector()
+    try:
+        info = read_pdf(args.file, args.page, collector) if kind == "pdf" else read_svg(args.file, args.sheet_mm,
+                                                                                        collector)
+    except ET.ParseError as e:
+        sys.exit(f"read_vector.py: not valid SVG/XML: {e}")
+    if kind == "pdf" and args.sheet_mm:
+        collector.note("--sheet-mm ignored: a PDF knows its page size")
+    if kind == "pdf" and info["spot_colours"]:
+        collector.note("hex of a spot colour is the naive CMYK of its alternate scaled by the tint")
+    if kind == "pdf" and any(f["cmyk"] for f in collector.tables["fills"].values()):
+        collector.note("hex of CMYK colours is naive (no ICC profile)")
+    result = {"file": os.path.basename(args.file), "kind": kind, **info, "notes": collector.notes,
+              "fills": collector.sorted("fills"), "strokes": collector.sorted("strokes"),
+              "type": collector.sorted("type")}
+    os.makedirs(args.out, exist_ok=True)
+    with open(os.path.join(args.out, "vector.json"), "w", encoding="utf-8") as f:
+        json.dump(result, f, ensure_ascii=False, indent=2)
+        f.write("\n")
+    with open(os.path.join(args.out, "vector.md"), "w", encoding="utf-8") as f:
+        f.write(markdown(result))
+    print(f"→ {os.path.join(args.out, 'vector.json')}: {len(result['fills'])} fills, {len(result['strokes'])} "
+          f"strokes, {len(result['type'])} type styles")
+
+
+if __name__ == "__main__":
+    sys.stdout.reconfigure(encoding="utf-8")  # a Windows pipe defaults to cp1252, which has no "→"
+    main()

@@ -38,8 +38,9 @@ script, so vector and data-first sources need no OpenCV:
 | `colors.py` | numpy, Pillow, OpenCV ≥ 4.4, plus scikit-learn |
 | `measure.py stroke` | numpy, Pillow, OpenCV ≥ 4.4, plus scikit-image |
 | `frame_fit.py` | numpy, pyproj |
+| `read_vector.py` | numpy; for PDF also pdfplumber (`make deps-vector`) |
 
-`make deps` checks numpy and Pillow, `make deps-images` the photo-stage packages (see *Where this
+`make deps` checks numpy and Pillow, `make deps-vector` pdfplumber, `make deps-images` the photo-stage packages (see *Where this
 runs*). The scripts keep to plain idioms; `references/reading-python.md` explains the numpy parts
 for readers new to Python (with Ruby equivalents). Set up a task list: the stages below are its items.
 

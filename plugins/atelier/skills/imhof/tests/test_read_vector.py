@@ -1,0 +1,202 @@
+"""Tests for read_vector.py: fills, strokes and type from SVG maps and vector PDF.
+
+Run: python3 -m unittest discover -s tests
+
+The SVG and the PDF are written by the tests themselves (a minimal PDF with hand-computed xref offsets), so the
+expected values are known.
+
+For a Ruby reader: `skipUnless` skips a test class when the condition is false (like `skip unless defined?(Gem)`);
+`subprocess.run` is `Open3.capture3`.
+"""
+import importlib.util
+import json
+import os
+import subprocess
+import sys
+import tempfile
+import unittest
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+SCRIPT = os.path.join(HERE, "..", "scripts", "read_vector.py")
+HAS_PDFPLUMBER = importlib.util.find_spec("pdfplumber") is not None
+
+
+def minimal_pdf(content: bytes, resources: bytes = b"") -> bytes:
+    """A one-page PDF, 200 x 100 pt, with Helvetica as /F1; `resources` adds entries to the resource dictionary."""
+    objects = [
+        b"<< /Type /Catalog /Pages 2 0 R >>",
+        b"<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
+        b"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 200 100] /Contents 4 0 R /Resources << /Font << /F1 5 0 R >> "
+        + resources + b" >> >>",
+        b"<< /Length " + str(len(content)).encode() + b" >>\nstream\n" + content + b"\nendstream",
+        b"<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>",
+    ]
+    out = bytearray(b"%PDF-1.4\n")
+    offsets = []
+    for number, body in enumerate(objects, start=1):
+        offsets.append(len(out))
+        out += str(number).encode() + b" 0 obj\n" + body + b"\nendobj\n"
+    xref = len(out)
+    out += b"xref\n0 " + str(len(objects) + 1).encode() + b"\n0000000000 65535 f \n"
+    for offset in offsets:
+        out += ("%010d 00000 n \n" % offset).encode()
+    out += (b"trailer\n<< /Size " + str(len(objects) + 1).encode() + b" /Root 1 0 R >>\nstartxref\n"
+            + str(xref).encode() + b"\n%%EOF\n")
+    return bytes(out)
+
+
+def run_script(path: str, out: str, *args):
+    result = subprocess.run([sys.executable, SCRIPT, path, "--out", out, *args], capture_output=True)
+    return result
+
+
+def read(path: str, tmp: str, *args) -> dict:
+    out = os.path.join(tmp, "out")
+    result = run_script(path, out, *args)
+    assert result.returncode == 0, result.stderr.decode("utf-8", "replace")
+    with open(os.path.join(out, "vector.json"), encoding="utf-8") as f:
+        return json.load(f)
+
+
+def write(tmp: str, name: str, data, mode="w") -> str:
+    path = os.path.join(tmp, name)
+    with open(path, mode, **({"encoding": "utf-8"} if mode == "w" else {})) as f:
+        f.write(data)
+    return path
+
+
+SVG = """<svg xmlns="http://www.w3.org/2000/svg" width="200mm" height="100mm" viewBox="0 0 1000 500">
+<style>.w{fill:#AAD3DF}</style>
+<rect id="water-1" class="w" x="0" y="0" width="10" height="10"/>
+<g transform="scale(2)" stroke="#3C3955" stroke-width="0.5">
+  <path id="road-1" d="M0 0 L10 10" fill="none"/>
+  <path d="M0 0 L5 5" style="fill:none"/>
+</g>
+<text id="label-1" x="5" y="5" style="font-family:'Source Sans 3', sans-serif;font-size:30px" fill="#000">Neuruppin</text>
+</svg>"""
+
+
+class SvgTest(unittest.TestCase):
+    def test_svg_classes_inheritance_and_transform(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            data = read(write(tmp, "map.svg", SVG), tmp)
+        self.assertEqual(data["kind"], "svg")
+        self.assertEqual(data["units"], "mm")
+        self.assertAlmostEqual(data["mm_per_unit"], 0.2)
+        fill = next(f for f in data["fills"] if f["hex"] == "#aad3df")
+        self.assertIn("water-1", fill["examples"])
+        stroke = next(s for s in data["strokes"] if s["hex"] == "#3c3955")
+        self.assertAlmostEqual(stroke["width_mm"], 0.2, places=2)     # 0.5 x 2 x 0.2
+        self.assertEqual(stroke["count"], 2)
+        self.assertIn("road-1", stroke["examples"])
+        self.assertIn("path#2", stroke["examples"])                   # no id: path#n counts the paths
+
+    def test_svg_type_is_read_with_family_and_size(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            data = read(write(tmp, "map.svg", SVG), tmp)
+        entry = data["type"][0]
+        self.assertEqual(entry["family"], "Source Sans 3")
+        self.assertEqual(entry["hex"], "#000000")
+        self.assertIn("label-1", entry["examples"])
+        self.assertAlmostEqual(entry["size_pt"], 30 * 0.2 / 25.4 * 72, places=1)   # 30 px x 0.2 mm/px
+
+    def test_svg_without_physical_size_reports_user_units(self):
+        svg = ('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100">'
+               '<path d="M0 0L1 1" stroke="#112233" stroke-width="2" fill="none"/></svg>')
+        with tempfile.TemporaryDirectory() as tmp:
+            data = read(write(tmp, "map.svg", svg), tmp)
+        self.assertEqual(data["units"], "user")
+        self.assertIsNone(data["mm_per_unit"])
+        self.assertIsNone(data["strokes"][0]["width_mm"])
+        self.assertEqual(data["strokes"][0]["width_user"], 2.0)
+        self.assertTrue(any("--sheet-mm" in note for note in data["notes"]))
+
+    def test_sheet_mm_gives_the_scale(self):
+        svg = ('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 50">'
+               '<path d="M0 0L1 1" stroke="#112233" stroke-width="2" fill="none"/></svg>')
+        with tempfile.TemporaryDirectory() as tmp:
+            data = read(write(tmp, "map.svg", svg), tmp, "--sheet-mm", "200x100")
+        self.assertEqual(data["units"], "mm")
+        self.assertAlmostEqual(data["mm_per_unit"], 2.0)
+        self.assertAlmostEqual(data["strokes"][0]["width_mm"], 4.0)
+
+    def test_non_uniform_scale_gives_a_note(self):
+        svg = ('<svg xmlns="http://www.w3.org/2000/svg" width="100mm" height="100mm" viewBox="0 0 100 100">'
+               '<g transform="scale(2 1)"><path d="M0 0L1 1" stroke="#112233" stroke-width="1"/></g></svg>')
+        with tempfile.TemporaryDirectory() as tmp:
+            data = read(write(tmp, "map.svg", svg), tmp)
+        self.assertTrue(any("non-uniform" in note for note in data["notes"]))
+
+    def test_markdown_tables_are_written(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            read(write(tmp, "map.svg", SVG), tmp)
+            with open(os.path.join(tmp, "out", "vector.md"), encoding="utf-8") as f:
+                text = f.read()
+        self.assertIn("#aad3df", text)
+        self.assertIn("Source Sans 3", text)
+
+
+@unittest.skipUnless(HAS_PDFPLUMBER, "needs pdfplumber (make deps-vector)")
+class PdfTest(unittest.TestCase):
+    def test_pdf_cmyk_fill_and_font(self):
+        content = b"0 0 1 0 k 10 10 100 50 re f\n0.5 w 1 0 0 RG 0 0 m 100 0 l S\nBT /F1 9 Tf 20 70 Td (Ab) Tj ET"
+        with tempfile.TemporaryDirectory() as tmp:
+            data = read(write(tmp, "map.pdf", minimal_pdf(content), "wb"), tmp)
+        self.assertEqual(data["kind"], "pdf")
+        self.assertEqual(data["units"], "mm")
+        fill = next(f for f in data["fills"] if f["cmyk"] == [0, 0, 1, 0])
+        self.assertTrue(fill["examples"][0].startswith("p1:rect#"))
+        stroke = data["strokes"][0]
+        self.assertAlmostEqual(stroke["width_mm"], 0.176, places=2)
+        self.assertEqual(stroke["cmyk"], None)         # 1 0 0 RG is RGB: red
+        self.assertEqual(stroke["hex"], "#ff0000")
+        entry = data["type"][0]
+        self.assertEqual(entry["family"], "Helvetica")
+        self.assertEqual(entry["size_pt"], 9.0)
+
+    def test_pdf_spot_colour_named(self):
+        resources = (b"/ColorSpace << /CS0 [/Separation /PANTONE#20185#20C /DeviceCMYK "
+                     b"<< /FunctionType 2 /Domain [0 1] /C0 [0 0 0 0] /C1 [0 0.9 0.76 0] /N 1 >>] >>")
+        content = b"/CS0 cs 0.5 scn 10 10 100 50 re f"
+        with tempfile.TemporaryDirectory() as tmp:
+            data = read(write(tmp, "map.pdf", minimal_pdf(content, resources), "wb"), tmp)
+        self.assertEqual(data["spot_colours"][0]["name"], "PANTONE 185 C")
+        self.assertEqual(data["spot_colours"][0]["alternate_cmyk"], [0, 0.9, 0.76, 0])
+        fill = next(f for f in data["fills"] if f.get("tint") == 0.5)
+        self.assertEqual(fill["spot"], "PANTONE 185 C")
+
+    def test_pdf_tint_with_two_separations_has_no_spot(self):
+        resources = (b"/ColorSpace << /CS0 [/Separation /Red /DeviceCMYK "
+                     b"<< /FunctionType 2 /Domain [0 1] /C0 [0 0 0 0] /C1 [0 1 1 0] /N 1 >>] "
+                     b"/CS1 [/Separation /Blue /DeviceCMYK "
+                     b"<< /FunctionType 2 /Domain [0 1] /C0 [0 0 0 0] /C1 [1 1 0 0] /N 1 >>] >>")
+        content = b"/CS0 cs 0.5 scn 10 10 100 50 re f"
+        with tempfile.TemporaryDirectory() as tmp:
+            data = read(write(tmp, "map.pdf", minimal_pdf(content, resources), "wb"), tmp)
+        self.assertEqual(len(data["spot_colours"]), 2)
+        fill = next(f for f in data["fills"] if f.get("tint") == 0.5)
+        self.assertIsNone(fill["spot"])
+        self.assertTrue(any("tint without a known separation" in note for note in data["notes"]))
+
+    def test_pdf_one_component_colour_without_separation_is_grey(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            data = read(write(tmp, "map.pdf", minimal_pdf(b"0.5 g 10 10 100 50 re f"), "wb"), tmp)
+        self.assertEqual(data["fills"][0]["hex"], "#808080")
+        self.assertNotIn("spot", data["fills"][0])
+
+
+class PdfWithoutLibraryTest(unittest.TestCase):
+    def test_pdf_without_pdfplumber_exits_2(self):
+        code = ("import sys, runpy; sys.modules['pdfplumber'] = None; "
+                "sys.argv = [%r, %r, '--out', %r]; runpy.run_path(%r, run_name='__main__')")
+        with tempfile.TemporaryDirectory() as tmp:
+            path = write(tmp, "map.pdf", minimal_pdf(b"0 g 1 1 5 5 re f"), "wb")
+            result = subprocess.run(
+                [sys.executable, "-I", "-c", code % (SCRIPT, path, os.path.join(tmp, "out"), SCRIPT)],
+                capture_output=True)
+        self.assertEqual(result.returncode, 2)
+        self.assertIn("PDF needs pdfplumber (make deps-vector)", result.stderr.decode("utf-8", "replace"))
+
+
+if __name__ == "__main__":
+    unittest.main()
