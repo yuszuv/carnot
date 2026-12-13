@@ -21,6 +21,7 @@ HAS_CV = importlib.util.find_spec("cv2") is not None
 
 if HAS_CV:
     import glare  # noqa: E402
+    import cv2  # noqa: E402
     from colorspace import srgb_to_oklab  # noqa: E402
 
 H, W = 200, 300
@@ -33,6 +34,22 @@ def colour_fields() -> np.ndarray:
     for i, colour in enumerate(FIELDS):
         r, c = divmod(i, 3)
         img[r * H // 2:(r + 1) * H // 2, c * W // 3:(c + 1) * W // 3] = colour
+    return img
+
+
+PAPER = (194, 189, 176)     # a photographed, slightly tinted paper (L about 0.8, chroma below 0.04)
+
+
+def paper_with_ink() -> np.ndarray:
+    """A calm laminated map: tinted paper, a few pale fields, type, a ruled line and a dark solid. No sheen."""
+    img = np.full((H, W, 3), PAPER, np.uint8)
+    rng = np.random.default_rng(4)
+    for i in range(8):
+        x, y = int(rng.integers(0, 250)), int(rng.integers(0, 160))
+        colour = [(180, 190, 176), (194, 180, 176), (178, 184, 196), (192, 190, 162)][i % 4]
+        cv2.rectangle(img, (x, y), (x + int(rng.integers(30, 70)), y + int(rng.integers(20, 50))), colour, -1)
+    for _ in range(30):
+        cv2.putText(img, "Abc", (int(rng.integers(5, 260)), int(rng.integers(10, 195))), cv2.FONT_HERSHEY_SIMPLEX, 0.45, (60, 50, 50), 1)
     return img
 
 
@@ -60,6 +77,29 @@ class SheenMaskTest(unittest.TestCase):
 
     def test_a_calm_map_has_no_sheen(self):
         self.assertFalse(glare.sheen_mask(colour_fields()).any())
+
+    def test_large_soft_sheen_is_found(self):
+        # σ = 10 % of the long edge, peak below clipping (V < 245): only the paper level can tell it from paper
+        clean = paper_with_ink()
+        alpha = blob_alpha(100, 150, sigma=0.1 * W) * 0.75 / 1.1
+        shiny = with_sheen(clean, alpha)
+        self.assertLess(shiny.max(), 245)
+        added = glare.lightness_and_chroma(shiny)[0] - glare.lightness_and_chroma(clean)[0]
+        paper = glare.lightness_and_chroma(clean)[0] > glare.lightness_and_chroma(clean)[0].max() - 0.03   # not over ink
+        core = (added > 0.08) & paper
+        self.assertGreater(core.sum(), 2000)                  # a large core, not just a rim
+        mask = glare.sheen_mask(shiny)
+        self.assertGreaterEqual(mask[core].mean(), 0.8)
+        self.assertLessEqual(mask[alpha < 0.01].mean(), 0.01)
+
+    def test_neutral_paper_with_ink_is_not_sheen(self):
+        paper = np.full((H, W, 3), (238, 238, 236), np.uint8)          # #eeeeec, neutral
+        for i in range(40):
+            cv2.putText(paper, "Abc", (7 * i % 270 + 5, 12 + 23 * (i % 8)), cv2.FONT_HERSHEY_SIMPLEX, 0.45, (30, 30, 35), 1)
+        paper[50:52, :] = (40, 40, 45)
+        paper[:, 200:202] = (40, 40, 45)
+        cv2.rectangle(paper, (20, 120), (100, 180), (60, 60, 70), -1)
+        self.assertLess(glare.sheen_mask(paper).mean(), 0.002)
 
     def test_clipped_white_counts_even_without_a_bright_surround(self):
         img = colour_fields()
@@ -107,6 +147,16 @@ class FusionTest(unittest.TestCase):
         fused, left = glare.fuse_without_glare(stack, np.ones(stack.shape[:3], bool))
         self.assertGreaterEqual(left[alpha > 0.5].mean(), 0.8)
         self.assertFalse(left[alpha < 0.05].any())
+
+    def test_large_glare_everywhere_is_reported(self):
+        clean = paper_with_ink()
+        alpha = blob_alpha(100, 150, sigma=0.1 * W) * 0.75 / 1.1
+        stack = np.stack([with_sheen(clean, alpha)] * 3)
+        fused, left = glare.fuse_without_glare(stack, np.ones(stack.shape[:3], bool))
+        lightness = glare.lightness_and_chroma(clean)[0]
+        core = (glare.lightness_and_chroma(stack[0])[0] - lightness > 0.08) & (lightness > lightness.max() - 0.03)
+        self.assertGreaterEqual(left[core].mean(), 0.8)
+        self.assertLessEqual(left[alpha < 0.01].mean(), 0.01)
 
     def test_samples_outside_their_photo_are_ignored(self):
         clean = colour_fields()

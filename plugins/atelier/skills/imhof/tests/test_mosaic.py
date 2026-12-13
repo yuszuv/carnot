@@ -26,7 +26,7 @@ if HAS_CV:
 def textured_sheet(h: int = 320, w: int = 480) -> np.ndarray:
     """A synthetic sheet SIFT can register: random pastel rectangles and circles, slightly blurred."""
     rng = np.random.default_rng(11)
-    img = np.full((h, w, 3), (210, 198, 160), np.uint8)   # tinted paper: neutral grey paper beside dark ink would count as sheen
+    img = np.full((h, w, 3), 205, np.uint8)     # neutral grey paper beside dark shapes must not count as sheen
     for _ in range(140):
         x, y = int(rng.integers(0, w - 30)), int(rng.integers(0, h - 30))
         colour = tuple(int(c) for c in rng.integers(90, 200, 3))
