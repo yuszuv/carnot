@@ -13,6 +13,8 @@ import unittest
 HERE = os.path.dirname(os.path.abspath(__file__))
 SCRIPT = os.path.join(HERE, "..", "scripts", "build_tokens.py")
 FIXTURE = os.path.join(HERE, "fixtures", "tailored.json")
+sys.path.insert(0, os.path.join(HERE, "..", "scripts"))
+from colorspace import hex_to_oklch  # noqa: E402
 
 
 def build(data: dict, name: str = "report.md"):
@@ -136,6 +138,141 @@ class AliasToneTest(unittest.TestCase):
         self.assertIn("alpha", out)
         self.assertIn("alpha", report)
         self.assertNotIn("Traceback", out)
+
+
+def restored_tone(hex_: str = "#4a4670", source: str = "violet") -> dict:
+    """A tone as restore_colors.py --into writes it: the layout of source.palette.*, plus from and evidence."""
+    lightness, chroma, hue = hex_to_oklch(hex_)
+    return {"$type": "color",
+            "$value": {"colorSpace": "oklch", "components": [round(float(lightness), 3), round(float(chroma), 3),
+                                                             round(float(hue), 1)], "hex": hex_},
+            "$extensions": {"de.sternprodukt": {
+                "status": "derived", "from": "{source.palette." + source + "}", "clipped": False,
+                "evidence": {"method": "ink fade model", "references": ["heading"],
+                             "residual_dE_ok": {"median": 0.01, "max": 0.02}, "outliers": []}}}}
+
+
+def with_restored(**tones) -> dict:
+    data = fixture()
+    data["restored"] = {"palette": tones or {"violet": restored_tone()}}
+    return data
+
+
+def ours(data: dict) -> dict:
+    return data["$extensions"]["de.sternprodukt"]
+
+
+class RestoredTest(unittest.TestCase):
+    def test_valid_group_passes_and_is_reported(self):
+        code, out, report = build(with_restored())
+        self.assertEqual(code, 0, out)
+        self.assertIn("## Restored palette", report)
+        self.assertIn("| source.palette.violet | #3c3955 | #4a4670 |", report)
+
+    def test_restored_needs_from(self):
+        tone = restored_tone()
+        del tone["$extensions"]["de.sternprodukt"]["from"]
+        code, out, _report = build(with_restored(violet=tone))
+        self.assertEqual(code, 1)
+        self.assertRegex(out, r"restored\.palette\.violet.*from")
+
+    def test_restored_from_must_exist(self):
+        code, out, _report = build(with_restored(violet=restored_tone(source="nothing")))
+        self.assertEqual(code, 1)
+        self.assertIn("restored.palette.violet", out)
+        self.assertIn("source.palette.nothing", out)
+
+    def test_restored_needs_a_method(self):
+        tone = restored_tone()
+        del tone["$extensions"]["de.sternprodukt"]["evidence"]["method"]
+        code, out, _report = build(with_restored(violet=tone))
+        self.assertEqual(code, 1)
+        self.assertRegex(out, r"restored\.palette\.violet.*method")
+
+    def test_restored_status_and_hex_are_checked(self):
+        tone = restored_tone()
+        tone["$extensions"]["de.sternprodukt"]["status"] = "guessed"
+        tone["$value"]["hex"] = "#00ff00"
+        code, out, _report = build(with_restored(violet=tone))
+        self.assertEqual(code, 1)
+        self.assertIn("status missing or unknown", out)
+        self.assertIn("disagrees with its OKLCH", out)
+
+    def test_restored_is_no_source_element(self):
+        code, out, _report = build(with_restored(violet=restored_tone(), red=restored_tone("#c04a3c", "red")))
+        self.assertEqual(code, 0, out)
+        self.assertNotIn("restored.palette.violet: no tailoring decision", out)
+
+    def test_keep_on_restored_tone_does_not_warn(self):
+        data = with_restored()
+        data["palette"]["violet"]["$value"] = "{restored.palette.violet}"
+        code, out, _report = build(data)
+        self.assertEqual(code, 0, out)
+        self.assertNotIn("call it adapt", out)
+
+    def test_keep_on_a_stronger_tone_still_warns(self):
+        data = with_restored()
+        data["palette"]["violet"]["$value"] = {"colorSpace": "oklch", "components": [0.3, 0.06, 289], "hex": "#2c2a46"}
+        code, out, _report = build(data)
+        self.assertIn("call it adapt", out)
+
+    def test_keep_on_restored_tone_of_another_source_warns(self):
+        data = with_restored(violet=restored_tone(source="red"))
+        data["palette"]["violet"]["$value"] = "{restored.palette.violet}"
+        _code, out, _report = build(data)
+        self.assertIn("call it adapt", out)
+
+    def test_restored_not_in_design_outputs(self):
+        data = with_restored()
+        for name in ("palette.gpl", "tokens.css", "maplibre-colors.json", "tokens.typ", "qgis-symbols.xml"):
+            _code, _out, text = build(data, name)
+            self.assertNotIn("4a4670", text.lower(), name)
+            self.assertNotIn("restored", text.lower(), name)
+
+
+class MapGeometryTest(unittest.TestCase):
+    def with_map(self, **map_) -> dict:
+        data = fixture()
+        ours(data)["map"] = map_
+        return data
+
+    def test_surveyed_passes(self):
+        code, out, _report = build(self.with_map(geometry="surveyed"))
+        self.assertEqual(code, 0, out)
+
+    def test_schematic_with_distortion_passes(self):
+        code, out, _report = build(self.with_map(geometry="schematic", distortion="distances not to scale"))
+        self.assertEqual(code, 0, out)
+
+    def test_schematic_needs_distortion(self):
+        for distortion in (None, "", "  "):
+            with self.subTest(distortion=distortion):
+                map_ = {"geometry": "schematic"}
+                if distortion is not None:
+                    map_["distortion"] = distortion
+                code, out, _report = build(self.with_map(**map_))
+                self.assertEqual(code, 1)
+                self.assertIn("distortion", out)
+
+    def test_unknown_geometry_fails(self):
+        code, out, _report = build(self.with_map(geometry="sketchy"))
+        self.assertEqual(code, 1)
+        self.assertIn("geometry", out)
+
+    def test_map_without_geometry_fails(self):
+        code, out, _report = build(self.with_map(distortion="x"))
+        self.assertEqual(code, 1)
+        self.assertIn("geometry", out)
+
+
+class OldFileTest(unittest.TestCase):
+    def test_old_file_without_new_groups_still_passes(self):
+        data = fixture()
+        self.assertNotIn("restored", data)
+        self.assertNotIn("map", ours(data))
+        code, out, report = build(data)
+        self.assertEqual(code, 0, out)
+        self.assertNotIn("## Restored palette", report)
 
 
 if __name__ == "__main__":

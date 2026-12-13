@@ -21,9 +21,15 @@ never writes to it. It writes:
 The group "source" holds what the original map has (measured, never changed by tailoring). It is
 checked and reported, but no output is generated from it: outputs are the design system only.
 
+The group "restored" (restored.palette.*, written by restore_colors.py) holds the presumed original
+state of faded tones. Like "source" it is checked and reported (## Restored palette) but no output is
+generated from it, and it needs no tailoring decision. A design tone may alias it ("{restored.palette.x}").
+
 --check  exit with status 1 on: a text role below its contrast, a missing or unknown status, a hex
          that disagrees with its OKLCH components, an alias that does not resolve, a source element
-         without a tailoring decision, or a malformed decision.
+         without a tailoring decision, a malformed decision, a restored tone without `from` (an existing
+         source.palette.*) or without evidence.method, or a malformed `map` (geometry surveyed|schematic,
+         schematic needs a distortion text). Both `restored` and `map` are optional.
 
 For a Ruby reader: a dict is a Hash, a list an Array, `for x in xs:` is `xs.each do |x|`, an
 f-string f"{x}" is "#{x}", and `def f(x: str) -> int:` only annotates types (nothing is enforced).
@@ -44,6 +50,8 @@ DECISIONS = ("keep", "adapt", "drop", "add")
 DECIDED_BY = ("user", "assumption")
 ALIAS = re.compile(r"^\{([^{}]+)\}$")
 SOURCE = "source"
+RESTORED = "restored"
+GEOMETRIES = ("surveyed", "schematic")
 
 
 # ---------------------------------------------------------------- reading the token tree
@@ -117,10 +125,10 @@ class Tokens:
         return found
 
     def design(self, token_type: str) -> dict:
-        """All tokens of a type outside the "source" group."""
+        """All tokens of a type outside the "source" and "restored" groups."""
         found = {}
         for path, token in self.flat.items():
-            if not path.startswith(SOURCE + ".") and token.get("$type") == token_type:
+            if not path.startswith((SOURCE + ".", RESTORED + ".")) and token.get("$type") == token_type:
                 found[path] = token
         return found
 
@@ -222,6 +230,55 @@ def check_palette(T: Tokens, palette: dict, where: str) -> dict:
     return hexes
 
 
+def check_restored(T: Tokens) -> list:
+    """Check restored.palette.*; returns rows (source path, measured hex, restored hex) for the report.
+
+    Each tone must pass the palette checks (status, hex against OKLCH), name an existing
+    source.palette.* in `from` and state its method in evidence.method."""
+    tones = T.of_type(RESTORED + ".palette.", "color")
+    hexes = check_palette(T, tones, "")
+    rows = []
+    for path, token in tones.items():
+        origin = ext(token).get("from")
+        match = ALIAS.match(origin) if isinstance(origin, str) else None
+        source = match.group(1) if match else None
+        if not source:
+            T.errors.append(f"{path}: 'from' missing — name the measured tone it restores, e.g. {{source.palette.x}}")
+        elif not source.startswith(SOURCE + ".palette.") or source not in T.flat:
+            T.errors.append(f"{path}: 'from' {origin} names no existing source.palette.* tone")
+        else:
+            rows.append((source, T.resolve(source)[1], hexes[path]))
+        evidence = ext(token).get("evidence")
+        if not (isinstance(evidence, dict) and evidence.get("method")):
+            T.errors.append(f"{path}: evidence.method missing — say how the original state was restored")
+    return rows
+
+
+def check_map(T: Tokens) -> None:
+    """The optional map extension: geometry is surveyed or schematic; schematic says how it is distorted."""
+    map_ = ext(T.data).get("map")
+    if map_ is None:
+        return
+    if not isinstance(map_, dict):
+        T.errors.append("map: must be an object with 'geometry'")
+        return
+    geometry = map_.get("geometry")
+    if geometry not in GEOMETRIES:
+        T.errors.append(f"map.geometry: {geometry!r} is not one of {GEOMETRIES}")
+    elif geometry == "schematic":
+        distortion = map_.get("distortion")
+        if not (isinstance(distortion, str) and distortion.strip()):
+            T.errors.append("map.distortion: a schematic map needs a distortion text (what is not to scale or not true)")
+
+
+def restores(T: Tokens, target: str, source: str) -> bool:
+    """True if `target` is (an alias chain to) a restored tone that restores exactly `source`."""
+    for path in T.chain(target):
+        if path.startswith(RESTORED + ".") and ext(T.flat[path]).get("from") == "{" + source + "}":
+            return True
+    return False
+
+
 def source_elements(T: Tokens) -> list:
     """Paths of everything the source has: palette tones, symbols, type roles, sizes under "source"."""
     if SOURCE not in T.data:
@@ -262,7 +319,7 @@ def check_tailoring(T: Tokens, tailoring: dict) -> list:
             T.errors.append(f"{label}: 'to' {target} does not exist")
         if kind == "keep" and source in T.flat and target in T.flat:
             if T.flat[source].get("$type") == "color":
-                same = T.resolve(source)[1] == T.resolve(target)[1]
+                same = T.resolve(source)[1] == T.resolve(target)[1] or restores(T, target, source)
                 if not same:
                     T.warnings.append(f"{label}: keep, but {target} differs from {source} — call it adapt")
         rows.append(d)
@@ -475,6 +532,27 @@ def tokens_typ(T: Tokens, hexes: dict, roles: dict, role_hex: dict, head: str) -
     return "\n".join(lines) + "\n"
 
 
+def restored_report(T: Tokens, rows: list) -> list:
+    """The report section for restored.palette.*; empty when there is no such group."""
+    if not rows:
+        return []
+    lines = ["## Restored palette", "",
+             "Presumed original state, kept apart from the measured tones; no output is generated from it. "
+             "ΔE_OK is the shift from measured to restored.", "",
+             "| source | measured | restored | ΔE_OK |", "|---|---|---|---|"]
+    for source, measured, restored in rows:
+        shift = delta_e_ok(oklch_to_oklab(hex_to_oklch(measured)), oklch_to_oklab(hex_to_oklch(restored)))
+        lines.append(f"| {source} | {measured} | {restored} | {shift:.3f} |")
+    for path, token in T.of_type(RESTORED + ".palette.", "color").items():
+        evidence = ext(token).get("evidence")
+        if isinstance(evidence, dict) and isinstance(evidence.get("residual_dE_ok"), dict):
+            residual = evidence["residual_dE_ok"]
+            lines += ["", f"Fit residual ΔE_OK: median {residual.get('median')}, max {residual.get('max')} "
+                      f"({evidence.get('method')})"]
+            break
+    return lines + [""]
+
+
 def tailoring_report(meta: dict, rows: list) -> list:
     tailoring = meta.get("tailoring")
     if not tailoring:
@@ -519,6 +597,8 @@ def main() -> None:
 
     hexes = check_palette(T, palette, "")
     check_palette(T, T.of_type(SOURCE + ".", "color"), "")
+    restored_rows = check_restored(T)
+    check_map(T)
     role_hex = {}
     for path, token in roles.items():
         role_hex[path] = T.resolve(token["$value"])[1]
@@ -567,6 +647,7 @@ def main() -> None:
     if unused:
         T.warnings.append("palette tones without a role: " + ", ".join(unused))
     report += ["", "## Palette without a role", "", ", ".join(unused) or "none", ""]
+    report += restored_report(T, restored_rows)
     report += tailoring_report(meta, tailoring_rows)
     report += ["## Assumptions", ""]
     report += [f"- {x}" for x in meta.get("assumptions", [])] or ["none recorded"]

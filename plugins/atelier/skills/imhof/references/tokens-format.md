@@ -128,6 +128,73 @@ merge agreed (`tailoring`). A foreign style adopted 1:1 does have a `source` gro
 this key, so keep it as is. `tests/fixtures/tailored.json` is a complete example (source group,
 design system with stroke steps and symbol aliases, tailoring decisions).
 
+## Restored palette
+
+Print colours fade. `restore_colors.py` estimates the presumed original state from references in
+the image and writes it as the group `restored` (`--into tokens.json`). Three values stay apart,
+and none overwrites another:
+
+| value | where | status |
+|---|---|---|
+| measured (today) | `source.palette.*` | `measured`, never touched |
+| restored (presumed original state) | `restored.palette.*`, each tone with `from` pointing at its measured value | `derived`; evidence: method, references, residual ΔE_OK |
+| stronger | `palette.*` in the design system | tailoring decision `adapt`, reason "stronger than the original" |
+
+```jsonc
+"restored": {"palette": {
+  "violet": {
+    "$type": "color",
+    "$value": {"colorSpace": "oklch", "components": [0.417, 0.069, 287.4], "hex": "#4a4670"},   // same layout as source.palette.*
+    "$extensions": {"de.sternprodukt": {
+      "status": "derived",
+      "from": "{source.palette.violet}",       // required: the measured tone it restores
+      "clipped": false,                         // true if the model left the sRGB gamut and the tone was clipped
+      "evidence": {
+        "method": "ink fade model per process ink (naive CMYK, no ICC profile), least squares from in-image references",   // required
+        "references": ["heading", "railway"],
+        "residual_dE_ok": {"median": 0.012, "max": 0.031},
+        "outliers": [], "recommend_restored": true
+        // plus what the script records about the fit: factors, unconstrained, bounded, paper
+      }
+    }}
+  }
+}}
+```
+
+Rules for `restored`:
+
+- Optional. A `tokens.json` without it stays valid; nothing in it is mandatory.
+- `build_tokens.py --check` fails on a tone with a status outside the four values, a hex that
+  disagrees with its OKLCH components, a missing `from` or one that names no `source.palette.*`, or a
+  missing `evidence.method`. The report gets a `## Restored palette` table (source, measured, restored,
+  ΔE_OK as the shift between the two).
+- `restored` is not a source element: no tailoring decision is required for it. And it is not a
+  design system: no CSS, GPL, QGIS, MapLibre or Typst output is generated from it.
+- The design system uses it by alias: `"palette": {"violet": {"$value": "{restored.palette.violet}", …}}`.
+  The decision `keep` from `source.palette.violet` to such a tone is fine (restored is the original
+  state of the same ink); a `keep` to any other value that differs from the source still gets the
+  warning "call it adapt". A tone that is deliberately stronger than the original is `adapt`.
+
+## Map geometry
+
+Whether the original map is true to the ground decides what may be measured on it. The optional
+`map` object in the root extension says so:
+
+```jsonc
+"$extensions": {"de.sternprodukt": {
+  "map": {
+    "geometry": "schematic",                    // surveyed | schematic
+    "distortion": "Railway lines straightened to 45° and 90°; distances between stops not to scale."
+  }
+}}
+```
+
+- `surveyed` — the geometry follows the ground (a surveyed or georeferenceable plan). Nothing else is needed.
+- `schematic` — the geometry is simplified or distorted (a network diagram, a leaflet sketch).
+  `distortion` is then required and must say in a sentence what is not true to the ground.
+- The group is optional. `build_tokens.py --check` fails on a `map` with another `geometry` value or
+  a `schematic` one without a non-empty `distortion`.
+
 ## Steps: few named sizes, referred to by alias
 
 Sizes are grouped into a few named steps under `size`, taken from the source (`steps.py`), and
