@@ -39,6 +39,12 @@ none, or one that cannot be the sheet (the whole image frame, opposite edges mor
 with `--mm` an aspect ratio more than 15 % off), it writes the grid image `<name>-grid.jpg`, says why
 on stderr and **exits with 3**: read the corners off the grid and pass `--corners`. A bright textured
 background (woodchip wallpaper, display case) is the usual cause.
+
+`--auto` may also take the **printed map frame** for the sheet: a strong neatline is often the
+largest quadrilateral. Then the paper margin is cut off. That matters when the paper colour is
+needed — `enhance.py`'s paper detection, a paper tone, the paper row of `references.csv`: give
+`--corners` at the paper edge (read off `<name>-grid.jpg`), and with `--mm` the sheet's size, not
+the frame's. For geometry alone the frame is fine; record which one `--mm` refers to.
 A displayed image is scaled down: convert coordinates back with the display factor. `--mm` sets
 px/mm; if the size is only assumed (e.g. A4 landscape) record that in `assumptions`.
 

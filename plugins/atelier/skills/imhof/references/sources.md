@@ -108,16 +108,35 @@ Only words (“like a 1970s school atlas”, “a calm map for hikers”):
 
 1. What the genre looks like is your knowledge, not a measurement. Every value is `assumed`, evidence
    = the brief plus “genre convention, not measured”. Do not cite a year, publisher or ink set as fact.
-2. No `source` group. Draft two or three named variants (palette, line weights, type, one map
-   fragment each) and show them side by side in a Design artifact before the first question; the
-   user chooses one or mixes. The chosen values go into the design system, still `assumed`, with
-   decisions `add` `by: user`.
-3. `build_tokens.py --check` passes even when every value is assumed; the report's assumption list is
+2. **Stage 0 first.** Products (medium and tool each), scope, rights and geometry decide what the
+   variants have to show; settle them before drawing anything. They go to `tailoring.brief`.
+3. **Stage 3 is the variants.** There is no `source` group. Draft two or three named variants, each
+   a small design system of its own in `variants/<name>/tokens.json`, and check each with
+   `build_tokens.py --check`. A variant holds, before any tailoring:
+   - root `$extensions["de.sternprodukt"]`: `name`, `prefix`, `source` with `title` (“text brief: …”,
+     the brief quoted) and `rights` (“no source; genre convention”), `tailoring.brief` from stage 0,
+     `map` if the products are maps;
+   - `palette`: the paper and every tone the crop uses, each `assumed` with the evidence above;
+   - `role`: the roles the symbols and type use (colours in symbols are role aliases);
+   - `size`: a few stroke steps (mm) and type steps (pt);
+   - `typography`: at least a label role and a title role, free fonts;
+   - `symbol`: one per content class the crop shows — the classes the products need most.
+4. **Draw them comparably.** The same crop for every variant: invented geometry (one SVG template
+   with the token values filled in, like the MapFragment of stage 6) or a small data clip of the
+   product's area; the same content; rendered to PNG at the same size. Then
+   `compare_variants.py "A muted=variants/a.png" "B bright=variants/b.png" "C relief=variants/c.png" --box 0,0,1,1 --out 07-build/variants.png`
+   (`--mark` only when the variants differ in a few places). Show that image (and a Design artifact
+   with the variants as frames, where there is one) **before** the first question.
+5. **Stage 4, round 1:** the user picks one or mixes (“palette from A, type from B”). The chosen file
+   becomes `tokens.json`; the values stay `assumed`; each top-level group gets one decision
+   `{"decision": "add", "to": "palette", "by": "user", "reason": "variant A chosen"}`. The unchosen
+   variants stay in the work folder. The other rounds follow as usual.
+6. `build_tokens.py --check` passes even when every value is assumed; the report's assumption list is
    the only sign. Say in the handover that the system rests on assumptions.
-4. Offer a way to evidence: a public-domain example of the genre (*Good places for sources* above; for
+7. Offer a way to evidence: a public-domain example of the genre (*Good places for sources* above; for
    recent genres mostly protected, so reference only) or a copy the user owns. That source then takes
    its own way, and its values replace the assumptions.
-5. The handover names the visual language and the content; there is no source to reproduce.
+8. The handover names the visual language and the content; there is no source to reproduce.
 
 ## Way in: mix
 

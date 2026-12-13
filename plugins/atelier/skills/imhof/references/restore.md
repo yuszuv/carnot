@@ -9,8 +9,8 @@ has the model and every field).
 
 | value | where | status |
 |---|---|---|
-| **measured** (today) | `source.palette.*` | `measured`, never touched; add “measured on a faded original” to the evidence |
-| **restored** (presumed original state) | `restored.palette.*`, each tone with `from` its measured tone | `derived`; evidence: method, references, residual ΔE_OK. `assumed` when only the white point was corrected |
+| **measured** (today) | `source.palette.*` | `measured` on `measure.png`, i.e. after `enhance.py` balanced the paper; never touched. Add “measured on a faded original, paper balanced” to the evidence |
+| **restored** (presumed original state) | `restored.palette.*`, each tone with `from` its measured tone | `derived`; evidence: method, references, residual ΔE_OK |
 | **stronger** | `palette.*` in the design system | tailoring decision `adapt`, reason “stronger than the original” |
 
 None overwrites another; the tailoring picks per tone (*The tailoring question* below).
@@ -25,16 +25,28 @@ computing, and say what each one is for:
 - **an unfaded corner**: under a frame, a fold, a sticker, the back of a laminated sheet; it gives the
   original directly (as `target_hex`, measured there);
 - **the publisher's corporate design manual** (`colour-standards.md`): defined colours as targets;
-- **black text**: nearly always K100.
+- **black text**: K100 — but only if it is black: a dark violet, brown or blue text is another ink, and a
+  K100 target for it drives every dark tone towards black.
 
-A factor is only well determined for an ink that the references actually contain. Ask for a set
-that covers all four: e.g. a red flag field (M+Y), a blue one (C+M), a yellow one (Y) and black text
-(K). An ink no reference contains stays at factor 1 and is not restored (*unconstrained*, below).
+A factor is only determined for an ink the references actually contain, and only **checked** when
+a second reference contains it too: with one, the factor is fitted exactly to that reference and its
+residual is 0 whatever the truth. Ask for a set in which every ink appears at least twice, e.g. red
+(M+Y), blue (C+M), green (C+Y) and yellow (Y) flag fields, and black text in two places (K). An ink
+no reference contains stays at factor 1 and is not restored (*unconstrained*, below).
 
-**Without any reference**, only the white point is corrected: the yellowed paper is lifted back to
-white and every tone moves with it. That removes the yellow veil; it does **not** bring back an ink
-that faded — a pale red stays pale. Say this plainly before the user expects “like new”, and record
-it as an assumption.
+**Without any reference there is no restoration.** The white point is already done: `enhance.py`
+balanced the yellowed paper in stage 1, and the palette was measured after it. A run with only the
+paper row therefore returns the measured tones unchanged. Tell the user plainly, before they expect
+“like new”: *the original colours cannot be restored from this photo.* Then:
+
+- offer **stronger** as a tailoring choice instead — a design decision (`adapt`, reason “stronger than
+  the original”), not a restoration;
+- ask again for references (flags, legend fields, an unfaded corner, the publisher's manual).
+
+**Almost no colour left.** When the palette is nearly grey (only a few marks keep a hue), the fade
+factors come out near 0 or bounded, and dividing by them blows noise up into colour. That is no
+credible original even with references. Say so, keep the measured tones, and ask for a better copy:
+another print of the same edition, a library or publisher scan, an unfaded part. Do not pretend.
 
 ## Method, in this order
 
@@ -48,7 +60,8 @@ it as an assumption.
    white point. The model is then applied to the whole palette, and the residual per reference
    (ΔE_OK between restored and target) is reported.
 3. **Without references in the image:** colour standards and the publisher's manual
-   (`colour-standards.md`) as targets; otherwise white point only, recorded as an assumption.
+   (`colour-standards.md`) as targets. Without those either, there is nothing to fit: no
+   restoration (above).
 
 ## references.csv
 
@@ -67,7 +80,13 @@ unfaded-corner,,#2f6fb0,measured under the frame,,402,377,8
 ```
 
 The last row takes its target from an unfaded part (the colour measured under the frame); its
-`x,y,r` is the same ink where it faded. Locations are pixels in `04-prepared/measure.png`.
+`x,y,r` is the same ink where it faded. Locations are pixels in the **full-size**
+`04-prepared/measure.png`; a preview is scaled down, so scale its coordinates back.
+
+**Check every point before fitting.** Look at a full-resolution crop around each `x,y` (about 4 r
+wide) and see that the disk sits inside the field, not on paper, a border or type; or run the same
+points through `colors.py --sample "name=x,y,r"` and compare the hex with the field. After fitting,
+a misplaced point shows as the largest residual in the report — move it and run again.
 
 **The paper row, after `enhance.py`.** The palette is measured on `measure.png`, and `enhance.py` has
 already balanced the paper (to `#f4f4f4` with `--paper-target neutral`). So `measured_hex` of the
@@ -119,12 +138,12 @@ In the palette round, per tone and bundled (one question for the tones that shar
 **measured, restored or stronger?**
 
 - Recommended is **restored** when `recommend_restored` holds. Otherwise put **measured** first and
-  name the residual that stands against restored.
+  give `recommend_reason` (a residual, or an ink with a single reference).
 - **restored**: the design system aliases it, `"$value": "{restored.palette.red}"`, decision `keep`
   from `source.palette.red` (restored is the original state of the same ink).
 - **stronger**: a tone beyond the original, e.g. towards the official flag colour; decision `adapt`,
   reason “stronger than the original”, the official colour as evidence.
 - **measured**: the faded tone as it is today; decision `keep`.
 
-With white point only (status `assumed`, no residuals), there is no recommendation: offer restored
-as “white point only” and say what it cannot do.
+Without references (only the paper row, status `assumed`), restored equals measured: do not offer
+it. Ask **measured or stronger?** and say that restoration was not possible from this photo.

@@ -120,11 +120,20 @@ only confirms them.
   size comes in user units with a note: ask for the sheet size and run again with `--sheet-mm`, or
   keep the sizes relative and say so. Details (paper, type sizes, reference board): `references/sources.md`.
 - **Text brief:** what a genre looks like is your knowledge, not a measurement: status `assumed`,
-  evidence = the brief and “genre convention, not measured”. Draft two or three named variants
-  (palette, line weights, type) and show them side by side in a Design artifact **before** asking;
-  the user picks or mixes. `--check` passes even when every value is assumed, so say in the handover
-  that everything is assumed. Offer to turn the brief into a real source (a public-domain example of
-  the genre, a copy the user owns); that source then takes its own way.
+  evidence = the brief and “genre convention, not measured”. Order:
+  1. Stage 0 first (products, scope, rights, geometry): they decide what the variants must show.
+  2. Stage 3 = the variants. No `source` group; each variant is a small design system of its own,
+     `variants/<name>/tokens.json`, `--check` green. All variants draw the same crop (invented
+     geometry or a small data clip), the same content, at the same size; put them side by side with
+     `compare_variants.py` (and in a Design artifact where there is one) **before** asking.
+  3. Stage 4, round 1: the user picks a variant or mixes; the chosen file becomes `tokens.json`, its
+     values stay `assumed`, and each top-level group gets a decision `add` with `by: user`. The rounds
+     go on as usual.
+
+  What a variant holds, and how to draw it: `references/sources.md`, *Way in: text brief*. `--check`
+  passes even when every value is assumed, so say in the handover that everything is assumed. Offer
+  to turn the brief into a real source (a public-domain example of the genre, a copy the user owns);
+  that source then takes its own way.
 - **Data first:** with no `source` there is no coverage check; the tailoring still takes the brief
   and agrees the class merge with the user. Resampling by data type: `references/sources.md`.
 - **Mix:** distil the source, then map the data classes onto its roles in the tailoring; classes
@@ -172,26 +181,33 @@ stay apart:
 | value | where | status |
 |---|---|---|
 | measured (today) | `source.palette.*` | `measured`, never touched |
-| restored (presumed original state) | `restored.palette.*`, each tone with `from` its measured tone | `derived` (`assumed` when only the white point was corrected) |
+| restored (presumed original state) | `restored.palette.*`, each tone with `from` its measured tone | `derived` |
 | stronger | `palette.*` in the design system | tailoring decision `adapt`, reason “stronger than the original” |
 
 **Ask for references** — fields whose printed colour is known: flags, legend fields with a named
 colour, an unfaded corner (under a frame, a fold or a sticker), the publisher's corporate design
-manual. Together they should cover all four inks: e.g. a red flag field (M+Y), a blue one (C+M), a
-yellow one (Y), black text (K). Without any, the script corrects the white point only: it lifts the
-yellowed paper back and every tone with it, but an ink that faded stays faded — say that plainly
-before the user expects “like new”.
+manual. Every ink needs **two** references, or its factor is fitted exactly to the one it has and
+nothing is checked: e.g. red (M+Y), blue (C+M), green (C+Y) and yellow (Y) flag fields, and black
+text in two places (K).
 
-List the references in `05b-restored/references.csv` (location in `measure.png`, target as print
-coverage `target_cmyk`, source of the target). Run it once stage 3 has written `source.palette.*`:
+**Without references there is no restoration.** `enhance.py` has already balanced the yellowed
+paper in stage 1, so a run with only the paper row changes nothing. Tell the user plainly: the
+original colours cannot be restored from this photo. Offer “stronger” as a tailoring choice instead
+(a design decision, not a restoration), and ask again for references. If the inks have almost no
+colour left (the palette is nearly grey, factors near 0), even references give no credible original:
+ask for a better copy (another print of the same edition, a library scan) and do not pretend.
+
+List the references in `05b-restored/references.csv` (location in full-size `measure.png` pixels,
+target as print coverage `target_cmyk`, source of the target); look at a crop around every point
+before fitting. Run it once stage 3 has written `source.palette.*`:
 
 ```bash
 python3 $S/restore_colors.py --references 05b-restored/references.csv --tokens tokens.json \
         --out 05b-restored --image 04-prepared/measure.png --into tokens.json
 ```
 
-The paper row, the reading of `restore-report.md` (outliers, unconstrained inks) and the tailoring
-question per tone (measured, restored or stronger): `references/restore.md`.
+The paper row, the reading of `restore-report.md` (outliers, unconstrained inks, `recommend_reason`)
+and the tailoring question per tone (measured, restored or stronger): `references/restore.md`.
 
 ### 2 · Analyse
 

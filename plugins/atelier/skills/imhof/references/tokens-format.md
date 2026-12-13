@@ -124,6 +124,27 @@ style has no `source` group, so there is no coverage check; the brief is still r
 merge agreed (`tailoring`). A foreign style adopted 1:1 does have a `source` group (status
 `adopted`, evidence file + layer) and is tailored as usual.
 
+**A mix** (palette from source A, type from source B, content from data) still has one `source`
+group; the status and evidence of every value say which source it came from, and the rights name
+each source:
+
+```jsonc
+"$extensions": {"de.sternprodukt": {
+  "source": {"title": "A: town plan leaflet (photos) · B: atlas page (vector PDF) · content: OSM",
+             "rights": "A protected — reference only; B protected — reference only; OSM ODbL"}
+}},
+"source": {
+  "palette": {"water": {"$type": "color", "$value": {"colorSpace": "oklch", "components": [0.801, 0.057, 242.8], "hex": "#9fc3e0"},
+    "$extensions": {"de.sternprodukt": {"status": "measured", "evidence": "A: colors.py sample water=812,430,25 on measure.png"}}}},
+  "typography": {"label": {"$type": "typography", "$value": {"fontFamily": ["Source Sans 3", "sans-serif"], "fontWeight": 400,
+      "fontSize": {"value": 11, "unit": "px"}, "lineHeight": 1.2, "letterSpacing": {"value": 0, "unit": "px"}},
+    "$extensions": {"de.sternprodukt": {"printSize": "7pt", "status": "adopted", "evidence": "B: atlas.pdf p1:char#12, 7.0 pt"}}}}
+},
+"symbol": {"forest": {"$description": "Forest: OSM landuse=forest + natural=wood merged (data); colour role from A",
+  "$extensions": {"de.sternprodukt": {"symbol": {"form": "area", "layers": [{"kind": "fill", "color": "{role.map.forest}"}]}}}}}
+// tailoring: keep/adapt for source.palette.water and source.typography.label; "add" for symbol.forest (no source symbol)
+```
+
 `de.sternprodukt` is a reverse-domain key for the skill's own `$extensions`; the scripts read exactly
 this key, so keep it as is. `tests/fixtures/tailored.json` is a complete example (source group,
 design system with stroke steps and symbol aliases, tailoring decisions).
