@@ -77,6 +77,11 @@ nothing published. The benchmark uses six photos of a Neuruppin town-map leaflet
 protected work, so the photos are **not part of this skill**: take your own photos of a town-map
 leaflet and point `$IMHOF_PHOTOS` (or `-p`) at the folder; there is no default path.
 
+Alternatively keep a private test bench and set `IMHOF_PRUEFSTAND` to its folder. The photos of a benchmark live in
+`$IMHOF_PRUEFSTAND/<name>/photos/` (`<name>` is `-n`, default `neuruppin`); next to them you may keep
+`expected/` and `runs/` as you like. The photo folder comes from `-p`, else `$IMHOF_PHOTOS`, else
+`$IMHOF_PRUEFSTAND/<name>/photos`. If it does not exist, `bench.sh` names the path it checked.
+
 ```bash
 make bench ARGS="-p \"$IMHOF_PHOTOS\""          # folder with your photos
 make bench ARGS="-p \"$IMHOF_PHOTOS\" -m opus"  # another model

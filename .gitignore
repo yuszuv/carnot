@@ -34,3 +34,8 @@ scratch/
 
 # Arbeitsdokumente (Specs, Pläne), nicht öffentlich
 wip/
+
+# Private benchmark photos in evals (the synthetic ones under files/ stay tracked)
+plugins/*/skills/*/evals/**/*.jpg
+plugins/*/skills/*/evals/**/*.png
+!plugins/*/skills/*/evals/*/files/**

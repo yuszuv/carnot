@@ -1,9 +1,11 @@
 #!/usr/bin/env bash
 # One headless benchmark run of the imhof skill with Claude Code.
 #
-#   bench/bench.sh -p "$IMHOF_PHOTOS" [-n neuruppin] [-m <model>] [-r <run-id>] [-- <extra claude flags>]
+#   bench/bench.sh [-p DIR] [-n neuruppin] [-m <model>] [-r <run-id>] [-- <extra claude flags>]
 #
-#   -p DIR    folder with the input photos (or $IMHOF_PHOTOS); the files are copied, never moved
+#   -p DIR    folder with the input photos; the files are copied, never moved. Without -p the folder is
+#             $IMHOF_PHOTOS, else $IMHOF_PRUEFSTAND/<NAME>/photos (the private test bench; next to photos/
+#             it may hold expected/ and runs/). Order: -p, then IMHOF_PHOTOS, then IMHOF_PRUEFSTAND.
 #   -n NAME   benchmark name → evals/<NAME>-benchmark/benchmark.md (default: neuruppin)
 #   -m MODEL  model for claude --model (default: Claude Code's default)
 #   -r ID     run id (default: <date>-<nn>, next free number)
@@ -22,7 +24,7 @@ model=""
 run=""
 root="${IMHOF_BENCH_ROOT:-${TMPDIR:-/tmp}/imhof-bench}"
 
-usage() { sed -n '2,15p' "$0" | sed 's/^# \{0,1\}//'; exit "${1:-0}"; }
+usage() { sed -n '2,17p' "$0" | sed 's/^# \{0,1\}//'; exit "${1:-0}"; }
 while getopts "p:n:m:r:h" opt; do
   case "$opt" in
     p) photos="$OPTARG" ;;
@@ -36,7 +38,11 @@ done
 shift $((OPTIND - 1))
 [[ "${1:-}" == "--" ]] && shift
 
-[[ -n "$photos" && -d "$photos" ]] || { echo "bench: give the photo folder with -p or \$IMHOF_PHOTOS" >&2; exit 2; }
+[[ -z "$photos" && -n "${IMHOF_PRUEFSTAND:-}" ]] && photos="$IMHOF_PRUEFSTAND/$name/photos"
+if [[ -z "$photos" || ! -d "$photos" ]]; then
+  echo "bench: no photo folder${photos:+ at $photos}; give it with -p, \$IMHOF_PHOTOS or \$IMHOF_PRUEFSTAND (<dir>/$name/photos)" >&2
+  exit 2
+fi
 [[ -f "$skill_dir/evals/$name-benchmark/benchmark.md" ]] || { echo "bench: no evals/$name-benchmark/benchmark.md" >&2; exit 2; }
 command -v claude >/dev/null || { echo "bench: claude not found" >&2; exit 2; }
 command -v jq >/dev/null || { echo "bench: jq not found" >&2; exit 2; }
