@@ -23,7 +23,7 @@ make deps        # numpy and pillow importable? (all that vector and data source
 make deps-images # opencv with SIFT, scikit-learn, scikit-image importable? (photo and scan stages)
 make venv        # only if not: a virtualenv under ${XDG_CACHE_HOME:-$HOME/.cache}/imhof/venv (override: VENV=…); Arch packages: see requirements.txt
 make test        # unit tests, seconds
-make synthetic   # pipeline on the synthetic photos against the known truth, a minute
+make synthetic   # pipeline on the synthetic photos (normal, glare, faded) against the known truth, about 40 seconds
 make package     # dist/imhof.skill for the Claude app
 make version     # the stamp a run gets: `version` in ../../.claude-plugin/plugin.json, else `unversioned`
 ```

@@ -78,6 +78,16 @@ class AsciiLocaleTest(unittest.TestCase):
                 self.assertIn("Flaggenrot-Ä", f.read())
 
 
+class AsciiLocaleVariantsTest(unittest.TestCase):
+    def test_variants_prints_its_arrow_to_a_pipe(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            result = subprocess.run([sys.executable, os.path.join(HERE, "variants.py"), "--write-faded", tmp],
+                                    capture_output=True, env=ASCII_ENV)
+            self.assertEqual(result.returncode, 0, result.stderr.decode("utf-8", "replace"))
+            self.assertIn("→".encode("utf-8"), result.stdout)
+            self.assertEqual(sorted(os.listdir(tmp)), ["close-northwest.jpg", "close-southeast.jpg", "overall.jpg"])
+
+
 @unittest.skipUnless(HAS_CV, "needs opencv")
 class AsciiLocaleImageScriptsTest(unittest.TestCase):
     def test_deglare_mosaic_writes_into_a_folder_with_umlauts(self):

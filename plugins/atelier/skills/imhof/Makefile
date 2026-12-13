@@ -1,7 +1,7 @@
 # imhof — local workflow (run from the skill folder)
 #
 #   make test          unit tests (seconds)
-#   make synthetic     stages 1–2 on the synthetic photos, compared with the known truth (a minute)
+#   make synthetic     stages 1–2 on the synthetic photos and their glare and faded variants, compared with the known truth (about 40 seconds)
 #   make deps          check numpy and Pillow (all that vector and data sources need)
 #   make deps-images   check OpenCV (with SIFT), scikit-learn and scikit-image (photo and scan stages)
 #   make venv          create a virtualenv with the packages in $(VENV), if the system Python lacks them
