@@ -168,6 +168,9 @@ Rules for `restored`:
   disagrees with its OKLCH components, a missing `from` or one that names no `source.palette.*`, or a
   missing `evidence.method`. The report gets a `## Restored palette` table (source, measured, restored,
   ΔE_OK as the shift between the two).
+- The status is `derived` when ink references were fitted and `assumed` when only the paper row exists
+  (white point only: `evidence.residual_dE_ok` is null and `recommend_restored` false). The report shows
+  the recommendation, the outlier references and clipped tones.
 - `restored` is not a source element: no tailoring decision is required for it. And it is not a
   design system: no CSS, GPL, QGIS, MapLibre or Typst output is generated from it.
 - The design system uses it by alias: `"palette": {"violet": {"$value": "{restored.palette.violet}", …}}`.

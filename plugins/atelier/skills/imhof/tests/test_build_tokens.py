@@ -230,6 +230,71 @@ class RestoredTest(unittest.TestCase):
             self.assertNotIn("restored", text.lower(), name)
 
 
+class RestoredReportTest(unittest.TestCase):
+    def test_outliers_recommendation_and_clipped_are_shown(self):
+        tone = restored_tone()
+        mine = tone["$extensions"]["de.sternprodukt"]
+        mine["clipped"] = True
+        mine["evidence"].update({"recommend_restored": False,
+                                 "outliers": [{"name": "railway", "residual_dE_ok": 0.071},
+                                              {"name": "heading", "residual_dE_ok": 0.052}]})
+        code, out, report = build(with_restored(violet=tone))
+        self.assertEqual(code, 0, out)
+        self.assertIn("#4a4670 (clipped)", report)
+        self.assertIn("Recommend restored for the design system: no", report)
+        self.assertIn("railway (0.071), heading (0.052)", report)
+
+    def test_paper_only_is_stated_and_assumed(self):
+        tone = restored_tone()
+        mine = tone["$extensions"]["de.sternprodukt"]
+        mine["status"] = "assumed"
+        mine["evidence"].update({"residual_dE_ok": {"median": None, "max": None}, "recommend_restored": False,
+                                 "references": []})
+        code, out, report = build(with_restored(violet=tone))
+        self.assertEqual(code, 0, out)
+        self.assertIn("no ink references; paper white point only", report)
+        self.assertIn("Status: assumed", report)
+        self.assertNotIn("None", report)
+
+
+class RestoreRoundTripTest(unittest.TestCase):
+    """restore_colors.py --into writes the group; build_tokens.py --check reads it back."""
+
+    def run_restore(self, references: str) -> tuple:
+        with tempfile.TemporaryDirectory() as tmp:
+            tokens = os.path.join(tmp, "tokens.json")
+            with open(tokens, "w", encoding="utf-8") as f:
+                json.dump(fixture(), f)
+            csv_path = os.path.join(tmp, "references.csv")
+            with open(csv_path, "w", encoding="utf-8", newline="") as f:
+                f.write("name,target_cmyk,target_hex,target_source,measured_hex,x,y,r\n" + references)
+            restore = os.path.join(HERE, "..", "scripts", "restore_colors.py")
+            run = subprocess.run([sys.executable, restore, "--references", csv_path, "--tokens", tokens,
+                                  "--out", os.path.join(tmp, "restored"), "--into", tokens],
+                                 capture_output=True, encoding="utf-8")
+            self.assertEqual(run.returncode, 0, run.stderr)
+            with open(tokens, encoding="utf-8") as f:
+                return json.load(f)
+
+    def test_fitted_group_passes_check(self):
+        data = self.run_restore("paper,,,,#f2e8cf,,,\n"
+                                "violet-ref,1 1 0 0.4,,spec,#5c5878,,,\n")
+        self.assertIn("violet", data["restored"]["palette"])
+        code, out, report = build(data)
+        self.assertEqual(code, 0, out)
+        self.assertIn("## Restored palette", report)
+        self.assertRegex(report, r"Recommend restored for the design system: (yes|no)")
+        self.assertIn("Fit residual", report)
+
+    def test_paper_only_group_passes_check(self):
+        data = self.run_restore("paper,,,,#f2e8cf,,,\n")
+        self.assertEqual(data["restored"]["palette"]["violet"]["$extensions"]["de.sternprodukt"]["status"], "assumed")
+        code, out, report = build(data)
+        self.assertEqual(code, 0, out)
+        self.assertIn("no ink references; paper white point only", report)
+        self.assertNotIn("None", report)
+
+
 class MapGeometryTest(unittest.TestCase):
     def with_map(self, **map_) -> dict:
         data = fixture()

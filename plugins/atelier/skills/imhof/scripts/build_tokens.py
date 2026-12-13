@@ -536,20 +536,37 @@ def restored_report(T: Tokens, rows: list) -> list:
     """The report section for restored.palette.*; empty when there is no such group."""
     if not rows:
         return []
+    tones = {}                                   # source path → its restored token
+    for token in T.of_type(RESTORED + ".palette.", "color").values():
+        match = ALIAS.match(ext(token).get("from") or "")
+        if match:
+            tones[match.group(1)] = token
     lines = ["## Restored palette", "",
              "Presumed original state, kept apart from the measured tones; no output is generated from it. "
              "ΔE_OK is the shift from measured to restored.", "",
              "| source | measured | restored | ΔE_OK |", "|---|---|---|---|"]
     for source, measured, restored in rows:
         shift = delta_e_ok(oklch_to_oklab(hex_to_oklch(measured)), oklch_to_oklab(hex_to_oklch(restored)))
-        lines.append(f"| {source} | {measured} | {restored} | {shift:.3f} |")
-    for path, token in T.of_type(RESTORED + ".palette.", "color").items():
-        evidence = ext(token).get("evidence")
-        if isinstance(evidence, dict) and isinstance(evidence.get("residual_dE_ok"), dict):
-            residual = evidence["residual_dE_ok"]
-            lines += ["", f"Fit residual ΔE_OK: median {residual.get('median')}, max {residual.get('max')} "
-                      f"({evidence.get('method')})"]
-            break
+        clipped = " (clipped)" if ext(tones.get(source, {})).get("clipped") else ""
+        lines.append(f"| {source} | {measured} | {restored}{clipped} | {shift:.3f} |")
+    first = next(iter(tones.values()), {})       # the evidence is shared by all tones of one run
+    evidence = ext(first).get("evidence")
+    evidence = evidence if isinstance(evidence, dict) else {}
+    residual = evidence.get("residual_dE_ok") if isinstance(evidence.get("residual_dE_ok"), dict) else {}
+    lines.append("")
+    if any(ext(t).get("status") == "assumed" for t in tones.values()):
+        lines += ["Status: assumed — the white point only, no ink was fitted.", ""]
+    if residual.get("median") is None:
+        lines.append("Fit: no ink references; paper white point only.")
+    else:
+        lines.append(f"Fit residual ΔE_OK: median {residual['median']}, max {residual['max']} ({evidence.get('method')}).")
+    if "recommend_restored" in evidence:
+        verdict = "yes" if evidence["recommend_restored"] else "no"
+        lines.append(f"Recommend restored for the design system: {verdict} (median ≤ 0.03 and max ≤ 0.06).")  # limits of restore_colors.py
+    outliers = evidence.get("outliers")
+    if isinstance(outliers, list):
+        named = ", ".join(f"{o.get('name')} ({o.get('residual_dE_ok')})" for o in outliers if isinstance(o, dict))
+        lines.append(f"Outlier references (ΔE_OK > 0.05, largest first): {named or 'none'}.")
     return lines + [""]
 
 
