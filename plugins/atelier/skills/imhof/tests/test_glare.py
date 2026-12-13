@@ -66,6 +66,22 @@ def city_plan() -> np.ndarray:
     return img
 
 
+def flat_reflection(coverage: float, cy: int = 100, cx: int = 150) -> np.ndarray:
+    """Alpha of a flat-topped reflection (a window or a softbox mirrored in the laminate): a disc covering
+    `coverage` of the photo with soft edges. Not clipped: with a = 0.6 on this paper V stays below 245."""
+    yy, xx = np.mgrid[0:H, 0:W]
+    radius = np.sqrt(coverage * H * W / np.pi)
+    disc = (np.hypot(yy - cy, xx - cx) <= radius).astype(np.float32)
+    return cv2.GaussianBlur(disc, (0, 0), 2.0) * 0.6
+
+
+def typeset_paper() -> np.ndarray:
+    img = np.full((H, W, 3), (200, 197, 188), np.uint8)
+    for i in range(40):
+        cv2.putText(img, "Abc", (7 * i % 270 + 5, 12 + 23 * (i % 8)), cv2.FONT_HERSHEY_SIMPLEX, 0.45, (40, 40, 45), 1)
+    return img
+
+
 def on_dark_desk(sheet: np.ndarray) -> np.ndarray:
     """The sheet (61 % of the frame) on a dark, colourless desk."""
     img = np.full((260, 380, 3), (40, 38, 36), np.uint8)
@@ -123,6 +139,10 @@ class SheenMaskTest(unittest.TestCase):
         cv2.putText(paper, "Abc", (30, 60), cv2.FONT_HERSHEY_SIMPLEX, 0.45, (30, 30, 35), 1)
         self.assertLess(glare.sheen_mask(on_dark_desk(paper)).mean(), 0.002)
         self.assertLess(glare.sheen_mask(on_dark_desk(city_plan())).mean(), 0.002)
+        small = cv2.resize(paper, (int(380 * 0.6), int(260 * 0.6)))          # 36 % of the frame, in a corner
+        corner = np.full((260, 380, 3), (40, 38, 36), np.uint8)
+        corner[10:10 + small.shape[0], 10:10 + small.shape[1]] = small
+        self.assertLess(glare.sheen_mask(corner).mean(), 0.002)
         clean = paper_with_ink()
         alpha = blob_alpha(100, 150, sigma=0.1 * W) * 0.75 / 1.1
         shiny = with_sheen(clean, alpha)
@@ -196,6 +216,33 @@ class FusionTest(unittest.TestCase):
         core = (glare.lightness_and_chroma(stack[0])[0] - lightness > 0.08) & (lightness > lightness.max() - 0.03)
         self.assertGreaterEqual(left[core].mean(), 0.8)
         self.assertLessEqual(left[alpha < 0.01].mean(), 0.01)
+
+    def test_flat_reflection_in_every_photo_is_reported(self):
+        # a flat-topped reflection is a histogram peak of its own: it must not be taken for the paper
+        clean = typeset_paper()
+        lightness = glare.lightness_and_chroma(clean)[0]
+        for coverage in (0.08, 0.15, 0.30):
+            with self.subTest(coverage=coverage):
+                shiny = with_sheen(clean, flat_reflection(coverage) / 1.1)
+                self.assertLess(shiny.max(), 245)
+                core = (glare.lightness_and_chroma(shiny)[0] - lightness > 0.08) & (lightness > lightness.max() - 0.03)
+                self.assertGreater(core.sum(), 0.5 * coverage * H * W)
+                stack = np.stack([shiny] * 3)
+                fused, left = glare.fuse_without_glare(stack, np.ones(stack.shape[:3], bool))
+                self.assertGreaterEqual(left[core].mean(), 0.8)
+
+    def test_flat_reflection_that_moves_is_removed_from_two_photos(self):
+        # two photos: the median rule needs three, so each reflection has to be found by sheen_mask alone
+        clean = typeset_paper()
+        stack = np.stack([with_sheen(clean, flat_reflection(0.15, 100, 90) / 1.1),
+                          with_sheen(clean, flat_reflection(0.15, 100, 230) / 1.1)])
+        fused, left = glare.fuse_without_glare(stack, np.ones(stack.shape[:3], bool))
+        self.assertEqual(left.mean(), 0)
+        delta = np.linalg.norm(srgb_to_oklab(fused / 255.0) - srgb_to_oklab(clean / 255.0), axis=-1)
+        lightness = glare.lightness_and_chroma(clean)[0]
+        paper = lightness > lightness.max() - 0.03            # sheen over ink is not detectable, see mosaic.py
+        spots = (flat_reflection(0.15, 100, 90) > 0.3) | (flat_reflection(0.15, 100, 230) > 0.3)
+        self.assertLess(float(np.median(delta[spots & paper])), 0.02)      # the median: the soft edges stay a little bright
 
     def test_a_colour_heavy_map_is_not_reported_as_glare_left(self):
         stack = np.stack([city_plan()] * 3)

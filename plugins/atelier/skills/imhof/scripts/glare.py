@@ -35,6 +35,7 @@ CLIPPED_V, CLIPPED_S = 245, 15  # HSV (0…255): blown out and unsaturated
 INK_KERNEL = 0.01               # of the long edge: closing kernel, just wider than ink lines and type
 PLATEAU_BIN = 0.01              # histogram bin of the paper-level search
 PLATEAU_SHARE = 0.05            # of the photo: the least a bright plateau must hold to count as paper
+SPREAD_GRID, SPREAD_CELLS, SPREAD_CELL_SHARE = 4, 9, 0.05    # paper must show in 9 of 4 x 4 cells, 5 % of a cell each
 ENVELOPE_PX = 400               # long edge of the copy the paper level is measured on
 MIN_BLOB_AREA = 0.0005          # of the image; smaller spots are dust, type, noise
 ABOVE_MEDIAN = 0.05             # a sample this much brighter than the stack's median at that pixel is sheen
@@ -68,16 +69,21 @@ def paper_level(lightness: np.ndarray, chroma: np.ndarray, clipped: np.ndarray) 
     2. Candidates: the envelope where the photo is nearly colourless (chroma < 0.04) and not clipped. Paper is
        such a pixel; colour fills, a coloured desk and blown-out sheen are not (clipped sheen is caught by its
        own rule).
-    3. Level: the highest plateau in the histogram of the candidates' L (bins of 0.01, three bins smoothed, at
-       least 5 % of the photo in them), at the top of that peak. Paper forms a sharp peak. A soft reflection is
-       spread over many L values and never fills 5 % of the photo in three bins, so it cannot pull the level
-       up the way a mean or a median does (inside a big reflection the local average is as bright as the
-       reflection). Lower plateaus (a grey fill, a dark desk) lose against the highest one, which is why a
-       map with more than half of its area in colour still finds its white paper. If no plateau is that big
-       (a map printed edge to edge, no paper to see) the median of the envelope is used.
-       Measured on the synthetic sheets, a soft, unclipped reflection of sigma 10-15 % of the long edge is found at
-       about 77-88 % of its core (core = where it adds more than 0.08 L over plain paper); a lighting gradient of more than about +-0.08 L across the sheet still reads as
-       sheen at the bright end.
+    3. Plateaus: peaks in the histogram of the candidates' L (bins of 0.01, three bins smoothed) that hold at
+       least 5 % of the photo. Paper is a sharp peak; a soft reflection is spread over many L values and fills
+       no such peak.
+    4. Spread: a plateau counts as paper only if it is present in at least 9 of the 16 cells of a 4 x 4 grid
+       (at least 5 % of a cell) among the candidates within 0.08 L of the plateau, so a gentle lighting gradient keeps the paper together. Paper runs everywhere between ink and fills; a reflection, even a flat-topped
+       one (window, softbox) that forms a plateau of its own, is one compact region and covers at most a few
+       cells (8 for a reflection over 30 % of the photo; a sheet on a desk at 30 % of the frame still has 9). The level is the top of the highest plateau that is spread, the mean L within 1.5 bins of it.
+       Lower plateaus (a grey fill, a dark desk) lose to the paper because they are lower, which is why a map
+       with more than half of its area in colour still finds its white paper.
+       If no plateau qualifies (a map printed edge to edge, no paper in view) the median of the envelope is
+       used. Limits: a flat reflection over about 35 % of the photo or more is spread enough to pass for the paper
+       and is not found; a sheet that fills less than about 30 % of the frame on a colourless desk leaves
+       the paper in too few cells and the desk is taken for the paper; a lighting gradient of more than
+       about +-0.08 L across the sheet reads as sheen at the bright end. Measured on the synthetic sheets: soft
+       reflections (sigma 10-15 %) and flat ones (2-30 % of the photo) are found at 77-96 % of their core.
 
     Done on a copy with a 400 px long edge: the result is a single number."""
     f = min(1.0, ENVELOPE_PX / max(lightness.shape))
@@ -92,17 +98,20 @@ def paper_level(lightness: np.ndarray, chroma: np.ndarray, clipped: np.ndarray) 
     values = envelope[candidate]
     counts = np.bincount(np.clip((values / PLATEAU_BIN).astype(int), 0, 100), minlength=101).astype(np.float64)
     smooth = np.convolve(counts, np.ones(3), mode="same")
-    big = np.flatnonzero(smooth >= PLATEAU_SHARE * envelope.size)
-    if big.size == 0:
-        return float(np.median(envelope))
-    peak = int(big[-1])
-    while True:                                           # climb to the top of that peak
-        better = [i for i in (peak - 1, peak + 1) if 0 <= i <= 100 and smooth[i] > smooth[peak]]
-        if not better:
-            break
-        peak = max(better, key=lambda i: smooth[i])
-    near = np.abs(values - (peak + 0.5) * PLATEAU_BIN) <= 1.5 * PLATEAU_BIN
-    return float(values[near].mean())
+    for peak in range(100, -1, -1):                       # from the brightest bin down
+        left = smooth[peak - 1] if peak > 0 else 0.0
+        right = smooth[peak + 1] if peak < 100 else 0.0
+        if smooth[peak] < PLATEAU_SHARE * envelope.size or smooth[peak] < left or smooth[peak] <= right:
+            continue                                      # not a peak of at least 5 % of the photo
+        centre = (peak + 0.5) * PLATEAU_BIN
+        # spread is judged on everything that could be the same paper level: within the sheen threshold of the
+        # peak. A flat reflection more than 0.08 above the paper has no paper in that range and stays compact; a
+        # gentle lighting gradient across the paper stays inside it.
+        same_level = candidate & (np.abs(envelope - centre) <= BRIGHTER_THAN_SURROUND)
+        cells = cv2.resize(same_level.astype(np.float32), (SPREAD_GRID, SPREAD_GRID), interpolation=cv2.INTER_AREA)
+        if (cells >= SPREAD_CELL_SHARE).sum() >= SPREAD_CELLS:
+            return float(envelope[candidate & (np.abs(envelope - centre) <= 1.5 * PLATEAU_BIN)].mean())
+    return float(np.median(envelope))
 
 
 def sheen_mask(rgb: np.ndarray) -> np.ndarray:
@@ -134,7 +143,7 @@ def fuse_without_glare(stack: np.ndarray, valid: np.ndarray) -> tuple:
     # outside its photo a sample is black (from warping); fill it with the mean of the photos that do
     # cover the pixel, or the black edge would pull the paper level down and fake sheen along it
     cover = np.maximum(count, 1)[..., None]
-    covered_mean = (stack * valid[..., None]).sum(axis=0) / cover
+    covered_mean = (stack * valid[..., None]).sum(axis=0, dtype=np.float32) / cover
     lightness = np.empty((n, h, w), np.float32)
     glare = np.empty((n, h, w), bool)
     for i in range(n):
@@ -150,7 +159,7 @@ def fuse_without_glare(stack: np.ndarray, valid: np.ndarray) -> tuple:
 
     clean = valid & ~glare
     clean_count = clean.sum(axis=0)
-    mean = (stack * clean[..., None]).sum(axis=0) / np.maximum(clean_count, 1)[..., None]
+    mean = (stack * clean[..., None]).sum(axis=0, dtype=np.float32) / np.maximum(clean_count, 1)[..., None]
     # nothing clean left: take the darkest valid sample (the least glare) and mark the pixel
     darkest = np.argmin(np.where(valid, lightness, np.inf), axis=0)
     fallback = np.take_along_axis(stack, darkest[None, ..., None], axis=0)[0]
