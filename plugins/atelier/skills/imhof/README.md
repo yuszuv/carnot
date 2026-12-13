@@ -118,22 +118,27 @@ changes a rule into `SKILL.md`; add a grader so it stays fixed.
 
 ```mermaid
 flowchart TD
-    S0["0 · settle<br/>source, size, token chain"] --> S1
-    S1["1 · prepare images<br/>inventory → rectify → mosaic → enhance"] --> S2
-    S2["2 · analyse<br/>colours · strokes · symbols · type"] --> S3
-    S3["3 · source into tokens.json<br/>+ steps · reference board · colour standards"] --> S4
-    S4{{"4 · tailoring rounds<br/>with you"}} --> S5
-    S5["5 · design system in tokens.json<br/>build_tokens --check"] --> S6
-    S6["6 · Design System<br/>artifact or local project/"] --> S7
-    S7["7 · handover"] --> MAP(["Claude Code<br/>builds the map"])
+    S0["0 · settle<br/>source type · products · scope · rights · geometry"] --> SW{"switch<br/>by source type"}
+    SW -- "photo · scan · drawn map" --> S1["1 · prepare images<br/>inventory → rectify → mosaic (deglare) → enhance"]
+    S1 --> S1B["1b · restore faded colours<br/>optional, references.csv"]
+    S1 --> S2
+    S1B --> S2["2 · analyse<br/>colours · strokes · symbols · type · visual language"]
+    SW -- "vector PDF · SVG" --> RV["read_vector<br/>adopted"] --> S2
+    SW -- "image without a map" --> VL["visual language"] --> S3
+    SW -- "vector style · catalogue" --> S3
+    SW -- "text brief" --> TB["variants<br/>all assumed"] --> S3
+    SW -- "open data (OSM, CLC, DEM)" --> S4
+    S2 --> S3["3 · source into tokens.json<br/>+ steps · reference board · colour standards"]
+    S3 --> S4{{"4 · tailoring rounds<br/>with you"}}
+    S4 --> S5["5 · design system in tokens.json<br/>build_tokens --check"]
+    S5 --> S6["6 · Design System<br/>artifact or local project/"]
+    S6 --> S7["7 · handover"]
+    S7 --> MAP(["Claude Code<br/>builds the map"])
     S7 --> CD(["Claude Design<br/>leaflet · poster · cover"])
     S7 --> FG(["Figma<br/>tokens import"])
     S4 -. "visual choice" .-> DA["Design artifact<br/>variants side by side"]
     DA -. answer .-> S4
     S5 -. "check fails" .-> S4
-
-    V["vector style · catalogue"] -. "skips 1–2" .-> S3
-    D["open data (OSM, CLC, DEM)"] -. "no source group" .-> S4
 ```
 
 ### What lives in tokens.json

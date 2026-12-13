@@ -1,16 +1,21 @@
 # Sources: what a map style can be distilled from
 
 Every source needs its own way in, but they all end in the same `tokens.json`. The table says what
-a source yields and which status its values get.
+a source yields and which status its values get; SKILL.md, *Ways by source type*, says which stages
+each way runs.
 
 | Source | yields | colour status | size status | way in |
 |---|---|---|---|---|
 | **Phone photo** of a printed map | everything, but noisy | `measured` after white balance, with an assumption about the paper | `measured` if the sheet size is known, else relative | `image-prep.md` |
 | **Scan / digitised copy** (IIIF, PDF, JPEG) | clean colour and line; scan calibration often unknown | `measured`; evidence: “digitised copy, calibration unknown” | `measured` via dpi or scale bar | as photo, from `enhance.py` on |
+| **Vector PDF / SVG** of a finished map (an export, not a style) | every drawn object's fill, stroke and type; no classes, no zoom levels | `adopted`; evidence: file + object reference | `adopted` in mm if the file has a physical size, else user units | `read_vector.py`, below |
+| **Drawn or schematic map** (Tabula Peutingeriana, mappae mundi, picture maps, a treasure map) | colour, line, type, and a visual language; geometry not true to the ground | `measured`, as photo or scan | `measured`, but no scale or projection | as photo or scan without `frame_fit.py`, below |
+| **Image without a map** (comic, magazine feature, poster, book illustration) | colour, line, type, ornament, narrative devices; no legend | `measured` | `measured` for lines; rules `derived` | `visual-language.md` |
+| **Text brief** (“a 1970s school atlas”) | nothing measured: a genre as you know it | `assumed` | `assumed` | variants first, below |
 | **Vector style** (QML, SLD, MapLibre/Mapbox style JSON, basemap.de style, CartoCSS) | exact values, classes, zoom levels | `adopted` | `adopted` (mind the unit: px vs mm) | read values, do not measure |
 | **Official symbol catalogue** (ATKIS-SK DTK10/25/50/100, ALKIS-SK, PlanzV) | binding classes, symbols, sizes | `adopted` | `adopted` | read the catalogue; **the foreign catalogue wins** |
 | **Data first** (OSM, CLC, ATKIS Basis-DLM, DEM) | classes, no design | – | – | class list → one symbol per class (`derived`) |
-| **Mixed**: source for the look, data for the content | the usual case for map apps | per value | per value | distil the source first, then map data classes onto its roles |
+| **Mixed**: source for the look, data for the content; or palette from one source, type from another | the usual case for map apps | per value | per value | each source its own way; distil the source first, then map data classes onto its roles |
 
 ## Rights before technique
 
@@ -53,3 +58,70 @@ Getting geodata itself: skill `geodaten-quellen`. Statistics per area: `statisti
 4. Raster: **resampling by data type** — categorical `nearest`/`mode`, analytic DEM `bilinear`, hillshade `cubicspline`, photos `lanczos`, counts `sum`, means `average`.
 5. Relief: hypsometry on the DEM (QML with discrete classes) or hillshade in multiply mode; slope classified as a tint. **Hachures are not hatching**: hachures carry relief, hatching is an area pattern.
 6. Status `derived`, evidence = data source + rule (“CLC 2xx merged into arable land”).
+
+## Way in: vector PDF or SVG of a map
+
+An export of a finished map (from Illustrator, Inkscape, QGIS, a print shop's PDF) carries the drawn
+values themselves. Nothing is measured; everything is read.
+
+1. Read it: `python3 read_vector.py map.svg --out 06-measurements [--sheet-mm 420x297]` (PDF: `--page N`,
+   needs pdfplumber, `make deps-vector`). `vector.md` lists fills, strokes and type by frequency, each
+   with up to five object references (the SVG `id` or `<tag>#n`, for PDF `p<page>:<kind>#n`).
+2. **Size.** With a physical width/height (mm, cm, in, pt) the widths are in mm. Without one the file
+   has `units: "user"` and a note: ask for the sheet size and read again with `--sheet-mm`; never
+   guess mm. A `px` inside an SVG is a user unit, not a screen pixel — `read_vector.py` converts it
+   through the viewBox.
+3. **Colours.** Group the fills and strokes into tones by function (water, built-up area, text), not by
+   hex order. A PDF's CMYK stays in the evidence (`cmyk`, naive hex, no ICC profile); spot colours
+   keep their separation name. The paper is the page or background fill; a file without one gets
+   `source.palette.paper` white with status `assumed` (“no background in the file”) — `steps.py
+   --paper` needs a tone.
+4. **Type.** `size_pt` goes to `printSize` (pt). The DTCG `fontSize` is the screen size in whole px, a
+   decision of its own (`tokens-format.md`, *Units*), never pt × 4/3.
+5. Status `adopted`, evidence = file + object references from `examples`. Stage 2 is short: no
+   `colors.py` or `measure.py`, no reference board (there is no image to locate measurements in).
+6. A fragment (a handful of objects, one per family) gives no steps worth naming: ask for the full
+   export before the tailoring.
+
+## Way in: drawn or schematic map
+
+A map drawn by eye or bent on purpose (a road strip stretched east–west, important places drawn big)
+is prepared and measured like a photo or scan (`image-prep.md`), with two differences:
+
+- Its geometry is not true to the ground: no `frame_fit.py`, no scale from control points. Record
+  `$extensions["de.sternprodukt"].map` with `"geometry": "schematic"` and a sentence in `distortion`
+  (“east–west stretched about 20-fold; important places drawn large”).
+- Its look lives as much in how it is drawn as in its colours: analyse its visual language as well
+  (`visual-language.md`).
+
+## Way in: image without a map
+
+A comic page, a magazine feature, a poster or a book illustration can lend a map its visual
+language. Colours and lines are measured as on a scan; there is no legend to read, so the analysis
+follows `visual-language.md` instead of the legend groups. Its rules become `derived` values with
+the image as evidence. There is no reproduction prompt: the handover asks for “a map of X in the
+visual language of Y”, with the content from data.
+
+## Way in: text brief
+
+Only words (“like a 1970s school atlas”, “a calm map for hikers”):
+
+1. What the genre looks like is your knowledge, not a measurement. Every value is `assumed`, evidence
+   = the brief plus “genre convention, not measured”. Do not cite a year, publisher or ink set as fact.
+2. No `source` group. Draft two or three named variants (palette, line weights, type, one map
+   fragment each) and show them side by side in a Design artifact before the first question; the
+   user chooses one or mixes. The chosen values go into the design system, still `assumed`, with
+   decisions `add` `by: user`.
+3. `build_tokens.py --check` passes even when every value is assumed; the report's assumption list is
+   the only sign. Say in the handover that the system rests on assumptions.
+4. Offer a way to evidence: a public-domain example of the genre (*Good places for sources* above; for
+   recent genres mostly protected, so reference only) or a copy the user owns. That source then takes
+   its own way, and its values replace the assumptions.
+5. The handover names the visual language and the content; there is no source to reproduce.
+
+## Way in: mix
+
+Each source runs its own way (palette from A by photo, type from B by vector export, content from
+data). The status and evidence per value keep them apart: name the source in every evidence. Rights
+are settled per source.
+

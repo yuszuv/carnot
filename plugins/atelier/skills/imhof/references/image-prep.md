@@ -4,15 +4,18 @@ The goal is an image you can **measure**: square, true to scale (px/mm known), n
 reflections, as sharp as the best shot. Scripts are in `scripts/`. Each stage writes to a numbered
 folder so you can go back (paths below are relative to `work/<project>/`):
 
-    work/<project>/raw  01-inventory  02-rectified  03-mosaic  04-prepared  05-colors  06-measurements  07-build
+    work/<project>/raw  01-inventory  02-rectified  03-mosaic  04-prepared  05-colors  05b-restored  06-measurements  07-build
 
 ## 0 · Capture (when you can influence it)
 
-Give the user these before they shoot, or as advice for next time:
+Ask for a **reference photo** before computing, not as advice afterwards: one overall shot with a
+white reference and a ruler in the frame, by the rules below. Give the user these before they shoot:
 
 - **Diffuse daylight**, no flash, no ceiling lamp straight above. Behind glass: shoot at an angle and darken the reflection.
+- **Laminated, glossy or behind film:** a polarising filter if there is one (on the lens, turned until the sheen goes), light from the side, and **three or more photos of the whole sheet from different angles**, so that a reflection moves while the paper stays (*Deglare* below).
 - **A white reference in the frame**: a sheet of printer paper or a grey card next to the map. Only then does “paper assumed white” become a measurement.
 - **A size reference**: a ruler at the edge, or write down the sheet size (A4? A3?). Without a size there are no mm.
+- **A faded original:** photograph the colour references too — a flag, a legend field, an unfaded corner under a frame or fold (`restore.md`).
 - **One overall shot, square on**, the whole sheet with margin; then **close-ups with 30 % overlap**, from a similar distance, as parallel as possible.
 - Lay the map flat; avoid folds and pins. Two more photos beat one oblique one.
 
@@ -31,8 +34,11 @@ not as a measurement source.
     python3 rectify.py raw/overall.jpg --auto --out 02-rectified        # try
     python3 rectify.py raw/overall.jpg --corners "x,y x,y x,y x,y" --mm 297x210 --out … --name sheet
 
-`--auto` finds the largest quadrilateral. On a bright textured background (woodchip wallpaper,
-display case) it often misses — then look at the grid image and read the corners by hand.
+`--auto` finds the largest quadrilateral and writes `<name>-corners.jpg` — look at it. If it finds
+none, or one that cannot be the sheet (the whole image frame, opposite edges more than 1.6× apart,
+with `--mm` an aspect ratio more than 15 % off), it writes the grid image `<name>-grid.jpg`, says why
+on stderr and **exits with 3**: read the corners off the grid and pass `--corners`. A bright textured
+background (woodchip wallpaper, display case) is the usual cause.
 A displayed image is scaled down: convert coordinates back with the display factor. `--mm` sets
 px/mm; if the size is only assumed (e.g. A4 landscape) record that in `assumptions`.
 
@@ -53,9 +59,40 @@ repetitive map patterns (blocks, grids) otherwise produce a degenerate “error 
 - double contours at seams: raise `--exponent` (8–12) so the sharper photo wins harder.
 - **look at the mosaic preview** — numbers alone do not show a smeared mosaic.
 
+**The mosaic is for geometry, not colour.** Each close-up brings its own exposure and white balance;
+the merge hides the seam in the numbers but not in the colour. Take colour samples inside one
+photo's area of `coverage.png`, away from seams, and sizes from anywhere.
+
 Target 10–12 px/mm (≈ 250–300 dpi); a phone photo rarely gives more. Without an overall shot (only
 overlapping parts): rectify the largest part and use it as base; as a last resort
 `cv2.Stitcher_create(cv2.Stitcher_SCANS)` gives a mosaic without scale.
+
+## Deglare: `mosaic.py --deglare`
+
+For a laminated or glossy sheet: when `inventory.json` gives a `glare_advice` (sheen and glare
+together ≥ 0.5 % of a photo), ask for more photos of the **whole** sheet from other angles
+(polariser, light from the side), then fuse them:
+
+    python3 mosaic.py --deglare --base 02-rectified/sheet.png --images raw/overall2.jpg raw/overall3.jpg \
+        --out 03-mosaic/deglare
+
+Every photo is registered onto the rectified base; per pixel the fusion takes the mean of the samples
+that show no sheen. A reflection moves between the photos, the paper does not, so a reflection seen
+in only some photos disappears. Measure colour on the enhanced fusion; take sizes and sharp detail
+from the close-up mosaic.
+
+Check, and report:
+- `glare-left.png`: white where every photo that covers the pixel shows sheen — the colour there is
+  not reliable. `registration.json` gives that share as `glare_left_share`; say it, do not hide it.
+  A spot that stays white needs another angle.
+- **Only detectable sheen is marked**: brighter than the paper and nearly colourless. Sheen over dark
+  ink or a saturated colour fill is not detected, so “not marked” is not “clean”; black is not
+  guaranteed.
+- The paper level is the brightest colourless plateau spread over at least 9 of 16 cells of the
+  photo. It fails when a flat reflection covers about 35 % of the photo or more (it then passes for
+  the paper), when the sheet fills less than about 30 % of the frame on a colourless desk (the desk is
+  taken for the paper), when the map is printed edge to edge (no paper in view), and with a lighting
+  gradient over about ±0.08 L. Shoot the sheet filling the frame, in even light.
 
 ## 4 · Prepare: `enhance.py`
 
@@ -83,7 +120,8 @@ Paper target:
 |---|---|---|
 | everything yellow/orange | tungsten light | `enhance.py` balances; record the assumption |
 | green cast | fluorescent light, reflection in glass | white reference, else balance and flag |
-| bright clipped patches | reflection, flash | a second photo from another angle; the mosaic drops glare. Several photos of the whole sheet from different angles: `mosaic.py --deglare` (see its docstring); check `glare-left.png` and `glare_left_share`; they cover only *detectable* sheen (bright and nearly colourless): sheen over dark ink or a saturated colour fill is not detected, so black is not guaranteed clean. Limits: a map printed edge to edge (no paper in view) and a lighting gradient over about ±0.08 L can fool the paper level |
+| bright clipped patches, soft sheen (`glare_advice` in `inventory.json`) | reflection, flash, laminate | more photos of the whole sheet from other angles, `mosaic.py --deglare` (*Deglare* above); report `glare_left_share`; sheen over dark ink is not detected |
+| pale, washed-out inks, yellowed paper | fading, ageing under film | `enhance.py` balances the paper only; the inks need stage 1b with colour references (`restore.md`) |
 | gradual dark side or corner | light fall-off | `--flatten` |
 | dark bands across the sheet | fold, hard shadow | `--flatten` does not remove them: re-shoot in diffuse light, or set `--paper` and measure colour away from folds and shadows |
 | a pale fill shows in `paper-mask.png` as paper | strongly curved light (lamp close to the sheet, strong vignetting) and a fill < ~5 % darker than the paper | check `paper-mask.png`, set `--paper x,y,w,h` |
