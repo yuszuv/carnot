@@ -3,7 +3,8 @@
 Windows (Dec 2026): the scripts printed "→" and "—" to a pipe in cp1252 and stopped with UnicodeEncodeError, and
 they read and wrote tokens.json in the locale encoding. The tests run them under an ASCII locale, which is stricter
 than cp1252: the token scripts on tokens with umlauts, restore_colors.py with an umlaut in a reference name,
-mosaic.py --deglare into a folder with umlauts, read_vector.py on an SVG with umlauts in ids and type.
+mosaic.py --deglare into a folder with umlauts, read_vector.py on an SVG with umlauts in ids and type,
+compare_variants.py printing its arrow.
 Run: python3 -m unittest discover -s tests   (or python3 -m unittest tests.test_windows_encoding)
 """
 import importlib.util
@@ -13,6 +14,8 @@ import subprocess
 import sys
 import tempfile
 import unittest
+
+from PIL import Image
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 HAS_CV = importlib.util.find_spec("cv2") is not None
@@ -107,6 +110,19 @@ class AsciiLocaleVariantsTest(unittest.TestCase):
             self.assertEqual(result.returncode, 0, result.stderr.decode("utf-8", "replace"))
             self.assertIn("→".encode("utf-8"), result.stdout)
             self.assertEqual(sorted(os.listdir(tmp)), ["close-northwest.jpg", "close-southeast.jpg", "overall.jpg"])
+
+
+class AsciiLocaleCompareTest(unittest.TestCase):
+    def test_compare_variants_prints_its_arrow_to_a_pipe(self):
+        # the output path stays ASCII: under the C locale Linux decodes a non-ASCII argv entry with surrogates
+        with tempfile.TemporaryDirectory() as tmp:
+            path = os.path.join(tmp, "sheet.png")
+            Image.new("RGB", (20, 10), "white").save(path)
+            out = os.path.join(tmp, "compare.png")
+            result = run("compare_variants.py", f"A={path}", f"B={path}", "--box", "0,0,1,1", "--mark", "--out", out)
+            self.assertEqual(result.returncode, 0, result.stderr.decode("utf-8", "replace"))
+            self.assertIn("→".encode("utf-8"), result.stdout)
+            self.assertTrue(os.path.isfile(out))
 
 
 @unittest.skipUnless(HAS_CV, "needs opencv")
