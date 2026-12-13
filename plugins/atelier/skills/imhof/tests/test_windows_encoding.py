@@ -1,9 +1,9 @@
-"""The token scripts run where Python's default encoding is not UTF-8, as on Windows before Python 3.15.
+"""The scripts run where Python's default encoding is not UTF-8, as on Windows before Python 3.15.
 
 Windows (Dec 2026): the scripts printed "→" and "—" to a pipe in cp1252 and stopped with UnicodeEncodeError, and
-they read and wrote tokens.json in the locale encoding. The test runs them under an ASCII locale, which is stricter
-than cp1252, on tokens with umlauts.
-Run: python3 -m unittest discover -s tests
+they read and wrote tokens.json in the locale encoding. The tests run them under an ASCII locale, which is stricter
+than cp1252: the token scripts on tokens with umlauts, mosaic.py --deglare into a folder with umlauts.
+Run: python3 -m unittest discover -s tests   (or python3 -m unittest tests.test_windows_encoding)
 """
 import importlib.util
 import json
@@ -13,11 +13,11 @@ import sys
 import tempfile
 import unittest
 
+HERE = os.path.dirname(os.path.abspath(__file__))
 HAS_CV = importlib.util.find_spec("cv2") is not None
 if HAS_CV:
-    from test_mosaic import run_deglare, shifted_copies_with_sheen  # noqa: E402  (same folder; discover puts it on sys.path)
-
-HERE = os.path.dirname(os.path.abspath(__file__))
+    sys.path.insert(0, HERE)     # test_mosaic lives next to this file, however the tests are started
+    from test_mosaic import run_deglare, shifted_copies_with_sheen  # noqa: E402
 SCRIPTS = os.path.join(HERE, "..", "scripts")
 FIXTURE = os.path.join(HERE, "fixtures", "tailored.json")
 

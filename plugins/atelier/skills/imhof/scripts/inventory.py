@@ -11,7 +11,7 @@ decide before any processing which image is good for what.
 Figures (rules of thumb, normalised to a 1600 px long edge):
   sharpness     variance of the Laplacian. < 60 blurred, 60–200 usable, > 200 sharp.
   glare_share   share of near-white, unsaturated, clipped pixels (reflections, flash).
-  sheen_share   share of pixels that show sheen (glare.py): brighter than their surroundings and nearly
+  sheen_share   share of pixels that show sheen (glare.py): brighter than the paper level and nearly
                 colourless, or clipped. Catches the soft reflections glare_share misses.
   glare_advice  from sheen_share + glare_share ≥ 0.5 %: what to do about it; otherwise null.
   cast_ab       mean OKLab (a, b) of the brightest pixels (≈ paper).
@@ -93,7 +93,7 @@ def contact_sheet(entries: list, target: str, tile: int = 520) -> None:
         x, y = (i % cols) * tile, (i // cols) * (tile + 70)
         sheet.paste(im, (x + 5, y + 5))
         t = (f"{i+1}: {os.path.basename(path)}\n{k['size_px'][0]}×{k['size_px'][1]}  sharpness {k['sharpness']:.0f} ({k['sharpness_verdict']})\n"
-             f"cast: {k['cast_verdict']}  glare {k['glare_share']*100:.1f} %")
+             f"cast: {k['cast_verdict']}  glare {k['glare_share']*100:.1f} %  sheen {k['sheen_share']*100:.1f} %")
         d.multiline_text((x + 6, y + tile - 2), t, fill="black", font=font, spacing=2)
     sheet.save(target, quality=88)
 

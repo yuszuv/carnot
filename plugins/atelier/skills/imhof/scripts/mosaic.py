@@ -35,6 +35,12 @@ Output: mosaic.png, glare-left.png (white = glare in every photo that covers the
 there is NOT reliable), registration.json with "mode": "deglare" and "glare_left_share" (share of the
 mosaic that is glare-left; report it, do not hide it). coverage.png is not written in this mode.
 
+glare-left marks only DETECTABLE sheen: a reflection brighter than the paper and nearly colourless. Sheen
+over dark ink or over a saturated colour fill is not detected (it stays darker than the paper, or keeps its
+chroma), so "not marked" does not mean "clean". The paper level is read from the brightest large plateau of
+nearly colourless pixels; a map printed edge to edge (no paper in view), or a lighting gradient of more than
+about ±0.08 L across the sheet, can make clean areas count as sheen or sheen as paper.
+
 For a Ruby reader: references/reading-python.md explains the numpy idioms used here (arrays, boolean
 masks, `[..., None]`, `@`).
 """
@@ -179,14 +185,15 @@ def main() -> None:
     base_g = grey(base)
     S = np.diag([f, f, 1.0])
 
-    acc = np.zeros((H, W, 3), np.float64)
-    wsum = np.zeros((H, W), np.float64)
-    winner = np.full((H, W), -1, np.int16)
-    wmax = np.zeros((H, W), np.float32)
     b_up = cv2.resize(base, (W, H), interpolation=cv2.INTER_CUBIC)
-    wb = (weights(b_up).astype(np.float64) * 0.15) ** args.exponent          # the overview only fills gaps
-    acc += b_up * wb[..., None]      # [..., None] adds a channel axis so the weight multiplies R, G and B
-    wsum += wb
+    if not args.deglare:                 # the weighted path's state; deglare fuses at the end instead
+        acc = np.zeros((H, W, 3), np.float64)
+        wsum = np.zeros((H, W), np.float64)
+        winner = np.full((H, W), -1, np.int16)
+        wmax = np.zeros((H, W), np.float32)
+        wb = (weights(b_up).astype(np.float64) * 0.15) ** args.exponent      # the overview only fills gaps
+        acc += b_up * wb[..., None]      # [..., None] adds a channel axis so the weight multiplies R, G and B
+        wsum += wb
     report = {"mode": "deglare" if args.deglare else "weighted", "base": os.path.basename(args.base),
               "factor": round(f, 4), "mosaic_px": [W, H], "images": {}}
     samples, covers = [b_up], [np.ones((H, W), bool)]     # deglare: the base belongs to the stack

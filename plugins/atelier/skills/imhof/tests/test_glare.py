@@ -53,9 +53,29 @@ def paper_with_ink() -> np.ndarray:
     return img
 
 
+STREETS = (238, 238, 236)   # white paper as a phone sees it: bright, but not clipped (V > 245 counts as sheen by itself)
+
+
+def city_plan() -> np.ndarray:
+    """Colour covers 58 % of the photo: pale green, neutral grey and pink blocks between white streets."""
+    img = np.full((H, W, 3), STREETS, np.uint8)
+    fills = [(150, 190, 140), (170, 170, 168), (225, 170, 160)]
+    for n in range(24):
+        x, y = n % 6 * 50 + 6, n // 6 * 50 + 6
+        cv2.rectangle(img, (x, y), (x + 37, y + 37), fills[n % 3], -1)
+    return img
+
+
+def on_dark_desk(sheet: np.ndarray) -> np.ndarray:
+    """The sheet (61 % of the frame) on a dark, colourless desk."""
+    img = np.full((260, 380, 3), (40, 38, 36), np.uint8)
+    img[30:230, 40:340] = sheet
+    return img
+
+
 def blob_alpha(cy: int, cx: int, sigma: float = 5.0) -> np.ndarray:
-    """Soft blob, 1.0 in the middle, falling off like a Gaussian. σ = 5 px is about half the σ of the
-    background blur in sheen_mask (3 % of 300 px): a patch much larger than that is only seen at its rim."""
+    """Soft blob, 1.0 in the middle, falling off like a Gaussian. The default σ = 5 px (1.7 % of the long edge)
+    is a small reflection; the large-sheen tests pass σ = 10 % of the long edge."""
     yy, xx = np.mgrid[0:H, 0:W]
     return np.exp(-((yy - cy) ** 2 + (xx - cx) ** 2) / (2 * sigma ** 2))
 
@@ -91,6 +111,25 @@ class SheenMaskTest(unittest.TestCase):
         mask = glare.sheen_mask(shiny)
         self.assertGreaterEqual(mask[core].mean(), 0.8)
         self.assertLessEqual(mask[alpha < 0.01].mean(), 0.01)
+
+    def test_a_map_with_more_than_half_colour_has_no_sheen(self):
+        # the median of such a photo lies in the colour fills, where all the white paper would look like sheen
+        plan = city_plan()
+        self.assertGreater((plan != np.array(STREETS)).any(axis=2).mean(), 0.5)
+        self.assertLess(glare.sheen_mask(plan).mean(), 0.002)
+
+    def test_a_sheet_on_a_dark_desk_has_no_sheen_and_keeps_finding_it(self):
+        paper = np.full((H, W, 3), STREETS, np.uint8)
+        cv2.putText(paper, "Abc", (30, 60), cv2.FONT_HERSHEY_SIMPLEX, 0.45, (30, 30, 35), 1)
+        self.assertLess(glare.sheen_mask(on_dark_desk(paper)).mean(), 0.002)
+        self.assertLess(glare.sheen_mask(on_dark_desk(city_plan())).mean(), 0.002)
+        clean = paper_with_ink()
+        alpha = blob_alpha(100, 150, sigma=0.1 * W) * 0.75 / 1.1
+        shiny = with_sheen(clean, alpha)
+        lightness = glare.lightness_and_chroma(clean)[0]
+        core = (glare.lightness_and_chroma(shiny)[0] - lightness > 0.08) & (lightness > lightness.max() - 0.03)
+        found = glare.sheen_mask(on_dark_desk(shiny))[30:230, 40:340]
+        self.assertGreaterEqual(found[core].mean(), 0.7)       # measured 0.77; the desk shrinks the blob relative to the frame
 
     def test_neutral_paper_with_ink_is_not_sheen(self):
         paper = np.full((H, W, 3), (238, 238, 236), np.uint8)          # #eeeeec, neutral
@@ -157,6 +196,12 @@ class FusionTest(unittest.TestCase):
         core = (glare.lightness_and_chroma(stack[0])[0] - lightness > 0.08) & (lightness > lightness.max() - 0.03)
         self.assertGreaterEqual(left[core].mean(), 0.8)
         self.assertLessEqual(left[alpha < 0.01].mean(), 0.01)
+
+    def test_a_colour_heavy_map_is_not_reported_as_glare_left(self):
+        stack = np.stack([city_plan()] * 3)
+        fused, left = glare.fuse_without_glare(stack, np.ones(stack.shape[:3], bool))
+        self.assertEqual(left.mean(), 0)
+        np.testing.assert_array_equal(fused, stack[0])
 
     def test_samples_outside_their_photo_are_ignored(self):
         clean = colour_fields()

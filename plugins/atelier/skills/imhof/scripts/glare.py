@@ -33,6 +33,8 @@ BRIGHTER_THAN_SURROUND = 0.08   # OKLab L above the paper level
 COLOURLESS_BELOW = 0.04         # OKLab chroma
 CLIPPED_V, CLIPPED_S = 245, 15  # HSV (0…255): blown out and unsaturated
 INK_KERNEL = 0.01               # of the long edge: closing kernel, just wider than ink lines and type
+PLATEAU_BIN = 0.01              # histogram bin of the paper-level search
+PLATEAU_SHARE = 0.05            # of the photo: the least a bright plateau must hold to count as paper
 ENVELOPE_PX = 400               # long edge of the copy the paper level is measured on
 MIN_BLOB_AREA = 0.0005          # of the image; smaller spots are dust, type, noise
 ABOVE_MEDIAN = 0.05             # a sample this much brighter than the stack's median at that pixel is sheen
@@ -58,25 +60,49 @@ def odd(n: float, at_least: int = 1) -> int:
     return n if n % 2 else n + 1
 
 
-def paper_level(lightness: np.ndarray) -> float:
+def paper_level(lightness: np.ndarray, chroma: np.ndarray, clipped: np.ndarray) -> float:
     """The paper's OKLab L on this photo: what the sheet would show without a reflection.
 
     1. Envelope: a grey closing of L (max filter, then min filter) with a kernel just wider than ink lines and
-       type (1 % of the long edge, at least 3 px). It fills dark ink with the paper around it, so light paper
-       beside ink does not stand out from the ink's surroundings.
-    2. Level: the median of the envelope over the whole photo. A reflection pulls a blur or a median over a
-       small window up with it (inside a big reflection the local average is as bright as the reflection and
-       only its rim stands out); the median over the whole photo moves only when the reflection covers about
-       half of it. Measured on the synthetic sheets: a window of 25 % of the long edge found 0 % of a soft
-       reflection with sigma 10 % of the long edge, 50 % found 3-60 %, 70 % up to 83 %, the whole photo 83-88 %.
-       The price: a lighting gradient of more than about +-0.08 L across the sheet is read as sheen at its bright end.
+       type (1 % of the long edge, at least 3 px). It fills dark ink with the paper around it.
+    2. Candidates: the envelope where the photo is nearly colourless (chroma < 0.04) and not clipped. Paper is
+       such a pixel; colour fills, a coloured desk and blown-out sheen are not (clipped sheen is caught by its
+       own rule).
+    3. Level: the highest plateau in the histogram of the candidates' L (bins of 0.01, three bins smoothed, at
+       least 5 % of the photo in them), at the top of that peak. Paper forms a sharp peak. A soft reflection is
+       spread over many L values and never fills 5 % of the photo in three bins, so it cannot pull the level
+       up the way a mean or a median does (inside a big reflection the local average is as bright as the
+       reflection). Lower plateaus (a grey fill, a dark desk) lose against the highest one, which is why a
+       map with more than half of its area in colour still finds its white paper. If no plateau is that big
+       (a map printed edge to edge, no paper to see) the median of the envelope is used.
+       Measured on the synthetic sheets, a soft, unclipped reflection of sigma 10-15 % of the long edge is found at
+       about 77-88 % of its core (core = where it adds more than 0.08 L over plain paper); a lighting gradient of more than about +-0.08 L across the sheet still reads as
+       sheen at the bright end.
 
     Done on a copy with a 400 px long edge: the result is a single number."""
     f = min(1.0, ENVELOPE_PX / max(lightness.shape))
-    small = cv2.resize(lightness, None, fx=f, fy=f, interpolation=cv2.INTER_AREA)
+
+    def shrunk(a):
+        return cv2.resize(a, None, fx=f, fy=f, interpolation=cv2.INTER_AREA)
+
+    small = shrunk(lightness)
     k = odd(INK_KERNEL * max(small.shape), 3)
     envelope = cv2.morphologyEx(small, cv2.MORPH_CLOSE, cv2.getStructuringElement(cv2.MORPH_RECT, (k, k)))
-    return float(np.median(envelope))
+    candidate = (shrunk(chroma) < COLOURLESS_BELOW) & (shrunk(clipped.astype(np.float32)) < 0.5)
+    values = envelope[candidate]
+    counts = np.bincount(np.clip((values / PLATEAU_BIN).astype(int), 0, 100), minlength=101).astype(np.float64)
+    smooth = np.convolve(counts, np.ones(3), mode="same")
+    big = np.flatnonzero(smooth >= PLATEAU_SHARE * envelope.size)
+    if big.size == 0:
+        return float(np.median(envelope))
+    peak = int(big[-1])
+    while True:                                           # climb to the top of that peak
+        better = [i for i in (peak - 1, peak + 1) if 0 <= i <= 100 and smooth[i] > smooth[peak]]
+        if not better:
+            break
+        peak = max(better, key=lambda i: smooth[i])
+    near = np.abs(values - (peak + 0.5) * PLATEAU_BIN) <= 1.5 * PLATEAU_BIN
+    return float(values[near].mean())
 
 
 def sheen_mask(rgb: np.ndarray) -> np.ndarray:
@@ -85,9 +111,9 @@ def sheen_mask(rgb: np.ndarray) -> np.ndarray:
     Sheen is (a) clearly brighter than the paper level and nearly colourless, or (b) clipped
     (HSV V > 245 and S < 15). Spots smaller than 0.05 % of the image are removed by an opening."""
     lightness, chroma = lightness_and_chroma(rgb)
-    bright = (lightness - paper_level(lightness) > BRIGHTER_THAN_SURROUND) & (chroma < COLOURLESS_BELOW)
     hsv = cv2.cvtColor(rgb, cv2.COLOR_RGB2HSV)
     clipped = (hsv[..., 2] > CLIPPED_V) & (hsv[..., 1] < CLIPPED_S)
+    bright = (lightness - paper_level(lightness, chroma, clipped) > BRIGHTER_THAN_SURROUND) & (chroma < COLOURLESS_BELOW)
     mask = (bright | clipped).astype(np.uint8)
     side = max(1, round(np.sqrt(MIN_BLOB_AREA * mask.size)))
     mask = cv2.morphologyEx(mask, cv2.MORPH_OPEN, cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (side, side)))

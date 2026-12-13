@@ -83,7 +83,7 @@ Paper target:
 |---|---|---|
 | everything yellow/orange | tungsten light | `enhance.py` balances; record the assumption |
 | green cast | fluorescent light, reflection in glass | white reference, else balance and flag |
-| bright clipped patches | reflection, flash | a second photo from another angle; the mosaic drops glare. Several photos of the whole sheet from different angles: `mosaic.py --deglare` (see its docstring); check `glare-left.png` and `glare_left_share` |
+| bright clipped patches | reflection, flash | a second photo from another angle; the mosaic drops glare. Several photos of the whole sheet from different angles: `mosaic.py --deglare` (see its docstring); check `glare-left.png` and `glare_left_share`; they cover only *detectable* sheen (bright and nearly colourless): sheen over dark ink or a saturated colour fill is not detected, so black is not guaranteed clean. Limits: a map printed edge to edge (no paper in view) and a lighting gradient over about ±0.08 L can fool the paper level |
 | gradual dark side or corner | light fall-off | `--flatten` |
 | dark bands across the sheet | fold, hard shadow | `--flatten` does not remove them: re-shoot in diffuse light, or set `--paper` and measure colour away from folds and shadows |
 | a pale fill shows in `paper-mask.png` as paper | strongly curved light (lamp close to the sheet, strong vignetting) and a fill < ~5 % darker than the paper | check `paper-mask.png`, set `--paper x,y,w,h` |
