@@ -19,7 +19,7 @@ then unknown and written as null. --px-per-mm sets the target resolution (defaul
 source allows, at most 12 px/mm ≈ 300 dpi). --rotate 90|180|270 rotates first (counter-clockwise).
 Coordinates always refer to the full-size image; a displayed image is usually scaled down.
 
-If --auto finds no quadrilateral, or one that cannot be the sheet (opposite edges differ by more than
+If --auto finds no quadrilateral, or one that cannot be the sheet (the whole image frame; opposite edges differ by more than
 1.6x; with --mm, aspect ratio more than 15 % off), it writes <name>-grid.jpg, says why on stderr
 and exits with 3: read the corners off the grid and use --corners.
 
@@ -120,6 +120,16 @@ def plausible_quad(q: np.ndarray, mm: tuple[float, float] | None) -> str | None:
     return None
 
 
+def is_frame(q: np.ndarray, w: int, h: int, tol: float = 0.015) -> bool:
+    """True if every corner of q sits within tol * (long image edge) of an image corner.
+
+    Dilated edges of a busy background merge into one blob whose outline is the image frame; that
+    is no sheet, and rectifying it would be an identity transform.
+    """
+    frame = np.array([[0, 0], [w, 0], [w, h], [0, h]], dtype=np.float32)
+    return bool(np.all(np.linalg.norm(q - frame, axis=1) <= tol * max(w, h)))
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("image")
@@ -162,7 +172,12 @@ def main() -> None:
         origin = "manual"
     elif args.auto:
         q, share = auto_corners(rgb)
-        reason = "no quadrilateral found" if q is None else plausible_quad(q, tuple(mm_size) if args.mm else None)
+        if q is None:
+            reason = "no quadrilateral found"
+        elif is_frame(q, w, h):
+            reason = "the quadrilateral is the whole image frame, not a sheet"
+        else:
+            reason = plausible_quad(q, tuple(mm_size) if args.mm else None)
         if reason:
             target = os.path.join(args.out, f"{name}-grid.jpg")
             grid(rgb, target)

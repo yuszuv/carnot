@@ -120,6 +120,16 @@ class PlausibleQuadTest(unittest.TestCase):
 
 
 @unittest.skipUnless(HAS_CV, "needs opencv")
+class IsFrameTest(unittest.TestCase):
+    def test_frame_and_near_frame_are_frames_a_margin_is_not(self):
+        frame = np.array([[0, 0], [599, 0], [599, 399], [0, 399]], dtype=np.float32)
+        self.assertTrue(rectify.is_frame(frame, 600, 400))
+        self.assertTrue(rectify.is_frame(frame + [[3, 2], [-3, 1], [0, -2], [1, 0]], 600, 400))
+        sheet = np.array([[60, 40], [540, 40], [540, 360], [60, 360]], dtype=np.float32)
+        self.assertFalse(rectify.is_frame(sheet, 600, 400))
+
+
+@unittest.skipUnless(HAS_CV, "needs opencv")
 class AutoFallbackTest(unittest.TestCase):
     def run_auto(self, image, *extra):
         with tempfile.TemporaryDirectory() as tmp:
@@ -130,8 +140,22 @@ class AutoFallbackTest(unittest.TestCase):
                                capture_output=True, encoding="utf-8")
             return r, sorted(os.listdir(out)) if os.path.isdir(out) else []
 
+    def test_auto_on_strong_noise_falls_back_instead_of_taking_the_frame(self):
+        noise = np.random.default_rng(1).integers(0, 256, (400, 600, 3), dtype=np.uint8)
+        r, files = self.run_auto(noise)
+        self.assertEqual(r.returncode, 3, r.stderr)
+        self.assertIn("whole image frame", r.stderr)
+        self.assertIn("photo-grid.jpg", files)
+        self.assertNotIn("photo.png", files)
+
+    def test_auto_on_moderate_noise_falls_back(self):
+        noise = (128 + np.random.default_rng(1).integers(-40, 41, (400, 600, 3))).astype(np.uint8)
+        r, files = self.run_auto(noise)
+        self.assertEqual(r.returncode, 3, r.stderr)
+        self.assertIn("photo-grid.jpg", files)
+
     def test_auto_without_quadrilateral_writes_grid_and_exits_3(self):
-        # faint noise: nothing a sheet detector could latch onto (strong noise yields the image frame)
+        # faint noise: auto_corners finds nothing at all (the None path)
         noise = (128 + np.random.default_rng(1).integers(-3, 4, (400, 600, 3))).astype(np.uint8)
         r, files = self.run_auto(noise)
         self.assertEqual(r.returncode, 3, r.stderr)
