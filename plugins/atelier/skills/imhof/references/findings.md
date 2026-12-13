@@ -47,6 +47,21 @@ Further habits worth copying from the strongest earlier systems: keep the **sour
 - **Code in the handover** (Neuruppin: the kickoff package held the run's generator scripts with sandbox paths, and the prompt read like “copy and run”) → the handover holds data and text; scripts stay in the run log, reading code goes separately and labelled.
 - **The run log in the artifact** (Neuruppin: 47 of 88 files were measurements, scripts and duplicates) → the artifact carries tokens, docs, specimens, symbols and build outputs; the run log travels beside it.
 
+## Small scales
+
+A style taken from a large-scale sheet gets restless when the same symbols fill an overview or atlas
+page. These rules carried in a one-ink system that grew from a town plan into atlas pages; they hold
+for any style taken to smaller scales (the symbols themselves: `catalogue.md`, *The group “Small scales”*).
+
+- **Pattern density follows the scale.** A glyph raster at full density covers everything at a small scale; halve it (or more) on overview pages.
+- **Forest as a tone area with an edge.** A pale tone plus a hairline edge reads as one mass at every scale; glyphs on top only tell the forest type, in a half tone so they stay quiet.
+- **A type pattern only where the data knows the type.** An area whose data has no leaf type gets tone and edge only; no glyph pretends a type.
+- **Every area has a clear edge.** Areas without a ground tone (meadow on paper) still get a hairline edge.
+- **Drop the lowest level.** Municipal boundaries go on atlas pages; small patches with no visible gain may stay.
+- **Veil what lies outside.** Areas outside the topic area sit under a paper veil (about half strength), so the topic area stands out.
+- **Lines of the same ink and width need a second feature.** Rivers, boundaries and railways in one ink at about the same width cannot be followed. A paper halo (about 0.3 mm) on the strong lines and a pale band under boundaries tell them apart; in general every line class needs a form feature that works without tone and colour.
+- **Check the tone allocation per sheet type before adding relief.** In a one-ink system relief runs out of tones: a height band shares its tone with forest, contours drown among area edges of the same weight, an overlay greys the page. Decide relief per sheet type (none on thematic pages, height bands on physical or overview pages), and give contours their own feature (dotted) when areas carry hairline edges.
+
 ## Conclusions
 
 1. **The systems converge on one idea, but only the youngest live by it.** The youngest earlier systems have a single token source; the older ones keep colours in CSS per theme, in QML literals or in prose. The value of a system grows with how much of it is generated.

@@ -229,13 +229,24 @@ Outside grids (ISO pens, a pt scale) only with `--grid`, when the user asks for 
 
 ### 4 · Tailor with the user
 
-The core of the skill: `references/tailoring.md`. Show the reference board, `steps.md` and the source
-report; then ask in rounds — brief (confirms what stage 0 settled) → rights (board into the
-artifact?) → steps and their names → palette (with `restored`: measured, restored or stronger per tone) → symbols by legend group → type → additions (scale bar, north arrow,
-attribution) → close. **No limit on rounds**; one AskUserQuestion call holds at most 4 questions,
-recommended option first. When a choice is visual, show the variants side by side in a **Design
-artifact** (or `compare_variants.py --mark` on renderings of the same crop) and link it in the question. User not reachable: `QUESTION:` block, take the
-recommendation, record `"by": "assumption"`.
+The core of the skill: `references/tailoring.md`, read before the first round. Show the reference
+board, `steps.md` and the source report; then ask in this order:
+
+1. Brief (confirms stage 0)
+2. Rights
+3. Catalogue match
+4. Steps and names
+5. Palette (measured, restored or stronger)
+6. Symbols per legend group
+7. Type
+8. Relief per sheet type
+9. Additions
+10. Close
+
+**No limit on rounds**; one AskUserQuestion call holds at most 4 questions, recommended option first.
+A visual question shows its picture first (`compare_variants.py --mark` on renderings of the same crop,
+or a Design artifact). After every round write the decisions to `tokens.json` and the round to
+`work/<project>/findings.md`. User not reachable: `QUESTION:` block, take the recommendation, record `"by": "assumption"`.
 
 ### 5 · Write the design system, build, check
 
@@ -376,6 +387,8 @@ line, run rules, the scripted answer sheet, the report format. The skill's versi
 | `references/tokens-format.md` | stages 3 and 5 |
 | `references/colour-standards.md` | stage 3: are the colours defined somewhere (CD manual, spot inks, RAL)? |
 | `references/tailoring.md` | stage 4 — always |
+| `references/catalogue.md` | stage 4, round 3: reference catalogue per theme, legend groups, style per group, inset maps |
+| `references/glossary.md` | explaining a technical term to the user (first use in a question) |
 | `references/outputs.md` | stages 5–6, QGIS and MapLibre details |
 | `references/reading-python.md` | reading or changing a script |
 | `references/handover.md`, `assets/handover/` | stage 7: Claude Code kickoff, Claude Design brief, Figma import |
