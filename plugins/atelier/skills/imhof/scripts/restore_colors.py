@@ -181,7 +181,7 @@ def recommend_restored(residuals: list, per_ink: dict) -> bool:
 
 def spare_references(per_ink: dict) -> int:
     """References beyond the first for the worst-covered fitted ink; 0 when nothing was fitted."""
-    return min(per_ink.values()) - 1 if per_ink else 0
+    return max(0, min(per_ink.values()) - 1) if per_ink else 0
 
 
 def _lab(hex_: str) -> np.ndarray:

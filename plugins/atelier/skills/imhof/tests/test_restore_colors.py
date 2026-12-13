@@ -25,7 +25,7 @@ FIXTURE = os.path.join(HERE, "fixtures", "tailored.json")
 sys.path.insert(0, os.path.join(HERE, "..", "scripts"))
 
 from colorspace import hex_to_rgb, rgb_to_hex, srgb_to_oklab, delta_e_ok  # noqa: E402
-from restore_colors import cmyk_to_rgb, fade, fit, restore, recommend_restored, why_not_restored  # noqa: E402
+from restore_colors import cmyk_to_rgb, fade, fit, restore, recommend_restored, spare_references, why_not_restored  # noqa: E402
 
 FACTORS = {"c": 0.85, "m": 0.6, "y": 0.4, "k": 0.95}
 PAPER = "#f2e8cf"
@@ -165,6 +165,11 @@ class ModelTest(unittest.TestCase):
                     paper_measured=PAPER)
         self.assertNotIn("k", model["unconstrained"])             # both enter the fit
         self.assertEqual(model["references_per_ink"], {"k": 1})   # only one counts as a check
+        weak = [(0, 0, 0, 0.3), (0, 0, 0, 0.2)]                   # fitted, but no strong reference at all
+        model = fit([rgb_to_hex(fade(cmyk_to_rgb(np.array(t)), FACTORS, PAPER)) for t in weak], weak,
+                    paper_measured=PAPER)
+        self.assertEqual(model["references_per_ink"], {"k": 0})
+        self.assertEqual(spare_references(model["references_per_ink"]), 0)   # never negative
 
 
 class CliTest(unittest.TestCase):
