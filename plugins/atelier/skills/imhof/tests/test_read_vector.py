@@ -173,6 +173,20 @@ class SvgTest(unittest.TestCase):
         self.assertAlmostEqual(data["mm_per_unit"], 25.4 / 96)
         self.assertEqual(data["width_mm"], 100.0)
 
+    def test_pixel_size_without_viewbox_is_scaled_by_sheet_mm(self):
+        svg = ('<svg xmlns="http://www.w3.org/2000/svg" width="800" height="400">'
+               '<path d="M0 0L1 1" stroke="#112233" stroke-width="2"/></svg>')
+        with tempfile.TemporaryDirectory() as tmp:
+            path = write(tmp, "map.svg", svg)
+            data = read(path, tmp, "--sheet-mm", "200x100")
+            bare = read(path, tmp)
+        self.assertEqual(data["units"], "mm")
+        self.assertAlmostEqual(data["mm_per_unit"], 0.25)
+        self.assertAlmostEqual(data["strokes"][0]["width_mm"], 0.5)
+        self.assertFalse(any("ignored" in note for note in data["notes"]))
+        self.assertEqual(bare["units"], "user")
+        self.assertTrue(any("give --sheet-mm" in note for note in bare["notes"]))
+
     def test_height_is_derived_from_the_viewbox_aspect(self):
         svg = '<svg xmlns="http://www.w3.org/2000/svg" width="100mm" viewBox="0 0 200 100"><path d="M0 0L1 1" stroke="#112233"/></svg>'
         with tempfile.TemporaryDirectory() as tmp:
@@ -285,8 +299,9 @@ class PdfTest(unittest.TestCase):
         self.assertEqual(data["fills"][0]["hex"], "#cccc99")   # C0 + 0.5^2 (C1 - C0) = 0 0 0.25 0.2
 
     def test_paint_path_patch_does_not_leak(self):
-        sys.path.insert(0, os.path.join(HERE, "..", "scripts"))
-        import read_vector
+        spec = importlib.util.spec_from_file_location("read_vector_under_test", SCRIPT)
+        read_vector = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(read_vector)
         from pdfminer.converter import PDFLayoutAnalyzer
         original = PDFLayoutAnalyzer.paint_path
         with tempfile.TemporaryDirectory() as tmp:

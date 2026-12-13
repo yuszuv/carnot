@@ -259,10 +259,15 @@ def svg_scale(root, sheet_mm, collector) -> dict:
                     height_user=h_mm / PX_MM if h_mm is not None else None, height_mm=h_mm)
         if sheet_mm:
             collector.note("--sheet-mm ignored: the file has a physical size")
-    elif width and height and width[1] in ("", "px"):
-        info.update(width_user=width[0], height_user=height[0])
-        collector.note("no physical size: give --sheet-mm WxH (widths are reported in user units)"
-                       if not sheet_mm else "--sheet-mm ignored: no viewBox to relate it to; user units stay")
+    elif width and width[1] in ("", "px") and width[0] > 0:       # the pixel size is the extent of the user units
+        height_user = height[0] if height and height[1] in ("", "px") else None
+        info.update(width_user=width[0], height_user=height_user)
+        if sheet_mm:
+            info.update(units="mm", mm_per_unit=sheet_mm[0] / width[0], width_mm=sheet_mm[0], height_mm=sheet_mm[1])
+            if height_user and abs(sheet_mm[1] / height_user - sheet_mm[0] / width[0]) > 0.01 * sheet_mm[0] / width[0]:
+                collector.note("--sheet-mm has a different aspect ratio than the width and height: the width is used")
+        else:
+            collector.note("no physical size: give --sheet-mm WxH (widths are reported in user units)")
     else:
         collector.note("no viewBox and no size: the user units are unknown, widths stay in user units"
                        + ("; --sheet-mm ignored" if sheet_mm else ""))
@@ -457,10 +462,14 @@ def colour_spaces_on_paths():
 def read_pdf(path: str, page_number: int, collector: Collector) -> dict:
     try:
         import pdfplumber
-        from pdfplumber.utils.exceptions import MalformedPDFException, PdfminerException
     except ImportError:
         print("PDF needs pdfplumber (make deps-vector)", file=sys.stderr)
         sys.exit(2)
+    try:
+        from pdfplumber.utils.exceptions import MalformedPDFException, PdfminerException
+        read_errors: tuple = (PdfminerException, MalformedPDFException)
+    except ImportError:                     # a pdfplumber without these classes: its errors are not caught
+        read_errors = ()
     try:
         with pdfplumber.open(path) as pdf, colour_spaces_on_paths():
             if not 1 <= page_number <= len(pdf.pages):
@@ -468,7 +477,7 @@ def read_pdf(path: str, page_number: int, collector: Collector) -> dict:
             page = pdf.pages[page_number - 1]
             page.objects          # interpret the page now, while the colour-space patch is active
             return read_pdf_page(page, page_number, collector)
-    except (PdfminerException, MalformedPDFException) as e:
+    except read_errors as e:
         fail(f"cannot read {os.path.basename(path)} as a PDF ({str(e).splitlines()[0] if str(e) else 'unreadable'})")
 
 
@@ -509,7 +518,9 @@ def read_pdf_page(page, page_number: int, collector: Collector) -> dict:
             if len(candidates) == 1:
                 spot = candidates[0]
                 return {"hex": spot_hex(spot, tint), "cmyk": None, "spot": spot["name"], "tint": tint}
-            collector.note("tint without a known separation: one of " + ", ".join(s["name"] for s in single))
+            names = [s["name"] for s in candidates]
+            collector.note("tint without a known separation: "
+                           + ("one of " + ", ".join(names) if names else "the page resources name no separation"))
             return {"hex": None, "cmyk": None, "spot": None, "tint": tint}
         return {"hex": grey_hex(value[0]), "cmyk": None}
 
@@ -604,7 +615,7 @@ def main():
     if kind == "pdf" and args.sheet_mm:
         collector.note("--sheet-mm ignored: a PDF knows its page size")
     if kind == "pdf" and info["spot_colours"]:
-        collector.note("hex of a spot colour is the naive CMYK of its alternate scaled by the tint")
+        collector.note("hex of a spot colour is the naive CMYK of its tint transform, C0 + tint^N (C1 - C0)")
     if kind == "pdf" and any(f["cmyk"] for f in collector.tables["fills"].values()):
         collector.note("hex of CMYK colours is naive (no ICC profile)")
     result = {"file": os.path.basename(args.file), "kind": kind, **info, "notes": collector.notes,
