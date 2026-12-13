@@ -21,7 +21,7 @@ Give the user these before they shoot, or as advice for next time:
     python3 inventory.py raw/*.jpg --out 01-inventory
 
 Gives sharpness (variance of the Laplacian), colour cast (OKLab a/b of the brightest pixels),
-glare share and a contact sheet. **Look at the contact sheet** and decide per photo: overall
+glare share, sheen share (soft reflections) with advice, and a contact sheet. **Look at the contact sheet** and decide per photo: overall
 (geometry), close-up (sharpness) or discard. Blurred photos (< 60) still work as the overall shot,
 not as a measurement source.
 
@@ -83,7 +83,7 @@ Paper target:
 |---|---|---|
 | everything yellow/orange | tungsten light | `enhance.py` balances; record the assumption |
 | green cast | fluorescent light, reflection in glass | white reference, else balance and flag |
-| bright clipped patches | reflection, flash | a second photo from another angle; the mosaic drops glare |
+| bright clipped patches | reflection, flash | a second photo from another angle; the mosaic drops glare. Several photos of the whole sheet from different angles: `mosaic.py --deglare` (see its docstring); check `glare-left.png` and `glare_left_share` |
 | gradual dark side or corner | light fall-off | `--flatten` |
 | dark bands across the sheet | fold, hard shadow | `--flatten` does not remove them: re-shoot in diffuse light, or set `--paper` and measure colour away from folds and shadows |
 | a pale fill shows in `paper-mask.png` as paper | strongly curved light (lamp close to the sheet, strong vignetting) and a fill < ~5 % darker than the paper | check `paper-mask.png`, set `--paper x,y,w,h` |

@@ -5,12 +5,17 @@ they read and wrote tokens.json in the locale encoding. The test runs them under
 than cp1252, on tokens with umlauts.
 Run: python3 -m unittest discover -s tests
 """
+import importlib.util
 import json
 import os
 import subprocess
 import sys
 import tempfile
 import unittest
+
+HAS_CV = importlib.util.find_spec("cv2") is not None
+if HAS_CV:
+    from test_mosaic import run_deglare, shifted_copies_with_sheen  # noqa: E402  (same folder; discover puts it on sys.path)
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 SCRIPTS = os.path.join(HERE, "..", "scripts")
@@ -46,6 +51,22 @@ class AsciiLocaleTest(unittest.TestCase):
                     self.assertEqual(result.returncode, 0, result.stderr.decode("utf-8", "replace"))
             with open(os.path.join(tmp, "project", "tokens.json"), encoding="utf-8") as f:
                 self.assertIn("Gut Bösel", f.read())
+
+
+@unittest.skipUnless(HAS_CV, "needs opencv")
+class AsciiLocaleImageScriptsTest(unittest.TestCase):
+    def test_deglare_mosaic_writes_into_a_folder_with_umlauts(self):
+        # only the folder has umlauts: under the C locale Linux decodes a non-ASCII argv entry with
+        # surrogates, which no print can encode (Windows hands Python proper Unicode argv)
+        base, moved = shifted_copies_with_sheen()
+        with tempfile.TemporaryDirectory() as tmp:
+            folder = os.path.join(tmp, "Größe")
+            os.makedirs(folder)
+            result, out = run_deglare(base, moved, folder, env=ASCII_ENV)
+            self.assertEqual(result.returncode, 0, result.stderr.decode("utf-8", "replace"))
+            self.assertIn("→".encode("utf-8"), result.stdout)
+            with open(os.path.join(out, "registration.json"), encoding="utf-8") as f:
+                self.assertEqual(json.load(f)["mode"], "deglare")
 
 
 if __name__ == "__main__":

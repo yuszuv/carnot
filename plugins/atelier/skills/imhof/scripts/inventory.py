@@ -11,6 +11,9 @@ decide before any processing which image is good for what.
 Figures (rules of thumb, normalised to a 1600 px long edge):
   sharpness     variance of the Laplacian. < 60 blurred, 60–200 usable, > 200 sharp.
   glare_share   share of near-white, unsaturated, clipped pixels (reflections, flash).
+  sheen_share   share of pixels that show sheen (glare.py): brighter than their surroundings and nearly
+                colourless, or clipped. Catches the soft reflections glare_share misses.
+  glare_advice  from sheen_share + glare_share ≥ 0.5 %: what to do about it; otherwise null.
   cast_ab       mean OKLab (a, b) of the brightest pixels (≈ paper).
                 b > 0.015 = warm/yellow (tungsten), b < -0.015 = blue, |a| > 0.01 = green/magenta.
   paper_hex     their mean — the photographed paper tone, not the true one.
@@ -25,6 +28,11 @@ from PIL import Image, ImageOps, ImageDraw, ImageFont
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from colorspace import srgb_to_oklab, oklab_to_hex  # noqa: E402
+from glare import sheen_mask  # noqa: E402
+
+
+GLARE_ADVICE_FROM = 0.005
+GLARE_ADVICE = "more photos from other angles (glare moves), polariser, light from the side"
 
 
 def load(path: str) -> np.ndarray:
@@ -39,6 +47,8 @@ def figures(rgb: np.ndarray) -> dict:
     sharpness = float(cv2.Laplacian(grey, cv2.CV_64F).var())
     hsv = cv2.cvtColor(small, cv2.COLOR_RGB2HSV)
     glare = (hsv[..., 2] > 250) & (hsv[..., 1] < 12)
+    glare_share = float(glare.mean())
+    sheen_share = float(sheen_mask(small).mean())
     lab = srgb_to_oklab(small.reshape(-1, 3) / 255.0)
     # brightest pixels ≈ paper. Do NOT pick by low chroma: under a strong cast the paper is the
     # colourful thing (yellow) while a printing ink can look neutral grey.
@@ -49,7 +59,9 @@ def figures(rgb: np.ndarray) -> dict:
         "megapixels": round(w * h / 1e6, 1),
         "sharpness": round(sharpness, 1),
         "sharpness_verdict": "blurred" if sharpness < 60 else ("usable" if sharpness < 200 else "sharp"),
-        "glare_share": round(float(glare.mean()), 4),
+        "glare_share": round(glare_share, 4),
+        "sheen_share": round(sheen_share, 4),
+        "glare_advice": GLARE_ADVICE if sheen_share + glare_share >= GLARE_ADVICE_FROM else None,
         "cast_ab": [round(float(pap[1]), 4), round(float(pap[2]), 4)],
         "cast_verdict": cast_text(pap[1], pap[2]),
         "paper_hex": oklab_to_hex(pap),
@@ -98,7 +110,9 @@ def main() -> None:
         entries.append((p, k))
         print(f"{os.path.basename(p):40s} {k['size_px'][0]:>5}×{k['size_px'][1]:<5} "
               f"sharpness {k['sharpness']:7.1f} {k['sharpness_verdict']:8s} cast {k['cast_verdict']:16s} "
-              f"glare {k['glare_share']*100:5.2f} %  paper {k['paper_hex']}")
+              f"glare {k['glare_share']*100:5.2f} %  sheen {k['sheen_share']*100:5.2f} %  paper {k['paper_hex']}")
+        if k["glare_advice"]:
+            print(f"{'':40s} ↳ glare: {k['glare_advice']}")
     with open(os.path.join(args.out, "inventory.json"), "w", encoding="utf-8") as f:
         json.dump({os.path.basename(p): k for p, k in entries}, f, indent=2, ensure_ascii=False)
     contact_sheet(entries, os.path.join(args.out, "contact-sheet.jpg"))

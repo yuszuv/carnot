@@ -22,6 +22,19 @@ Output: mosaic.png, coverage.png (which photo wins where, colour-coded),
 registration.json (inliers, reprojection error, homographies). Check the numbers before trusting
 the mosaic: mean error ≤ 2 px is good, > 4 px means a fold or a bulge between shots.
 
+Glare mode, for several photos of the WHOLE sheet taken from different angles (a reflection moves, the
+paper does not):
+
+    python3 mosaic.py --deglare --base work/02-rectified/sheet.png --images overall2.jpg overall3.jpg \
+        --out work/03-mosaic
+
+  --deglare         register as above, but do not weight by sharpness: fuse the base and all photos with
+                    glare.fuse_without_glare, i.e. the mean of the samples that show no sheen.
+
+Output: mosaic.png, glare-left.png (white = glare in every photo that covers the pixel: the colour
+there is NOT reliable), registration.json with "mode": "deglare" and "glare_left_share" (share of the
+mosaic that is glare-left; report it, do not hide it). coverage.png is not written in this mode.
+
 For a Ruby reader: references/reading-python.md explains the numpy idioms used here (arrays, boolean
 masks, `[..., None]`, `@`).
 """
@@ -29,6 +42,9 @@ import argparse, json, os, sys
 import numpy as np
 import cv2
 from PIL import Image, ImageOps
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from glare import fuse_without_glare  # noqa: E402
 
 
 def load(p: str) -> np.ndarray:
@@ -126,6 +142,23 @@ def normalise(acc: np.ndarray, wsum: np.ndarray, fallback: np.ndarray) -> np.nda
     return np.where(covered[..., None], mean, fallback).clip(0, 255).astype(np.uint8)
 
 
+def registered_entry(r: dict) -> dict:
+    return {"status": "ok", "inliers": r["inliers"], "candidates": r["candidates"],
+            "error_px": r["error_px"], "scale": r["scale"], "H_image_to_base": r["H"].tolist()}
+
+
+def covered_by(img_shape: tuple, Hm: np.ndarray, size: tuple) -> np.ndarray:
+    """Boolean (H, W) of the mosaic pixels a registered photo covers, 3 px inside its edge (the warp
+    smears the photo's border into black there)."""
+    inside = cv2.warpPerspective(np.full(img_shape[:2], 255, np.uint8), Hm, size, flags=cv2.INTER_NEAREST)
+    return cv2.erode(inside, np.ones((7, 7), np.uint8)) > 0
+
+
+def write_report(report: dict, out: str) -> None:
+    with open(os.path.join(out, "registration.json"), "w", encoding="utf-8") as fh:
+        json.dump(report, fh, indent=2, ensure_ascii=False)
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--base", required=True)
@@ -135,6 +168,8 @@ def main() -> None:
     parser.add_argument("--base-px-per-mm", type=float)
     parser.add_argument("--min-inliers", type=int, default=40)
     parser.add_argument("--exponent", type=float, default=4.0)
+    parser.add_argument("--deglare", action="store_true",
+                        help="fuse the base and the photos without glare instead of weighting by sharpness")
     args = parser.parse_args()
     os.makedirs(args.out, exist_ok=True)
     base = load(args.base)
@@ -152,7 +187,9 @@ def main() -> None:
     wb = (weights(b_up).astype(np.float64) * 0.15) ** args.exponent          # the overview only fills gaps
     acc += b_up * wb[..., None]      # [..., None] adds a channel axis so the weight multiplies R, G and B
     wsum += wb
-    report = {"base": os.path.basename(args.base), "factor": round(f, 4), "mosaic_px": [W, H], "images": {}}
+    report = {"mode": "deglare" if args.deglare else "weighted", "base": os.path.basename(args.base),
+              "factor": round(f, 4), "mosaic_px": [W, H], "images": {}}
+    samples, covers = [b_up], [np.ones((H, W), bool)]     # deglare: the base belongs to the stack
     for i, p in enumerate(args.images):
         rgb = load(p)
         r = register(base_g, rgb, args.min_inliers)
@@ -167,6 +204,12 @@ def main() -> None:
             continue
         Hm = S @ r["H"]
         warp = cv2.warpPerspective(rgb, Hm, (W, H), flags=cv2.INTER_LANCZOS4)
+        if args.deglare:
+            samples.append(warp)
+            covers.append(covered_by(rgb.shape, Hm, (W, H)))
+            report["images"][name] = registered_entry(r)
+            print(f"✓ {name}: {r['inliers']} inliers, error {r['error_px']} px (base resolution)")
+            continue
         w = cv2.warpPerspective(weights(rgb), Hm, (W, H), flags=cv2.INTER_LINEAR)
         wp = w.astype(np.float64) ** args.exponent    # float64: a floored weight ** 8 would underflow float32
         acc += warp * wp[..., None]
@@ -174,9 +217,16 @@ def main() -> None:
         better = w > wmax                    # boolean mask: pixels where this photo is the sharpest so far
         winner[better] = i
         wmax[better] = w[better]
-        report["images"][name] = {"status": "ok", "inliers": r["inliers"], "candidates": r["candidates"],
-                                  "error_px": r["error_px"], "scale": r["scale"], "H_image_to_base": r["H"].tolist()}
+        report["images"][name] = registered_entry(r)
         print(f"✓ {name}: {r['inliers']} inliers, error {r['error_px']} px (base resolution)")
+    if args.deglare:
+        mosaic, glare_left = fuse_without_glare(np.stack(samples), np.stack(covers))
+        Image.fromarray(glare_left.astype(np.uint8) * 255).save(os.path.join(args.out, "glare-left.png"))
+        report["glare_left_share"] = round(float(glare_left.mean()), 4)
+        Image.fromarray(mosaic).save(os.path.join(args.out, "mosaic.png"))
+        write_report(report, args.out)
+        print(f"→ mosaic.png {W}×{H}, glare-left.png ({report['glare_left_share'] * 100:.2f} % glare in every photo), registration.json")
+        return
     mosaic = normalise(acc, wsum, b_up)
     Image.fromarray(mosaic).save(os.path.join(args.out, "mosaic.png"))
     pal = np.array([[230, 25, 75], [60, 180, 75], [0, 130, 200], [245, 130, 48], [145, 30, 180], [70, 240, 240], [240, 50, 230], [128, 128, 0]], np.uint8)
@@ -185,8 +235,7 @@ def main() -> None:
         cov[winner == i] = pal[i % len(pal)]
     cov = cv2.addWeighted(cov, 0.55, cv2.cvtColor(cv2.cvtColor(b_up, cv2.COLOR_RGB2GRAY), cv2.COLOR_GRAY2RGB), 0.45, 0)
     Image.fromarray(cov).save(os.path.join(args.out, "coverage.png"))
-    with open(os.path.join(args.out, "registration.json"), "w", encoding="utf-8") as fh:
-        json.dump(report, fh, indent=2, ensure_ascii=False)
+    write_report(report, args.out)
     print(f"→ mosaic.png {W}×{H}, coverage.png, registration.json")
 
 
