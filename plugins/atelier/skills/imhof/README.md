@@ -210,19 +210,17 @@ sequenceDiagram
     participant A as Design artifact
     C->>S: build_tokens (source) · steps.py · reference_board.py · match_colors.py
     S-->>C: report.md · steps.md · reference-board.jpg · colour-standards.md
-    C->>User: board + steps + up to 4 questions, recommendation first
     opt choice is visual
-        C->>A: variants as the same map fragment
-        User->>A: looks, compares
+        C->>S: compare_variants (variants in the same crop)
+        S-->>C: comparison picture
+        C->>A: or variants as the same map fragment
     end
+    C->>User: board + steps + picture first, then up to 4 questions, recommendation first
     User-->>C: answers (or "rest as recommended")
-    C->>C: write design system + decisions (by user / assumption)
-    C->>S: build_tokens --check
-    alt a source element has no decision
-        S-->>C: ✗ → next round
-    else green
-        S-->>C: outputs + decision table
-    end
+    C->>C: decisions into tokens.json (by user / assumption), round into findings.md
+    C->>S: build_tokens (no --check until stage 5)
+    S-->>C: report: only decisions waiting for stage 5 open → next round
+    Note over C,S: after the close: stage 5 writes the design system, build_tokens --check
 ```
 
 ### From tokens.json to the tools

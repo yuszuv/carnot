@@ -50,8 +50,8 @@ Every symbol gets a basic form:
 | **special** | anchor, signpost arrow, shield, cross on dot | SVG next to tokens.json, redrawn — never cut out of the photo |
 | **label** | street name, place name, water | type role (§5) + placement (along line, spaced across area, with/without halo) |
 
-Groups in the order a map is built: water · relief · settlement · lettering · boundaries ·
-transport · economy · land · themes · map margin.
+Groups in the order a map is built (`references/catalogue.md`): water · relief · vegetation and land use ·
+settlement · transport · boundaries · places · economy · tourism and services · margin · small scales.
 
 Sizes with `measure.py blobs` (point symbols) and `distance`. For discs with content (a number)
 read the bounding box, not the area.
