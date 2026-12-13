@@ -19,6 +19,10 @@ then unknown and written as null. --px-per-mm sets the target resolution (defaul
 source allows, at most 12 px/mm ≈ 300 dpi). --rotate 90|180|270 rotates first (counter-clockwise).
 Coordinates always refer to the full-size image; a displayed image is usually scaled down.
 
+If --auto finds no quadrilateral, or one that cannot be the sheet (opposite edges differ by more than
+1.6x; with --mm, aspect ratio more than 15 % off), it writes <name>-grid.jpg, says why on stderr
+and exits with 3: read the corners off the grid and use --corners.
+
 Output: <name>.png (lossless) + <name>.json (corners, homography, px_per_mm, size).
 
 For a Ruby reader: references/reading-python.md explains the numpy idioms used here (arrays, boolean
@@ -96,6 +100,26 @@ def edge_lengths(q: np.ndarray):
     return w, h
 
 
+def plausible_quad(q: np.ndarray, mm: tuple[float, float] | None) -> str | None:
+    """None if the quadrilateral could be the sheet, else the reason it could not.
+
+    Implausible: opposite edges differ by more than a factor of 1.6 (a sheet in perspective stays
+    well below that), or, given --mm, the aspect ratio (mean width / mean height) is off the
+    wanted W/H by more than 15 %. Same orientation as --mm: width = top/bottom edge.
+    """
+    tl, tr, br, bl = q
+    for label, a, b in (("top/bottom", np.linalg.norm(tr - tl), np.linalg.norm(br - bl)),
+                        ("left/right", np.linalg.norm(bl - tl), np.linalg.norm(br - tr))):
+        if min(a, b) <= 0 or max(a, b) / min(a, b) > 1.6:
+            return f"opposite edges ({label}) differ by more than a factor of 1.6 ({a:.0f} vs {b:.0f} px)"
+    if mm:
+        qw, qh = edge_lengths(q)
+        got, want = qw / qh, mm[0] / mm[1]
+        if abs(got - want) / want > 0.15:
+            return f"aspect ratio {got:.2f} is more than 15 % off the {want:.2f} of --mm {mm[0]:g}x{mm[1]:g}"
+    return None
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("image")
@@ -138,8 +162,13 @@ def main() -> None:
         origin = "manual"
     elif args.auto:
         q, share = auto_corners(rgb)
-        if q is None:
-            raise SystemExit("No quadrilateral found. Look at --grid and set --corners by hand.")
+        reason = "no quadrilateral found" if q is None else plausible_quad(q, tuple(mm_size) if args.mm else None)
+        if reason:
+            target = os.path.join(args.out, f"{name}-grid.jpg")
+            grid(rgb, target)
+            print(f"Automatic corners failed: {reason}.\nGrid image: {target}\n"
+                  "Read the corners off it and set --corners by hand.", file=sys.stderr)
+            sys.exit(3)
         origin = f"auto (quadrilateral covers {share*100:.0f} % of the image)"
         prev = rgb.copy()
         cv2.polylines(prev, [q.astype(np.int32)], True, (255, 0, 0), max(3, w // 400))
