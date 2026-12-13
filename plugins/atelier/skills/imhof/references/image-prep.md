@@ -44,9 +44,14 @@ background (woodchip wallpaper, display case) is the usual cause.
 largest quadrilateral. Then the paper margin is cut off. That matters when the paper colour is
 needed — `enhance.py`'s paper detection, a paper tone, the paper row of `references.csv`: give
 `--corners` at the paper edge (read off `<name>-grid.jpg`), and with `--mm` the sheet's size, not
-the frame's. For geometry alone the frame is fine; record which one `--mm` refers to.
+the frame's. Use that rectified overall shot (margin included) as the mosaic base, so the margin is in
+`mosaic.png` and `measure.png` and `enhance.py --paper x,y,w,h` can point at it; the white point and
+the paper row then come from the overall photo's margin. For geometry alone the frame is fine; record
+which one `--mm` refers to.
 A displayed image is scaled down: convert coordinates back with the display factor. `--mm` sets
-px/mm; if the size is only assumed (e.g. A4 landscape) record that in `assumptions`.
+px/mm. **Sheet size unknown:** leave `--mm` out — `rectify.py` keeps the aspect of the corners and
+writes `px_per_mm: null` — and record “sheet size unknown” in `assumptions`. Do not fall back to A4;
+an assumed size is only recorded as such when the user names it.
 
 Do **not** rotate close-ups by hand; registration does it.
 
@@ -80,12 +85,18 @@ together ≥ 0.5 % of a photo), ask for more photos of the **whole** sheet from 
 (polariser, light from the side), then fuse them:
 
     python3 mosaic.py --deglare --base 02-rectified/sheet.png --images raw/overall2.jpg raw/overall3.jpg \
-        --out 03-mosaic/deglare
+        --out 03-mosaic/deglare --px-per-mm 12 --base-px-per-mm <from sheet.json>
 
 Every photo is registered onto the rectified base; per pixel the fusion takes the mean of the samples
 that show no sheen. A reflection moves between the photos, the paper does not, so a reflection seen
-in only some photos disappears. Measure colour on the enhanced fusion; take sizes and sharp detail
-from the close-up mosaic.
+in only some photos disappears. Enhance the fusion into its own folder:
+
+    python3 enhance.py 03-mosaic/deglare/mosaic.png --out 04-prepared/deglare --flatten
+
+**Colours** (`colors.py`, `restore_colors.py --image`) are then measured on
+`04-prepared/deglare/measure.png`; **sizes** and sharp detail on `04-prepared/measure.png` from the
+close-up mosaic. With the same `--px-per-mm` and `--base-px-per-mm` in both mosaic runs the two
+images share one pixel grid, so coordinates carry over.
 
 Check, and report:
 - `glare-left.png`: white where every photo that covers the pixel shows sheen — the colour there is

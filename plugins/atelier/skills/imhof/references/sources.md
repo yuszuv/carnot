@@ -122,8 +122,8 @@ Only words (“like a 1970s school atlas”, “a calm map for hikers”):
    - `typography`: at least a label role and a title role, free fonts;
    - `symbol`: one per content class the crop shows — the classes the products need most.
 4. **Draw them comparably.** The same crop for every variant: invented geometry (one SVG template
-   with the token values filled in, like the MapFragment of stage 6) or a small data clip of the
-   product's area; the same content; rendered to PNG at the same size. Then
+   with the token values filled in, like the MapFragment of stage 6), the same content, rendered to
+   PNG at the same size. Real data comes later, in the map build, not in the variants. Then
    `compare_variants.py "A muted=variants/a.png" "B bright=variants/b.png" "C relief=variants/c.png" --box 0,0,1,1 --out 07-build/variants.png`
    (`--mark` only when the variants differ in a few places). Show that image (and a Design artifact
    with the variants as frames, where there is one) **before** the first question.

@@ -124,7 +124,7 @@ flowchart TD
     S1 --> S2
     S1B --> S2["2 · analyse<br/>colours · strokes · symbols · type · visual language"]
     SW -- "vector PDF · SVG" --> RV["read_vector<br/>adopted"] --> S2
-    SW -- "image without a map" --> VL["visual language"] --> S3
+    SW -- "image without a map" --> S2
     SW -- "vector style · catalogue" --> S3
     SW -- "text brief" --> TB["variants<br/>all assumed"] --> S3
     SW -- "open data (OSM, CLC, DEM)" --> S4

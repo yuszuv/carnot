@@ -29,24 +29,27 @@ computing, and say what each one is for:
   K100 target for it drives every dark tone towards black.
 
 A factor is only determined for an ink the references actually contain, and only **checked** when
-a second reference contains it too: with one, the factor is fitted exactly to that reference and its
-residual is 0 whatever the truth. Ask for a set in which every ink appears at least twice, e.g. red
-(M+Y), blue (C+M), green (C+Y) and yellow (Y) flag fields, and black text in two places (K). An ink
-no reference contains stays at factor 1 and is not restored (*unconstrained*, below).
+a second reference contains it strongly too (target coverage ≥ 0.5): with one, the factor is fitted
+exactly to that reference and its residual is 0 whatever the truth. A weak share (the K a hex target
+picks up in the naive conversion, a 20 % tint) enters the fit but checks nothing. Ask for a set in
+which every ink is strong in at least two references, e.g. red (M+Y), blue (C+M), green (C+Y) and
+yellow (Y) flag fields, and black text in two places (K). An ink no reference contains stays at
+factor 1 and is not restored (*unconstrained*, below).
 
-**Without any reference there is no restoration.** The white point is already done: `enhance.py`
-balanced the yellowed paper in stage 1, and the palette was measured after it. A run with only the
-paper row therefore returns the measured tones unchanged. Tell the user plainly, before they expect
-“like new”: *the original colours cannot be restored from this photo.* Then:
+**When there is nothing to restore.** Two cases end the same way:
 
-- offer **stronger** as a tailoring choice instead — a design decision (`adapt`, reason “stronger than
-  the original”), not a restoration;
-- ask again for references (flags, legend fields, an unfaded corner, the publisher's manual).
+- **no reference** (and no colour standard or manual to take targets from): the white point is
+  already done — `enhance.py` balanced the yellowed paper in stage 1 and the palette was measured
+  after it, so a run with only the paper row and the neutral paper target returns the measured tones
+  unchanged;
+- **almost no colour left**, with or without references: the palette is nearly grey (only a few marks
+  keep a hue), the factors come out near 0 or bounded, and dividing by them blows noise up into colour.
 
-**Almost no colour left.** When the palette is nearly grey (only a few marks keep a hue), the fade
-factors come out near 0 or bounded, and dividing by them blows noise up into colour. That is no
-credible original even with references. Say so, keep the measured tones, and ask for a better copy:
-another print of the same edition, a library or publisher scan, an unfaded part. Do not pretend.
+Then tell the user plainly, before they expect “like new”: *the original colours cannot be restored
+from this photo.* Keep the measured tones; offer **stronger** as a tailoring choice instead (a design
+decision, `adapt` with reason “stronger than the original”, not a restoration); and ask for what
+would help: references (flags, legend fields, an unfaded corner, the publisher's manual) or a better
+copy (another print of the same edition, a library or publisher scan). Do not pretend.
 
 ## Method, in this order
 
@@ -60,8 +63,8 @@ another print of the same edition, a library or publisher scan, an unfaded part.
    white point. The model is then applied to the whole palette, and the residual per reference
    (ΔE_OK between restored and target) is reported.
 3. **Without references in the image:** colour standards and the publisher's manual
-   (`colour-standards.md`) as targets. Without those either, there is nothing to fit: no
-   restoration (above).
+   (`colour-standards.md`) as targets. Without those either, there is nothing to fit
+   (*When there is nothing to restore*, above).
 
 ## references.csv
 
@@ -76,6 +79,7 @@ flag-red,0 1 1 0,,print coverage of a two-ink red,,812,430,12
 flag-blue,1 0.8 0 0,,print coverage of a flag blue,,640,512,10
 flag-yellow,0 0 1 0,,print coverage of a flag yellow,,955,300,10
 text-black,0 0 0 1,,body text,,1210,88,4
+text-black-2,0 0 0 1,,title text,,300,60,5
 unfaded-corner,,#2f6fb0,measured under the frame,,402,377,8
 ```
 
@@ -94,7 +98,9 @@ paper row is the paper **as found in `measure.png`**, and `target_hex` is **the 
 — unless the original paper tone is known (an unfaded margin, a cream from the publisher), then that
 tone. An empty `target_hex` means `#ffffff`: on a balanced image that corrects the white point a
 second time and lifts everything. Use the balanced image throughout; never mix raw and balanced
-values in one file.
+values in one file. If `measure.png` shows no paper at all (rectified to the printed map frame), take
+the paper from the overall photo's margin: rectify the overall shot to the paper edge and use it as
+the mosaic base, so the margin reaches `measure.png` (`image-prep.md` §2).
 
 ## Run
 
@@ -104,6 +110,9 @@ Once stage 3 has written `source.palette.*`:
 python3 $S/restore_colors.py --references 05b-restored/references.csv --tokens tokens.json \
         --out 05b-restored --image 04-prepared/measure.png --into tokens.json
 ```
+
+With glare, the colour image is the deglare fusion: `--image 04-prepared/deglare/measure.png`
+(`image-prep.md`, *Deglare*).
 
 Outputs: `restored.json`, `restore-report.md`, `restored-view.png` (with `--image`), and the group
 `restored` in `tokens.json` (`--into`). `restored-view.png` is captioned “restored, not measured”; it
@@ -124,10 +133,10 @@ may go beside the reference board for looking, never in place of `measure.png` f
   run again; a reference that is right stays in, and its residual is reported. Removing rows until
   the numbers look good is not allowed.
 - **Recommendation**: `recommend_restored` is true when the median residual is ≤ 0.03, the
-  maximum ≤ 0.06 ΔE_OK, **and every fitted ink has a spare reference** (it is used by at least two
-  references; `references_per_ink`, `spare_references` ≥ 1). An ink seen in one reference only is
-  fitted exactly to it: its residual is 0 by construction and proves nothing (one black text sample
-  gives K and a residual of 0). `recommend_reason` says why not; pass it on and ask for the missing
+  maximum ≤ 0.06 ΔE_OK, **and every fitted ink has a spare reference**: at least two references with
+  a target coverage of that ink ≥ 0.5 (`references_per_ink` counts them, `spare_references` ≥ 1). An
+  ink strong in one reference only is fitted exactly to it: its residual is 0 by construction and
+  proves nothing (one black text sample gives K and a residual of 0). `recommend_reason` says why not; pass it on and ask for the missing
   second reference.
 - **Tones**: measured and restored side by side; `clipped` when the restored colour left the sRGB
   gamut and was clipped.
@@ -145,5 +154,5 @@ In the palette round, per tone and bundled (one question for the tones that shar
   reason “stronger than the original”, the official colour as evidence.
 - **measured**: the faded tone as it is today; decision `keep`.
 
-Without references (only the paper row, status `assumed`), restored equals measured: do not offer
-it. Ask **measured or stronger?** and say that restoration was not possible from this photo.
+Without references (only the paper row, status `assumed`), restored equals measured with the neutral
+paper target: do not offer it. Ask **measured or stronger?** and say that restoration was not possible from this photo.

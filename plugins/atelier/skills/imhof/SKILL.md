@@ -29,7 +29,7 @@ Earlier systems and what they teach, with the conclusions drawn from them: `refe
              ├─ drawn / schematic map ────► as photo / scan, no frame_fit, + visual language ───────────────► 2
              ├─ style (QML/SLD/MapLibre) ─► read values (adopted) ──────────────────────────────────────────► 3
              ├─ official catalogue ───────► read the catalogue, the foreign catalogue wins ─────────────────► 3
-             ├─ image without a map ──────► analyse its visual language ────────────────────────────────────► 3
+             ├─ image without a map ──────► as scan where measured ─────────────────────────────────────────► 2 (visual language)
              ├─ text brief ───────────────► show variants, everything assumed ──────────────────────────────► 3
              └─ data first ───────────────► class list, merge (derived) ────────────────────────────────────► 4
 3 source into tokens.json ─► 4 tailoring (rounds) ─► 5 build the design system and check
@@ -41,7 +41,8 @@ own way; the provenance per value (status and evidence naming the source) keeps 
 
 **Task list:** set one up with one task per stage: 0, 1, 1b, 2, 3, 4, 5, 6, 7. Stage 0 settles the
 way; then mark the stages that way skips (table below) as skipped, with the reason, so nothing drops
-out silently.
+out silently. Task 1b collects its references after stage 1 and closes with its run at the end of
+stage 3.
 
 Work folder with numbered stages, so you can go back:
 
@@ -72,33 +73,25 @@ by side in the same crop, differences in red (stage 4).
 ### 0 · Settle before computing
 
 Settle these in this order, before any script beyond `inventory.py` (ask briefly; when nobody is there,
-record each as an assumption). Settled late, each of them cost a rebuild. Round 1 of the tailoring
-only confirms them.
+record each as an assumption). Settled late, each cost a rebuild; round 1 of the tailoring only confirms them.
 
-1. **Source type → way.** Which row of *Ways by source type* below; a mix takes one way per source.
-   Details per way: `references/sources.md`.
-2. **Products, each with medium and tool.** What gets made (a print map, a web map, a poster …), and
-   per product its medium (print and screen are equal defaults) and its tool (QGIS, MapLibre, Typst —
-   chosen per product; never QGIS for everything). If a project with its own `tokens.json` receives
-   the style, the values go there. Record under `tailoring.brief`.
-3. **Scope.** Only what the source shows, or a whole catalogue the source shapes (every class a
-   product needs, drawn in its manner)? Widening the scope later reopens every decision. A source that
-   is a fragment (a handful of elements, one per family) → ask for the full one first.
-4. **Rights**, bound to **every** output: the artifact, a ZIP, a proof sheet, a test bench. Record in
+1. **Source type → way:** a row of *Ways by source type* below (a mix: one way per source); `references/sources.md`.
+2. **Products, each with medium and tool:** what gets made, per product its medium (print and screen are
+   equal defaults) and tool (QGIS, MapLibre, Typst — never QGIS for everything); a project with its own
+   `tokens.json` receives the values there. Record under `tailoring.brief`.
+3. **Scope:** only what the source shows, or a whole catalogue it shapes? Widening later reopens every
+   decision. A fragment (a handful of elements) → ask for the full source first.
+4. **Rights**, bound to **every** output (artifact, ZIP, proof sheet, test bench):
    `$extensions["de.sternprodukt"].source.rights` (`references/sources.md`, *Rights before technique*).
-5. **Geometry and size.** `surveyed` (true to the ground; scale and projection from `frame_fit.py`) or
-   `schematic` (drawn or distorted; no `frame_fit.py`, a sentence on what is not true to the ground)
-   → `$extensions["de.sternprodukt"].map` (`references/tokens-format.md`, *Map geometry*). Sheet
-   format or one known length? Without it there are no mm, only ratios.
-6. **Photos:** run `inventory.py` and say honestly what they yield. Ask actively for a reference
-   photo before going on: white reference and ruler in the frame, taken by the capture rules
-   (`references/image-prep.md` §0: polariser, several angles under film or sheen). `glare_advice` in
-   `inventory.json` → ask for those photos now. A faded source whose original colours are wanted →
-   ask for colour references now (stage 1b).
-7. **Runs over several rounds or sessions:** create `work/<project>/findings.md` and continue it every
-   round (round → question → decision → evidence → script); copy the skill version used into
-   `work/<project>/skill-version/` (`make -C <skill> version > skill-version/VERSION`, plus a copy
-   of `scripts/`), so a later round can tell which code produced which file.
+5. **Geometry and size:** `surveyed` (scale and projection from `frame_fit.py`) or `schematic` (no
+   `frame_fit.py`; one sentence on what is not true to the ground) → `$extensions["de.sternprodukt"].map`
+   (`references/tokens-format.md`). Sheet format or one known length? Without it: ratios, no mm.
+6. **Photos:** run `inventory.py` and say honestly what they yield. Ask now for a reference photo
+   (white reference and ruler in the frame, `references/image-prep.md` §0), for more angles when
+   `glare_advice` is set, and for colour references when a faded source should get its original colours (1b).
+7. **Several rounds or sessions:** keep `work/<project>/findings.md` per round (round → question →
+   decision → evidence → script) and copy the skill version into `work/<project>/skill-version/`
+   (`make -C <skill> version > skill-version/VERSION`, plus `scripts/`).
 
 ### Ways by source type
 
@@ -107,7 +100,7 @@ only confirms them.
 | **Photo or scan of a map** | prepare the images; restore colours if faded; analyse | 0 1 (1b) 2 3 4 5 6 7 | `measured` |
 | **Vector PDF / SVG** of a map | `read_vector.py`; stage 2 only names the values and groups them into roles | 0 2 3 4 5 6 7 | `adopted`, evidence = file + object reference |
 | **Drawn or schematic map** (Tabula Peutingeriana, mappae mundi, picture maps, a treasure map) | as photo / scan, but without `frame_fit.py`; `map.geometry: schematic` with its distortion; its visual language as well | 0 1 (1b) 2 3 4 5 6 7 | `measured`; visual-language rules `derived` |
-| **Image without a map** (comic, magazine feature, poster, book illustration) | prepare it like a scan where colour and line are measured; analyse its visual language instead of a legend (`references/visual-language.md`) | 0 (1) 2 3 4 5 6 7 | `measured` for colours and lines, `derived` for visual-language rules |
+| **Image without a map** (comic, magazine feature, poster, book illustration) | prepare it like a scan where colour and line are measured; stage 2 is its visual language instead of a legend (`references/visual-language.md`) | 0 (1) 2 3 4 5 6 7 | `measured` for colours and lines, `derived` for visual-language rules |
 | **Vector style** (QML, SLD, MapLibre JSON) | read the values | 0 3 4 5 6 7 | `adopted`, evidence = file + layer |
 | **Official catalogue** (ATKIS, ALKIS, PlanzV) | read the catalogue; the foreign catalogue wins — tailoring touches only frame, type, paper and the legend scaffold | 0 3 4 5 6 7 | `adopted` |
 | **Text brief** (“a 1970s school atlas”) | no `source` group; draft variants and show them in a Design artifact; the user chooses | 0 3 4 5 6 7 | `assumed`; after the choice `by: user` |
@@ -115,33 +108,11 @@ only confirms them.
 | **Mix** | each source its own way | per source | per value |
 
 - **Vector PDF / SVG:** `python3 $S/read_vector.py FILE --out 06-measurements [--sheet-mm WxH] [--page N]`
-  → `vector.json`, `vector.md`. Write `source` from it with status `adopted` and the object
-  references as evidence; CMYK and spot-colour names stay in the evidence. An SVG without a physical
-  size comes in user units with a note: ask for the sheet size and run again with `--sheet-mm`, or
-  keep the sizes relative and say so. Details (paper, type sizes, reference board): `references/sources.md`.
-- **Text brief:** what a genre looks like is your knowledge, not a measurement: status `assumed`,
-  evidence = the brief and “genre convention, not measured”. Order:
-  1. Stage 0 first (products, scope, rights, geometry): they decide what the variants must show.
-  2. Stage 3 = the variants. No `source` group; each variant is a small design system of its own,
-     `variants/<name>/tokens.json`, `--check` green. All variants draw the same crop (invented
-     geometry or a small data clip), the same content, at the same size; put them side by side with
-     `compare_variants.py` (and in a Design artifact where there is one) **before** asking.
-  3. Stage 4, round 1: the user picks a variant or mixes; the chosen file becomes `tokens.json`, its
-     values stay `assumed`, and each top-level group gets a decision `add` with `by: user`. The rounds
-     go on as usual.
-
-  What a variant holds, and how to draw it: `references/sources.md`, *Way in: text brief*. `--check`
-  passes even when every value is assumed, so say in the handover that everything is assumed. Offer
-  to turn the brief into a real source (a public-domain example of the genre, a copy the user owns);
-  that source then takes its own way.
-- **Data first:** with no `source` there is no coverage check; the tailoring still takes the brief
-  and agrees the class merge with the user. Resampling by data type: `references/sources.md`.
-- **Mix:** distil the source, then map the data classes onto its roles in the tailoring; classes
-  without a source symbol get an `add`.
-
-**When the source is not a map** (an image without a map, a text brief), there is no reproduction
-prompt and no legend of the source: the handover names the visual language and the content from data
-— “a map of X in the visual language of Y”, never “redraw Y”.
+  → `vector.json`, `vector.md`; sizes, paper, type and the reference board: `references/sources.md`.
+- **Text brief:** stage 0 first, then stage 3 = two or three comparable variants, all `assumed`; the
+  user chooses in round 1 — what a variant holds and how to draw it: `references/sources.md`.
+- **Data first, mix:** no coverage check without `source`, but the class merge is agreed in the
+  tailoring; a data class without a source symbol gets an `add`. Details: `references/sources.md`.
 
 ### 1 · Prepare the images (photos and scans)
 
@@ -153,6 +124,7 @@ python3 $S/inventory.py raw/*.jpg --out 01-inventory
 python3 $S/rectify.py raw/overall.jpg --auto --mm 297x210 --out 02-rectified --name sheet   # check sheet-corners.jpg
 #   exit 3 = no plausible sheet found; it wrote 02-rectified/sheet-grid.jpg: read the corners off it, then
 python3 $S/rectify.py raw/overall.jpg --corners "x,y x,y x,y x,y" --mm 297x210 --out 02-rectified --name sheet
+#   --mm only when the size is known; else leave it out (corner aspect kept) and record "sheet size unknown"
 python3 $S/mosaic.py --base 02-rectified/sheet.png --images raw/close*.jpg \
         --out 03-mosaic --px-per-mm 12 --base-px-per-mm <from sheet.json> --exponent 8
 python3 $S/enhance.py 03-mosaic/mosaic.png --out 04-prepared --flatten
@@ -163,51 +135,34 @@ inliers and still be degenerate. `registration.json`: error ≤ 2 px good, > 4 p
 `enhance.py` writes `paper-mask.png` — look at it; if it lies on courtyards or the wall, set
 `--paper x,y,w,h`. **Measure on measure.png** (white balance only); view.png is for looking.
 
-- **The close-up mosaic is for geometry, not colour:** each photo brings its own exposure, and a
-  seam does not show in the numbers. Take colour samples inside one photo's area (`coverage.png`),
-  away from seams.
-- **Glare** (`glare_advice` in `inventory.json`): photos of the whole sheet from other angles, fused
-  without the sheen — `mosaic.py --deglare --base 02-rectified/sheet.png --images raw/overall2.jpg raw/overall3.jpg --out 03-mosaic/deglare`.
-  Report `glare_left_share` from its `registration.json` and look at `glare-left.png`: the colour
-  under its white is not reliable, and sheen over dark ink or saturated colour is not marked at all.
-  Limits and order of work: `references/image-prep.md`, *Deglare*.
+- **The close-up mosaic is for geometry, not colour:** take colour samples inside one photo's area
+  (`coverage.png`), away from seams.
+- **Glare** (`glare_advice` in `inventory.json`): more photos of the whole sheet, fused without the
+  sheen, enhanced into their own folder; **colours** are then measured on `04-prepared/deglare/measure.png`,
+  sizes on `04-prepared/measure.png`. Report `glare_left_share`; limits: `references/image-prep.md`, *Deglare*.
+
+  ```bash
+  python3 $S/mosaic.py --deglare --base 02-rectified/sheet.png --images raw/overall2.jpg raw/overall3.jpg \
+          --out 03-mosaic/deglare --px-per-mm 12 --base-px-per-mm <from sheet.json>   # same grid as 03-mosaic
+  python3 $S/enhance.py 03-mosaic/deglare/mosaic.png --out 04-prepared/deglare --flatten
+  ```
 
 ### 1b · Restore faded colours (optional)
 
-Runs when the source is faded, yellowed or aged under film (the user says so, the photos show it)
-and the user wants the original colours. Restored is the **palette**, not the photo. Three values
-stay apart:
-
-| value | where | status |
-|---|---|---|
-| measured (today) | `source.palette.*` | `measured`, never touched |
-| restored (presumed original state) | `restored.palette.*`, each tone with `from` its measured tone | `derived` |
-| stronger | `palette.*` in the design system | tailoring decision `adapt`, reason “stronger than the original” |
-
-**Ask for references** — fields whose printed colour is known: flags, legend fields with a named
-colour, an unfaded corner (under a frame, a fold or a sticker), the publisher's corporate design
-manual. Every ink needs **two** references, or its factor is fitted exactly to the one it has and
-nothing is checked: e.g. red (M+Y), blue (C+M), green (C+Y) and yellow (Y) flag fields, and black
-text in two places (K).
-
-**Without references there is no restoration.** `enhance.py` has already balanced the yellowed
-paper in stage 1, so a run with only the paper row changes nothing. Tell the user plainly: the
-original colours cannot be restored from this photo. Offer “stronger” as a tailoring choice instead
-(a design decision, not a restoration), and ask again for references. If the inks have almost no
-colour left (the palette is nearly grey, factors near 0), even references give no credible original:
-ask for a better copy (another print of the same edition, a library scan) and do not pretend.
-
-List the references in `05b-restored/references.csv` (location in full-size `measure.png` pixels,
-target as print coverage `target_cmyk`, source of the target); look at a crop around every point
-before fitting. Run it once stage 3 has written `source.palette.*`:
+Runs when the user wants the original colours of a faded, yellowed or film-aged print. A warm cast in
+`inventory.json` is the light, not fading. The palette is restored, not the photo: measured
+(`source.palette`), restored (`restored.palette`) and stronger (a tailoring `adapt`) stay apart.
+In stage 0, ask for references — flags, legend fields, an unfaded corner, the publisher's manual —
+with every ink strongly in **two** of them. **Without references there is no restoration** (with
+the neutral paper target, restored equals measured): say so, and offer “stronger” instead. List
+them in `05b-restored/references.csv` after stage 1; run once stage 3 has written `source.palette.*`:
 
 ```bash
 python3 $S/restore_colors.py --references 05b-restored/references.csv --tokens tokens.json \
-        --out 05b-restored --image 04-prepared/measure.png --into tokens.json
+        --out 05b-restored --image 04-prepared/measure.png --into tokens.json   # deglare: 04-prepared/deglare/measure.png
 ```
 
-The paper row, the reading of `restore-report.md` (outliers, unconstrained inks, `recommend_reason`)
-and the tailoring question per tone (measured, restored or stronger): `references/restore.md`.
+Paper row, checking points, reading the report, almost grey maps, the tailoring question: `references/restore.md`.
 
 ### 2 · Analyse
 
@@ -268,13 +223,9 @@ Outside grids (ISO pens, a pt scale) only with `--grid`, when the user asks for 
 `reference-board.jpg` shows where each measurement was taken. Without `--check` here: the coverage check would fail until stage 5
 (the plain run still lists the uncovered source elements; that is expected).
 
-- `steps.py --paper` needs a paper tone. A vector source without a page or background fill gets
-  `source.palette.paper` white with status `assumed` (“no background in the file”), or leave out
-  `--ink`/`--paper`.
-- `reference_board.py` locates measurements in an image; a vector source has none, so skip it —
-  `vector.md` and the object references are its evidence.
+- Vector source: paper tone for `steps.py --paper`, no reference board — `references/sources.md`.
 - The publisher's manual needs a publisher: if the source does not name one, ask who made it.
-- A faded source: run stage 1b's `restore_colors.py` now that `source.palette.*` exists.
+- A faded source **with references**: run stage 1b's `restore_colors.py` now.
 
 ### 4 · Tailor with the user
 
@@ -351,8 +302,9 @@ The brief names the target(s); `references/handover.md` says what each gets. Usu
 - **Figma** — `tokens.json` plus the import rules (no `source`, count check, units).
 - **An existing project** — merge into its `tokens.json`.
 
-When the source is not a map (an image without a map, a text brief), no handover asks to reproduce it:
-it names the visual language and the content from data, “a map of X in the visual language of Y”.
+**When the source is not a map** (an image without a map, a text brief), there is no reproduction
+prompt and no legend of the source: the handover names the visual language and the content from data,
+“a map of X in the visual language of Y”, never “redraw Y”.
 
 Templates in `assets/handover/`; the filled files go to `project/tools/handover/`
 (`claude-code-kickoff.md`, `data-sources.yaml`, `map-style.md`, `claude-design-brief.md`, `figma.md`).
