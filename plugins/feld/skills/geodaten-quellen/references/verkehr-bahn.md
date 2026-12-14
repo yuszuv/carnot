@@ -22,16 +22,8 @@ Verifikationsstand August 2026.
   ogr2ogr -f GeoJSON gleise.geojson gis_osm_railways_free_1.shp \
     -spat <W> <S> <E> <N> -where "fclass IN ('rail')" -t_srs EPSG:4326
   ```
-- **Overpass** für gezielte, kleine Auszüge (Bahnhöfe eines Korridors) — **immer
-  POST**, sonst reißt bei langen Abfragen das URL-Längenlimit (v. a. in Cowork):
-  ```bash
-  curl -s -X POST --data-binary @stations.overpassql \
-    https://overpass-api.de/api/interpreter -o s.json
-  jq '{type:"FeatureCollection",features:[.elements[]
-      |{type:"Feature",properties:.tags,
-        geometry:{type:"Point",coordinates:[(.lon//.center.lon),(.lat//.center.lat)]}}]}' \
-    s.json > stations.geojson
-  ```
+- **Overpass** für gezielte, kleine Auszüge (Bahnhöfe eines Korridors). Aufruf
+  als POST mit User-Agent, Umwandlung nach GeoJSON und Mirrors: `global-offen.md`.
   Query-Muster (Bahnhöfe nach Namen, `out center;` für Wege/Relationen):
   ```
   [out:json][timeout:90];
@@ -55,9 +47,18 @@ Verifikationsstand August 2026.
 - **Rumänien (CFR/InfoFer):** Fahrplan `mersultrenurilor.infofer.ro`, Buchung
   `bilete.cfrcalatori.ro`, Tarife/Angebote `cfrcalatori.ro`. **Achtung:** die
   InfoFer-Routenseiten sind **client-gerendert** — reiner HTML-Abruf liefert nur
-  eine Hülle; echte Zeiten nur über die JS-App/Buchungsmaschine (Browser) oder die
-  Live-Zugabfrage per Zugnummer. Netz-Geometrie kommt aus OSM/Geofabrik, nicht von
-  hier. Nationales CRS **EPSG:3844 (Stereo70)**.
+  eine Hülle; Zeiten dort nur über die JS-App/Buchungsmaschine (Browser) oder die
+  Live-Zugabfrage per Zugnummer, als Datei über den offenen Fahrplan (nächster Punkt).
+  Netz-Geometrie kommt aus OSM/Geofabrik, nicht von hier.
+  Nationales CRS **EPSG:3844 (Stereo70)**.
+- **Rumänien, offener Fahrplan:** Informatică Feroviară (InfoFer) stellt den
+  Jahresfahrplan je Bahnunternehmen als XML auf `data.gov.ro` (Suche „mers tren“;
+  CFR Călători: Datensatz `mers-tren-sntfc-cfr-calatori-s-a`, eine Datei je
+  Fahrplanjahr seit 2013/14, 2026/27 gilt 13.12.2026–11.12.2027). Lizenz
+  **OGL-ROU-1.0** (ein Datensatz CC BY 4.0). Inhalt: Züge mit Trassen aus
+  Abschnitten (`ElementTrasa`: Stationscodes und -namen, `OraP`/`OraS` in Sekunden
+  ab Mitternacht, `Km` in Metern), **keine Koordinaten** — Halte über den Namen an
+  OSM-Bahnhöfe binden. Geprüft Dezember 2026.
 - **Deutschland (DB):** Reiseauskunft `int.bahn.de` (client-gerendert);
   Infrastruktur/Betriebsstellen offen bei **DB InfraGO / geo.deutschebahn.com**
   und im **Datenraum Mobilität / mobilithek.info** (u. a. GTFS-DE).

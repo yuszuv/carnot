@@ -22,22 +22,43 @@ Verifikationsstand August 2026.
   für eine Region; danach selbst clippen.
 
 ### Overpass / Overpass Turbo — gezielte Feature-Abfragen
-- Web-IDE: `https://overpass-turbo.eu/`
-- API: `https://overpass-api.de/api/interpreter` (Alt.: `https://overpass.kumi.systems/api/interpreter`)
-- Ausschnitt: Query mit `{{bbox}}`-Platzhalter, Kartenausschnitt zoomen, ausführen.
-  Beispiel (Aussichtspunkte im Ausschnitt):
+Geprüft Dezember 2026. Andere Referenzen verweisen für den Aufruf hierher.
+- Web-IDE: `https://overpass-turbo.eu/`; Export als GeoJSON → direkt in QGIS.
+- API: `https://overpass-api.de/api/interpreter`. Aus der Shell **immer als POST**
+  (Query im Body, lange GET-URLs reißen Längenlimits) und **mit User-Agent**: ohne
+  antwortet der Server mit **406**.
+  ```bash
+  curl -s --retry 4 --retry-delay 15 -A 'mein-projekt/1.0' \
+    -X POST --data-binary @abfrage.overpassql \
+    https://overpass-api.de/api/interpreter -o s.json
+  jq -e .elements s.json > /dev/null &&     # bricht ab, wenn kein JSON kam
+  jq '{type:"FeatureCollection",features:[.elements[]
+      |{type:"Feature",properties:.tags,
+        geometry:{type:"Point",coordinates:[(.lon//.center.lon),(.lat//.center.lat)]}}]}' \
+    s.json > s.geojson
+  ```
+  Das `jq` macht Punkte; Wege und Relationen mit `out center;` abfragen, dann trägt
+  der Punkt ihren Mittelpunkt. Linien und Flächen über Overpass Turbo oder QuickOSM.
+- **Unter Last** antwortet der Server mit 502, 504 oder 429; `--retry` wartet und
+  wiederholt. Sonst einen Mirror aus dem OSM-Wiki (Seite „Overpass API“), etwa
+  `https://maps.vk.com/osm/tools/overpass/api/interpreter`. Mirror-Antworten prüfen:
+  `overpass.private.coffee` gab im Test Status 200 mit einer HTML-Fehlerseite statt
+  JSON; das `jq -e` oben fängt das ab. Früher genannte Mirrors, die nicht mehr im
+  Wiki stehen, nicht verwenden.
+- Ausschnitt: in Overpass Turbo Query mit `{{bbox}}`-Platzhalter, Kartenausschnitt
+  zoomen, ausführen. Beispiel (Aussichtspunkte im Ausschnitt):
   ```
   [out:json][timeout:60];
   ( node["tourism"="viewpoint"]({{bbox}}); );
   out center;
   ```
-  Umkreis (1 km um Loreley-Felsen ~50.139N 7.729E):
+  Umkreis (1 km um Loreley-Felsen ~50.139N 7.729E), auch für die Shell:
   ```
   [out:json];
   node(around:1000, 50.1390, 7.7290)["tourism"];
   out;
   ```
-- Export als GeoJSON → direkt in QGIS. CRS 4326. Lizenz ODbL.
+- CRS 4326. Lizenz ODbL.
 
 ### QuickOSM (QGIS-Plugin)
 - QGIS → Erweiterungen → „QuickOSM". Key/Value-Maske („amenity = restaurant" in
