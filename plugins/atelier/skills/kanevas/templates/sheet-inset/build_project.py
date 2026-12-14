@@ -73,7 +73,7 @@ def parse(argv: list):
     parser.add_argument("--stage", type=int, required=True, choices=[1, 2, 3, 4, 5], metavar="N", help="1 to 5; 1 to 3 are built")
     parser.add_argument("--out", default=os.path.join(ROOT, f"{NAME}.qgz"), help=f"the project file (default {NAME}.qgz next to this file); never meine-*")
     parser.add_argument("--bbox", type=bbox_type, help="xmin,ymin,xmax,ymax in the project CRS: render only this area (a probe)")
-    parser.add_argument("--tokens", default=TOKENS, help=f"tokens.json (default {TOKENS}); build_assets writes its build/ next to it")
+    parser.add_argument("--tokens", default=TOKENS, help=f"tokens.json (default {TOKENS}); build_assets writes into design/build/ of this project")
     return parser.parse_args(argv)
 
 
@@ -192,7 +192,7 @@ def stage2(b) -> None:
     import qgis_project
     import tokens_io
     from tokens_io import ext
-    b.assets = os.path.join(os.path.dirname(path_in_project(b.tokens)), "build")
+    b.assets = os.path.join(ROOT, "design", "build")        # always the project's own, wherever the tokens are
     run_build_assets(b)
     T = tokens_io.load(path_in_project(b.tokens))
     with open(os.path.join(b.assets, "project-variables.json"), encoding="utf-8") as f:

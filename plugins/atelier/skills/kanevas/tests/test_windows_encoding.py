@@ -139,42 +139,83 @@ class AsciiLocaleTest(unittest.TestCase):
             self.assertIn(b"--max-rotation-deg: 'nan' is not a finite number, 0 or more", limit.stderr)
 
 
-class ScaffoldAsciiLocaleTest(unittest.TestCase):
-    """scaffold.py and the build script it creates. The umlauts come from files (tokens, data-sources), as a path or an argument
-    with one cannot be decoded under an ASCII locale on Linux the way Windows decodes it."""
-    SCRIPT = os.path.join(SCRIPTS, "scaffold.py")
+# An argument with an umlaut needs a file system encoding that has one, which the plain C locale lacks; stdout stays ASCII and
+# strict, as a Windows console is, so only the script's own reconfigure(encoding="utf-8") lets a line with an umlaut out.
+UTF8_ARGS_ENV = {"LC_ALL": "C.UTF-8", "LANG": "C.UTF-8", "PYTHONIOENCODING": "ascii", "PYTHONUTF8": "0"}
 
-    def tokens_with(self, tmp: str, product: str, content_class: str) -> str:
+
+class ScaffoldAsciiLocaleTest(unittest.TestCase):
+    """scaffold.py and the build script it creates. User data with umlauts comes in through files and, where the line
+    quotes an argument, through UTF8_ARGS_ENV."""
+    SCRIPT = os.path.join(SCRIPTS, "scaffold.py")
+    UMLAUT_PRODUCT = "Gr\u00f6\u00dfenblatt"
+
+    def tokens_with(self, tmp: str, product: str, content_class: str, extra_products: tuple = ()) -> str:
         with open(os.path.join(MINI, "tokens.json"), encoding="utf-8") as f:
             data = json.load(f)
         meta = data["$extensions"]["de.sternprodukt"]
         meta["tailoring"]["brief"]["products"][0]["name"] = product
+        meta["tailoring"]["brief"]["products"] += list(extra_products)
         meta["content"][content_class] = meta["content"].pop("chapel")
         path = os.path.join(tmp, "tokens.json")
         with open(path, "w", encoding="utf-8") as f:
             json.dump(data, f, ensure_ascii=False)
         return path
 
-    def test_scaffold_lines_and_files_keep_an_umlaut_from_the_tokens(self):
+    def scaffold(self, tokens: str, out: str, product: str, name: str = "blatt"):
+        return run(self.SCRIPT, "--template", "sheet-inset", "--tokens", tokens, "--product", product, "--name", name, "--out", out,
+                   env=UTF8_ARGS_ENV)
+
+    def test_scaffold_lines_and_files_keep_an_umlaut(self):
         with tempfile.TemporaryDirectory() as tmp:
-            tokens = self.tokens_with(tmp, "Gr\u00f6\u00dfenblatt", "Kapellenfl\u00e4che")
+            tokens = self.tokens_with(tmp, self.UMLAUT_PRODUCT, "Kapellenfl\u00e4che")
             out = os.path.join(tmp, "project")
-            args = ("--template", "sheet-inset", "--tokens", tokens, "--name", "blatt", "--out", out)
-            lost = run(self.SCRIPT, *args, "--product", "Poster")
+            lost = self.scaffold(tokens, out, "Poster")
             self.assertEqual(lost.returncode, 1, lost.stderr.decode("utf-8", "replace"))
             self.assertIn("  the products there: 'Gr\u00f6\u00dfenblatt', 'Web'\n".encode("utf-8"), lost.stdout)
             self.assertFalse(os.path.exists(out))
-            tokens = self.tokens_with(tmp, "Blatt", "Kapellenfl\u00e4che")
-            ok = run(self.SCRIPT, "--template", "sheet-inset", "--tokens", tokens, "--product", "Blatt", "--name", "blatt", "--out", out)
+            ok = self.scaffold(tokens, out, self.UMLAUT_PRODUCT)
             self.assertEqual(ok.returncode, 0, ok.stdout.decode("utf-8", "replace") + ok.stderr.decode("utf-8", "replace"))
             self.assertIn(b"wrote data-sources.yaml\n", ok.stdout)
+            self.assertIn(f'scaffolded sheet-inset for "{self.UMLAUT_PRODUCT}" into {out}: 5 files\n'.encode("utf-8"), ok.stdout)
             with open(os.path.join(out, "data-sources.yaml"), "rb") as f:
-                self.assertIn('content: "Kapellenfl\u00e4che"'.encode("utf-8"), f.read())
+                data_sources = f.read()
+            self.assertIn('content: "Kapellenfl\u00e4che"'.encode("utf-8"), data_sources)
+            self.assertIn(f'name: "{self.UMLAUT_PRODUCT}"'.encode("utf-8"), data_sources)
             with open(os.path.join(out, "README.md"), "rb") as f:
-                self.assertIn(b"# blatt: ", f.read())
-            again = run(self.SCRIPT, "--template", "sheet-inset", "--tokens", tokens, "--product", "Blatt", "--name", "blatt", "--out", out)
+                self.assertIn(f"# blatt: {self.UMLAUT_PRODUCT}".encode("utf-8"), f.read())
+            again = self.scaffold(tokens, out, self.UMLAUT_PRODUCT)
             self.assertEqual(again.returncode, 1)
             self.assertIn(b"error: 5 file(s) exist already, nothing written (scaffold never overwrites):\n", again.stdout)
+
+    def test_the_refusals_of_a_product_keep_its_name(self):
+        extra = ({"name": "\u00dcbersicht", "medium": "screen", "format": "A4", "scale": "1:5000"},
+                 {"name": "Gr\u00f6\u00dfe", "medium": "print", "scale": "1:5000"},
+                 {"name": "Ma\u00dfstab", "medium": "print", "format": "A4", "scale": "zoom 12 to 16"})
+        with tempfile.TemporaryDirectory() as tmp:
+            tokens = self.tokens_with(tmp, "Blatt", "Kapelle", extra)
+            out = os.path.join(tmp, "project")
+            for product, line in (("\u00dcbersicht", "error: product '\u00dcbersicht' has medium 'screen'"),
+                                  ("Gr\u00f6\u00dfe", "error: product 'Gr\u00f6\u00dfe' has no format"),
+                                  ("Ma\u00dfstab", "error: product 'Ma\u00dfstab': scale 'zoom 12 to 16' is not a scale like 1:25000")):
+                result = self.scaffold(tokens, out, product)
+                self.assertEqual(result.returncode, 1, result.stderr.decode("utf-8", "replace"))
+                self.assertIn(line.encode("utf-8"), result.stdout, line)
+            self.assertFalse(os.path.exists(out))
+
+    def test_the_unreadable_tokens_keep_their_path(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            missing = os.path.join(tmp, "fehlt-\u00fc.json")
+            result = self.scaffold(missing, os.path.join(tmp, "project"), "Blatt")
+            self.assertEqual(result.returncode, 2, result.stderr.decode("utf-8", "replace"))
+            self.assertIn(f"cannot read {missing}: ".encode("utf-8"), result.stdout)
+            broken = os.path.join(tmp, "kaputt-\u00fc.json")
+            with open(broken, "w", encoding="utf-8") as f:
+                f.write("{")
+            result = self.scaffold(broken, os.path.join(tmp, "project"), "Blatt")
+            self.assertEqual(result.returncode, 2, result.stderr.decode("utf-8", "replace"))
+            self.assertIn(f"cannot read {broken}: ".encode("utf-8"), result.stdout)
+            self.assertFalse(os.path.exists(os.path.join(tmp, "project")))
 
     @needs_qgis
     @unittest.skipUnless(make_fixture.OSGEO, "osgeo not installed")
@@ -182,34 +223,84 @@ class ScaffoldAsciiLocaleTest(unittest.TestCase):
         import test_scaffold
         with tempfile.TemporaryDirectory() as tmp:
             def umlauts(out):
-                path = os.path.join(out, "data-sources.yaml")
-                with open(path, encoding="utf-8") as f:
-                    text = f.read()
-                with open(path, "w", encoding="utf-8") as f:
-                    f.write(text.replace("name: Mini", "name: Gr\u00f6\u00dfenblatt"))
+                self.edit(out, "data-sources.yaml", lambda text: text.replace("name: Mini", "name: Gr\u00f6\u00dfenblatt"))
             out = test_scaffold.prepare_mini(tmp, umlauts)
             script = os.path.join(out, "build_project.py")
-            two = run(script, "--stage", "2")
-            self.assertEqual(two.returncode, 0, two.stdout.decode("utf-8", "replace") + two.stderr.decode("utf-8", "replace"))
-            self.assertIn("\nGr\u00f6\u00dfenblatt: stage 1, 5 layers, floors hold, crs EPSG:25833, extent from data-sources.yaml\n"
-                          .encode("utf-8"), b"\n" + two.stdout)
-            self.assertIn("\u2192 ".encode("utf-8"), two.stdout)                      # the arrow of build_assets, passed through
-            self.assertIn(b"\nelse: 1 feature(s) in landcover\n", two.stdout)
-            self.assertIn(b"\nwrote stages/2.png\nwrote mini-sheet.qgz\n", two.stdout)
-            path = os.path.join(out, "data-sources.yaml")
-            with open(path, encoding="utf-8") as f:
-                text = f.read()
-            with open(path, "w", encoding="utf-8") as f:
-                f.write(text.replace("id: roads", "id: Stra\u00dfen").replace("prepare: 4\n", "prepare: 9\n"))
-            broken = run(script, "--stage", "1")
+            three = run(script, "--stage", "3", env=UTF8_ARGS_ENV)
+            self.assertEqual(three.returncode, 0, three.stdout.decode("utf-8", "replace") + three.stderr.decode("utf-8", "replace"))
+            lines = three.stdout.decode("utf-8").splitlines()
+            self.assertIn("Gr\u00f6\u00dfenblatt: stage 1, 5 layers, floors hold, crs EPSG:25833, extent from data-sources.yaml", lines)
+            self.assertTrue(any(line.startswith("\u2192 ") for line in lines), lines)      # the arrow of build_assets, passed through
+            self.assertIn("stage 2: variables, styles, ground and themes print, screen, greyscale (paper unprinted)", lines)
+            self.assertIn("else: 1 feature(s) in landcover", lines)
+            self.assertIn("labels: 1 layer(s)", lines)
+            self.assertEqual(lines[-2:], ["wrote stages/3.png", "wrote mini-sheet.qgz"])
+            # error lines that quote data of the user
+            self.edit(out, "data-sources.yaml", lambda text: text.replace("id: roads", "id: Stra\u00dfen").replace("prepare: 4\n", "prepare: 9\n"))
+            broken = run(script, "--stage", "1", env=UTF8_ARGS_ENV)
             self.assertEqual(broken.returncode, 4, broken.stdout.decode("utf-8", "replace"))
             self.assertIn("floor Stra\u00dfen after prepare: 4 < 9\n".encode("utf-8"), broken.stdout)
-            mine = run(script, "--stage", "1", "--out", "meine-x.qgz")
+            self.edit(out, "data-sources.yaml", lambda text: text.replace("file: mini.gpkg\n    layer: water", "file: fehlt-\u00fc.gpkg\n    layer: water"))
+            gone = run(script, "--stage", "1", env=UTF8_ARGS_ENV)
+            self.assertEqual(gone.returncode, 1, gone.stdout.decode("utf-8", "replace"))
+            self.assertIn("error: layer water: cannot open ".encode("utf-8"), gone.stdout)
+            self.assertIn("fehlt-\u00fc.gpkg\n".encode("utf-8"), gone.stdout)
+            self.edit(out, "data-sources.yaml", lambda text: "layers: [Gr\u00f6\u00dfe\nname: : :\n")
+            yaml_error = run(script, "--stage", "1", env=UTF8_ARGS_ENV)
+            self.assertEqual(yaml_error.returncode, 1, yaml_error.stdout.decode("utf-8", "replace"))
+            self.assertIn(b"error: cannot read data-sources.yaml: ", yaml_error.stdout)
+            self.edit(out, "data-sources.yaml", lambda text: "formatVersion: \"1.0\"\nproject: {name: Gr\u00f6\u00dfe}\nlayers: []\n")
+            no_crs = run(script, "--stage", "1", env=UTF8_ARGS_ENV)
+            self.assertEqual(no_crs.returncode, 1, no_crs.stdout.decode("utf-8", "replace"))
+            self.assertIn(b"error: ", no_crs.stdout)
+            self.assertNotIn(b"Traceback", no_crs.stderr)
+
+    @needs_qgis
+    @unittest.skipUnless(make_fixture.OSGEO, "osgeo not installed")
+    def test_the_frame_error_lines_and_the_datum_shift_line(self):
+        import test_scaffold
+        with tempfile.TemporaryDirectory() as tmp:
+            out = test_scaffold.prepare_mini(tmp)
+            script = os.path.join(out, "build_project.py")
+            frame = os.path.join(out, "frame.json")
+            for content, line in (("{not json", b"error: cannot read frame.json: "),
+                                  ("[1]", b"error: frame.json: not an object (run frame_gate.py again)\n"),
+                                  ('{"extent": ["Gr\u00f6\u00dfe", 1, 2, 3], "scale": 25000}', b"error: frame.json: extent must be four numbers (run frame_gate.py again)\n"),
+                                  ('{"extent": [1, 2, 3, 4], "scale": "x"}', b"error: frame.json: scale must be a number (run frame_gate.py again)\n")):
+                with open(frame, "w", encoding="utf-8") as f:
+                    f.write(content)
+                result = run(script, "--stage", "1", env=UTF8_ARGS_ENV)
+                self.assertEqual(result.returncode, 1, result.stdout.decode("utf-8", "replace"))
+                self.assertIn(line, result.stdout)
+            os.remove(frame)
+            from qgis_test import run_qgis
+            code, found, _ = run_qgis('''
+from qgis.core import QgsCoordinateReferenceSystem, QgsDatumTransform
+print(len(QgsDatumTransform.operations(QgsCoordinateReferenceSystem("EPSG:25833"), QgsCoordinateReferenceSystem("EPSG:31468"))))
+''')
+            if code == 0 and int(found.strip().splitlines()[-1]) >= 2:
+                self.edit(out, "data-sources.yaml", lambda text: text.replace("  crs: EPSG:25833\n  extent", "  crs: EPSG:31468\n  extent", 1))
+                shifted = run(script, "--stage", "1", env=UTF8_ARGS_ENV)
+                self.assertEqual(shifted.returncode, 0, shifted.stdout.decode("utf-8", "replace"))
+                self.assertIn(b"datum shift EPSG:25833 -> EPSG:31468 pinned\n", shifted.stdout.splitlines(keepends=True))
+            self.edit(out, "data-sources.yaml", lambda text: text.replace("scale: 1:25000", 'scale: "Gr\u00f6\u00dfe"'))
+            scale = run(script, "--stage", "1", env=UTF8_ARGS_ENV)
+            self.assertEqual(scale.returncode, 1, scale.stdout.decode("utf-8", "replace"))
+            self.assertIn(b"error: data-sources.yaml: project.scale must be text like 1:25000\n", scale.stdout)
+            mine = run(script, "--stage", "1", "--out", "meine-x.qgz", env=UTF8_ARGS_ENV)
             self.assertEqual(mine.returncode, 1)
             self.assertIn(b"error: --out meine-x.qgz: meine-* is your own hand-made project, this build never writes to it\n", mine.stdout)
-            late = run(script, "--stage", "4")
+            late = run(script, "--stage", "4", env=UTF8_ARGS_ENV)
             self.assertEqual(late.returncode, 1)
             self.assertIn(b"error: stage 4 is not in this template yet", late.stdout)
+
+    @staticmethod
+    def edit(folder: str, name: str, change) -> None:
+        path = os.path.join(folder, name)
+        with open(path, encoding="utf-8") as f:
+            text = f.read()
+        with open(path, "w", encoding="utf-8") as f:
+            f.write(change(text))
 
 
 class CheckFloorsAsciiLocaleTest(unittest.TestCase):

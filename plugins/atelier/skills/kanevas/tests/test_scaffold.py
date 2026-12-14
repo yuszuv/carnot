@@ -482,6 +482,24 @@ print(len(QgsDatumTransform.operations(QgsCoordinateReferenceSystem("EPSG:25833"
         self.assertIn("error: cannot read frame.json", text(broken))
         self.assertNotIn("Traceback", text(broken))
 
+    def test_the_assets_go_into_the_project_when_the_tokens_are_elsewhere(self):
+        # tokens (an imhof run's design/) outside the project: stage 2 must not write beside them, build/ is the project's own
+        run_folder = os.path.join(self.tmp, "run", "design")
+        os.makedirs(run_folder)
+        shutil.copy(TOKENS, os.path.join(run_folder, "tokens.json"))
+        shutil.copytree(os.path.join(MINI, "symbols"), os.path.join(run_folder, "symbols"))
+        before = tree(os.path.join(self.tmp, "run"))
+        out = os.path.join(self.tmp, "project")
+        scaffold_into(out, tokens=os.path.join(run_folder, "tokens.json"))
+        self.assertIn('TOKENS = "../run/design/tokens.json"', read(os.path.join(out, "build_project.py")))
+        shutil.copy(os.path.join(MINI, "data-sources.yaml"), os.path.join(out, "data-sources.yaml"))
+        make_fixture.make(out)
+        result = build(out, 2)
+        self.assertEqual(result.returncode, 0, text(result))
+        self.assertEqual(tree(os.path.join(self.tmp, "run")), before)                  # nothing appeared beside the tokens
+        self.assertTrue(os.path.isfile(os.path.join(out, "design", "build", "project-variables.json")))
+        self.assertTrue(os.path.isfile(os.path.join(out, "design", "build", "styles", "landcover.qml")))
+
     def test_stage_2_stops_on_a_data_sources_error_and_writes_no_project(self):
         def break_class(out):
             path = os.path.join(out, "data-sources.yaml")
