@@ -59,25 +59,56 @@ The page reads type only from that view and drops sizes in pt, so the view has o
 group per typeface, the screen size (`fontSize`, px) per style and the print size in pt in its usage
 note. The `C0_TypeRoles` preview shows the roles at print size. The sizes section of that file is keyed `dimensions` (`--size-family`; name it in the page's language), so it never reads like `printSize`, the pt size of a type role.
 
+The README is half generated. `--readme <dir>/project/README.md` fills the tables between `gen` markers and leaves
+every line outside them alone. Order of the README, and who writes what:
+
+  1. *Source* — `gen:source` (title, publisher, year, rights verbatim). Capture and processing by hand.
+  2. *Character* in 5–8 sentences: plate model, colour climate, what the source deliberately does *not* do. By hand.
+  3. *Principles* as short rules ("one ink carries everything", "red only as a signal"). By hand.
+  4. *Colour* — `gen:palette` (tone, hex, OKLCH, status, evidence) and `gen:roles` (role → tone); tint series as steps by hand.
+  5. *Lines and symbols* — `gen:symbols`: per legend group each symbol with its form and construction as text.
+  6. *Type* — `gen:type` (role, family, cut, print size, screen px, group); what differs from the source by hand.
+  7. *Sheet layout*: fields, frame, grids, margin elements. By hand.
+  8. *Tools*: QGIS (load the library, field contract), MapLibre, Typst, `.gpl`. By hand.
+  9. *What this system does not claim* — `gen:assumptions` (the list from `assumptions`), the disclaimer by hand.
+  10. *Tailoring* — `gen:tailoring`: the decision table (from, decision, to, by, reason); the brief and which decisions
+      are still assumptions by hand.
+  11. *Measurement log*: where the run log is (`colors.json`, `measurements.json`, `registration.json`, `balance.json`,
+      `reference-board.json`); it travels beside the artifact, not in it. By hand.
+
+````markdown
+## Source
+<!-- gen:source -->
+<!-- /gen:source -->
+Capture and processing, by hand.
+
+## Colour
+<!-- gen:palette -->
+<!-- /gen:palette -->
+<!-- gen:roles -->
+<!-- /gen:roles -->
+````
+
+A block is `<!-- gen:NAME -->` … `<!-- /gen:NAME -->` with NAME one of `source`, `palette`, `roles`, `symbols`, `type`,
+`assumptions`, `tailoring`; write the empty pair where the table belongs, a re-run replaces what lies between. Never put
+hand-written text inside a pair. The run writes the file only when every marker is closed: with a missing end marker it
+prints `README: <!-- gen:palette --> has no <!-- /gen:palette -->; file left unchanged`, leaves the file byte for byte as
+it was and ends with exit 1. An unknown name is a warning and its block stays; a file without markers gets
+`README: no gen markers (see outputs.md)`. A second run changes nothing, and the file keeps its line endings.
+
+**Rights footer.** `--single-page` ends the page with `<footer class="rights">` holding `source.rights` word for word
+(HTML-escaped), before `</body>`; a re-run replaces the page and the footer with it. Without `source.rights` the run
+prints `no source.rights: no footer` and the page has none. Nothing to add by hand.
+
 Written by hand per system:
 
-- **README.md** in this order:
-  1. *Source* (title, publisher, year only if evidenced, rights with the attribution line verbatim, capture, processing)
-  2. *Character* in 5–8 sentences: plate model, colour climate, what the source deliberately does *not* do
-  3. *Principles* as short rules (“one ink carries everything”, “red only as a signal”)
-  4. *Colour*: palette (with status) → roles; tint series as steps
-  5. *Lines and symbols*: catalogue by form, sizes in mm
-  6. *Type*: roles per object class, free approximations and what differs
-  7. *Sheet layout*: fields, frame, grids, margin elements
-  8. *Tools*: QGIS (load the library, field contract), MapLibre, Typst, `.gpl`
-  9. *What this system does not claim*: assumptions and disclaimer (from `assumptions`)
-  10. *Tailoring*: the brief and the decision table from `report.md` — what was kept, adapted, dropped, added, and which decisions are still assumptions
-  11. *Measurement log*: where the run log is (`colors.json`, `measurements.json`, `registration.json`, `balance.json`, `reference-board.json`); it travels beside the artifact, not in it
-- **preview.html footer**: `build_specimens.py --single-page` has no footer option, so after the last `--single-page` run add a footer with the rights line (licence and attribution, verbatim from `source.rights`) before `</body>`; a re-run replaces the page and the footer with it.
 - **E1_MapFragment**: every symbol together in reading size on invented geometry.
 - **E2_SheetLayout**: where things sit on the sheet, folds, what is absent.
 - **A0_Showcase** (first), **Cover** (last; the type's `cover.md`), `components/bundle.css` (web-font import), `design-system.json` (written last of all).
 - **tools/**: the DTCG source `tokens.json`, the generated tool files, `steps.md`, `steps-design.md` / `steps-design.json` (stage 5: raw numbers left in the design system) and the handover files (`handover/`: data and text, no code from the run).
+  **Raw formats:** the artifact viewer refuses a `.gpl`, `.typ`, `.yaml` or `.qml` file with 415. Beside each of those under
+  `tools/` put a text twin named by adding `.txt` (`palette.gpl` → `palette.gpl.txt`, `tokens.typ` → `tokens.typ.txt`), same content;
+  the original stays for the tools, the twin is for looking at it in the viewer.
 - **Not in the artifact**: the run log — measurements, colour samples, scripts written for this run. A Neuruppin run carried 47 such files (19 measurements, 14 scripts, 14 duplicate SVGs) among 88; they belong in the work folder, handed over beside the artifact.
 - **assets/**: `reference-board.jpg` if the tailoring allowed it.
 

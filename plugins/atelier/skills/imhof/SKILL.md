@@ -278,9 +278,13 @@ skill runs (see *Where this runs*). README order, specimens, rights and QGIS cra
 
 ```bash
 mkdir -p <dir>/project/assets && cp 07-build/reference-board.jpg <dir>/project/assets/   # only if the rights round allowed the board
-python3 $S/build_specimens.py tokens.json --out <dir>/project [--board assets/reference-board.jpg] [--size-family abmessungen]
+python3 $S/build_specimens.py tokens.json --out <dir>/project [--board assets/reference-board.jpg] [--size-family abmessungen] [--readme <dir>/project/README.md]
 # after the hand-written components exist, once more with:  --single-page <dir>/project/preview.html
 ```
+
+`--readme` fills the tables of the README between its `<!-- gen:NAME -->` markers (source, palette, roles, symbols,
+type, assumptions, tailoring) and touches nothing else; with an unclosed marker it writes nothing and exits 1.
+`--single-page` ends the page with the rights footer from `source.rights`.
 
 The script writes the cards `B0_Palette`, `B1_Roles`, `C0_TypeRoles`, one `D01_<group>` per legend group (symbols in
 `order`, each drawn by form) and `E0_Legend`, plus `F0_SourceReference` with `--board`; the chapter prefixes sort
@@ -297,9 +301,10 @@ re-run.
   Tiles of real geometry did not read (Landpartie).
 - **Readable furniture:** at 1:1 on screen a legend or info panel is illegible — show it ×2–2.5 beside the 1:1.
 
-By hand: `README.md` (with the tailoring section), **E1_MapFragment** (every symbol together on invented
+By hand: the rest of `README.md` (character, principles, sheet, tools, measurement log; the tables come from `--readme`), **E1_MapFragment** (every symbol together on invented
 geometry, reading size), **E2_SheetLayout**, **Cover**, `components/bundle.css`, `design-system.json`
-(last). `project/tools/`: the DTCG `tokens.json`, the build outputs, `steps.md`, the handover files.
+(last). `project/tools/`: the DTCG `tokens.json`, the build outputs, `steps.md`, the handover files, and a `.txt` twin of every
+`.gpl`, `.typ`, `.yaml` and `.qml` (`palette.gpl.txt`; the viewer refuses the raw formats with 415, `references/outputs.md`).
 `project/assets/`: the reference board if the tailoring allowed it. The run log (measurements, colour
 samples, scripts written for this run) stays in the work folder, never in the artifact; hand it over
 beside it (the folder, or a zip in a sandbox). Then show it:
