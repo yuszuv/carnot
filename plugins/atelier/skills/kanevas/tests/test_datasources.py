@@ -109,6 +109,91 @@ class ValidateTest(unittest.TestCase):
         self.assertIn("layer water: floor missing (an empty result would pass unnoticed)", warnings)
 
 
+class ContractValueTest(unittest.TestCase):
+    """The values of the field contract the QML rules and the data steps depend on."""
+
+    def test_field_types_are_string_integer_real(self):
+        ds = mini()
+        layer(ds, "water")["fields"]["name"] = "Text"
+        layer(ds, "places")["fields"]["rank"] = 3
+        errors, _ = datasources.validate(ds, tokens())
+        self.assertIn("layer water: fields.name has type 'Text'; use String, Integer or Real", errors)
+        self.assertIn("layer places: fields.rank has type 3; use String, Integer or Real", errors)
+
+    def test_geometry_is_polygon_line_or_point(self):
+        ds = mini()
+        layer(ds, "roads")["geometry"] = "linestring"
+        errors, _ = datasources.validate(ds, tokens())
+        self.assertIn("layer roads: geometry 'linestring' is unknown; use polygon, line or point", errors)
+
+    def test_resampling_is_one_of_the_known_methods(self):
+        ds = mini()
+        layer(ds, "roads")["resampling"] = "smooth"
+        errors, _ = datasources.validate(ds, tokens())
+        self.assertIn("layer roads: resampling 'smooth' is unknown; use nearest, mode, bilinear, cubic or none", errors)
+
+    def test_labels_field_must_be_one_of_the_fields(self):
+        ds = mini()
+        layer(ds, "places")["labels"]["field"] = "title"
+        errors, _ = datasources.validate(ds, tokens())
+        self.assertIn("layer places: fields lacks 'title', the field labels shows", errors)
+
+    def test_labels_typography_must_exist_in_the_tokens(self):
+        ds = mini()
+        layer(ds, "places")["labels"]["typography"] = "typography.village"
+        errors, _ = datasources.validate(ds, tokens())
+        self.assertIn("layer places: labels.typography 'typography.village' is no typography token", errors)
+
+    def test_labels_without_typography_is_error(self):
+        ds = mini()
+        del layer(ds, "places")["labels"]["typography"]
+        errors, _ = datasources.validate(ds, tokens())
+        self.assertIn("layer places: labels.typography is required", errors)
+
+    def test_a_map_key_that_yaml_turned_into_a_bool_or_number_is_warned_about(self):
+        import yaml
+        ds = yaml.safe_load("""
+formatVersion: "1.0"
+project: {name: M, crs: "EPSG:25833", extent: [0, 0, 1, 1], scale: "1:25000"}
+layers:
+  - id: landcover
+    file: f.gpkg
+    layer: landcover
+    geometry: polygon
+    fields: {kind: String}
+    crs: "EPSG:25833"
+    licence: CC0-1.0
+    attribution: x
+    resampling: none
+    floor: {fetch: 1, prepare: 1}
+    classes:
+      field: kind
+      map: {no: wood, yes: heath, 007: wood}
+      else: heath
+""")
+        errors, warnings = datasources.validate(ds, tokens())
+        self.assertEqual(errors, [])
+        keys = [line for line in warnings if "classes.map key" in line]
+        self.assertEqual(len(keys), 3, warnings)
+        self.assertIn("layer landcover: classes.map key False is not text; YAML turns no, yes and 007 into other types: write \"False\" in quotes", keys)
+        self.assertIn("layer landcover: classes.map key 7 is not text; YAML turns no, yes and 007 into other types: write \"7\" in quotes", keys)
+
+    def test_a_number_key_on_a_number_field_is_fine(self):
+        ds = mini()
+        entry = layer(ds, "roads")
+        entry["fields"] = {"code": "Integer"}
+        entry["classes"] = {"field": "code", "map": {1: "road", 2: "track"}, "else": "track"}
+        _, warnings = datasources.validate(ds, tokens())
+        self.assertEqual([line for line in warnings if "classes.map key" in line], [])
+
+    def test_the_scale_is_one_to_n_as_text(self):
+        for given in (25000, 85, "25000", "1:0", "1:"):
+            ds = mini()
+            ds["project"]["scale"] = given
+            errors, _ = datasources.validate(ds, tokens())
+            self.assertIn("project.scale must be text like 1:25000", errors, repr(given))
+
+
 class ClassRulesTest(unittest.TestCase):
     def test_class_rules_put_else_last(self):
         rules = datasources.class_rules(layer(mini(), "landcover"))

@@ -21,6 +21,7 @@ f-string f"{x}" is "#{x}".
 """
 import argparse
 import os
+import re
 import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -34,7 +35,11 @@ except ImportError:   # a Python without PyYAML: say what to run instead of a tr
 FORMAT = "1.0"
 PROJECT_KEYS = ("name", "crs", "extent", "scale")
 LAYER_KEYS = ("id", "file", "layer", "geometry", "fields", "crs", "licence", "attribution", "resampling")
+FIELD_TYPES = ("String", "Integer", "Real")
 TEXT_FIELD_TYPES = ("String",)      # the field types whose values are quoted in a QGIS expression; others stay bare
+GEOMETRIES = ("polygon", "line", "point")
+RESAMPLINGS = ("nearest", "mode", "bilinear", "cubic", "none")
+SCALE = re.compile(r"1:[1-9]\d*")   # "1:25000"; YAML reads an unquoted 1:25 as a number (base 60)
 
 
 def load(path: str) -> dict:
@@ -61,9 +66,12 @@ def validate(ds: dict, T: tokens_io.Tokens) -> tuple:
     """Check a data-sources.yaml against tokens.json: (errors, warnings), lists of messages.
 
     Errors: formatVersion other than "1.0"; a missing key of `project` or of a layer (licence and attribution
-    included), an extent that is not four numbers; neither or both of `content` and `classes`; a content class that
-    tokens.json does not know; `classes` without `field`, `map` or `else`; a `fields` without the class field.
-    Warnings: a layer without `floor`; a content class no layer draws."""
+    included), an extent that is not four numbers, a scale that is not text like 1:25000; neither or both of `content` and
+    `classes`; a content class that tokens.json does not know; `classes` without `field`, `map` or `else`; a `fields`
+    without the class field or the label field; a field type other than String, Integer, Real; a geometry or resampling
+    that is not one of the known words; `labels` without a typography token of tokens.json.
+    Warnings: a layer without `floor`; a content class no layer draws; a `classes.map` key that YAML read as a bool or
+    number (no, yes, 007) where the field holds text."""
     errors, warnings = [], []
     version = ds.get("formatVersion")
     if version != FORMAT:
@@ -78,6 +86,9 @@ def validate(ds: dict, T: tokens_io.Tokens) -> tuple:
     extent = project.get("extent")
     if extent not in (None, "") and not (isinstance(extent, list) and len(extent) == 4 and all(map(tokens_io.is_number, extent))):
         errors.append("project.extent must be [xmin, ymin, xmax, ymax] in the project CRS")
+    scale = project.get("scale")
+    if scale not in (None, "") and not (isinstance(scale, str) and SCALE.fullmatch(scale.strip())):
+        errors.append("project.scale must be text like 1:25000")
 
     known = content_classes(T)
     layers = ds.get("layers") if isinstance(ds.get("layers"), list) else []
@@ -90,6 +101,7 @@ def validate(ds: dict, T: tokens_io.Tokens) -> tuple:
             continue
         where = f"layer {layer.get('id') or index}"
         check_layer(layer, where, known, used, errors, warnings)
+        check_contract_values(layer, where, T, errors)
     for name in known:
         if name not in used:
             warnings.append(f"content class '{name}' is drawn by no layer")
@@ -129,10 +141,43 @@ def check_layer(layer: dict, where: str, known: dict, used: set, errors: list, w
     else:
         for value, name in values.items():
             check_class(name, f"{where}: classes.map '{value}'", known, used, errors)
+            if not isinstance(value, str) and (isinstance(value, bool) or fields.get(field) in (None, *TEXT_FIELD_TYPES)):
+                warnings.append(f"{where}: classes.map key {value} is not text; YAML turns no, yes and 007 into other types: "
+                                f'write "{value}" in quotes')
     if blank(classes.get("else")):
         errors.append(f"{where}: classes needs an else (the visible class for unknown values)")
     else:
         check_class(classes["else"], f"{where}: classes.else", known, used, errors)
+
+
+def check_contract_values(layer: dict, where: str, T: tokens_io.Tokens, errors: list) -> None:
+    """The values of a layer's fields, geometry, resampling and labels: the words the contract allows, and the label
+    source (a field of the layer and a typography token)."""
+    fields = layer.get("fields")
+    if isinstance(fields, dict):
+        for name, kind in fields.items():
+            if kind not in FIELD_TYPES:
+                errors.append(f"{where}: fields.{name} has type {kind!r}; use {', '.join(FIELD_TYPES[:-1])} or {FIELD_TYPES[-1]}")
+    for key, allowed in (("geometry", GEOMETRIES), ("resampling", RESAMPLINGS)):
+        value = layer.get(key)
+        if value is not None and not blank(value) and value not in allowed:
+            errors.append(f"{where}: {key} {value!r} is unknown; use {', '.join(allowed[:-1])} or {allowed[-1]}")
+    labels = layer.get("labels")
+    if labels is None:
+        return
+    if not isinstance(labels, dict):
+        errors.append(f"{where}: labels must be a mapping with field and typography")
+        return
+    field = labels.get("field")
+    if blank(field):
+        errors.append(f"{where}: labels.field is required")
+    elif not isinstance(fields, dict) or field not in fields:
+        errors.append(f"{where}: fields lacks '{field}', the field labels shows")
+    path = labels.get("typography")
+    if blank(path):
+        errors.append(f"{where}: labels.typography is required")
+    elif T.flat.get(path, {}).get("$type") != "typography":
+        errors.append(f"{where}: labels.typography {path!r} is no typography token")
 
 
 def check_class(name, where: str, known: dict, used: set, errors: list) -> None:

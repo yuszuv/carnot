@@ -12,6 +12,8 @@
 # - classes: every data value maps to exactly one content class; `else` names the visible catch-all class for
 #   missing or unknown values. A value without a class is drawn as the else class and counted in the build log,
 #   never dropped.
+# - classes.map: write a value in quotes when YAML would read it as another type ("no", "yes", "007" become a
+#   bool or a number); the check warns about a key that is not text.
 # - resampling: required per layer. Raster layers follow the data type: categories → nearest or
 #   mode, continuous → bilinear or cubic. Vector layers say `none`.
 # - floor: the least number of features the layer must hold after each data step. A layer below its floor stops
