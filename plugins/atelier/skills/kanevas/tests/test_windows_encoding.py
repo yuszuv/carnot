@@ -19,7 +19,8 @@ and of a page number that do not fit), and the test sheet of its stage 5 (the ex
 an umlaut, the not-checked lines of the tools that are missing, the error of a check page that does not fit; the command testsheet.py with a layout and paths with an umlaut: its
 lines, the not-checked lines and the refusals), and `check_symbols.py` (the import and wrote lines, a problem line and symbol-check.md
 with a symbol name with an umlaut, an output folder with an umlaut, the error line of a library that is no XML) and `greyscale_report.py` (its
-merge line with a class name with an umlaut and the suggestion for imhof, the wrote line, the error lines).
+merge line with a class name with an umlaut and the suggestion for imhof, the wrote line, the not-checked line of a layer id with an umlaut,
+the line of a touches entry that names no symbol, the line of a style that opted out, the error lines), and the error line of a contact sheet that cannot be written.
 Run: python3 -m unittest tests.test_windows_encoding -v   (from the skill folder)
 
 For a Ruby reader: unittest is Minitest; `self.assertIn(a, b)` is `assert_includes b, a`.
@@ -926,6 +927,18 @@ class CheckSymbolsAsciiLocaleTest(unittest.TestCase):
             self.assertIn("Bibliothek-\u00e4.xml".encode("utf-8"), result.stdout)
             self.assertNotIn(b"Traceback", result.stderr)
 
+    @needs_qgis
+    def test_the_line_of_a_sheet_that_cannot_be_written_keeps_its_path(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            library, tokens = test_check_symbols.build_library(tmp)
+            out = os.path.join(tmp, "Ausgabe-\u00fc")
+            os.makedirs(os.path.join(out, "symbol-sheet.pdf"))                      # a folder where the PDF should go
+            result = run(self.SCRIPT, library, "--tokens", tokens, "--out", out, env=UTF8_ARGS_ENV)
+            self.assertEqual(result.returncode, 1, result.stdout.decode("utf-8", "replace") + result.stderr.decode("utf-8", "replace"))
+            self.assertIn("error: symbol-sheet.pdf not written: ".encode("utf-8"), result.stdout)
+            self.assertIn("Ausgabe-\u00fc".encode("utf-8"), result.stdout)
+            self.assertNotIn(b"Traceback", result.stderr)
+
 
 class GreyscaleReportAsciiLocaleTest(unittest.TestCase):
     SCRIPT = os.path.join(SCRIPTS, "greyscale_report.py")
@@ -942,6 +955,34 @@ class GreyscaleReportAsciiLocaleTest(unittest.TestCase):
                           .encode("utf-8"), result.stdout)
             with open(out, encoding="utf-8") as f:
                 self.assertIn('add "touches": ["M\u00e4rsch"]', f.read())
+
+    @unittest.skipUnless(make_fixture.OSGEO, "osgeo not installed")
+    def test_the_not_checked_line_the_touches_error_and_the_opted_out_line_keep_an_umlaut(self):
+        import json
+        import yaml
+        with tempfile.TemporaryDirectory() as tmp:
+            sources, tokens = test_greyscale_report.write_project(tmp, test_greyscale_report.marsh_symbol(touches=["Gespenst-\u00e4"]))
+            with open(sources, encoding="utf-8") as f:
+                ds = yaml.safe_load(f)
+            ds["layers"][0]["id"] = "Gew\u00e4sser"
+            ds["layers"][0]["crs"] = "EPSG:4326"
+            with open(sources, "w", encoding="utf-8") as f:
+                yaml.safe_dump(ds, f, allow_unicode=True)
+            out = os.path.join(tmp, "Bericht-\u00fc.md")
+            result = run(self.SCRIPT, "--data-sources", sources, "--tokens", tokens, "--out", out, env=UTF8_ARGS_ENV)
+            self.assertEqual(result.returncode, 0, result.stdout.decode("utf-8", "replace") + result.stderr.decode("utf-8", "replace"))
+            self.assertIn("greyscale: not checked: layer Gew\u00e4sser is in EPSG:4326, the project in EPSG:25833\n".encode("utf-8"), result.stdout)
+            self.assertIn("greyscale: symbol.marsh: touches 'Gespenst-\u00e4' points at no symbol\n".encode("utf-8"), result.stdout)
+            with open(tokens, encoding="utf-8") as f:
+                data = json.load(f)
+            data["$extensions"]["de.sternprodukt"]["print"] = {"greyscale": False}
+            tokens_off = os.path.join(tmp, "Gr\u00fc\u00dfe-aus.json")
+            with open(tokens_off, "w", encoding="utf-8") as f:
+                json.dump(data, f, ensure_ascii=False)
+            off = run(self.SCRIPT, "--data-sources", sources, "--tokens", tokens_off, "--out", out, "--check", env=UTF8_ARGS_ENV)
+            self.assertEqual(off.returncode, 0, off.stdout.decode("utf-8", "replace") + off.stderr.decode("utf-8", "replace"))
+            self.assertIn(f"greyscale: check off: print.greyscale is false in {tokens_off}\n".encode("utf-8"), off.stdout)
+            self.assertNotIn(b"Traceback", result.stderr + off.stderr)
 
     @unittest.skipUnless(make_fixture.OSGEO, "osgeo not installed")
     def test_the_error_lines_keep_a_path_with_an_umlaut(self):

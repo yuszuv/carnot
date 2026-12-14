@@ -15,6 +15,7 @@ In a script that runs under QGIS's Python:
     with qgis_run.messages() as got:         # QGIS's warnings and errors while the block runs
         ...
     qgis_run.tool("mutool")                  # path of an optional command-line tool, or None
+    qgis_run.rerun_with_qgis(__file__, sys.argv[1:])   # in a script's __main__: None in QGIS's Python, else its exit code
 
     qgis_run.render_map(project, extent, 105, 148, 150, "map.png")       # synchronous render of a map extent
     qgis_run.render_layout(project, "A6", "layout.png", 150, "#ffffff")  # a layout page as PNG, on white paper
@@ -108,6 +109,22 @@ def missing_message(platform: str = sys.platform) -> str:
     if platform == "win32":
         return "QGIS not found: install QGIS and set KANEVAS_QGIS_PYTHON to QGIS's python-qgis.bat"
     return "QGIS not found: install QGIS (the package that brings PyQGIS) or set KANEVAS_QGIS_PYTHON to the Python that has it"
+
+
+REEXEC = "KANEVAS_REEXEC"          # set in the child of rerun_with_qgis (and of build_assets): the guard against a second round
+
+
+def rerun_with_qgis(script: str, argv: list) -> int | None:
+    """For a script that needs QGIS's Python, called first thing in its `__main__`, before it imports numpy or PyQGIS: None when
+    this Python is QGIS's; else run `script` again with `argv` in QGIS's Python → its exit code, or NO_QGIS_EXIT (3) after the
+    missing_message when there is none, KANEVAS_NO_QGIS is set, or this already is the second round (REEXEC)."""
+    if not no_qgis() and importlib.util.find_spec("qgis") is not None:
+        return None
+    prefix = find_qgis_python()
+    if prefix is None or os.environ.get(REEXEC):
+        print(missing_message())
+        return NO_QGIS_EXIT
+    return subprocess.call([*prefix, os.path.abspath(script), *argv], env={**os.environ, REEXEC: "1"})
 
 
 # ---------------------------------------------------------------- GDAL's PMTiles driver

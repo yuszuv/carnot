@@ -31,11 +31,9 @@ numpy `a[..., 3] > 16` is a boolean mask over the array, `.any()` and `.sum()` f
 """
 import argparse
 import base64
-import importlib.util
 import math
 import os
 import re
-import subprocess
 import sys
 import xml.etree.ElementTree as ET
 from types import SimpleNamespace
@@ -44,25 +42,9 @@ from typing import NamedTuple
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import qgis_run  # noqa: E402  (stdlib only)
 
-REEXEC = "KANEVAS_REEXEC"
-
-
-def rerun_with_qgis(argv: list) -> int | None:
-    """None when this Python is QGIS's; else run this file again with QGIS's Python → its exit code, or NO_QGIS_EXIT (3) with the
-    message when there is none (or this already is the second round). It runs before the imports below: numpy and PyQGIS may
-    not be in the Python that was started."""
-    if not qgis_run.no_qgis() and importlib.util.find_spec("qgis") is not None:
-        return None
-    prefix = qgis_run.find_qgis_python()
-    if prefix is None or os.environ.get(REEXEC):
-        print(qgis_run.missing_message())
-        return qgis_run.NO_QGIS_EXIT
-    return subprocess.call([*prefix, os.path.abspath(__file__), *argv], env={**os.environ, REEXEC: "1"})
-
-
-if __name__ == "__main__":
+if __name__ == "__main__":                       # first, before the imports below: numpy and PyQGIS may not be in this Python
     sys.stdout.reconfigure(encoding="utf-8")
-    _code = rerun_with_qgis(sys.argv[1:])
+    _code = qgis_run.rerun_with_qgis(__file__, sys.argv[1:])
     if _code is not None:
         sys.exit(_code)
 
@@ -398,7 +380,7 @@ def write_report(path: str, library: str, rows: list, imported: int, expected: i
 
 def contact_sheet(T: tokens_io.Tokens, library: str, rows: list, pdf: str) -> int:
     """Write the contact sheet `pdf`: A4 landscape pages with every imported symbol at its real size, its name and the size of its
-    ink beside it. → the number of pages. RuntimeError when the export is refused (qgis_run.export_pdf)."""
+    ink beside it. → the number of pages. RuntimeError when the export is refused (qgis_run.export_pdf), OSError when the PDF cannot be put in place."""
     qgis_run.start()
     from qgis.core import QgsLayoutItemPage, QgsProject, QgsStyle, QgsTextFormat
     import layout_kit
@@ -489,7 +471,7 @@ def main(argv: list) -> int:
     try:
         pages = contact_sheet(T, args.library, rows, pdf)
         print(f"wrote {pdf} ({pages} {'page' if pages == 1 else 'pages'})")
-    except RuntimeError as error:
+    except (RuntimeError, OSError) as error:
         print(f"error: symbol-sheet.pdf not written: {error}")
         status = 1
     return status

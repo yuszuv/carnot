@@ -38,7 +38,6 @@ a generator `(x for x in xs if …)` is a lazy `xs.lazy.select`; `sys.exit(n)` i
 """
 import argparse
 import datetime
-import importlib.util
 import math
 import os
 import re
@@ -52,25 +51,9 @@ from typing import NamedTuple
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import qgis_run  # noqa: E402  (stdlib only)
 
-REEXEC = "KANEVAS_REEXEC"
-
-
-def rerun_with_qgis(argv: list) -> int | None:
-    """None when this Python is QGIS's; else run this file again with QGIS's Python → its exit code, or NO_QGIS_EXIT (3) with the
-    message when there is none (or this already is the second round). It runs before the imports below: numpy and PyQGIS may
-    not be in the Python that was started."""
-    if not qgis_run.no_qgis() and importlib.util.find_spec("qgis") is not None:
-        return None
-    prefix = qgis_run.find_qgis_python()
-    if prefix is None or os.environ.get(REEXEC):
-        print(qgis_run.missing_message())
-        return qgis_run.NO_QGIS_EXIT
-    return subprocess.call([*prefix, os.path.abspath(__file__), *argv], env={**os.environ, REEXEC: "1"})
-
-
-if __name__ == "__main__":
+if __name__ == "__main__":                       # first, before the imports below: numpy and PyQGIS may not be in this Python
     sys.stdout.reconfigure(encoding="utf-8")
-    _code = rerun_with_qgis(sys.argv[1:])
+    _code = qgis_run.rerun_with_qgis(__file__, sys.argv[1:])
     if _code is not None:
         sys.exit(_code)
 

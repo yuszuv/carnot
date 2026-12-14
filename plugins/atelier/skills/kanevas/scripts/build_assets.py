@@ -49,7 +49,7 @@ import web_style  # noqa: E402
 from tokens_io import ext, groups_with  # noqa: E402
 
 SHAPE_ERRORS = layer_styles.SHAPE_ERRORS                               # what a token file of the wrong shape raises
-REEXEC = "KANEVAS_REEXEC"                                              # set in the child that runs the build again with QGIS's Python
+REEXEC = qgis_run.REEXEC                                               # set in the child that runs the build again with QGIS's Python
 NO_QGIS_LINE = "not built without QGIS: styles/*.qml, sprite"            # no QGIS and no rsvg-convert
 NO_QGIS_STYLES_LINE = "not built without QGIS: styles/*.qml"             # the sprite was built by rsvg-convert
 LABELS_OFF_LINE = "labels off: no glyph builder"                    # no build_pbf_glyphs and no npx: the style has no text layers

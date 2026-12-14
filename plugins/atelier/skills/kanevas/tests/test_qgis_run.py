@@ -112,6 +112,45 @@ class ToolTest(unittest.TestCase):
             self.assertIsNone(qgis_run.tool("gs", which=lambda name: None))
 
 
+class RerunWithQgisTest(unittest.TestCase):
+    """qgis_run.rerun_with_qgis: the one re-start of a script with QGIS's Python (testsheet, check_symbols), with fakes for what it asks."""
+
+    def rerun(self, argv=("a", "--b"), *, spec=None, no_qgis=False, prefix=("/opt/qgis/python3",), env=None, code=0):
+        calls = []
+        with mock.patch.object(qgis_run.importlib.util, "find_spec", return_value=spec), \
+                mock.patch.object(qgis_run, "no_qgis", return_value=no_qgis), \
+                mock.patch.object(qgis_run, "find_qgis_python", return_value=list(prefix) if prefix else None), \
+                mock.patch.dict(os.environ, env or {}, clear=False), \
+                mock.patch.object(qgis_run.subprocess, "call", side_effect=lambda command, env: calls.append((command, env.get(qgis_run.REEXEC))) or code):
+            os.environ.pop(qgis_run.REEXEC, None) if env is None else None
+            with mock.patch("builtins.print") as shown:
+                result = qgis_run.rerun_with_qgis("/skill/scripts/tool.py", list(argv))
+        return result, calls, [call.args[0] for call in shown.call_args_list]
+
+    def test_none_when_this_python_has_qgis(self):
+        self.assertEqual(self.rerun(spec=object()), (None, [], []))
+
+    def test_runs_the_script_again_with_qgis_python_and_tells_the_child(self):
+        result, calls, shown = self.rerun(code=7)
+        self.assertEqual((result, calls, shown), (7, [(["/opt/qgis/python3", "/skill/scripts/tool.py", "a", "--b"], "1")], []))
+
+    def test_the_guard_ends_a_second_round_with_the_missing_message(self):
+        result, calls, shown = self.rerun(env={qgis_run.REEXEC: "1"})
+        self.assertEqual((result, calls, shown), (qgis_run.NO_QGIS_EXIT, [], [qgis_run.missing_message()]))
+
+    def test_no_qgis_found_or_switched_off_says_so(self):
+        for kwargs in ({"prefix": None}, {"no_qgis": True, "spec": object(), "prefix": None}):      # KANEVAS_NO_QGIS also makes the search find nothing
+            result, calls, shown = self.rerun(**kwargs)
+            self.assertEqual((result, calls, shown), (qgis_run.NO_QGIS_EXIT, [], [qgis_run.missing_message()]), kwargs)
+
+    def test_the_scripts_share_the_one_definition(self):
+        import build_assets
+        import check_symbols
+        import testsheet
+        self.assertEqual(build_assets.REEXEC, qgis_run.REEXEC)
+        self.assertFalse(hasattr(testsheet, "rerun_with_qgis") or hasattr(check_symbols, "rerun_with_qgis"))
+
+
 class WithoutQgisTest(unittest.TestCase):
     ENV = {**os.environ, "KANEVAS_NO_QGIS": "1"}
 

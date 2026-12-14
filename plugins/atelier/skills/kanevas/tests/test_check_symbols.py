@@ -210,6 +210,30 @@ class CheckSymbolsTest(unittest.TestCase):
         self.assertIn("- colour #ff0000 is not in the palette: mini · Water, mini · Wood", text)
 
     @needs_qgis
+    def test_the_command_runs_itself_again_with_qgis_python(self):
+        hidden = subprocess.run([sys.executable, "-S", "-c", "import importlib.util, sys; sys.exit(importlib.util.find_spec('qgis') is None)"])
+        if hidden.returncode == 0:
+            self.skipTest("this Python finds qgis without its site folders: the first start cannot be made without QGIS")
+        library, tokens = build_library(self.tmp)
+        argv = [SCRIPT, library, "--tokens", tokens, "--out", os.path.join(self.tmp, "out")]
+        done = subprocess.run([sys.executable, "-S", *argv], capture_output=True, timeout=240)        # -S: no site folders, so no qgis, no numpy
+        self.assertEqual(done.returncode, 0, done.stdout.decode("utf-8", "replace") + done.stderr.decode("utf-8", "replace"))
+        self.assertIn("imported 6 of 6 symbols", done.stdout.decode("utf-8"))
+        again = subprocess.run([sys.executable, "-S", *argv], capture_output=True, env={**os.environ, "KANEVAS_REEXEC": "1"}, timeout=60)
+        self.assertEqual((again.returncode, again.stdout.decode("utf-8").splitlines()), (qgis_run.NO_QGIS_EXIT, [qgis_run.missing_message()]))
+
+    @needs_qgis
+    def test_a_sheet_that_cannot_be_written_is_an_error_line_not_a_traceback(self):
+        library, tokens = build_library(self.tmp)
+        os.makedirs(os.path.join(self.tmp, "out", "symbol-sheet.pdf"))                                # a folder where the PDF should go
+        done = run(library, tokens, os.path.join(self.tmp, "out"))
+        shown = done.stdout.decode("utf-8", "replace")
+        self.assertEqual(done.returncode, 1, shown + done.stderr.decode("utf-8", "replace"))
+        self.assertIn("error: symbol-sheet.pdf not written: ", shown)
+        self.assertNotIn("Traceback", done.stderr.decode("utf-8", "replace"))
+        self.assertTrue(os.path.exists(os.path.join(self.tmp, "out", "symbol-check.md")))
+
+    @needs_qgis
     def test_a_library_that_is_no_xml_stops_with_an_error_line(self):
         library = os.path.join(self.tmp, "broken.xml")
         with open(library, "w", encoding="utf-8") as f:

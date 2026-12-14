@@ -19,6 +19,9 @@ one index query per feature, not all pairs; a layer in a format without a spatia
 feature counts when it reaches into the frame (a pair that touches just outside it is also seen if both polygons reach in).
 Distance <= 0.5 m. A layer whose `crs` is not the project's is not checked and the report says so.
 
+A style whose tokens say `print.greyscale: false` has opted out, as for imhof: the report says the check is off, nothing is tested
+or suggested, and the exit code is 0 also with --check.
+
 Output: the report, and on the console one line `greyscale: <class> and <class> merge ...` per touching pair that is too alike
 (with its suggestion) plus `wrote <file> (...)`. Exit 0; with --check 1 when a touching pair merges in grey; 1 also on bad
 input (an `error:` line, no traceback).
@@ -259,6 +262,14 @@ def luma_text(value) -> str:
     return "-" if value is None else f"{value:.2f}"
 
 
+def write_off_report(path: str, source: str) -> None:
+    """The report of a style that opted out of the greyscale check (print.greyscale false): it says so and shows no verdict."""
+    with open(path, "w", encoding="utf-8") as f:
+        f.write("# Greyscale report\n\nData: " + source + "\n\nThe greyscale check is off: print.greyscale is false in the tokens, so "
+                "this style is not meant to read in grey print. Nothing was tested; no touching test ran and nothing is suggested "
+                "to imhof. Set print.greyscale to true (or remove it) and run this again to check.\n")
+
+
 def write_report(path: str, source: str, frame: tuple, rows: list, tints: list, skipped: list, problems: list) -> None:
     """The Markdown report: the frame and the rule, a row for each touching pair, the suggestions for imhof, the tints, what was
     not checked."""
@@ -315,6 +326,13 @@ def main(argv: list = None) -> int:
             T = tokens_io.load(args.tokens)
         except (OSError, ValueError) as error:
             raise ValueError(f"cannot read {args.tokens}: {error}") from None
+        if not map_assets.print_settings(T)["greyscale"]:             # imhof skips the check for such a style, so does this
+            out = os.path.abspath(args.out)
+            os.makedirs(os.path.dirname(out), exist_ok=True)
+            write_off_report(out, os.path.basename(args.data_sources))
+            print(f"wrote {args.out} (check off: print.greyscale is false)")
+            print(f"greyscale: check off: print.greyscale is false in {args.tokens}")
+            return 0
         try:
             ds = datasources.load(args.data_sources)
         except SystemExit as stop:                                   # load() says "not a data-sources.yaml" this way

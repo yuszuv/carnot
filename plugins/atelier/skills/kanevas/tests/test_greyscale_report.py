@@ -145,6 +145,22 @@ class GreyscaleReportTest(unittest.TestCase):
         self.assertEqual(done.returncode, 1)
         self.assertIn("| water | marsh | 0.70 | 0.72 | 0.03 | no | no | merge |", read(self.out, "r"))
 
+    def test_a_style_that_opted_out_gets_a_report_that_says_so_and_exit_0_even_with_check(self):
+        sources, tokens = self.project(marsh_symbol())
+        data = json.loads(read(tokens, "r"))
+        data["$extensions"][tokens_io.EXT]["print"] = {**data["$extensions"][tokens_io.EXT].get("print", {}), "greyscale": False}
+        with open(tokens, "w", encoding="utf-8") as f:
+            json.dump(data, f, ensure_ascii=False)
+        done = run(sources, tokens, self.out, "--check")
+        shown = done.stdout.decode("utf-8", "replace")
+        self.assertEqual(done.returncode, 0, shown + done.stderr.decode("utf-8", "replace"))
+        report = read(self.out, "r")
+        self.assertIn("The greyscale check is off: print.greyscale is false in the tokens", report)
+        for word in ("merge", "touches", "| water |"):
+            self.assertNotIn(word, report.replace("print.greyscale", ""))
+        self.assertIn(f"greyscale: check off: print.greyscale is false in {tokens}", shown)
+        self.assertNotIn("suggestion", shown)
+
     def test_form_feature_lets_pair_off(self):
         hatch = {"kind": "hatch", "color": "{role.text.primary}", "angle": 45, "spacing": 1.5, "width": 0.15}
         sources, tokens = self.project(marsh_symbol(hatch))
