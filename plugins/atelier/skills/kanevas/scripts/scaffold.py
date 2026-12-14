@@ -3,12 +3,13 @@
 
 Needs: Python 3 and tokens_io.py next to this file. No QGIS, no PyYAML (the project it creates needs them to build).
 
-    scaffold.py --template sheet-inset --tokens design/tokens.json --product NAME --name SLUG --out DIR [--crs EPSG:25833]
+    scaffold.py --template sheet-inset|web-map --tokens design/tokens.json --product NAME --name SLUG --out DIR [--crs EPSG:25833]
 
---product is the `name` of a product in `tailoring.brief.products` of the tokens: its `format` and `scale` fill the project
-(a printed sheet needs `medium` print and a scale like 1:25000). --name is the slug of the project (`<name>.qgz`). --crs is the
-project CRS (default EPSG:25833). The templates are the folders below templates/ (now: sheet-inset, a printed sheet with an
-inset map, build stages 1 to 5).
+--product is the `name` of a product in `tailoring.brief.products` of the tokens: its `format` and `scale` fill the project. The
+medium of the product follows the template (MEDIA): a printed sheet needs `medium` print and a scale like 1:25000, a web map `medium`
+screen and a zoom range like "zoom 12 to 16". --name is the slug of the project (`<name>.qgz`). --crs is the project CRS (default
+EPSG:25833). The templates are the folders below templates/ (now: sheet-inset, a printed sheet with an inset map, build stages 1 to 5;
+web-map, PMTiles tiles, glyphs, a range server and an offline viewer).
 
 It creates, in DIR: the files of the template with their slots filled ({{name}}, {{product}}, {{format}}, {{scale}}, {{crs}},
 {{tokens}}: the tokens path relative to DIR, {{skill_scripts}}: the absolute path of this folder), a `data-sources.yaml` made from
@@ -48,6 +49,7 @@ SLOTS = ("name", "product", "format", "scale", "crs", "skill_scripts", "tokens")
 SLOT = re.compile(r"\{\{(\w+)\}\}")
 SCALE = re.compile(r"1:[1-9]\d*")                   # as datasources.SCALE, which needs PyYAML to import
 MEDIA = {"sheet-inset": "print", "web-map": "screen"}   # the medium of the product each template is made for
+WEB_REFERENCE_SCALE = "1:25000"                     # project.scale of a web map's data-sources.yaml: it only sizes the QGIS styles (the web has zoom)
 SLUG = re.compile(r"[A-Za-z0-9][A-Za-z0-9_-]*")
 RESERVED = "meine-"                                  # the hand-made project of the user: no build writes to it
 FORMS = {"area": "polygon", "line": "line", "point": "point", "special": "point", "label": "point"}   # symbol form → data geometry
@@ -181,8 +183,9 @@ def layer_stubs(T, crs: str) -> list:
     return stubs
 
 
-def data_sources_text(T, product_name: str, scale: str, crs: str) -> str:
-    """The shared data-sources.yaml up to `layers:` with the project filled in, then one stub per content class."""
+def data_sources_text(T, product_name: str, scale: str, crs: str, web: bool = False) -> str:
+    """The shared data-sources.yaml up to `layers:` with the project filled in, then one stub per content class. For a web map
+    (`web`) `scale` is the reference scale of the QGIS styles and the comment says that a web map has zoom levels instead."""
     template = read_text(os.path.join(SHARED, "data-sources.yaml"))
     head, marker, _ = template.partition("\nlayers:\n")
     if not marker:
@@ -192,6 +195,8 @@ def data_sources_text(T, product_name: str, scale: str, crs: str) -> str:
         head, count = re.subn(pattern, lambda match, value=value: match.group(1) + value, head, count=1, flags=re.M)
         if count != 1:
             raise RuntimeError(f"the shared data-sources template has no line like {pattern!r}")
+    if web:
+        head = head.replace("# the reference scale of the print sheet", "# a web map has zoom levels (PRODUCT_ZOOM in build_tiles.py): this only sizes the QGIS styles", 1)
     stubs = layer_stubs(T, crs)
     return head + "\nlayers:\n" + "\n".join(stubs)
 
@@ -241,7 +246,7 @@ def scaffold(template: str, tokens: str, out: str, product: str, name: str, crs:
     """Create the project of `template` in `out` and return the paths written (see the module text).
 
     Everything is made in memory and checked first; the files are written only when none of them exists. Refused (nothing
-    written) for an unknown template, a name that is no slug, a product that is no print sheet, or any existing target;
+    written) for an unknown template, a name that is no slug, a product that does not fit the template (print for sheet-inset, screen for web-map), or any existing target;
     LegacyTokens for a tokens file that is not format 1.0; OSError when the tokens cannot be read."""
     if template not in templates():
         raise Refused(f"no template {template!r}", f"  the templates: {', '.join(templates()) or 'none'}")
@@ -252,14 +257,15 @@ def scaffold(template: str, tokens: str, out: str, product: str, name: str, crs:
     if not T.strict:
         raise LegacyTokens(T)
     sheet = product_named(T, product, template)
-    scale = sheet["scale"].strip()
+    scale = sheet["scale"].strip()                   # "1:25000" of a sheet, "zoom 12 to 16" of a screen map
+    web = MEDIA[template] == "screen"
     values = {"name": name, "product": product, "format": sheet["format"].strip(), "scale": scale, "crs": crs,
               "skill_scripts": SCRIPTS, "tokens": relative_tokens(tokens, out)}
     files = []
     try:
         for rel, source in template_files(template):
             files.append((rel, fill(read_text(source), values, python=rel.endswith(".py")), source))
-        files.append(("data-sources.yaml", data_sources_text(T, product, scale, crs), None))
+        files.append(("data-sources.yaml", data_sources_text(T, product, WEB_REFERENCE_SCALE if web else scale, crs, web), None))
         target, shared = MAP_STYLE
         files.append((target, fill(read_text(os.path.join(SHARED, shared)), values), None))
     except ValueError as error:                      # a slot no one fills

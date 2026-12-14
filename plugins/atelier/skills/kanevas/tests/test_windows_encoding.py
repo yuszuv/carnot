@@ -445,6 +445,116 @@ print(len(QgsDatumTransform.operations(QgsCoordinateReferenceSystem("EPSG:25833"
             f.write(change(text))
 
 
+class WebMapAsciiLocaleTest(unittest.TestCase):
+    """The template web-map: scaffold.py's lines for it, build_tiles.py, build_glyphs.py and serve.py. A product, a field and a font with
+    an umlaut come in through files and, where the line quotes an argument, through UTF8_ARGS_ENV."""
+    PRODUCT = "Gr\u00f6\u00dfenkarte"
+
+    def project(self, tmp: str, product: str = "Web") -> str:
+        with open(os.path.join(MINI, "tokens.json"), encoding="utf-8") as f:
+            data = json.load(f)
+        data["$extensions"]["de.sternprodukt"]["tailoring"]["brief"]["products"][1]["name"] = product
+        tokens = os.path.join(tmp, "tokens.json")
+        with open(tokens, "w", encoding="utf-8") as f:
+            json.dump(data, f, ensure_ascii=False)
+        shutil.copytree(os.path.join(MINI, "symbols"), os.path.join(tmp, "symbols"))
+        out = os.path.join(tmp, "project")
+        result = run(os.path.join(SCRIPTS, "scaffold.py"), "--template", "web-map", "--tokens", tokens, "--product", product, "--name", "karte",
+                     "--out", out, env=UTF8_ARGS_ENV)
+        self.assertEqual(result.returncode, 0, result.stdout.decode("utf-8", "replace") + result.stderr.decode("utf-8", "replace"))
+        self.assertIn(f'scaffolded web-map for "{product}" into {out}: 10 files\n'.encode("utf-8"), result.stdout)
+        self.assertIn(b"wrote vendor/fetch.sh\n", result.stdout)
+        shutil.copy(os.path.join(MINI, "data-sources.yaml"), os.path.join(out, "data-sources.yaml"))
+        return out
+
+    def test_the_scaffold_lines_and_the_refusal_of_a_print_product_keep_the_product_name(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            self.project(tmp, self.PRODUCT)
+        with tempfile.TemporaryDirectory() as tmp:
+            with open(os.path.join(MINI, "tokens.json"), encoding="utf-8") as f:
+                data = json.load(f)
+            data["$extensions"]["de.sternprodukt"]["tailoring"]["brief"]["products"][0]["name"] = self.PRODUCT
+            tokens = os.path.join(tmp, "tokens.json")
+            with open(tokens, "w", encoding="utf-8") as f:
+                json.dump(data, f, ensure_ascii=False)
+            result = run(os.path.join(SCRIPTS, "scaffold.py"), "--template", "web-map", "--tokens", tokens, "--product", self.PRODUCT,
+                         "--name", "karte", "--out", os.path.join(tmp, "project"), env=UTF8_ARGS_ENV)
+            self.assertEqual(result.returncode, 1, result.stderr.decode("utf-8", "replace"))
+            self.assertIn(f"error: product '{self.PRODUCT}' has medium 'print': web-map is for a screen product\n".encode("utf-8"), result.stdout)
+
+    @unittest.skipUnless(make_fixture.OSGEO and qgis_run.pmtiles_driver(), "no osgeo with the PMTiles driver")
+    def test_build_tiles_lines_keep_their_arrow_and_a_field_with_an_umlaut(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            out = self.project(tmp)
+            make_fixture.make(out)
+            script = os.path.join(out, "build_tiles.py")
+            ok = subprocess.run([sys.executable, script, "--data-sources", "data-sources.yaml", "--out", "tiles"], capture_output=True,
+                                cwd=out, env={**ASCII_ENV, "PROJ_DEBUG": "0"})
+            self.assertEqual(ok.returncode, 0, ok.stdout.decode("utf-8", "replace") + ok.stderr.decode("utf-8", "replace"))
+            self.assertIn(f"\u2192 tiles{os.sep}Mini.pmtiles: 5 layers, zoom 12 to 16\n".encode("utf-8"), ok.stdout)
+            with open(os.path.join(out, "data-sources.yaml"), encoding="utf-8") as f:
+                text = f.read()
+            with open(os.path.join(out, "data-sources.yaml"), "w", encoding="utf-8") as f:
+                f.write(text.replace("      kind: String\n", "      kind: String\n      Gr\u00f6\u00dfe: String\n", 1))
+            bad = subprocess.run([sys.executable, script, "--data-sources", "data-sources.yaml", "--out", "tiles"], capture_output=True,
+                                 cwd=out, env={**ASCII_ENV, "PROJ_DEBUG": "0"})
+            self.assertEqual(bad.returncode, 1, bad.stderr.decode("utf-8", "replace"))
+            self.assertIn("has no field 'Gr\u00f6\u00dfe' (the fields of data-sources.yaml are the contract)\n".encode("utf-8"), bad.stdout)
+            with open(script, "r+", encoding="utf-8") as f:
+                body = f.read()
+                f.seek(0)
+                f.truncate()
+                f.write(body.replace('PRODUCT_ZOOM = "zoom 12 to 16"', 'PRODUCT_ZOOM = "ohne"'))
+            warned = subprocess.run([sys.executable, script, "--data-sources", os.path.join(MINI, "data-sources.yaml"), "--out", "tiles"],
+                                    capture_output=True, cwd=out, env={**ASCII_ENV, "PROJ_DEBUG": "0"})
+            self.assertIn(b"warning: no zoom range in the product (scale 'ohne'): tiles for zoom 10 to 16\n", warned.stdout)
+
+    @unittest.skipUnless(os.name == "posix", "the fake tool is a shell script")
+    def test_build_glyphs_lines_keep_a_font_with_an_umlaut_and_name_the_missing_builder(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            out = self.project(tmp)
+            with open(os.path.join(tmp, "tokens.json"), encoding="utf-8") as f:
+                data = json.load(f)
+            data["typography"]["place"]["$value"]["fontFamily"] = ["Nofont Gr\u00f6\u00dfe", "sans-serif"]
+            data["typography"]["place"]["$value"]["fontWeight"] = 700
+            with open(os.path.join(tmp, "tokens.json"), "w", encoding="utf-8") as f:
+                json.dump(data, f, ensure_ascii=False)
+            bins, fonts = os.path.join(tmp, "bin"), os.path.join(tmp, "fonts")
+            os.makedirs(bins)
+            os.makedirs(fonts)
+            fake = os.path.join(bins, "build_pbf_glyphs")
+            with open(fake, "w", encoding="utf-8") as f:
+                f.write("#!/bin/sh\nexit 0\n")
+            os.chmod(fake, 0o755)
+            script = os.path.join(out, "build_glyphs.py")
+            missing = run(script, "--tokens", os.path.join(tmp, "tokens.json"), "--out", os.path.join(tmp, "glyphs"), "--fonts", fonts,
+                          env={"PATH": bins + os.pathsep + os.environ["PATH"]})
+            self.assertEqual(missing.returncode, 1, missing.stderr.decode("utf-8", "replace"))
+            self.assertIn("missing font: Nofont Gr\u00f6\u00dfe Bold\n".encode("utf-8"), missing.stdout)
+            empty = os.path.join(tmp, "empty")
+            os.makedirs(empty)
+            none = run(script, "--tokens", os.path.join(tmp, "tokens.json"), "--out", os.path.join(tmp, "glyphs"),
+                       env={"PATH": empty, "HOME": tmp, "KANEVAS_NO_QGIS": "1"})
+            self.assertEqual(none.returncode, 3, none.stderr.decode("utf-8", "replace"))
+            self.assertIn(b"no glyph builder: install build_pbf_glyphs (cargo install build_pbf_glyphs) or npx (it runs fontnik); "
+                          b"without one the web style has no labels\n", none.stdout)
+
+    def test_serve_says_where_it_listens_and_what_it_refuses(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            shutil.copy(os.path.join(MINI, "..", "..", "..", "templates", "web-map", "serve.py"), tmp)
+            script = os.path.join(tmp, "serve.py")
+            process = subprocess.Popen([sys.executable, script, "0"], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, env=ASCII_ENV)
+            try:
+                line = process.stdout.readline()
+            finally:
+                process.terminate()
+                process.communicate(timeout=10)
+            self.assertRegex(line.decode("ascii"), r"^serving .+ at http://127\.0\.0\.1:\d+/ \(Ctrl-C stops it\)\n$")
+            bad = run(script, "\u00fcber", env=UTF8_ARGS_ENV)
+            self.assertEqual(bad.returncode, 2)
+            self.assertIn(b"usage: serve.py [port]   (a port from 0 to 65535, not '\xc3\xbcber')\n", bad.stdout)
+
+
 class CheckFloorsAsciiLocaleTest(unittest.TestCase):
     SCRIPT = os.path.join(SCRIPTS, "check_floors.py")
 
@@ -666,6 +776,16 @@ class BuildAssetsAsciiLocaleTest(unittest.TestCase):
             self.assertIn("error: sprite name 'Gr\u00f6\u00dfe-x' is made by symbol.Gr\u00f6\u00dfe-x and symbol.Gr\u00f6\u00dfe.x: rename one of them"
                           .encode("utf-8"), result.stdout.splitlines())
             self.assertFalse(os.path.exists(out))
+
+    def test_the_lines_without_a_glyph_builder_and_without_a_sprite(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            empty = os.path.join(tmp, "empty")
+            os.makedirs(empty)
+            result = run(self.SCRIPT, os.path.join(MINI, "tokens.json"), "--out", os.path.join(tmp, "build"), "--data-sources",
+                         os.path.join(MINI, "data-sources.yaml"), env={"PATH": empty, "HOME": tmp, "USERPROFILE": tmp, "KANEVAS_NO_QGIS": "1"})
+            self.assertEqual(result.returncode, 0, result.stdout.decode("utf-8", "replace") + result.stderr.decode("utf-8", "replace"))
+            self.assertIn(b"\nlabels off: no glyph builder\n", result.stdout)
+            self.assertIn(b"\nwarning: special chapel: no sprite, drawn as a circle\n", result.stdout)     # no rasteriser either
 
     @needs_qgis
     def test_an_umlaut_in_a_symbol_name_reaches_sprite_json_and_the_style(self):

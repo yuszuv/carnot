@@ -1,0 +1,88 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{{name}}</title>
+  <!-- The viewer of this project. It belongs to the project: change it. It needs the files of vendor/ (run vendor/fetch.sh), the style
+       design/build/maplibre-style.json (make style), tiles/*.pmtiles (make tiles) and glyphs/ (make glyphs), and it must be
+       served over HTTP with byte ranges (python3 serve.py): a file opened from the disk cannot read the tiles. It names no
+       address outside this folder. -->
+  <link rel="stylesheet" href="vendor/maplibre-gl.css">
+  <style>
+    html, body { margin: 0; height: 100%; }
+    #map { position: absolute; inset: 0; }
+    #status { position: absolute; left: 0; right: 0; top: 0; margin: 0; padding: 0.6em 1em; z-index: 2;
+              font: 14px/1.4 system-ui, sans-serif; color: #5b1010; background: #fbe9e7; white-space: pre-line; overflow-wrap: anywhere; }
+    #status[hidden] { display: none; }
+  </style>
+</head>
+<body>
+  <div id="map"></div>
+  <p id="status" hidden></p>
+  <script src="vendor/maplibre-gl.js"></script>
+  <script src="vendor/pmtiles.js"></script>
+  <script>
+    const STYLE = "design/build/maplibre-style.json";   // from build_assets.py; its paths are relative to this page, the sprite to design/build/
+    const MAX_OVERZOOM = 2;                              // zoom levels past the last of the tiles: the tiles are stretched
+    const status = document.getElementById("status");
+
+    function say(text) {
+      status.textContent = text;
+      status.hidden = false;
+    }
+
+    async function main() {
+      if (!window.maplibregl || !window.pmtiles) {
+        say("The libraries are missing. Run: bash vendor/fetch.sh");
+        return;
+      }
+      const root = new URL(".", location.href).href;     // the folder of this page, with the slash at the end
+      const at = (path) => root + path.split("/").map(encodeURIComponent).join("/");
+
+      const response = await fetch(STYLE);
+      if (!response.ok) {
+        say("No " + STYLE + " (" + response.status + "). Run: make style");
+        return;
+      }
+      const style = await response.json();
+
+      const protocol = new pmtiles.Protocol();
+      maplibregl.addProtocol("pmtiles", protocol.tile);
+      let header = null;
+      let attribution = [];
+      for (const source of Object.values(style.sources)) {
+        if (source.attribution) attribution.push(source.attribution);
+        if (!source.url || !source.url.startsWith("pmtiles://")) continue;
+        const url = at(source.url.slice("pmtiles://".length));
+        source.url = "pmtiles://" + url;
+        const archive = new pmtiles.PMTiles(url);
+        protocol.add(archive);
+        try {
+          header = header || await archive.getHeader();
+        } catch (error) {
+          say("Cannot read " + url.slice(root.length) + ". Run: make tiles, and serve with python3 serve.py (byte ranges needed)");
+          return;
+        }
+      }
+      if (style.glyphs) style.glyphs = root + style.glyphs;         // keeps {fontstack} and {range}
+      if (style.sprite) style.sprite = at("design/build/" + style.sprite);
+
+      const options = { container: "map", style: style, attributionControl: false };
+      if (header) {
+        options.bounds = [[header.minLon, header.minLat], [header.maxLon, header.maxLat]];
+        options.fitBoundsOptions = { padding: 24 };
+        options.minZoom = Math.max(0, header.minZoom - 1);
+        options.maxZoom = header.maxZoom + MAX_OVERZOOM;
+      }
+      const map = new maplibregl.Map(options);
+      map.addControl(new maplibregl.NavigationControl({ showCompass: false }), "top-right");
+      map.addControl(new maplibregl.ScaleControl({ unit: "metric" }), "bottom-left");
+      map.addControl(new maplibregl.AttributionControl({ compact: true, customAttribution: attribution }), "bottom-right");
+      map.on("error", (event) => say(String(event.error && event.error.message || event.error)));
+    }
+
+    main().catch((error) => say(String(error)));
+  </script>
+</body>
+</html>

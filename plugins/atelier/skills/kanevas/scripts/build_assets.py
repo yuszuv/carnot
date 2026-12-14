@@ -11,7 +11,8 @@ need PyQGIS (a Python that has none runs the script again with QGIS's, when QGIS
         with QGIS and --data-sources styles/<layer id>.qml and styles/<layer id>.greyscale.qml.
         With QGIS's Python, or else rsvg-convert, and any pattern or special symbol in the tokens: sprite.png, sprite.json,
         sprite@2x.png and sprite@2x.json (sprite.py).
-        A style that npx could not check is reported as `not checked: npx missing` or `not checked: npx could not run the validator` (offline).
+        Labels need glyphs, and glyphs need `build_pbf_glyphs` or `npx` (template web-map, build_glyphs.py): without either the style is
+        written without text layers and the line `labels off: no glyph builder` says so. A style that npx could not check is reported as `not checked: npx missing` or `not checked: npx could not run the validator` (offline).
         Exit 0; 1 when the file is a 0.x file or has errors (nothing is written then); 2 when it cannot be read.
 
     import build_assets
@@ -51,6 +52,7 @@ SHAPE_ERRORS = layer_styles.SHAPE_ERRORS                               # what a 
 REEXEC = "KANEVAS_REEXEC"                                              # set in the child that runs the build again with QGIS's Python
 NO_QGIS_LINE = "not built without QGIS: styles/*.qml, sprite"            # no QGIS and no rsvg-convert
 NO_QGIS_STYLES_LINE = "not built without QGIS: styles/*.qml"             # the sprite was built by rsvg-convert
+LABELS_OFF_LINE = "labels off: no glyph builder"                    # no build_pbf_glyphs and no npx: the style has no text layers
 EPSG_CODE = re.compile(r"\s*EPSG:\d+\s*", re.IGNORECASE)
 WKT_START = re.compile(r"\s*[A-Z_]+\[")          # PROJCRS[…, GEOGCS[…, COMPD_CS[…
 
@@ -101,15 +103,15 @@ def crs_wkt(ds: dict, T: tokens_io.Tokens):
     return crs.strip() + "\n"
 
 
-def web_texts(T: tokens_io.Tokens, ds, colors: dict, sizes, sprite: bool) -> dict:
+def web_texts(T: tokens_io.Tokens, ds, colors: dict, sizes, sprite: bool, labels: bool = True) -> dict:
     """{"maplibre-style.json": text (with `ds`), and with `sprite` the sprite files}; the style names the sprite's images only
-    when the sprite is made. A class that cannot be drawn, two images with one name
+    when the sprite is made, and has its label layers only with `labels`. A class that cannot be drawn, two images with one name
     (checked with or without a rasteriser) or a rasteriser that fails is an error in T.errors (and the result {})."""
     try:
         sprite_module.check_names(T)
         files = sprite_module.sprite_files(T) if sprite else None
         images = json.loads(files["sprite.json"]) if files else None
-        style = {"maplibre-style.json": dumps(web_style.maplibre_style(T, ds, colors, sizes, images))} if ds is not None else {}
+        style = {"maplibre-style.json": dumps(web_style.maplibre_style(T, ds, colors, sizes, images, labels))} if ds is not None else {}
     except ValueError as error:
         T.errors.append(str(error))
         return {}
@@ -117,11 +119,11 @@ def web_texts(T: tokens_io.Tokens, ds, colors: dict, sizes, sprite: bool) -> dic
 
 
 def portable_texts(T: tokens_io.Tokens, ds: dict = None, source: str = "tokens.json", styles: bool = False,
-                   sprite: bool = False) -> dict:
+                   sprite: bool = False, labels: bool = True) -> dict:
     """{file name: text or bytes} of the portable assets, in the order they are written. Checks as it goes: whatever is wrong
     goes into T.errors (a token, the palette, the zoom rule, a project variable, the data-sources file) and the caller decides
     whether to write. The zoom rule is read only when it passed its check. With `ds` and no error so far the MapLibre style
-    is added; with `sprite` also the sprite (sprite.rasteriser says whether this Python can make it); with `styles` (and
+    is added; with `sprite` also the sprite (sprite.rasteriser says whether this Python can make it), with `labels` False no label layers; with `styles` (and
     QGIS's Python) the layer styles as "styles/<id>.qml" and "styles/<id>.greyscale.qml"."""
     meta = ext(T.data)
     prefix = meta.get("qgisPrefix") or meta.get("prefix", "ds")
@@ -162,7 +164,7 @@ def portable_texts(T: tokens_io.Tokens, ds: dict = None, source: str = "tokens.j
         if styles and not T.errors:
             texts.update(layer_styles.styles_texts(T, ds, texts["qgis-symbols.xml"], variables))
     if not T.errors:
-        texts.update(web_texts(T, ds, colors, sizes, sprite))
+        texts.update(web_texts(T, ds, colors, sizes, sprite, labels))
     return texts
 
 
@@ -271,8 +273,9 @@ def main(argv: list = None) -> int:
             return 2
     with_qgis = qgis_run.qgis_available() and not (hidden and ds is not None)    # a Python that cannot import qgis makes no styles
     with_sprite = sprite_module.rasteriser() is not None                             # QGIS's QtSvg in this Python, or rsvg-convert
+    labels = web_style.glyph_builder() is not None                               # build_pbf_glyphs or npx makes the glyphs the labels need
     try:
-        texts = portable_texts(T, ds, os.path.basename(args.tokens), styles=with_qgis, sprite=with_sprite)
+        texts = portable_texts(T, ds, os.path.basename(args.tokens), styles=with_qgis, sprite=with_sprite, labels=labels)
         not_checked = check_style(T, texts)
         written = write_texts(T, args.out, texts)
     except SHAPE_ERRORS as error:
@@ -291,6 +294,8 @@ def main(argv: list = None) -> int:
         print("maplibre-style.json: not built, give --data-sources")
     else:
         print(f"not checked: {not_checked}" if not_checked else "maplibre-style.json: valid (MapLibre style spec)")
+        if not labels and any(layer.get("labels") for layer in ds["layers"]):
+            print(LABELS_OFF_LINE)
     sprite_files = [path for path in written if os.path.basename(path).startswith("sprite")]
     if sprite_files:
         print(f"sprite: {len(json.loads(texts['sprite.json']))} images at pixel ratio 1 and 2 ({', '.join(os.path.basename(path) for path in sprite_files if path.endswith('.png'))})")

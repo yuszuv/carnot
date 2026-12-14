@@ -93,7 +93,8 @@ class StyleTest(unittest.TestCase):
         T, ds = mini()
         style = style_of(T, ds)
         self.assertEqual(style["version"], 8)
-        self.assertEqual(style["sources"], {"kanevas": {"type": "vector", "url": "pmtiles://tiles/Mini.pmtiles"}})
+        self.assertEqual(style["sources"], {"kanevas": {"type": "vector", "url": "pmtiles://tiles/Mini.pmtiles",
+                                                        "attribution": "Synthetic test data from the carnot repository"}})
         self.assertEqual(style["glyphs"], "glyphs/{fontstack}/{range}.pbf")
         self.assertNotIn("sprite", style, "no sprite given: the style does not point at one")
 
@@ -395,6 +396,68 @@ class ValidatorTest(unittest.TestCase):
             self.assertIn("not checked: npx could not run the validator", lines)
             self.assertNotIn("not checked: npx missing", lines, "npx is there: it only could not run")
             self.assertTrue(os.path.isfile(os.path.join(out, "maplibre-style.json")), "the style is written, unchecked")
+
+
+class LabelsTest(unittest.TestCase):
+    """R6: the labels are drawn only where something can make their glyphs (build_pbf_glyphs, or npx); the style says so."""
+
+    def test_without_labels_the_style_has_no_text_layers_and_no_glyph_url(self):
+        T, ds = mini()
+        colors, sizes = web_inputs(T)
+        plain = web_style.maplibre_style(T, ds, colors, sizes, None, labels=False)
+        self.assertNotIn("glyphs", plain)
+        self.assertEqual([layer["id"] for layer in plain["layers"] if "text-field" in layer.get("layout", {})], [])
+        full = web_style.maplibre_style(T, ds, colors, sizes)
+        self.assertEqual(full["glyphs"], "glyphs/{fontstack}/{range}.pbf")
+        self.assertEqual([layer["id"] for layer in full["layers"] if "text-field" in layer.get("layout", {})], ["places.label"])
+        self.assertEqual(len(full["layers"]) - len(plain["layers"]), 1, "only the label layers differ")
+
+    def test_the_attributions_of_the_data_layers_go_into_the_source_once_and_escaped(self):
+        T, ds = mini()
+        ds["layers"][0]["attribution"] = "Data © A & B <x>"
+        ds["layers"][1]["attribution"] = "Data © A & B <x>"
+        style = style_of(T, ds)
+        self.assertEqual(style["sources"]["kanevas"]["attribution"],
+                         "Data © A &amp; B &lt;x&gt; | Synthetic test data from the carnot repository")
+
+    @unittest.skipUnless(os.name == "posix", "the fake tools are shell scripts")
+    def test_the_glyph_builder_is_build_pbf_glyphs_then_npx_then_none(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            bins = {name: os.path.join(tmp, name) for name in ("both", "npx", "none")}
+            for folder in bins.values():
+                os.makedirs(folder)
+            fake_tool(bins["both"], "build_pbf_glyphs", "exit 0\n")
+            fake_tool(bins["both"], "npx", "exit 0\n")
+            fake_tool(bins["npx"], "npx", "exit 0\n")
+            for key, expected in (("both", "build_pbf_glyphs"), ("npx", "npx"), ("none", None)):
+                with mock.patch.dict(os.environ, {"PATH": bins[key], "HOME": tmp}):
+                    found = web_style.glyph_builder()
+                    self.assertEqual(found[0] if found else None, expected, key)
+                    if found:
+                        self.assertEqual(found[1], os.path.join(bins[key], expected))
+
+    @unittest.skipUnless(os.name == "posix", "the fake tools are shell scripts")
+    def test_the_build_turns_the_labels_off_loudly_without_a_glyph_builder(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            empty, with_tool = os.path.join(tmp, "empty"), os.path.join(tmp, "with")
+            os.makedirs(empty)
+            os.makedirs(with_tool)
+            fake_tool(with_tool, "build_pbf_glyphs", "exit 0\n")
+            tokens, sources = os.path.join(MINI, "tokens.json"), os.path.join(MINI, "data-sources.yaml")
+            code, stdout, stderr = run_build(tokens, os.path.join(tmp, "off"), "--data-sources", sources,
+                                             env={**os.environ, "PATH": empty, "HOME": tmp, "KANEVAS_NO_QGIS": "1"})
+            self.assertEqual(code, 0, stdout + stderr)
+            self.assertIn("labels off: no glyph builder", stdout.splitlines())
+            with open(os.path.join(tmp, "off", "maplibre-style.json"), encoding="utf-8") as f:
+                off = json.load(f)
+            self.assertNotIn("glyphs", off)
+            self.assertFalse([layer for layer in off["layers"] if layer["type"] == "symbol" and "text-field" in layer["layout"]])
+            code, stdout, stderr = run_build(tokens, os.path.join(tmp, "on"), "--data-sources", sources,
+                                             env={**os.environ, "PATH": with_tool, "HOME": tmp, "KANEVAS_NO_QGIS": "1"})
+            self.assertEqual(code, 0, stdout + stderr)
+            self.assertNotIn("labels off: no glyph builder", stdout.splitlines())
+            with open(os.path.join(tmp, "on", "maplibre-style.json"), encoding="utf-8") as f:
+                self.assertIn("places.label", [layer["id"] for layer in json.load(f)["layers"]])
 
 
 class SpriteTest(unittest.TestCase):

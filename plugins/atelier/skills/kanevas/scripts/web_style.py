@@ -6,10 +6,12 @@ validator).
     import web_style
     style = web_style.maplibre_style(T, ds, colors, sizes)       # a dict, ready for json.dumps; warnings go to T.warnings
     web_style.validate_style("design/build/maplibre-style.json") # → [] (valid), error lines, or NPX_MISSING / NPX_FAILED (not checked)
+    web_style.glyph_builder()                                    # ("build_pbf_glyphs" or "npx", path), or None: the labels' glyphs need one
     web_style.zoom_range("zoom 12 to 16")                        # → (12, 16); None for anything else
 
 `colors` and `sizes` are maplibre-colors.json and maplibre-sizes.json (map_assets.maplibre_colors, maplibre_sizes; `sizes` is
-None without a screen zoom rule).
+None without a screen zoom rule). `labels=False` leaves the label layers and the `glyphs` URL out: build_assets does that when
+`glyph_builder()` finds none (R6: it prints `labels off: no glyph builder`).
 
 The style has one source, `kanevas`, a PMTiles archive tiles/<project.name>.pmtiles whose
 source layers are named like the data layers (their `id`), one MapLibre layer for each symbol layer of each class of each
@@ -27,6 +29,7 @@ For a Ruby reader: a dict is a Hash, a list an Array, `for x in xs:` is `xs.each
 `x or y` is `x || y`, `def f(x: str) -> int:` only annotates types (nothing is enforced), `yield` makes a lazy Enumerator,
 `{**a, "k": v}` is `a.merge("k" => v)`, and `with … as x:` is a method that yields.
 """
+import html
 import os
 import re
 import subprocess
@@ -232,17 +235,29 @@ def special_layer(b: Build, path: tuple, symbol: dict) -> dict:
 
 # ---------------------------------------------------------------- labels
 
-def font_stack(token: dict):
-    """['Family Weight'] for the glyphs of a typography token, 'Family Italic' for an italic regular; None without a family."""
+def font_face(token: dict):
+    """(family, weight, italic) of the font a typography token asks for, weight one of the nine steps 100 … 900; None without a
+    family. The style names the glyphs by it (font_stack) and build_glyphs.py looks the font file up by it."""
     family = qgis_run.first_family(token)
     if family is None:
         return None
     value = token["$value"]
-    weight = qgis_run.font_weight(value.get("fontWeight", 400))
+    return family, qgis_run.font_weight(value.get("fontWeight", 400)), str(value.get("fontStyle", "")).lower() == "italic"
+
+
+def face_name(family: str, weight: int, italic: bool) -> str:
+    """The name of a font's glyphs, which is the name of their folder in glyphs/: 'DejaVu Sans Bold Italic', 'Lato Italic' (an
+    italic regular), 'Lato Regular'."""
     face = qgis_run.WEIGHT_NAMES[weight]
-    if str(value.get("fontStyle", "")).lower() == "italic":
+    if italic:
         face = "Italic" if weight == 400 else f"{face} Italic"
-    return [f"{family} {face}"]
+    return f"{family} {face}"
+
+
+def font_stack(token: dict):
+    """['Family Weight'] for the glyphs of a typography token, 'Family Italic' for an italic regular; None without a family."""
+    face = font_face(token)
+    return [face_name(*face)] if face else None
 
 
 def label_layers(b: Build, ds: dict) -> list:
@@ -331,23 +346,40 @@ def data_layers(b: Build, ds: dict) -> list:
     return found
 
 
-def maplibre_style(T: tokens_io.Tokens, ds: dict, colors: dict, sizes, sprite: dict = None) -> dict:
+def maplibre_style(T: tokens_io.Tokens, ds: dict, colors: dict, sizes, sprite: dict = None, labels: bool = True) -> dict:
     """The MapLibre style of a project (see the module text). `sprite` is the content of sprite.json (name → {width, height,
-    x, y, pixelRatio}) when a sprite is built, else None. ValueError for a class that cannot be drawn on its layer's geometry."""
+    x, y, pixelRatio}) when a sprite is built, else None. `labels` False leaves out the label layers and the glyphs URL: a style
+    without text layers needs no glyphs. The source carries the attributions of the data layers. ValueError for a class that
+    cannot be drawn on its layer's geometry."""
     b = Build(T, colors, sizes, sprite)
     layers = []
     ground = ext(T.data).get("print", {}).get("ground") if isinstance(ext(T.data).get("print"), dict) else None
     if isinstance(ground, str) and ground:
         layers.append({"id": "ground", "type": "background", "paint": {"background-color": b.colour(ground)}})
     layers += data_layers(b, ds)
-    layers += label_layers(b, ds)
-    style = {"version": SPEC_VERSION, "name": ds["project"]["name"],
-             "sources": {SOURCE: {"type": "vector", "url": f"pmtiles://tiles/{ds['project']['name']}.pmtiles"}},
-             "glyphs": GLYPHS}
+    if labels:
+        layers += label_layers(b, ds)
+    source = {"type": "vector", "url": f"pmtiles://tiles/{ds['project']['name']}.pmtiles"}
+    credits = list(dict.fromkeys(layer["attribution"].strip() for layer in ds["layers"] if isinstance(layer.get("attribution"), str) and layer["attribution"].strip()))
+    if credits:
+        source["attribution"] = " | ".join(html.escape(credit, quote=False) for credit in credits)
+    style = {"version": SPEC_VERSION, "name": ds["project"]["name"], "sources": {SOURCE: source}}
+    if labels:
+        style["glyphs"] = GLYPHS
     if sprite:
         style["sprite"] = "sprite"
     style["layers"] = layers
     return style
+
+
+def glyph_builder():
+    """(name, path) of the tool that makes glyph PBFs: `build_pbf_glyphs`, else `npx` (which runs fontnik); None without one.
+    The one place that decides it, for build_assets (labels on or off) and the web-map template's build_glyphs.py."""
+    for name in ("build_pbf_glyphs", "npx"):
+        found = qgis_run.tool(name)
+        if found:
+            return name, found
+    return None
 
 
 def zoom_range(text: str):

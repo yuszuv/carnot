@@ -187,6 +187,14 @@ class QgisRunTest(unittest.TestCase):
             self.assertTrue(any(line.startswith(f"tool {name}: ") for line in lines), (name, lines))
         self.assertFalse([line for line in lines if line.startswith("missing font")], "no --tokens, no font check")
 
+    def test_the_pmtiles_driver_is_answered_and_the_missing_message_names_gdal(self):
+        self.assertIsInstance(qgis_run.pmtiles_driver(), bool)
+        self.assertTrue(qgis_run.PMTILES_MISSING.startswith("PMTiles driver missing: GDAL 3.8 or newer"))
+        self.assertTrue(qgis_run.PMTILES_MISSING.isascii(), "printed on a Windows console as it is")
+        result = cli("env")
+        lines = result.stdout.decode("utf-8").splitlines()
+        self.assertEqual(f"  {qgis_run.PMTILES_MISSING}" in lines, "PMTiles driver: no" in lines, "the message follows the line when the driver is missing")
+
     def test_env_reports_missing_font(self):
         with tempfile.TemporaryDirectory() as folder:
             path = write_tokens(folder, [["Nofont Sans", "sans-serif"], "Nofont Serif"])

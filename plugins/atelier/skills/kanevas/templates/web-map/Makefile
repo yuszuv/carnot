@@ -1,0 +1,43 @@
+# {{name}} ({{product}}, {{format}}, {{scale}}) — the steps of the web map, from the folder of this file
+#
+#   make check     data-sources.yaml against the tokens (layers, classes, fields, floors given)
+#   make floors    the feature counts of every layer against its floor (AFTER=fetch|prepare for one step)
+#   make vendor    fetch MapLibre GL JS and pmtiles.js into vendor/ (pinned versions, SHA-256 checked)
+#   make style     design/build/: the MapLibre style maplibre-style.json, the sprite, the palette, the variables
+#   make tiles     tiles/<project.name>.pmtiles from the prepared data (zoom of the product: PRODUCT_ZOOM in build_tiles.py)
+#   make glyphs    glyphs/<font stack>/<range>.pbf for the labels (FONTS=folder of the font files, else the installed fonts)
+#   make web       vendor, style, tiles and glyphs in turn
+#   make serve     the viewer at http://127.0.0.1:8000/ (PORT=8000), with the byte ranges the tiles need
+#
+# The kanevas scripts are run with QGIS's Python (qgis_run.py finds it). Nothing here writes outside design/build/, tiles/, glyphs/ and vendor/.
+
+PY      ?= python3
+PORT    ?= 8000
+SCRIPTS := "{{skill_scripts}}"
+TOKENS  := {{tokens}}
+RUN     := $(PY) $(SCRIPTS)/qgis_run.py run
+
+.PHONY: check floors vendor style tiles glyphs web serve
+
+check:
+	$(RUN) $(SCRIPTS)/datasources.py data-sources.yaml --tokens $(TOKENS) --check
+
+floors:
+	$(RUN) $(SCRIPTS)/check_floors.py data-sources.yaml $(if $(AFTER),--after $(AFTER))
+
+vendor:
+	bash vendor/fetch.sh
+
+style:
+	$(PY) $(SCRIPTS)/build_assets.py $(TOKENS) --out design/build --data-sources data-sources.yaml
+
+tiles:
+	$(RUN) build_tiles.py --data-sources data-sources.yaml --out tiles
+
+glyphs:
+	$(RUN) build_glyphs.py --tokens $(TOKENS) --out glyphs $(if $(FONTS),--fonts $(FONTS))
+
+web: vendor style tiles glyphs
+
+serve:
+	$(PY) serve.py $(PORT)

@@ -110,6 +110,21 @@ def missing_message(platform: str = sys.platform) -> str:
     return "QGIS not found: install QGIS (the package that brings PyQGIS) or set KANEVAS_QGIS_PYTHON to the Python that has it"
 
 
+# ---------------------------------------------------------------- GDAL's PMTiles driver
+
+PMTILES_MISSING = ("PMTiles driver missing: GDAL 3.8 or newer with the PMTiles driver is needed to make the tiles "
+                   "(qgis_run.py env shows this machine's GDAL)")
+
+
+def pmtiles_driver() -> bool:
+    """Whether this Python's GDAL (osgeo) has the PMTiles driver; False without osgeo."""
+    try:
+        from osgeo import ogr
+    except ImportError:
+        return False
+    return ogr.GetDriverByName("PMTiles") is not None
+
+
 # ---------------------------------------------------------------- optional tools
 
 def tool(name: str, platform: str = sys.platform, which: Callable = shutil.which) -> str | None:
@@ -497,7 +512,9 @@ def command_env(tokens_path: str | None, here: bool) -> int:
     print(f"python: {sys.executable} ({sys.version.split()[0]})")
     print(f"QGIS: {Qgis.version()}")
     print(f"GDAL: {gdal.VersionInfo('RELEASE_NAME')}")
-    print(f"PMTiles driver: {'yes' if ogr.GetDriverByName('PMTiles') else 'no'}")
+    print(f"PMTiles driver: {'yes' if pmtiles_driver() else 'no'}")
+    if not pmtiles_driver():
+        print(f"  {PMTILES_MISSING}")
     for name in OPTIONAL_TOOLS:
         print(f"tool {name}: {tool(name) or 'missing'}")
     if T is not None:
