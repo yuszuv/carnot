@@ -49,9 +49,10 @@ to each other's references; copy all four folders if you want those links to wor
 
 - core (tokens, steps, reference board): `numpy`, `Pillow`;
 - photo and scan stages: OpenCV >= 4.4 (the mosaic needs the build with SIFT), plus
-  `scikit-learn` (colours) and `scikit-image` (stroke widths).
+  `scikit-learn` (colours) and `scikit-image` (stroke widths);
+- vector PDF sources (optional): `pdfplumber`; SVG needs nothing extra.
 
-Vector styles and data-first sources need none of the photo packages. The skill's own
+Vector styles, SVG and data-first sources need none of the photo packages. The skill's own
 `requirements.txt` and `make venv` set up a virtualenv; on Arch Linux the distribution packages work too.
 On Windows 11, see [the imhof README](plugins/atelier/skills/imhof/README.md#windows-11).
 

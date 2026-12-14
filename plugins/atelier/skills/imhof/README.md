@@ -8,6 +8,19 @@ for people.
 The skill is named after Eduard Imhof (1895–1986), the Swiss cartographer whose systematic,
 rule-based approach to map design (colour, relief, lettering) it follows.
 
+## What's new in 0.8
+
+- One workflow per source kind: photo, scan, vector SVG/PDF, catalogue or text brief, data first.
+- `read_vector.py` reads colours, strokes and type from SVG and (with the optional `pdfplumber`) vector PDF,
+  in the file's own colour space, CMYK and spot colours included.
+- Stage 1b `restore_colors.py` restores faded colours from references in the image; the restored values
+  stay in `restored.palette.*`, `source.palette` is never touched.
+- Glare fusion: `mosaic.py --deglare` joins several photos of one sheet without the reflections.
+- `rectify.py` falls back to manual `--corners` (exit code 3) when it finds no corners.
+- New tailoring rounds (1–10) with a catalogue round, pictures before visual questions, assumptions
+  confirmed per legend group; `compare_variants.py` puts variants side by side.
+- The attribution line goes verbatim into every output.
+
 ## Install
 
 From the carnot marketplace, as part of the `atelier` plugin:
@@ -103,7 +116,10 @@ Raise the plugin version before you benchmark a change worth comparing, so the s
 Cheapest first:
 
 1. `make test` after every script change.
-2. `make synthetic` after changing an image script. The synthetic photos (`evals/synthetic-phone-photos/files/`) are rendered from a drawn map fragment: geometry and labels are invented; only the style imitates a town-map leaflet.
+2. `make synthetic` after changing an image script (about 40 seconds). The synthetic photos (`evals/synthetic-phone-photos/files/`) are rendered from a drawn map fragment: geometry and labels are invented; only the style imitates a town-map leaflet. It runs three passes against the known truth:
+   - normal: buildings, courtyards, water and solid within the colour limits;
+   - glare: three copies of the overview with a reflection each, fused with `mosaic.py --deglare`; same limits, at most 0.5 % glare left;
+   - faded: bleached photos (`evals/faded-photo-restore/files/`) with paper, solid and water as references; after `restore_colors.py` buildings and courtyards lie within ΔE_OK 0.05 of the truth and closer to it than unrestored.
 3. Scenario evals (`evals/*/`) with skill-creator after changing `SKILL.md` or a reference — each a
    prompt in your voice, files, and graders; ideally with and without the skill (a RED run
    shows what goes wrong without it, a GREEN run that the skill fixes it).

@@ -9,9 +9,12 @@ Faustregel: Jede Änderung, die bei Nutzern ankommen soll, hebt die Version in
 
 ## [Unreleased]
 
+## [0.8.0] - 2026-12-14
+
 ### Changed
-- `imhof` und `bildlook` sind in das neue Plugin `atelier` umgezogen. Wer sie braucht, installiert
-  `atelier@carnot` zusätzlich; in `feld` fehlen sie damit. Inhalt und Verhalten der Skills bleiben gleich.
+- `imhof` und `bildlook` sind in das neue Plugin `atelier` umgezogen und fehlen in `feld`. Wer nur
+  `feld` installiert hat, installiert zusätzlich `atelier@carnot`, um sie weiter zu nutzen. Die
+  Skills sind beim Umzug unverändert; ihre Neuerungen stehen im Changelog von `atelier`.
 
 ## [0.7.1] - 2026-12-10
 

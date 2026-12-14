@@ -48,7 +48,7 @@ Status: `vorhanden` = liegt in carnot, `geplant` = steht auf der Liste und zieht
 | **statistik-quellen** | feld | vorhanden | Tabellen/Zeitreihen, Join an Geometrie über den Gebietsschlüssel; Regionalstatistik.de, GENESIS, Agrarstatistik, historische Jahrbücher, INS Tempo (RO) |
 | **banat-recherche** | feld | geplant | Kultur-, Geschichts-, Personen- und Ortsdaten; Matricula, Ortssippenbücher, DVHH/banaterra, Staatsarchive, historische Volkszählungen |
 | **kartengestaltung** | atelier | geplant | eine Karte in einem vorhandenen Stil gestalten |
-| **imhof** | atelier | vorhanden | aus einer Kartenquelle ein eigenes Stilsystem (Design-Tokens) ableiten, getrennt von `kartengestaltung`; Quellen: Fotos, Scans, QGIS-/MapLibre-Stile, offene Daten |
+| **imhof** | atelier | vorhanden | aus einer Kartenquelle ein eigenes Stilsystem (Design-Tokens) ableiten, getrennt von `kartengestaltung`; Quellenarten: Fotos, Scans, Vektor-SVG/-PDF, QGIS-/MapLibre-Stile, Kataloge, Textbriefing, offene Daten; verblasste Farben werden aus Referenzen im Bild restauriert |
 | **bildlook** | atelier | vorhanden | Bildmaterial und Illustration: ob ein Bild hilft und welches, Look, Format, Bildbriefing |
 | **agrarantrag-bb-gis** | feld | vorhanden | Agrarantrag in Brandenburg mit GIS (Nutzungsnachweis, Feldblöcke, Landschaftselemente); betriebsspezifische Angaben kommen aus dem Betriebsprofil |
 | **feldbegehung** | feld | vorhanden | Begehung vorbereiten und Daten mobil mit QField erfassen, vom Erfassungsschema bis zum Rücksync; liest das Betriebsprofil, wenn die Begehung auf einem Betrieb ist |
@@ -118,7 +118,7 @@ Status: `vorhanden` = liegt in carnot, `geplant` = steht auf der Liste und zieht
 Zwei Skills, so trennt sie auch die Description von `imhof`:
 
 - **kartengestaltung:** das *Aussehen* einer Karte in einem **vorhandenen** Stil. Alle Daten-Skills liefern zu, gestalten nicht.
-- **imhof:** aus einer Kartenquelle ein **neues** Stilsystem ableiten: eine `tokens.json` mit Herkunft je Wert, im Gespräch mit dem Nutzer zugeschnitten; daraus QGIS-Stilbibliothek, MapLibre-Farben, Typst-Tokens und ein Design-System-Artifact, dazu eine Übergabe an Claude Code, Claude Design oder Figma. Skripte (Python) messen Farben und Strichstärken aus Fotos und Scans. Der Name erinnert an den Kartographen Eduard Imhof; was der Skill tut, steht in seiner Description.
+- **imhof:** aus einer Kartenquelle ein **neues** Stilsystem ableiten: eine `tokens.json` mit Herkunft je Wert, im Gespräch mit dem Nutzer zugeschnitten; daraus QGIS-Stilbibliothek, MapLibre-Farben, Typst-Tokens und ein Design-System-Artifact, dazu eine Übergabe an Claude Code, Claude Design oder Figma. Skripte (Python) messen Farben und Strichstärken aus Fotos und Scans und lesen sie aus Vektor-SVG/-PDF; verblasste Farben restauriert der Skill aus Referenzen im Bild, ohne die gemessenen Werte zu überschreiben. Der Name erinnert an den Kartographen Eduard Imhof; was der Skill tut, steht in seiner Description.
 
 ### feldbotanik, regenerativer-ackerbau, nutzhanf (vorhanden)
 
