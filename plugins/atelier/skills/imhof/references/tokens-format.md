@@ -13,10 +13,11 @@ one. `build_tokens.py` and `build_specimens.py` only read it.
 - **Missing:** the file counts as a 0.x file. Every requirement that is new in 1.0 is then only a warning, marked
   "(required from format 1.0)", and `--check` still exits 0. Errors that 0.8 already knew stay errors.
 - **`"1.0"`:** the 1.0 requirements are errors.
-- **Anything else** (`"2.0"`, `"1"`, a number): an error, `formatVersion '<v>' is unknown`. The build treats the file
-  as 0.x for the rest of the run.
+- **Anything else** (`"2.0"`, `"1"`, a number): an error, `formatVersion '<v>' is unknown` (for the number `1.0`:
+  `write the string "1.0"`). The build treats the file as 0.x for the rest of the run.
 
 `report.md` states the format under its heading: `**Format:** 1.0`, or `**Format:** 0.x` with a pointer to *Changes from 0.x*.
+A 0.x file with migration warnings also gets that pointer on stdout, after the warnings.
 
 ## Shape
 
@@ -208,7 +209,8 @@ Rules for `restored`:
   ΔE_OK as the shift between the two).
 - The status is `derived` when ink references were fitted and `assumed` when only the paper row exists
   (white point only: `evidence.residual_dE_ok` is null and `recommend_restored` false). The report shows
-  the recommendation, the outlier references and clipped tones.
+  the recommendation, the outlier references and clipped tones, with the thresholds from `evidence.limits`
+  (`median`, `max`, `outlier`; without them 0.03, 0.06 and 0.05).
 - `restored` is not a source element: no tailoring decision is required for it. And it is not a
   design system: no CSS, GPL, QGIS, MapLibre or Typst output is generated from it.
 - The design system uses it by alias: `"palette": {"violet": {"$value": "{restored.palette.violet}", …}}`.
@@ -326,8 +328,10 @@ the scale (SKILL.md stage 0, *Geometry and size*). If nobody can answer, take th
 when it shows one, else 40 mm, and write to `assumptions` "scale bar <n> mm: placeholder, no map scale known". Required from 1.0. A 0.x file without `svg` gets a warning and uses
 `symbols/<id>.svg` beside `tokens.json` if that exists; an `svg` that is given and not there is an error in every format.
 
-The specimens draw both from the files: a pattern in the area card and the legend, a special symbol in the legend. A
-missing file leaves a dashed placeholder `missing: <path>` and an error line, no abort. `qgis-symbols.xml` holds no
+The specimens draw both from the files: a pattern in its group card and the legend, a special symbol in its group card
+(1:1 and ×4, or less where ×4 would not fit the column; the row says so) and the legend. A special symbol keeps the aspect
+of its drawing: `size` on the longer side, the other side from the SVG's viewBox (without one, its `width` and
+`height`). A missing file leaves a dashed placeholder `missing: <path>` and an error line, no abort. `qgis-symbols.xml` holds no
 pattern layer (a warning names it, only its `ground` is written as a plain fill), and no special symbol; QGIS and
 MapLibre output for both is built by kartengestaltung.
 
