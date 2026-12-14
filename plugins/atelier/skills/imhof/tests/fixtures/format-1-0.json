@@ -164,7 +164,7 @@
             "layers": [
               {
                 "kind": "casing",
-                "width": "{size.stroke.hairline}",
+                "width": "{size.clearance.hairline}",
                 "color": "{role.map.track}"
               },
               {
@@ -176,7 +176,8 @@
                   1
                 ]
               }
-            ]
+            ],
+            "order": 1
           }
         }
       }
@@ -188,7 +189,8 @@
           "symbol": {
             "form": "special",
             "group": "Margin",
-            "layers": []
+            "layers": [],
+            "order": 2
           }
         }
       }
@@ -203,7 +205,8 @@
           "de.sternprodukt": {
             "unit": "mm",
             "status": "derived",
-            "evidence": "step from source casings"
+            "evidence": "step from source casings",
+            "widthMeaning": "stroke"
           }
         }
       },
@@ -214,7 +217,22 @@
           "de.sternprodukt": {
             "unit": "mm",
             "status": "derived",
-            "evidence": "step"
+            "evidence": "step",
+            "widthMeaning": "stroke"
+          }
+        }
+      }
+    },
+    "clearance": {
+      "hairline": {
+        "$type": "number",
+        "$value": 0.15,
+        "$extensions": {
+          "de.sternprodukt": {
+            "unit": "mm",
+            "widthMeaning": "clearance-per-side",
+            "status": "derived",
+            "evidence": "step from source casings"
           }
         }
       }

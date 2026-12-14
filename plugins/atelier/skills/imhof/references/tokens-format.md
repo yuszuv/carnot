@@ -86,9 +86,10 @@ one. `build_tokens.py` and `build_specimens.py` only read it.
       "$description": "Street (major)",
       "$extensions": {"de.sternprodukt": {"symbol": {
         "form": "line",                        // line | area | point | special | label
-        "group": "Transport",                  // legend group, in map-building order
+        "group": "Transport",                  // legend group (required from 1.0)
+        "order": 10,                           // a number over the whole catalogue (required from 1.0)
         "layers": [                            // bottom → top; numbers as steps (see "Steps")
-          {"kind": "casing", "width": "{size.stroke.hairline}", "color": "{role.map.street-casing}"},
+          {"kind": "casing", "width": "{size.clearance.hairline}", "color": "{role.map.street-casing}"},
           {"kind": "line",   "width": "{size.stroke.heavy}",    "color": "{role.map.street}"}
         ]
       }}}
@@ -244,13 +245,14 @@ symbols and type roles refer to them instead of carrying raw numbers:
 
 ```jsonc
 "size": {
-  "stroke": {"hairline": {"$type": "number", "$value": 0.15, "$extensions": {"de.sternprodukt": {"unit": "mm", "status": "derived", "evidence": "median of street casings 0.15, lake outline 0.15"}}},
-             "strong":   {"$type": "number", "$value": 1.0,  "$extensions": {"de.sternprodukt": {"unit": "mm", "status": "derived", "evidence": "…"}}}},
+  "stroke":    {"hairline": {"$type": "number", "$value": 0.15, "$extensions": {"de.sternprodukt": {"unit": "mm", "widthMeaning": "stroke", "status": "derived", "evidence": "lake outline 0.15"}}},
+                "strong":   {"$type": "number", "$value": 1.0,  "$extensions": {"de.sternprodukt": {"unit": "mm", "widthMeaning": "stroke", "status": "derived", "evidence": "…"}}}},
+  "clearance": {"hairline": {"$type": "number", "$value": 0.15, "$extensions": {"de.sternprodukt": {"unit": "mm", "widthMeaning": "clearance-per-side", "status": "derived", "evidence": "median of street casings, per side"}}}},
   "symbol": {"l":  {"$type": "number", "$value": 5.1, "$extensions": {"de.sternprodukt": {"unit": "mm", "status": "measured", "evidence": "…"}}}},
   "type":   {"xs": {"$type": "number", "$value": 7,   "$extensions": {"de.sternprodukt": {"unit": "pt", "status": "derived", "evidence": "…"}}}}
 },
-"symbol": {"street-minor": {"$extensions": {"de.sternprodukt": {"symbol": {"form": "line", "layers": [
-  {"kind": "casing", "width": "{size.stroke.hairline}", "color": "{role.map.street-casing}"},
+"symbol": {"street-minor": {"$extensions": {"de.sternprodukt": {"symbol": {"form": "line", "group": "Transport", "order": 11, "layers": [
+  {"kind": "casing", "width": "{size.clearance.hairline}", "color": "{role.map.street-casing}"},
   {"kind": "line",   "width": "{size.stroke.strong}",   "color": "{role.map.street}"}
 ]}}}}
 ```
@@ -261,16 +263,46 @@ Any number in a layer (`width`, `size`, `outlineWidth`, `dash` entries, `interva
 to a number in the expected unit. Type stays in pt and tracking in em — never converted to px in the
 source.
 
+### What a width means
+
+A width step says what it measures, in `$extensions["de.sternprodukt"].widthMeaning` on the step:
+
+| `widthMeaning` | the number is | used by |
+|---|---|---|
+| `stroke` | the width of the drawn stroke | `line`, `hatch`, `ticks` (`tick.width`) and the outlines of `fill` and `marker` |
+| `clearance-per-side` | the free band on each side of a line | `casing` |
+
+The same number means different things in the two uses: a clearance of 0.15 mm per side is 0.30 mm in
+total. Taken over as a total, a clearance arrived half as wide as the original, and nothing in the file
+looked wrong.
+So the build reads the step's meaning: a width given as an alias to a step without `widthMeaning` is a
+migration warning in a 0.x file and an error in 1.0; a casing on a `stroke` step, or any other width on a
+`clearance-per-side` step, is an error in both. A plain number needs no meaning; the layer kind gives it.
+Keep the two families apart (`size.stroke.*`, `size.clearance.*`) even when a value is the same.
+
+### Group and order
+
+Every symbol has a `group` (the legend group, a non-empty string) and an `order` (a number). `order` runs
+over the whole catalogue, not within a group: groups appear in the order of their smallest `order`, and the
+symbols inside a group by their own `order`. Two symbols of one group with the same `order` give a warning.
+Required from 1.0; a 0.x file gets a warning per symbol.
+
 ## Layer kinds
 
 | kind | keys |
 |---|---|
-| `line` | `width` (mm), `color`, `dash` [mm, mm …], `cap` flat\|round\|square, `join` miter\|round\|bevel, `offset`, `opacity` |
-| `casing` | `width` (mm **per side**), `color` — lies directly under a `line` layer; drawn as that line's width + 2 × `width`, takes over its cap, join and dash |
-| `fill` | `color`, `outline`, `outlineWidth`, `opacity` |
-| `hatch` | `color`, `angle` (° as QGIS reads it: 0 horizontal, 90 vertical, counter-clockwise), `spacing`, `width` |
-| `marker` | `shape` circle\|square\|diamond\|triangle\|cross\|line, `size`, `color`, `outline`, `outlineWidth`; the content, if any: `label` (a digit, `i`, `P`), `labelColor` (default white), `labelSize` (mm, default 0.7 × `size`), `labelFont` — drawn on top in the specimens and the legend, a FontMarker layer in QGIS |
-| `ticks` | `interval`, `tick` {`length`, `width`, `color`} — cross ties along a line (sleepers) |
+| kind | required | optional |
+|---|---|---|
+| `line` | `width` (mm), `color` | `dash` [mm, mm …], `cap` flat\|round\|square, `join` miter\|round\|bevel, `offset`, `opacity` |
+| `casing` | `width` (mm **per side**), `color` | — lies directly under a `line` layer; drawn as that line's width + 2 × `width`, takes over its cap, join and dash |
+| `fill` | `color` | `outline`, `outlineWidth`, `opacity` |
+| `hatch` | `color` | `angle` (° as QGIS reads it: 0 horizontal, 90 vertical, counter-clockwise), `spacing`, `width` |
+| `marker` | `size`, `color` | `shape` circle\|square\|diamond\|triangle\|cross\|line, `outline`, `outlineWidth`; the content, if any: `label` (a digit, `i`, `P`), `labelColor` (default white), `labelSize` (mm, default 0.7 × `size`), `labelFont` — drawn on top in the specimens and the legend, a FontMarker layer in QGIS |
+| `ticks` | `interval`, `tick` {`length`, `width`, `color`} | — cross ties along a line (sleepers) |
+
+`--check` fails on a layer of another kind (`unknown layer kind glow`) and on a missing required key,
+named by its path (`tick.length`), in every format version. An unknown key is a warning. `form` is one of
+`line`, `area`, `point`, `special`, `label`; another value is an error.
 
 ## Rules
 
@@ -287,6 +319,8 @@ Each row is a requirement that is new in 1.0. In a 0.x file it is a warning "(re
 | change | 0.x | 1.0 | migrate |
 |---|---|---|---|
 | formatVersion | field missing | `"formatVersion": "1.0"` in `$extensions["de.sternprodukt"]` | add the field once `--check` shows no migration warning |
+| symbol `group` and `order` | optional, `order` unknown | every symbol has a `group` (non-empty string) and an `order` (number over the whole catalogue) | give each symbol both; number the catalogue in map-building order (*Group and order*) |
+| `widthMeaning` | width steps carry no meaning | every step that a layer width aliases has `widthMeaning`: `stroke` or `clearance-per-side`; a casing needs the latter | tag each step; move casing widths to a `size.clearance.*` step (*What a width means*) |
 
 ### Migrating a project
 

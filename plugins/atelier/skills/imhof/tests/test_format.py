@@ -17,17 +17,28 @@ sys.path.insert(0, os.path.join(HERE, "..", "scripts"))
 from build_tokens import Tokens, require  # noqa: E402
 
 
-def build(data: dict, name: str = "report.md"):
-    """Write data to a temp tokens.json, run build_tokens --check, return (exit code, stdout, the file `name`)."""
+def run_build(data: dict, name: str = "report.md"):
+    """Write data to a temp tokens.json, run build_tokens --check, return (the finished process, the file `name`).
+
+    The file is "" when the run wrote none (a crash). The process holds returncode, stdout and stderr."""
     with tempfile.TemporaryDirectory() as tmp:
         path = os.path.join(tmp, "tokens.json")
         with open(path, "w", encoding="utf-8") as f:
             json.dump(data, f)
         out = os.path.join(tmp, "build")
         run = subprocess.run([sys.executable, SCRIPT, path, "--out", out, "--check"], capture_output=True, encoding="utf-8")
-        with open(os.path.join(out, name), encoding="utf-8") as f:
-            report = f.read()
-        return run.returncode, run.stdout, report
+        try:
+            with open(os.path.join(out, name), encoding="utf-8") as f:
+                report = f.read()
+        except FileNotFoundError:
+            report = ""
+        return run, report
+
+
+def build(data: dict, name: str = "report.md"):
+    """run_build, reduced to (exit code, stdout, the file `name`)."""
+    run, report = run_build(data, name)
+    return run.returncode, run.stdout, report
 
 
 def fixture(name: str) -> dict:
@@ -56,13 +67,100 @@ class FormatVersionTest(unittest.TestCase):
         code, out, report = build(data)
         self.assertEqual(code, 0, out)
         self.assertIn("**Format:** 0.x", report)
-        # Tasks 2–5 add one assertIn each for their "(required from format 1.0)" warning
+        self.assertIn("group and order", out)
+        self.assertIn("(required from format 1.0)", out)
+        self.assertIn("needs a widthMeaning", out)
+        # Tasks 3–5 add one assertIn each for their "(required from format 1.0)" warning
 
     def test_require_warns_in_legacy_and_fails_in_1_0(self):
         T = Tokens({}); T.strict = False; require(T, False, "x needed")
         self.assertEqual((T.errors, T.warnings), ([], ["x needed (required from format 1.0)"]))
         T = Tokens({}); T.strict = True; require(T, False, "x needed")
         self.assertEqual(T.errors, ["x needed"])
+
+
+def symbol_of(data: dict, name: str) -> dict:
+    return data["symbol"][name]["$extensions"]["de.sternprodukt"]["symbol"]
+
+
+class SymbolSchemaTest(unittest.TestCase):
+    def test_missing_group_and_order_fail_in_1_0(self):
+        data = fixture("format-1-0.json")
+        del symbol_of(data, "track")["group"], symbol_of(data, "track")["order"]
+        code, out, _ = build(data)
+        self.assertEqual(code, 1, out)
+        self.assertIn("symbol.track: group and order", out)
+
+    def test_order_must_be_a_number(self):
+        data = fixture("format-1-0.json"); symbol_of(data, "track")["order"] = "first"
+        code, out, _ = build(data)
+        self.assertEqual(code, 1, out)
+        self.assertIn("group and order", out)
+
+    def test_same_order_twice_in_a_group_warns(self):
+        data = fixture("format-1-0.json"); symbol_of(data, "scale-bar")["group"] = "Transport"
+        symbol_of(data, "scale-bar")["order"] = symbol_of(data, "track")["order"]
+        code, out, _ = build(data)
+        self.assertEqual(code, 0, out)
+        self.assertIn("share order", out)
+
+    def test_unknown_form_is_an_error_in_both_versions(self):
+        data = fixture("format-1-0.json"); symbol_of(data, "track")["form"] = "volume"
+        code, out, _ = build(data)
+        self.assertEqual(code, 1, out)
+        self.assertIn("symbol.track: form 'volume' is not one of", out)
+        data = fixture("tailored.json"); symbol_of(data, "track")["form"] = "volume"
+        self.assertEqual(build(data)[0], 1)
+
+    def test_ticks_without_tick_length_fails(self):
+        data = fixture("format-1-0.json")
+        symbol_of(data, "track")["layers"].append({"kind": "ticks", "interval": 3, "tick": {"width": 0.3, "color": "{role.map.track}"}})
+        code, out, _ = build(data)
+        self.assertEqual(code, 1, out)
+        self.assertIn("tick.length", out)
+
+    def test_unknown_layer_kind_is_an_error_not_a_crash(self):
+        data = fixture("format-1-0.json")
+        symbol_of(data, "track")["layers"].append({"kind": "glow", "color": "{role.map.track}"})
+        run, _ = run_build(data)
+        self.assertEqual(run.returncode, 1, run.stdout)
+        self.assertIn("unknown layer kind glow", run.stdout)
+        self.assertNotIn("Traceback", run.stderr)
+
+    def test_unknown_layer_key_warns(self):
+        data = fixture("format-1-0.json"); symbol_of(data, "track")["layers"][1]["glow"] = 1
+        code, out, _ = build(data)
+        self.assertEqual(code, 0, out)
+        self.assertIn("unknown key glow", out)
+
+    def test_casing_on_a_stroke_step_fails(self):
+        data = fixture("format-1-0.json"); symbol_of(data, "track")["layers"][0]["width"] = "{size.stroke.hairline}"
+        code, out, _ = build(data)
+        self.assertEqual(code, 1, out)
+        self.assertIn("casing width needs a clearance-per-side step, {size.stroke.hairline} is stroke", out)
+
+    def test_clearance_step_under_a_line_fails(self):
+        data = fixture("format-1-0.json"); symbol_of(data, "track")["layers"][1]["width"] = "{size.clearance.hairline}"
+        code, out, _ = build(data)
+        self.assertEqual(code, 1, out)
+        self.assertIn("line width needs a stroke step, {size.clearance.hairline} is clearance-per-side", out)
+
+    def test_step_without_width_meaning_fails_in_1_0(self):
+        data = fixture("format-1-0.json"); del data["size"]["stroke"]["regular"]["$extensions"]["de.sternprodukt"]["widthMeaning"]
+        code, out, _ = build(data)
+        self.assertEqual(code, 1, out)
+        self.assertIn("needs a widthMeaning", out)
+
+    def test_unknown_width_meaning_fails(self):
+        data = fixture("format-1-0.json"); data["size"]["stroke"]["regular"]["$extensions"]["de.sternprodukt"]["widthMeaning"] = "total"
+        code, out, _ = build(data)
+        self.assertEqual(code, 1, out)
+        self.assertIn("widthMeaning 'total' of {size.stroke.regular} is not one of", out)
+
+    def test_plain_numbers_need_no_width_meaning(self):
+        data = fixture("format-1-0.json"); symbol_of(data, "track")["layers"][0]["width"] = 0.15
+        code, out, _ = build(data)
+        self.assertEqual(code, 0, out)
 
 
 if __name__ == "__main__":

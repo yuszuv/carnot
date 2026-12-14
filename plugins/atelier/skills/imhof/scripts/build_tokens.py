@@ -58,6 +58,22 @@ RESTORED = "restored"
 GEOMETRIES = ("surveyed", "schematic")
 FORMAT_VERSIONS = ("1.0",)
 LEGACY = "0.x"     # a file without formatVersion
+FORMS = ("line", "area", "point", "special", "label")
+# Keys of a symbol layer by kind. The "tick" object of `ticks` has its own required keys (TICK_KEYS).
+LAYER_KEYS = {
+    "line": {"required": ("width", "color"), "optional": ("dash", "cap", "join", "offset", "opacity")},
+    "casing": {"required": ("width", "color"), "optional": ()},
+    "fill": {"required": ("color",), "optional": ("outline", "outlineWidth", "opacity")},
+    "hatch": {"required": ("color",), "optional": ("angle", "spacing", "width")},
+    "marker": {"required": ("size", "color"),
+               "optional": ("shape", "outline", "outlineWidth", "label", "labelColor", "labelSize", "labelFont")},
+    "ticks": {"required": ("interval", "tick"), "optional": ()},
+}
+TICK_KEYS = ("length", "width", "color")
+# What a width step measures: the stroke itself, or the clearance on each side of a line (a casing).
+WIDTH_MEANINGS = ("stroke", "clearance-per-side")
+WIDTH_SLOTS = {"line": ("width",), "casing": ("width",), "hatch": ("width",), "fill": ("outlineWidth",),
+               "marker": ("outlineWidth",), "ticks": ("tick.width",)}
 
 
 # ---------------------------------------------------------------- reading the token tree
@@ -306,6 +322,88 @@ def check_map(T: Tokens) -> None:
             T.errors.append("map.distortion: a schematic map needs a distortion text (what is not to scale or not true)")
 
 
+def slot_value(layer: dict, slot: str):
+    """The value of a width slot; "tick.width" reaches into the tick object."""
+    node = layer
+    for part in slot.split("."):
+        node = node.get(part) if isinstance(node, dict) else None
+    return node
+
+
+def missing_keys(layer: dict) -> list:
+    """The required keys a layer lacks, tick keys as "tick.length"; [] for an unknown kind."""
+    spec = LAYER_KEYS.get(layer.get("kind", "line"))
+    if not spec:
+        return []
+    missing = [key for key in spec["required"] if key not in layer]
+    if "tick" in spec["required"] and "tick" in layer:
+        tick = layer["tick"] if isinstance(layer["tick"], dict) else {}
+        missing += [f"tick.{key}" for key in TICK_KEYS if key not in tick]
+    return missing
+
+
+def check_width_meaning(T: Tokens, where: str, kind: str, slot: str, value) -> None:
+    """A width given as an alias must lead to a step that says what it measures, and the layer kind must fit it.
+
+    A casing is drawn per side, so its step must be a clearance; every other width is the stroke itself.
+    A plain number needs no meaning: the layer kind gives it."""
+    match = ALIAS.match(value) if isinstance(value, str) else None
+    if not match or match.group(1) not in T.flat:
+        return
+    expected = "clearance-per-side" if kind == "casing" else "stroke"
+    label = f"{kind} {slot.split('.')[-1]}"
+    meanings = [ext(T.flat[path]).get("widthMeaning") for path in T.chain(value)]
+    meaning = next((m for m in meanings if m is not None), None)
+    if meaning is None:
+        require(T, False, f"{where}: {label} {value} needs a widthMeaning on its step (one of {WIDTH_MEANINGS})")
+    elif meaning not in WIDTH_MEANINGS:
+        T.errors.append(f"{where}: widthMeaning {meaning!r} of {value} is not one of {WIDTH_MEANINGS}")
+    elif meaning != expected:
+        T.errors.append(f"{where}: {label} needs a {expected} step, {value} is {meaning}")
+
+
+def check_symbols(T: Tokens, symbols: list) -> None:
+    """The symbol catalogue: form, group and order, the keys of every layer, the meaning of its widths.
+
+    A wrong form, an unknown layer kind or a missing layer key is an error in every format; group, order and
+    widthMeaning are required from format 1.0 on. `symbols` is the list of (path, group) from groups_with."""
+    orders = {}   # group name → {order: symbol id}
+    for path, group in symbols:
+        where = ".".join(path)
+        symbol = ext(group)["symbol"]
+        if not isinstance(symbol, dict):
+            T.errors.append(f"{where}: symbol must be an object with form and layers")
+            continue
+        if symbol.get("form") not in FORMS:
+            T.errors.append(f"{where}: form {symbol.get('form')!r} is not one of {FORMS}")
+        name, order = symbol.get("group"), symbol.get("order")
+        good_group = isinstance(name, str) and name.strip() != ""
+        good_order = isinstance(order, (int, float)) and not isinstance(order, bool)
+        require(T, good_group and good_order,
+                f"{where}: group and order needed (group: legend group name, order: a number, the position in the catalogue)")
+        if good_group and good_order:
+            first = orders.setdefault(name, {}).setdefault(order, where)
+            if first != where:
+                T.warnings.append(f"{where} and {first} share order {order} in group {name!r}")
+        layers = symbol.get("layers", [])
+        if not isinstance(layers, list):
+            T.errors.append(f"{where}: layers must be a list")
+            continue
+        for layer in layers:
+            kind = layer.get("kind", "line") if isinstance(layer, dict) else None
+            if kind not in LAYER_KEYS:
+                T.errors.append(f"{where}: unknown layer kind {kind}")
+                continue
+            for key in missing_keys(layer):
+                T.errors.append(f"{where}: {kind} layer needs {key}")
+            known = LAYER_KEYS[kind]["required"] + LAYER_KEYS[kind]["optional"] + ("kind",)
+            for key in layer:
+                if key not in known:
+                    T.warnings.append(f"{where}: {kind} layer has unknown key {key}")
+            for slot in WIDTH_SLOTS[kind]:
+                check_width_meaning(T, where, kind, slot, slot_value(layer, slot))
+
+
 def restores(T: Tokens, target: str, source: str) -> bool:
     """True if `target` is (an alias chain to) a restored tone that restores exactly `source`."""
     for path in T.chain(target):
@@ -393,6 +491,8 @@ def expand_casing(T: Tokens, layers: list) -> list:
         if not above or above.get("kind", "line") != "line":
             T.errors.append("a casing layer must lie directly under a line layer")
             continue
+        if "width" not in above or "width" not in layer:
+            continue   # check_symbols reports the missing width
         line = dict(layer)
         line["kind"] = "line"
         line["width"] = round(T.number(above["width"]) + 2 * T.number(layer["width"]), 3)
@@ -404,7 +504,7 @@ def expand_casing(T: Tokens, layers: list) -> list:
 
 
 def qgis_layer(T: Tokens, layer: dict):
-    """One symbol layer → (QGIS layer class, list of <Option> lines)."""
+    """One symbol layer → (QGIS layer class, list of <Option> lines), or None for an unknown kind (check_symbols reports it)."""
     kind = layer.get("kind", "line")
     colour = T.resolve(layer["color"])[1] if layer.get("color") else None
     n = T.number   # widths and sizes may be numbers or aliases to size steps
@@ -447,7 +547,7 @@ def qgis_layer(T: Tokens, layer: dict):
         options = [opt("interval", n(layer["interval"])), opt("interval_unit", "MM"),
                    opt("placements", "Interval"), opt("rotate", 1)]
         return "MarkerLine", options
-    raise SystemExit(f"unknown layer kind {kind}")
+    return None
 
 
 def font_marker(T: Tokens, layer: dict) -> tuple:
@@ -460,9 +560,16 @@ def font_marker(T: Tokens, layer: dict) -> tuple:
 
 
 def qgis_layers(T: Tokens, layers: list):
-    """(token layer, QGIS layer) pairs, bottom to top; a marker with a label gets a FontMarker above it."""
+    """(token layer, QGIS layer) pairs, bottom to top; a marker with a label gets a FontMarker above it.
+
+    A layer of an unknown kind or without its required keys is skipped: check_symbols has reported it."""
     for layer in layers:
-        yield layer, qgis_layer(T, layer)
+        if missing_keys(layer):
+            continue
+        qgis = qgis_layer(T, layer)
+        if qgis is None:
+            continue
+        yield layer, qgis
         if layer.get("kind") == "marker" and layer.get("label"):
             yield layer, font_marker(T, layer)
 
@@ -473,13 +580,13 @@ def qgis_xml(T: Tokens, symbols: list, prefix: str) -> str:
     out = ['<!DOCTYPE qgis_style>', '<qgis_style version="2">', ' <symbols>']
     for path, group in symbols:
         symbol = ext(group)["symbol"]
-        if symbol["form"] not in qgis_type:
+        if not isinstance(symbol, dict) or symbol.get("form") not in qgis_type:
             continue
         name = group.get("$description") or path[-1]
         tags = ",".join(x for x in (prefix, symbol.get("group", "")) if x)
         out.append(f'  <symbol name={quoteattr(prefix + " · " + name)} type="{qgis_type[symbol["form"]]}" alpha="1" '
                    f'clip_to_extent="1" force_rhr="0" tags={quoteattr(tags)}>')
-        for index, (layer, (layer_class, options)) in enumerate(qgis_layers(T, expand_casing(T, symbol["layers"]))):
+        for index, (layer, (layer_class, options)) in enumerate(qgis_layers(T, expand_casing(T, symbol.get("layers", [])))):
             out.append(f'   <layer class="{layer_class}" enabled="1" locked="0" pass="{index}">')
             out.append('    <Option type="Map">')
             out += options
@@ -656,6 +763,7 @@ def main() -> None:
     check_palette(T, T.of_type(SOURCE + ".", "color"), "")
     restored_rows = check_restored(T)
     check_map(T)
+    check_symbols(T, symbols)
     role_hex = {}
     for path, token in roles.items():
         role_hex[path] = T.resolve(token["$value"])[1]
@@ -715,7 +823,7 @@ def main() -> None:
     report += ["", "## Problems", ""] + (problems or ["none"])
     write(args.out, "report.md", "\n".join(report) + "\n")
 
-    drawn = [g for _p, g in symbols if ext(g)["symbol"]["form"] in ("line", "area", "point")]
+    drawn = [g for _p, g in symbols if isinstance(ext(g)["symbol"], dict) and ext(g)["symbol"].get("form") in ("line", "area", "point")]
     print(f"→ {args.out}: tokens.css, palette.gpl, qgis-symbols.xml ({len(drawn)} symbols), maplibre-colors.json, "
           f"tokens.typ, report.md — {len(T.errors)} errors, {len(T.warnings)} warnings")
     for e in T.errors:
