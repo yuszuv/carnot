@@ -255,6 +255,26 @@ class RestoredReportTest(unittest.TestCase):
         self.assertIn("every fitted ink in at least two strong references", report)
         self.assertIn("fewer than two strong references (coverage ≥ 0.5) for K", report)
 
+    def test_report_reads_limits_from_evidence(self):
+        tone = restored_tone()
+        tone["$extensions"]["de.sternprodukt"]["evidence"].update({
+            "recommend_restored": True, "outliers": [{"name": "railway", "residual_dE_ok": 0.081}],
+            "limits": {"median": 0.04, "max": 0.08, "outlier": 0.07}})
+        code, out, report = build(with_restored(violet=tone))
+        self.assertEqual(code, 0, out)
+        self.assertIn("median ≤ 0.04, max ≤ 0.08", report)
+        self.assertIn("ΔE_OK > 0.07", report)
+        self.assertNotIn("median ≤ 0.03", report)
+        self.assertNotIn("ΔE_OK > 0.05", report)
+
+    def test_report_without_limits_keeps_the_old_text(self):      # a file from 0.8 has no evidence.limits
+        tone = restored_tone()
+        tone["$extensions"]["de.sternprodukt"]["evidence"].update({"recommend_restored": True})
+        code, out, report = build(with_restored(violet=tone))
+        self.assertEqual(code, 0, out)
+        self.assertIn("median ≤ 0.03, max ≤ 0.06", report)
+        self.assertIn("ΔE_OK > 0.05", report)
+
     def test_paper_only_is_stated_and_assumed(self):
         tone = restored_tone()
         mine = tone["$extensions"]["de.sternprodukt"]

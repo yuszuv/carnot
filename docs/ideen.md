@@ -81,16 +81,6 @@ Unter stark gekrümmtem Licht können Füllungen, die weniger als etwa 5 % dunkl
 sind, als Papier zählen; harte Schatten und Falzfelder werden nicht geglättet (so dokumentiert).
 Idee: erkennen und warnen. Wichtig, weil blasse Flächenfarben sonst unbemerkt verschwinden.
 
-## 2026-12-06 `imhof`: `measure.py stroke` liest Linien auf schmalem Tonband zu breit
-Endet das Tonband 0,5 bis 3 px hinter der Linie, ist die Linie um 0,03 bis 0,2 mm zu breit
-gemessen. Idee: das erste Plateau nach der Kante als Hintergrund nehmen. Außerdem setzt
-`width_is_upper_bound` eine feste Schwelle von 6 px; ein Flag nach Kontrast wäre ehrlicher.
-Wichtig, weil die Messung ±0,05 mm verspricht.
-
-## 2026-12-06 `imhof`: `steps.py` stürzt bei Werten ab, die auf 0 runden
-Werte, die auf 0 runden, ohne genau 0 zu sein, lassen `ratio_system` weiter abstürzen, und die
-Hairline-Formulierung wird für jede Familie geschrieben. Wichtig bei sehr feinen Linien.
-
 ## 2026-12-06 `imhof`: `build_tokens.py` kennt nur Rollen mit Alias
 Eine Rolle, deren `$value` ein Farbobjekt oder ein Hex-Literal ist, wird nicht unterstützt
 (Traceback statt Meldung); `T.number` hat keine Tiefengrenze bei zyklischen Zahl-Aliasen.

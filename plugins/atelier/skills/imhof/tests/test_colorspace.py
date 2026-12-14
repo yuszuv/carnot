@@ -4,7 +4,7 @@ import sys
 import unittest
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "scripts"))
-from colorspace import hex_to_rgb, normalise_hex  # noqa: E402
+from colorspace import hex_to_rgb, luma, normalise_hex  # noqa: E402
 
 
 class NormaliseHexTest(unittest.TestCase):
@@ -32,6 +32,18 @@ class NormaliseHexTest(unittest.TestCase):
         self.assertEqual(list(hex_to_rgb("#FFF")), [1.0, 1.0, 1.0])
         with self.assertRaises(ValueError):
             hex_to_rgb("#3c395580")
+
+
+class LumaTest(unittest.TestCase):
+    def test_luma_of_white_grey_black(self):
+        self.assertEqual(luma("#ffffff"), 1.0)
+        self.assertEqual(luma("#000000"), 0.0)
+        self.assertLess(abs(luma("#808080") - 0.502), 0.001)
+
+    def test_luma_weights_green_most(self):   # Rec. 709 on the gamma-coded values
+        self.assertLess(abs(luma("#00ff00") - 0.7152), 1e-9)
+        self.assertLess(abs(luma("#ff0000") - 0.2126), 1e-9)
+        self.assertLess(abs(luma("#0000ff") - 0.0722), 1e-9)
 
 
 if __name__ == "__main__":

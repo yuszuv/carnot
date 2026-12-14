@@ -9,6 +9,71 @@ Faustregel: Jede Änderung, die bei Nutzern ankommen soll, hebt die Version in
 
 ## [Unreleased]
 
+## [0.9.0] - 2026-12-14
+
+### Added
+- imhof Format 1.0: `formatVersion` in `$extensions["de.sternprodukt"]` (bekannt ist genau `"1.0"`),
+  Pflichtfelder je Symbol (`group`, `order`), Vertragsfelder (`widthMeaning`, `tailoring.brief.products`,
+  `content`, `print`, `screen.zoom`, Regeln unter `$extensions`) und zwei neue Ebenen: `pattern` für
+  Flächenmuster und `form: special` mit eigener SVG-Zeichnung und Größe. Beschrieben in
+  `references/tokens-format.md`, Abschnitt *Changes from 0.x*.
+- imhof `build_tokens.py --check` prüft die neuen Felder: Produkte, Inhaltsklassen, Druck, Zoomregel,
+  das Ebenenschema (Art und Pflichtschlüssel einer Ebene, mit Pfad in der Meldung) und die Graustufen
+  (Tönung mit Bedeutung höchstens Luma 0,88, berührende Flächen mindestens 0,05 auseinander, Linienklassen
+  nur als Hinweis). `report.md` nennt das Format unter der Überschrift.
+- imhof `build_specimens.py`: eine Karte je Legendengruppe (`D01_<Gruppe>` …) mit Kapitelpräfix für
+  alle Karten, Muster-Ebenen und Spezialsymbole in den Karten, jede `preview.html` höchstens 256 KB (große
+  Gruppenkarten kommen in Teilen), `--readme` füllt Tabellen zwischen `<!-- gen:NAME -->`-Markern,
+  `--single-page` setzt die Fußzeile mit der Quellenzeile aus `source.rights`.
+  SVG-Kacheln und -Symbole werden über eine Allowlist auf dem geparsten Baum eingebettet.
+- imhof `frame_fit.py --world`: Weltprojektionen (auch Winkel-Tripel ohne Umkehrung in PROJ: das Zentrum
+  kommt in Projektionsmetern, `centre_lonlat` ist `null`) und Passpunkte aus einer CSV (auch mit BOM).
+- imhof `measure.py` mit drei Messmodi: `width` (ein Profil quer über einen Strich, Integral und
+  Halbwertsbreite), `streets` (Straßenbreiten über die Mittellinie, ohne Kreuzungen und Enden) und `ruler`
+  (Pixel je Millimeter aus der Teilung eines fotografierten Lineals).
+- imhof Workflow: SKILL.md und die Referenzen schreiben Format 1.0 mit und führen durch die Migration
+  (*Migrating a project*); die Quellenzeile für offene Daten, je Produkt eigene Felder, Maßstabsleiste,
+  Rechte und Design-System-Ordner sind festgelegt; neben jedem Rohformat liegt eine `.txt`-Zwillingsdatei.
+- imhof Eval `evals/format-migration`: eine erfundene 0.x-Datei wird nach *Migrating a project* auf
+  Format 1.0 gebracht.
+
+### Changed
+- **Migration von 0.8:**
+  - `build_specimens.py --size-family` ist jetzt standardmäßig `dimensions` (vorher `printsize`), damit der
+    Schlüssel nicht mit `printSize`, der pt-Größe einer Schriftrolle, verwechselt wird. Wer den alten
+    Schlüssel braucht, übergibt `--size-family printsize`.
+  - Die Karten tragen Kapitelpräfixe: aus `Palette`, `Roles`, `LineSymbols`, `AreaSymbols`, `PointSymbols`,
+    `TypeRoles`, `Legend` und `SourceReference` werden `B0_Palette`, `B1_Roles`, `C0_TypeRoles`,
+    `D01_<Gruppe>` …, `E0_Legend` und `F0_SourceReference`. Ein neuer Lauf in einem bestehenden
+    Design-System-Ordner entfernt die alten Karten, die das Skript geschrieben hat; handgeschriebene
+    bleiben mit einem Hinweis.
+  - Eine Datei ohne `formatVersion` läuft weiter als 0.x: jede neue 1.0-Pflicht ist dann eine Warnung mit
+    dem Zusatz „(required from format 1.0)“, kein Fehler, und `--check` endet mit Exit 0. Mit `formatVersion`
+    `"1.0"` sind dieselben Lücken Fehler; jeder andere Wert ist ein Fehler. Schritt für Schritt:
+    `references/tokens-format.md`, *Changes from 0.x* und *Migrating a project*.
+- imhof: Eine Strichstärke auf einer schmalen Tönung wird gegen das Plateau jeder Seite gemessen; ein
+  Satz Kennzahlen (`evidence.limits`) hält die Grenzen der Restaurierung fest, `restore.md` nennt sie.
+- imhof: `make package` lässt Fotos außerhalb von `evals/*/files/` aus dem Paket.
+- imhof: Glanz-Fusion und Restaurierung rechnen OKLab einmal je Stichprobe statt mehrfach.
+
+### Fixed
+- imhof `measure.py`: Linien auf schmalen Tönungsbändern von 3 px und mehr werden jetzt genauer gemessen
+  (Abweichung von +0,06 bis +0,09 mm auf etwa −0,015 mm); ein Band, das nur 2 px nach der Kante endet,
+  wird kaum besser. Die Obergrenzen-Marke richtet sich nach dem Kontrast und der Querschnittsform statt
+  nach der Breite allein, Stufen nahe null bleiben erhalten, und verwischte Kanten gelten nicht mehr als
+  Hintergrund (Plateau aus vier Stichproben).
+- imhof `build_specimens.py`: Ebenen, die nicht zeichenbar sind, bleiben aus den Karten weg statt sie zu
+  brechen; ein Spezialsymbol wird im Seitenverhältnis seiner Zeichnung gezeichnet, die Größe gilt für die
+  längere Seite; Symbole behalten ihre Deckkraft.
+- imhof `--readme`: Marker in Codeblöcken und im Fließtext werden ignoriert, ein nicht geschlossener Marker
+  lässt die Datei unberührt (Meldung mit dem Marker, Exit 1); Text des Nutzers geht nicht verloren.
+- imhof `read_vector.py`: Versätze mit Einheiten und die Deckkraft von Symbolen werden übernommen.
+- imhof: Attributwerte einer Kachel-SVG mit CSS-Escapes oder Aufrufen außer `url(#…)` werden verworfen;
+  eine Symbolgruppe, die kein Text ist, bricht `--check` nicht mehr ab; ein `formatVersion` als Zahl
+  wird benannt.
+- imhof: Eine Meldung einer 0.x-Prüfung verweist auf *Changes from 0.x*; eine Quelle ohne Beschreibung
+  steht im README als „source not described yet“.
+
 ## [0.8.0] - 2026-12-14
 
 ### Added

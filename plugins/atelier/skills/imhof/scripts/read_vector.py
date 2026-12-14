@@ -30,10 +30,10 @@ a defined size (one user unit = one CSS pixel). Lengths with units (stroke-width
 96/25.4 user units, as for font sizes. References count every element of a tag in the whole document, also
 those inside <defs>.
 `<use href="#id">` (also xlink:href) is followed: the referenced element, for a `<symbol>` its children, is drawn
-with the use's style inherited and its transform composed with translate(x, y) (and a symbol's viewBox fitted into
+with the use's style inherited and its transform composed with translate(x, y) (x and y with units, as 10mm, converted like stroke-width; and a symbol's viewBox fitted into
 the use's width and height); what it draws is referenced as the use's `id` or `use#n`. An href that points nowhere
 gives a note, a use that refers to itself is stopped with a note.
-Opacity: `opacity` multiplies down the groups, `fill-opacity` and `stroke-opacity` inherit; the product is the
+Opacity: `opacity` multiplies down the groups (and from a `<symbol>`'s own `opacity` into every use of it), `fill-opacity` and `stroke-opacity` inherit; the product is the
 entry's `opacity`, and a note says that such a colour looks lighter on paper than its hex.
 Gradients and patterns (`url(...)` paints) are skipped with a note.
 
@@ -205,6 +205,15 @@ def parse_length(text):
     return float(match.group(1)), match.group(2).lower()
 
 
+def use_offset(el) -> tuple:
+    """The `x`, `y` of a <use> as user units. Lengths with units follow the CSS conversion of stroke-width
+    (1 mm = 96/25.4 units); anything that is not a plain length counts as 0."""
+    def user_units(name):
+        length = parse_length(el.get(name))
+        return length[0] * CSS_PX_PER_UNIT.get(length[1], 1.0) if length else 0.0
+    return user_units("x"), user_units("y")
+
+
 def parse_paint(value: str, collector):
     """'#rrggbb' for a colour, None for none/transparent or a paint that is not a plain colour."""
     value = (value or "").strip().lower()
@@ -351,7 +360,7 @@ def read_svg(path: str, sheet_mm, collector: Collector) -> dict:
         if href[1:] in active:
             collector.note(f"recursive <use> of {href} stopped")
             return
-        x, y = (float((parse_length(el.get(a)) or (0.0, ""))[0]) for a in ("x", "y"))
+        x, y = use_offset(el)
         matrix = multiply(matrix, (1.0, 0.0, 0.0, 1.0, x, y))
         inherited = {k: style[k] for k in INHERITED if k in style}
         active = active | {href[1:]}
@@ -361,6 +370,7 @@ def read_svg(path: str, sheet_mm, collector: Collector) -> dict:
         own, hidden = style_of(target, inherited)
         if hidden:
             return
+        alpha *= parse_alpha(own.get("opacity")) if "opacity" in own else 1.0       # the symbol's own opacity
         matrix = multiply(matrix, symbol_viewport(target, el))
         for child in target:
             walk(child, {k: own[k] for k in INHERITED if k in own}, matrix, alpha, ref, active)

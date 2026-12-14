@@ -21,7 +21,7 @@ One order for legend, catalogue and specimens, the order a map is built:
 10. Margin
 11. Small scales
 
-Economy covers agriculture, minerals and energy, and industry; a sheet with many economic symbols may split it into these sub-themes, kept in place 8. A theme uses the groups it needs, in this order. The names become `symbol.*.group`.
+Economy covers agriculture, minerals and energy, and industry; a sheet with many economic symbols may split it into these sub-themes, kept in place 8. A theme uses the groups it needs, in this order. The names become `symbol.*.group`; the place times 10 starts the `order` of the group's symbols (Water 10, 11 …; Transport 50 …), one number over the whole catalogue.
 
 ## Catalogues per theme
 
@@ -97,7 +97,7 @@ theme adds, and say in round 3 that the catalogue is an approximation.
      (recommended; legends and specimens read better) or keep the source's order.
 4. **Scope decides the depth.** Stage 0's scope “only what the source shows” asks only about classes
    the brief's data brings; “a whole catalogue it shapes” goes through every group of the theme.
-5. **Record:** `add` decisions for the added symbols, the catalogue group in `symbol.*.group`, and the
+5. **Record:** `add` decisions for the added symbols, the catalogue group in `symbol.*.group` and its `order`, and the
    round in `findings.md`. The style per group is asked in round 6.
 
 ## Style per legend group
@@ -115,6 +115,10 @@ character and the convention of the theme, with the reason recorded:
 
 Groups may differ: pictograms for agriculture and codes for minerals on the same sheet are fine.
 
+Record the answer as `legendGroups.<Group>.style` in the root extension (`geometric`, `pictogram`, `code-in-shape`,
+`source-language`, `pattern`; the reason in an optional `note`) and point the round-6 decision at it
+(`to: "$extensions.legendGroups.<Group>.style"`; `tokens-format.md`, *Rules under $extensions*).
+
 ## Inset maps
 
 At most two inset maps (Nebenkarten) per sheet:
@@ -125,7 +129,7 @@ At most two inset maps (Nebenkarten) per sheet:
 | 2 | detail map or second topic | optional |
 
 An inset gets a hairline frame, its own scale bar, a title, and the line set of the small-scales group.
-It never sits across a fold.
+It never sits across a fold. The rule goes to `inset.rule` in the root extension.
 
 ## The group “Small scales”
 

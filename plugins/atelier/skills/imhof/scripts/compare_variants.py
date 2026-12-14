@@ -21,6 +21,9 @@ same sheet at the same size (for example the same map drawn with different token
   --cols N       tiles per row (default 0: all in one row up to 4 tiles, then rows of about the square root)
   --out FILE     the comparison image, PNG
 
+The labels are 2.5 % of the tile height tall (at least 14 px), set in DejaVu Sans, or in the font named by
+$IMHOF_FONT (the same search as reference_board.py).
+
 Exit 2 with one line on stderr when the variants differ in size, the box does not fit, a variant is not
 "Label=path" or cannot be read.
 
@@ -29,8 +32,11 @@ is the largest absolute difference over the three colour channels of every pixel
 with `>=` gives a boolean mask, and `tile[mask] = RED` paints exactly the pixels where the mask is True.
 """
 import argparse
+import functools
 import math
 import os
+import shutil
+import subprocess
 import sys
 
 import numpy as np
@@ -41,6 +47,41 @@ MAX_ONE_ROW = 4        # automatic layout: up to this many tiles stay in one row
 PAD = 12               # px between the tiles and around the sheet
 FRAME = (200, 200, 200)
 INK = (30, 30, 30)
+LABEL_SHARE = 0.025    # label font size as a share of the tile height
+LABEL_MIN = 14         # px: the smallest label size
+
+
+def font_candidates():
+    """Where to look for a font, most specific first: $IMHOF_FONT, Pillow's own search, fontconfig, Windows Arial.
+    The same search as reference_board.py (copied, not imported: each script stands alone)."""
+    if os.environ.get("IMHOF_FONT"):
+        yield os.environ["IMHOF_FONT"]
+    yield "DejaVuSans.ttf"
+    if os.name == "nt":
+        yield "arial.ttf"  # Pillow looks in %WINDIR%\Fonts; Windows has neither DejaVu nor fc-match
+    if shutil.which("fc-match"):
+        try:
+            found = subprocess.run(["fc-match", "-f", "%{file}", "DejaVuSans"],
+                                   capture_output=True, text=True, timeout=10).stdout.strip()
+        except (OSError, subprocess.SubprocessError):
+            found = ""
+        if found:
+            yield found
+
+
+@functools.lru_cache(maxsize=None)
+def font(size: int):
+    for name in font_candidates():
+        try:
+            return ImageFont.truetype(name, size)
+        except OSError:
+            continue
+    return ImageFont.load_default()
+
+
+def label_size(tile_height: int) -> int:
+    """Label font size in px: 2.5 % of the tile height, at least 14."""
+    return max(LABEL_MIN, round(LABEL_SHARE * tile_height))
 
 
 def fail(message: str):
@@ -97,11 +138,11 @@ def columns(count: int, cols: int) -> int:
 
 def build_sheet(tiles: list, cols: int) -> Image.Image:
     """Labelled tiles in a grid on white; every cell as wide as the widest of tile and label."""
-    font = ImageFont.load_default()
-    draw_size = ImageDraw.Draw(Image.new("RGB", (1, 1)))
-    boxes = [draw_size.textbbox((0, 0), label, font=font) for label, _ in tiles]
-    head = max(b[3] for b in boxes) + 6
     tile_w, tile_h = tiles[0][1].size
+    label_font = font(label_size(tile_h))
+    draw_size = ImageDraw.Draw(Image.new("RGB", (1, 1)))
+    boxes = [draw_size.textbbox((0, 0), label, font=label_font) for label, _ in tiles]
+    head = max(b[3] for b in boxes) + 6
     cell_w = max([tile_w] + [b[2] for b in boxes])
     rows = math.ceil(len(tiles) / cols)
     sheet = Image.new("RGB", (cols * (cell_w + PAD) + PAD, rows * (head + tile_h + PAD) + PAD), "white")
@@ -109,7 +150,7 @@ def build_sheet(tiles: list, cols: int) -> Image.Image:
     for i, (label, tile) in enumerate(tiles):
         x = PAD + (i % cols) * (cell_w + PAD)
         y = PAD + (i // cols) * (head + tile_h + PAD)
-        draw.text((x, y), label, fill=INK, font=font)
+        draw.text((x, y), label, fill=INK, font=label_font)
         sheet.paste(tile, (x, y + head))
         draw.rectangle((x - 1, y + head - 1, x + tile_w, y + head + tile_h), outline=FRAME)
     return sheet

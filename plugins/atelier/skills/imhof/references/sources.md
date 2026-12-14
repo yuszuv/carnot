@@ -23,7 +23,7 @@ Settle this before the first step and record it in `$extensions["de.sternprodukt
 
 - **public domain** (author dead > 70 years, or officially free): the reference board may go into the artifact, with work, page, scale, source and licence in the caption.
 - **protected or unclear** (modern town maps, publishers' maps, leaflets, logos): reference only. The artifact gets redrawn specimens and measured values. Photos, mosaics and crops stay in the work folder. Coats of arms, logos and word marks are not rebuilt, not even “in the style of”.
-- **data**: the data licence (ODbL, dl-de/by-2-0, CC BY 4.0) belongs in the source line of every map built with the system, not in the palette. `source.rights` holds the licence id **and** the attribution line verbatim (the provider's credit line as the provider words it, not a licence id alone). The design system README (*Source*), the footer of `preview.html`, the kickoff prompt and `data-sources.yaml` carry that line unchanged; take it from the provider or from `geodaten-quellen`, never from memory. Palette and QGIS files need not.
+- **data**: the data licence (ODbL, dl-de/by-2-0, CC BY 4.0) belongs in the source line of every map built with the system, not in the palette. `source.rights` holds the licence id **and** the attribution line verbatim (the provider's credit line as the provider words it, not a licence id alone). The design system README (*Source*), the footer of `preview.html`, the kickoff prompt and `data-sources.yaml` carry that line unchanged; take it from the provider or from `geodaten-quellen`, never from memory, except the provider's standard credit line below, marked unchecked. When the provider's page cannot be fetched (offline, 503), write the provider's standard credit line (for CLC the EEA/Copernicus line) in `source.rights` and everywhere above, mark it unchecked in `assumptions`, and name the check as an open question; the line is never left out. The licence of open data is published by the provider, so this is no invented licence. Palette and QGIS files need not.
 
 The design itself (colour climate, line hierarchy, roles) is not protected. Copying the map image,
 a logo or the typesetting is.
@@ -127,7 +127,7 @@ Only words (“like a 1970s school atlas”, “a calm map for hikers”):
    - `typography`: at least a label role and a title role, free fonts;
    - `symbol`: one per content class the crop shows — the classes the products need most.
 4. **Draw them comparably.** The same crop for every variant: invented geometry (one SVG template
-   with the token values filled in, like the MapFragment of stage 6), the same content, rendered to
+   with the token values filled in, like the E1_MapFragment of stage 6), the same content, rendered to
    PNG at the same size. Renderer: `rsvg-convert -w 1600 in.svg -o out.png` (librsvg), else
    `cairosvg` (pip) or the Inkscape CLI (`inkscape in.svg --export-type=png --export-width=1600`);
    the skill ships none. Without any of them, draw the template with Pillow in a run script (shapes

@@ -1,0 +1,441 @@
+{
+  "$description": "Minimal tailored style: one ink kept, red dropped, a scale bar added.",
+  "$extensions": {
+    "de.sternprodukt": {
+      "formatVersion": "1.0",
+      "name": "Fixture",
+      "prefix": "fx",
+      "tailoring": {
+        "brief": {
+          "purpose": "farm map for print",
+          "media": "print, qgis",
+          "by": "user",
+          "products": [
+            {
+              "name": "Farm map",
+              "medium": "print",
+              "tool": "QGIS",
+              "format": "A3 landscape",
+              "scale": "1:10000",
+              "extent": "the whole farm, Kieselbach to Brunnhagen"
+            },
+            {
+              "name": "Web map",
+              "medium": "screen",
+              "tool": "MapLibre",
+              "format": "full-width page",
+              "scale": "zoom 11 to 16",
+              "extent": "the farm and a 2 km margin"
+            }
+          ]
+        },
+        "decisions": [
+          {
+            "from": "source.palette.violet",
+            "decision": "keep",
+            "to": "palette.violet",
+            "by": "user",
+            "reason": "the one ink carries the style"
+          },
+          {
+            "from": "source.palette.red",
+            "decision": "drop",
+            "by": "assumption",
+            "reason": "no signal needed on a field map"
+          },
+          {
+            "from": "source.symbol.street",
+            "decision": "adapt",
+            "to": "symbol.track",
+            "by": "user",
+            "reason": "farm tracks instead of streets"
+          },
+          {
+            "decision": "add",
+            "to": "symbol.scale-bar",
+            "by": "user",
+            "reason": "the source has no scale bar"
+          },
+          {
+            "decision": "add",
+            "to": "$extensions.relief.thematic",
+            "by": "user",
+            "reason": "relief: none on thematic pages"
+          }
+        ]
+      },
+      "legendGroups": {
+        "Transport": {
+          "style": "geometric"
+        }
+      },
+      "relief": {
+        "thematic": {
+          "kind": "none",
+          "note": "a height band would share its tone with forest"
+        }
+      },
+      "content": {
+        "farm-track": {
+          "label": "Farm track",
+          "symbol": "{symbol.track}",
+          "legend": "Track of the farm, passable by tractor",
+          "data": "OSM highway=track, or the farm's own survey"
+        },
+        "heath": {
+          "label": "Heath",
+          "symbol": "{symbol.heath}",
+          "legend": "Open heath with scattered shrubs"
+        },
+        "chapel": {
+          "label": "Chapel",
+          "symbol": "{symbol.chapel}",
+          "legend": "Chapel or wayside shrine"
+        }
+      },
+      "print": {
+        "paper": "unprinted",
+        "ground": "{role.surface.ground}",
+        "greyscale": true
+      },
+      "screen": {
+        "zoom": {
+          "reference": 14,
+          "pxPerMm": 3.78,
+          "perZoom": 1.41,
+          "minPx": {
+            "line": 1,
+            "point": 6,
+            "text": 10
+          }
+        }
+      }
+    }
+  },
+  "source": {
+    "palette": {
+      "violet": {
+        "$type": "color",
+        "$value": {
+          "colorSpace": "oklch",
+          "components": [
+            0.36,
+            0.048,
+            289
+          ],
+          "hex": "#3c3955"
+        },
+        "$extensions": {
+          "de.sternprodukt": {
+            "status": "measured",
+            "evidence": "heading"
+          }
+        }
+      },
+      "red": {
+        "$type": "color",
+        "$value": {
+          "colorSpace": "oklch",
+          "components": [
+            0.545,
+            0.162,
+            29
+          ],
+          "hex": "#bc4034"
+        },
+        "$extensions": {
+          "de.sternprodukt": {
+            "status": "measured",
+            "evidence": "info sign"
+          }
+        }
+      }
+    },
+    "symbol": {
+      "street": {
+        "$description": "Street",
+        "$extensions": {
+          "de.sternprodukt": {
+            "symbol": {
+              "form": "line",
+              "group": "Transport",
+              "layers": [
+                {
+                  "kind": "line",
+                  "width": 1.0,
+                  "color": "{source.palette.violet}"
+                }
+              ]
+            }
+          }
+        }
+      }
+    }
+  },
+  "palette": {
+    "paper": {
+      "$type": "color",
+      "$value": {
+        "colorSpace": "oklch",
+        "components": [
+          0.97,
+          0.004,
+          91.4
+        ],
+        "hex": "#f6f5f2"
+      },
+      "$extensions": {
+        "de.sternprodukt": {
+          "status": "assumed",
+          "evidence": "offset white"
+        }
+      }
+    },
+    "violet": {
+      "$type": "color",
+      "$value": "{source.palette.violet}",
+      "$extensions": {
+        "de.sternprodukt": {
+          "status": "measured",
+          "evidence": "kept from source"
+        }
+      }
+    },
+    "meadow": {
+      "$type": "color",
+      "$value": {
+        "colorSpace": "oklch",
+        "components": [
+          0.854,
+          0.063,
+          120.562
+        ],
+        "hex": "#c9d6a8"
+      },
+      "$extensions": {
+        "de.sternprodukt": {
+          "status": "assumed",
+          "evidence": "light green for open land"
+        }
+      }
+    },
+    "wood": {
+      "$type": "color",
+      "$value": {
+        "colorSpace": "oklch",
+        "components": [
+          0.773,
+          0.077,
+          127.892
+        ],
+        "hex": "#a7bf8a"
+      },
+      "$extensions": {
+        "de.sternprodukt": {
+          "status": "assumed",
+          "evidence": "darker green for forest"
+        }
+      }
+    }
+  },
+  "role": {
+    "text": {
+      "primary": {
+        "$type": "color",
+        "$value": "{palette.violet}",
+        "$extensions": {
+          "de.sternprodukt": {
+            "on": [
+              "{palette.paper}"
+            ]
+          }
+        }
+      }
+    },
+    "map": {
+      "track": {
+        "$type": "color",
+        "$value": "{palette.violet}"
+      },
+      "meadow": {
+        "$type": "color",
+        "$value": "{palette.meadow}"
+      },
+      "wood": {
+        "$type": "color",
+        "$value": "{palette.wood}"
+      }
+    },
+    "surface": {
+      "ground": {
+        "$type": "color",
+        "$value": "{palette.paper}"
+      }
+    }
+  },
+  "symbol": {
+    "track": {
+      "$description": "Farm track",
+      "$extensions": {
+        "de.sternprodukt": {
+          "symbol": {
+            "form": "line",
+            "group": "Transport",
+            "layers": [
+              {
+                "kind": "casing",
+                "width": "{size.clearance.hairline}",
+                "color": "{role.map.track}"
+              },
+              {
+                "kind": "line",
+                "width": "{size.stroke.regular}",
+                "color": "{role.text.primary}",
+                "dash": [
+                  2,
+                  1
+                ]
+              }
+            ],
+            "order": 1
+          }
+        }
+      }
+    },
+    "scale-bar": {
+      "$description": "Scale bar",
+      "$extensions": {
+        "de.sternprodukt": {
+          "symbol": {
+            "form": "special",
+            "group": "Margin",
+            "layers": [],
+            "order": 2,
+            "svg": "symbols/scale-bar.svg",
+            "size": 10
+          }
+        }
+      }
+    },
+    "meadow": {
+      "$description": "Meadow",
+      "$extensions": {
+        "de.sternprodukt": {
+          "symbol": {
+            "form": "area",
+            "group": "Land use",
+            "layers": [
+              {
+                "kind": "fill",
+                "color": "{role.map.meadow}"
+              }
+            ],
+            "order": 3,
+            "touches": [
+              "wood"
+            ]
+          }
+        }
+      }
+    },
+    "wood": {
+      "$description": "Wood",
+      "$extensions": {
+        "de.sternprodukt": {
+          "symbol": {
+            "form": "area",
+            "group": "Land use",
+            "layers": [
+              {
+                "kind": "fill",
+                "color": "{role.map.wood}"
+              }
+            ],
+            "order": 4
+          }
+        }
+      }
+    },
+    "heath": {
+      "$description": "Heath",
+      "$extensions": {
+        "de.sternprodukt": {
+          "symbol": {
+            "form": "area",
+            "group": "Land use",
+            "layers": [
+              {
+                "kind": "pattern",
+                "tile": "symbols/dot.svg",
+                "color": "{role.map.track}",
+                "ground": "{role.map.meadow}",
+                "size": 1.2,
+                "spacing": 2.5
+              }
+            ],
+            "order": 5
+          }
+        }
+      }
+    },
+    "chapel": {
+      "$description": "Chapel",
+      "$extensions": {
+        "de.sternprodukt": {
+          "symbol": {
+            "form": "special",
+            "group": "Sights",
+            "layers": [],
+            "svg": "symbols/chapel.svg",
+            "size": 4,
+            "color": "{role.map.wood}",
+            "outline": "{role.text.primary}",
+            "order": 6
+          }
+        }
+      }
+    }
+  },
+  "size": {
+    "stroke": {
+      "hairline": {
+        "$type": "number",
+        "$value": 0.15,
+        "$extensions": {
+          "de.sternprodukt": {
+            "unit": "mm",
+            "status": "derived",
+            "evidence": "step from source casings",
+            "widthMeaning": "stroke"
+          }
+        }
+      },
+      "regular": {
+        "$type": "number",
+        "$value": 0.5,
+        "$extensions": {
+          "de.sternprodukt": {
+            "unit": "mm",
+            "status": "derived",
+            "evidence": "step",
+            "widthMeaning": "stroke"
+          }
+        }
+      }
+    },
+    "clearance": {
+      "hairline": {
+        "$type": "number",
+        "$value": 0.15,
+        "$extensions": {
+          "de.sternprodukt": {
+            "unit": "mm",
+            "widthMeaning": "clearance-per-side",
+            "status": "derived",
+            "evidence": "step from source casings"
+          }
+        }
+      }
+    }
+  }
+}

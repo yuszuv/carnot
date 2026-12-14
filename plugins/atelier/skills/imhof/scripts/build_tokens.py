@@ -16,7 +16,8 @@ never writes to it. It writes:
   maplibre-colors.json  flat table "{role.map.water}" → hex for style templates with placeholders
   tokens.typ            Typst dictionaries `palette` and `role`
   report.md             contrast of every text role, unused palette tones, provenance tally,
-                        tailoring decisions (source → design system), assumptions, problems
+                        tailoring decisions (source → design system), the contract (products, content, print),
+                        the greyscale check, assumptions, problems
 
 The group "source" holds what the original map has (measured, never changed by tailoring). It is
 checked and reported, but no output is generated from it: outputs are the design system only.
@@ -31,10 +32,24 @@ generated from it, and it needs no tailoring decision. A design tone may alias i
          source.palette.*) or without evidence.method, or a malformed `map` (geometry surveyed|schematic,
          schematic needs a distortion text). Both `restored` and `map` are optional.
 
+The greyscale check (unless print.greyscale is false) reads every area as its fill mixed with the ground: a tint with
+meaning must have Rec. 709 luma <= 0.88, and two areas named in a symbol's `touches` must differ by 0.05 or have a hatch,
+a pattern or a contrasting outline (a requirement from 1.0, a warning before). Lines alike in tone, dash and width only
+get a hint (references/tokens-format.md, *Greyscale check*).
+
+A `pattern` layer needs its tile (an SVG beside tokens.json) and `spacing` >= `size`; a `special` symbol needs `svg` and
+`size`. Both are drawn by build_specimens.py. qgis-symbols.xml leaves a pattern layer out with a warning (only its `ground`
+is written) and holds no special symbol: kartengestaltung builds them.
+
+The format version is `$extensions["de.sternprodukt"].formatVersion`: "1.0", or missing for a 0.x file. Anything
+else is an error. A requirement new in 1.0 is an error in a 1.0 file and a warning "(required from format 1.0)" in a
+0.x file, so an old file still passes --check (see references/tokens-format.md, *Changes from 0.x*).
+
 For a Ruby reader: a dict is a Hash, a list an Array, `for x in xs:` is `xs.each do |x|`, an
 f-string f"{x}" is "#{x}", and `def f(x: str) -> int:` only annotates types (nothing is enforced).
 """
 import argparse
+import itertools
 import json
 import os
 import re
@@ -42,7 +57,8 @@ import sys
 from xml.sax.saxutils import quoteattr
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from colorspace import normalise_hex, oklch_to_hex, hex_to_oklch, contrast, oklch_to_oklab, delta_e_ok  # noqa: E402
+from colorspace import (normalise_hex, oklch_to_hex, hex_to_oklch, contrast, oklch_to_oklab, delta_e_ok,  # noqa: E402
+                        hex_to_rgb, rgb_to_hex, luma)
 
 EXT = "de.sternprodukt"
 STATUS = ("measured", "derived", "assumed", "adopted")
@@ -52,6 +68,37 @@ ALIAS = re.compile(r"^\{([^{}]+)\}$")
 SOURCE = "source"
 RESTORED = "restored"
 GEOMETRIES = ("surveyed", "schematic")
+FORMAT_VERSIONS = ("1.0",)
+LEGACY = "0.x"     # a file without formatVersion
+FORMS = ("line", "area", "point", "special", "label")
+# Keys of a symbol layer by kind. The "tick" object of `ticks` has its own required keys (TICK_KEYS).
+LAYER_KEYS = {
+    "line": {"required": ("width", "color"), "optional": ("dash", "cap", "join", "offset", "opacity")},
+    "casing": {"required": ("width", "color"), "optional": ()},
+    "fill": {"required": ("color",), "optional": ("outline", "outlineWidth", "opacity")},
+    "hatch": {"required": ("color",), "optional": ("angle", "spacing", "width")},
+    "marker": {"required": ("size", "color"),
+               "optional": ("shape", "outline", "outlineWidth", "label", "labelColor", "labelSize", "labelFont")},
+    "ticks": {"required": ("interval", "tick"), "optional": ()},
+    # a repeated SVG mark: `tile` relative to tokens.json, `size` of one mark and `spacing` centre to centre (mm),
+    # `density` {"1:n": spacing in mm} for other scales. The drawing is the specimens'; QGIS and MapLibre follow in kartengestaltung.
+    "pattern": {"required": ("tile", "color", "size", "spacing"), "optional": ("ground", "angle", "density")},
+}
+TICK_KEYS = ("length", "width", "color")
+# What a width step measures: the stroke itself, or the clearance on each side of a line (a casing).
+WIDTH_MEANINGS = ("stroke", "clearance-per-side")
+WIDTH_SLOTS = {"line": ("width",), "casing": ("width",), "hatch": ("width",), "fill": ("outlineWidth",),
+               "marker": ("outlineWidth",), "ticks": ("tick.width",), "pattern": ()}
+GROUP_STYLES = ("geometric", "pictogram", "code-in-shape", "source-language", "pattern")
+MEDIA = ("print", "screen")
+PAPERS = ("unprinted", "printed")
+ZOOM_MIN_KEYS = ("line", "point", "text")
+RELIEF_KINDS = ("hillshade", "contours", "hachures", "tints", "none")
+DRAWN_FORMS = ("line", "area", "point")   # the forms a QGIS style is generated for
+LUMA_TINT_MAX = 0.88    # a tint that carries meaning must not be lighter (office print drops it)
+LUMA_STEP_MIN = 0.05    # two touching areas must differ by at least this much in luma
+FORM_FEATURES = ("hatch", "pattern")   # layer kinds that tell an area apart by form, not by tone
+EXTENSIONS_PATH = "$extensions."   # a tailoring path that starts here points into the root extension
 
 
 # ---------------------------------------------------------------- reading the token tree
@@ -60,6 +107,31 @@ def ext(node: dict) -> dict:
     """The de.sternprodukt extension of a node, or an empty dict."""
     extensions = node.get("$extensions") or {}
     return extensions.get(EXT, {})
+
+
+def format_version(T: "Tokens") -> str:
+    """The file's format: "1.0", or LEGACY when formatVersion is missing. An unknown value is an error (and LEGACY)."""
+    version = ext(T.data).get("formatVersion")
+    if version is None:
+        return LEGACY
+    if version in FORMAT_VERSIONS:
+        return version
+    if is_number(version) and str(version) in FORMAT_VERSIONS:
+        hint = f'write the string "{version}"'                 # "formatVersion": 1.0, the likeliest slip
+    else:
+        hint = f"this build knows {', '.join(FORMAT_VERSIONS)} (or none for a 0.x file)"
+    T.errors.append(f"formatVersion {version!r} is unknown; {hint}")
+    return LEGACY
+
+
+def require(T: "Tokens", ok: bool, message: str) -> None:
+    """A requirement new in format 1.0: an error in a 1.0 file, a migration warning in a 0.x file."""
+    if ok:
+        return
+    if T.strict:
+        T.errors.append(message)
+    else:
+        T.warnings.append(f"{message} (required from format 1.0)")
 
 
 def walk(node: dict, path: tuple = ()):
@@ -115,6 +187,8 @@ class Tokens:
             self.flat[".".join(path)] = token
         self.errors = []
         self.warnings = []
+        self.strict = False   # True from format 1.0 on: a missing 1.0 requirement is an error, not a warning
+        self.base_dir = ""    # the folder of tokens.json: the tile and svg paths of symbols are relative to it
 
     def of_type(self, prefix: str, token_type: str) -> dict:
         """All tokens under `prefix` (e.g. "palette.") with the given $type."""
@@ -193,9 +267,12 @@ class Tokens:
         return value or ""
 
     def has_path(self, path: str) -> bool:
-        """True if `path` names a token or a group."""
+        """True if `path` names a token, a group, or (`$extensions.relief.thematic`) a rule in the root extension."""
         node = self.data
-        for part in path.split("."):
+        parts = path.split(".")
+        if path.startswith(EXTENSIONS_PATH):
+            node, parts = ext(self.data), parts[1:]
+        for part in parts:
             if not isinstance(node, dict) or part not in node:
                 return False
             node = node[part]
@@ -275,6 +352,509 @@ def check_map(T: Tokens) -> None:
         distortion = map_.get("distortion")
         if not (isinstance(distortion, str) and distortion.strip()):
             T.errors.append("map.distortion: a schematic map needs a distortion text (what is not to scale or not true)")
+
+
+def slot_value(layer: dict, slot: str):
+    """The value of a width slot; "tick.width" reaches into the tick object."""
+    node = layer
+    for part in slot.split("."):
+        node = node.get(part) if isinstance(node, dict) else None
+    return node
+
+
+def missing_keys(layer: dict) -> list:
+    """The required keys a layer lacks, tick keys as "tick.length"; [] for an unknown kind."""
+    spec = LAYER_KEYS.get(layer.get("kind", "line"))
+    if not spec:
+        return []
+    missing = [key for key in spec["required"] if key not in layer]
+    if "tick" in spec["required"] and "tick" in layer:
+        tick = layer["tick"] if isinstance(layer["tick"], dict) else {}
+        missing += [f"tick.{key}" for key in TICK_KEYS if key not in tick]
+    return missing
+
+
+def check_width_meaning(T: Tokens, where: str, kind: str, slot: str, value) -> None:
+    """A width given as an alias must lead to a step that says what it measures, and the layer kind must fit it.
+
+    A casing is drawn per side, so its step must be a clearance; every other width is the stroke itself.
+    A plain number needs no meaning: the layer kind gives it."""
+    match = ALIAS.match(value) if isinstance(value, str) else None
+    if not match or match.group(1) not in T.flat:
+        return
+    expected = "clearance-per-side" if kind == "casing" else "stroke"
+    label = f"{kind} {slot.split('.')[-1]}"
+    meanings = [ext(T.flat[path]).get("widthMeaning") for path in T.chain(value)]
+    meaning = next((m for m in meanings if m is not None), None)
+    if meaning is None:
+        require(T, False, f"{where}: {label} {value} needs a widthMeaning on its step (one of {WIDTH_MEANINGS})")
+    elif meaning not in WIDTH_MEANINGS:
+        T.errors.append(f"{where}: widthMeaning {meaning!r} of {value} is not one of {WIDTH_MEANINGS}")
+    elif meaning != expected:
+        T.errors.append(f"{where}: {label} needs a {expected} step, {value} is {meaning}")
+
+
+def check_symbols(T: Tokens, symbols: list) -> None:
+    """The symbol catalogue: form, group and order, the keys of every layer, the meaning of its widths.
+
+    A wrong form, an unknown layer kind or a missing layer key is an error in every format; group, order and
+    widthMeaning are required from format 1.0 on. `symbols` is the list of (path, group) from groups_with."""
+    orders = {}   # group name → {order: symbol id}
+    for path, group in symbols:
+        where = ".".join(path)
+        symbol = ext(group)["symbol"]
+        if not isinstance(symbol, dict):
+            T.errors.append(f"{where}: symbol must be an object with form and layers")
+            continue
+        if symbol.get("form") not in FORMS:
+            T.errors.append(f"{where}: form {symbol.get('form')!r} is not one of {FORMS}")
+        if symbol.get("form") == "special":
+            check_special(T, where, path[-1], symbol)
+        name, order = symbol.get("group"), symbol.get("order")
+        good_group = isinstance(name, str) and name.strip() != ""
+        good_order = isinstance(order, (int, float)) and not isinstance(order, bool)
+        require(T, good_group and good_order,
+                f"{where}: group and order needed (group: legend group name, order: a number, the position in the catalogue)")
+        if good_group and good_order:
+            first = orders.setdefault(name, {}).setdefault(order, where)
+            if first != where:
+                T.warnings.append(f"{where} and {first} share order {order} in group {name!r}")
+        layers = symbol.get("layers", [])
+        if not isinstance(layers, list):
+            T.errors.append(f"{where}: layers must be a list")
+            continue
+        for layer in layers:
+            kind = layer.get("kind", "line") if isinstance(layer, dict) else None
+            if kind not in LAYER_KEYS:
+                T.errors.append(f"{where}: unknown layer kind {kind}")
+                continue
+            for key in missing_keys(layer):
+                T.errors.append(f"{where}: {kind} layer needs {key}")
+            known = LAYER_KEYS[kind]["required"] + LAYER_KEYS[kind]["optional"] + ("kind",)
+            for key in layer:
+                if key not in known:
+                    T.warnings.append(f"{where}: {kind} layer has unknown key {key}")
+            for slot in WIDTH_SLOTS[kind]:
+                check_width_meaning(T, where, kind, slot, slot_value(layer, slot))
+            if kind == "pattern":
+                check_pattern(T, where, layer)
+
+
+def special_file(symbol: dict, symbol_id: str, base_dir: str):
+    """The SVG a `special` symbol is drawn from, as written in the file, or None.
+
+    Its `svg`; without one (a 0.x file) `symbols/<id>.svg` beside tokens.json, if that exists."""
+    svg = symbol.get("svg")
+    if svg is not None:
+        return svg if isinstance(svg, str) and svg.strip() else None
+    fallback = f"symbols/{symbol_id}.svg"
+    return fallback if os.path.isfile(os.path.join(base_dir, fallback)) else None
+
+
+def check_special(T: Tokens, where: str, symbol_id: str, symbol: dict) -> None:
+    """A `special` symbol (scale bar, north arrow, a mark drawn once): its svg and its size in mm.
+
+    svg and size are required from format 1.0; an svg that is given but not there is an error in every format."""
+    svg = symbol.get("svg")
+    if svg is None:
+        require(T, False, f"{where}: special symbol needs svg (a path relative to tokens.json; symbols/{symbol_id}.svg "
+                          "is used while it exists)")
+    elif not non_empty(svg):
+        T.errors.append(f"{where}: svg must be a path relative to tokens.json")
+    elif not os.path.isfile(os.path.join(T.base_dir, svg)):
+        T.errors.append(f"{where}: svg not found: {svg}")
+    size = symbol.get("size")
+    require(T, is_number(size) or isinstance(size, str) and bool(ALIAS.match(size)),
+            f"{where}: special symbol needs size (mm, a number or a size step)")
+    if size is not None:
+        T.number(size)
+    for key in ("color", "outline"):
+        if isinstance(symbol.get(key), str):
+            T.resolve(symbol[key])
+
+
+def check_pattern(T: Tokens, where: str, layer: dict) -> None:
+    """A `pattern` layer: its tile must exist, its colours resolve, and its marks must not overlap.
+
+    Marks overlap when `spacing` (centre to centre) is smaller than `size`; the same holds for every `density` entry."""
+    tile = layer.get("tile")
+    if "tile" in layer and not non_empty(tile):
+        T.errors.append(f"{where}: pattern tile must be a path relative to tokens.json")
+    elif "tile" in layer and not os.path.isfile(os.path.join(T.base_dir, tile)):
+        T.errors.append(f"{where}: pattern tile not found: {tile}")
+    for key in ("color", "ground"):
+        if isinstance(layer.get(key), str):
+            T.resolve(layer[key])
+    if "size" not in layer:
+        return
+    size = T.number(layer["size"])
+    if "spacing" in layer:
+        spacing = T.number(layer["spacing"])
+        if spacing < size:
+            T.errors.append(f"{where}: pattern marks overlap (spacing {spacing:g} mm < size {size:g} mm)")
+    density = layer.get("density")
+    if density is None:
+        return
+    if not isinstance(density, dict):
+        T.errors.append(f"{where}: pattern density must be an object, \"1:n\" → spacing in mm")
+        return
+    for scale, spacing in density.items():
+        if not (re.fullmatch(r"1:\d+", str(scale)) and is_number(spacing)):
+            T.errors.append(f"{where}: pattern density entry {scale!r}: {spacing!r} must be \"1:n\" → spacing in mm")
+        elif spacing < size:
+            T.errors.append(f"{where}: pattern marks overlap at {scale} (spacing {spacing:g} mm < size {size:g} mm)")
+
+
+def check_extension_rules(T: Tokens, symbols: list) -> None:
+    """The rules under the root extension: a style per legend group and the relief per sheet type.
+
+    Errors in every format: a style or relief kind outside its list. A legend group without a symbol is a warning.
+    `symbols` is the list of (path, group) from groups_with."""
+    meta = ext(T.data)
+    groups = {ext(group)["symbol"]["group"] for _path, group in symbols
+              if isinstance(ext(group)["symbol"], dict) and isinstance(ext(group)["symbol"].get("group"), str)}
+    legend_groups = meta.get("legendGroups", {})
+    for name, rule in legend_groups.items() if isinstance(legend_groups, dict) else []:
+        style = rule.get("style") if isinstance(rule, dict) else None
+        if style is not None and style not in GROUP_STYLES:
+            T.errors.append(f"legendGroups.{name}.style {style!r} is not one of {GROUP_STYLES}")
+        if name not in groups:
+            T.warnings.append(f"legendGroups.{name} has no symbol in that group")
+    relief = meta.get("relief", {})
+    for sheet, rule in relief.items() if isinstance(relief, dict) else []:
+        kind = rule.get("kind") if isinstance(rule, dict) else None
+        if kind not in RELIEF_KINDS:
+            T.errors.append(f"relief.{sheet}.kind {kind!r} is not one of {RELIEF_KINDS}")
+
+
+def is_number(value) -> bool:
+    """True for an int or float; a bool is not a number here (JSON true is not a width)."""
+    return isinstance(value, (int, float)) and not isinstance(value, bool)
+
+
+def non_empty(value) -> bool:
+    return isinstance(value, str) and value.strip() != ""
+
+
+def check_brief(T: Tokens) -> None:
+    """tailoring.brief.products: what the style is for. Required from format 1.0.
+
+    Every product needs name, medium (print or screen) and tool, an error in every format. A product without
+    format, scale or extent is a warning: kartengestaltung asks for them when it builds the map."""
+    tailoring = ext(T.data).get("tailoring")
+    brief = tailoring.get("brief") if isinstance(tailoring, dict) else None
+    products = brief.get("products") if isinstance(brief, dict) else None
+    require(T, isinstance(products, list) and len(products) > 0,
+            "tailoring.brief.products needed (a list: one object per product with name, medium, tool, "
+            "and format, scale, extent)")
+    if not isinstance(products, list):
+        return
+    for index, product in enumerate(products):
+        where = f"tailoring.brief.products[{index}]"
+        if not isinstance(product, dict):
+            T.errors.append(f"{where}: a product must be an object with name, medium and tool")
+            continue
+        if not non_empty(product.get("name")):
+            T.errors.append(f"{where}: name must be a non-empty string")
+        else:
+            where = f"tailoring.brief.products[{product['name']}]"
+        if product.get("medium") not in MEDIA:
+            T.errors.append(f"{where}: medium {product.get('medium')!r} is not one of {MEDIA}")
+        if not non_empty(product.get("tool")):
+            T.errors.append(f"{where}: tool must be a non-empty string (QGIS, MapLibre, Typst …)")
+        missing = [key for key in ("format", "scale", "extent") if not non_empty(product.get(key))]
+        if missing:
+            T.warnings.append(f"{where}: {', '.join(missing)} missing — kartengestaltung asks for it")
+
+
+def symbol_objects(symbols: list, forms: tuple = None) -> list:
+    """(id, symbol object) for every symbol group whose symbol is an object, id like "symbol.track".
+
+    Only those of the given forms, if any. `symbols` is the list of (path, group) from groups_with."""
+    found = []
+    for path, group in symbols:
+        symbol = ext(group)["symbol"]
+        if isinstance(symbol, dict) and (forms is None or symbol.get("form") in forms):
+            found.append((".".join(path), symbol))
+    return found
+
+
+def check_content(T: Tokens, symbols: list) -> None:
+    """The optional content classes: what the map shows, each with its symbol, label and legend text.
+
+    `content` in the root extension maps a class id to {label, symbol: "{symbol.<id>}", legend, data?}.
+    A symbol that points at no symbol group, a missing or empty label or legend, a `data` that is not a string:
+    errors in every format. No `content` at all, with drawn symbols in the catalogue, is a warning."""
+    content = ext(T.data).get("content")
+    if content is None:
+        if symbol_objects(symbols, DRAWN_FORMS):
+            T.warnings.append("content missing — name the content classes the maps show, each with label, symbol and legend "
+                              "(tokens-format.md, Content classes)")
+        return
+    if not isinstance(content, dict):
+        T.errors.append("content: must be an object, class id → {label, symbol, legend}")
+        return
+    known = {".".join(path) for path, _group in symbols}
+    for name, entry in content.items():
+        where = f"content.{name}"
+        if not isinstance(entry, dict):
+            T.errors.append(f"{where}: must be an object with label, symbol and legend")
+            continue
+        for key in ("label", "legend"):
+            if not non_empty(entry.get(key)):
+                T.errors.append(f"{where}: {key} must be a non-empty string")
+        match = ALIAS.match(entry["symbol"]) if isinstance(entry.get("symbol"), str) else None
+        if not (match and match.group(1) in known):
+            T.errors.append(f"{where}: symbol {entry.get('symbol')!r} points at no symbol group (write \"{{symbol.<id>}}\")")
+        if "data" in entry and not non_empty(entry["data"]):
+            T.errors.append(f"{where}: data must be a non-empty string (a hint in words, not a source)")
+
+
+def print_settings(T: Tokens) -> dict:
+    """The optional print object, with its defaults: {"paper", "ground_hex", "greyscale"}.
+
+    paper: unprinted (the paper is the ground) or printed (the ground is an ink tone). ground: a colour alias,
+    default {role.surface.ground} if that role exists, else None. greyscale: whether the style must read in grey
+    (default True). An unknown paper, a ground that does not resolve or a greyscale that is no bool is an error."""
+    given = ext(T.data).get("print")
+    if given is None:
+        given = {}
+    if not isinstance(given, dict):
+        T.errors.append("print: must be an object with paper, ground and greyscale")
+        given = {}
+    paper = given.get("paper", "unprinted")
+    if paper not in PAPERS:
+        T.errors.append(f"print.paper: {paper!r} is not one of {PAPERS}")
+        paper = "unprinted"
+    ground = given.get("ground")
+    if ground is None and "role.surface.ground" in T.flat:
+        ground = "{role.surface.ground}"
+    ground_hex = None
+    if ground is not None:
+        if isinstance(ground, str) and ALIAS.match(ground):
+            path, found = T.resolve(ground)
+            ground_hex = found if path else None
+        else:
+            T.errors.append(f"print.ground: {ground!r} is not a colour alias such as {{role.surface.ground}}")
+    greyscale = given.get("greyscale", True)
+    if not isinstance(greyscale, bool):
+        T.errors.append(f"print.greyscale: {greyscale!r} must be true or false")
+        greyscale = True
+    return {"paper": paper, "ground_hex": ground_hex, "greyscale": greyscale}
+
+
+def check_screen(T: Tokens) -> None:
+    """The optional screen zoom rule, screen.zoom: how sizes grow with the zoom level.
+
+    {reference: zoom 0–24 at which the print sizes hold, pxPerMm: px per mm there, perZoom: factor per zoom step,
+    minPx: {line, point, text: the least size in px}}. A wrong type is an error. MapLibre sizes are built later."""
+    screen = ext(T.data).get("screen")
+    if screen is None:
+        return
+    zoom = screen.get("zoom") if isinstance(screen, dict) else None
+    if not isinstance(screen, dict):
+        T.errors.append("screen: must be an object with zoom")
+        return
+    if zoom is None:
+        return
+    if not isinstance(zoom, dict):
+        T.errors.append("screen.zoom: must be an object with reference, pxPerMm, perZoom and minPx")
+        return
+    reference = zoom.get("reference")
+    if not (is_number(reference) and 0 <= reference <= 24):
+        T.errors.append(f"screen.zoom.reference: {reference!r} must be a zoom level from 0 to 24")
+    for key in ("pxPerMm", "perZoom"):
+        if not (is_number(zoom.get(key)) and zoom[key] > 0):
+            T.errors.append(f"screen.zoom.{key}: {zoom.get(key)!r} must be a number above 0")
+    min_px = zoom.get("minPx")
+    if min_px is None:
+        return
+    if not isinstance(min_px, dict):
+        T.errors.append(f"screen.zoom.minPx: must be an object with {', '.join(ZOOM_MIN_KEYS)}")
+        return
+    for key, value in min_px.items():
+        if key not in ZOOM_MIN_KEYS:
+            T.warnings.append(f"screen.zoom.minPx: unknown key {key} (one of {ZOOM_MIN_KEYS})")
+        if not (is_number(value) and value > 0):
+            T.errors.append(f"screen.zoom.minPx.{key}: {value!r} must be a number above 0")
+
+
+# ---------------------------------------------------------------- greyscale check
+
+def mix_hex(top: str, ground: str, alpha: float) -> str:
+    """`top` laid over `ground` at opacity `alpha`, mixed on the gamma-coded values the way QGIS blends."""
+    return rgb_to_hex(alpha * hex_to_rgb(top) + (1 - alpha) * hex_to_rgb(ground))
+
+
+def colour_of(T: Tokens, value):
+    """The hex of a layer colour given as an alias, or None for anything else (check_symbols reports a missing key)."""
+    return T.resolve(value)[1] if isinstance(value, str) and value else None
+
+
+def usable_layers(symbol: dict) -> list:
+    """The layers of a symbol that are dicts of a known kind with every required key; [] if `layers` is no list."""
+    layers = symbol.get("layers")
+    if not isinstance(layers, list):
+        return []
+    return [layer for layer in layers
+            if isinstance(layer, dict) and layer.get("kind", "line") in LAYER_KEYS and not missing_keys(layer)]
+
+
+def layer_alpha(layer: dict) -> float:
+    """The opacity of a layer, 0…1; 1 when absent or not a number."""
+    opacity = layer.get("opacity", 1.0)
+    return min(max(opacity, 0.0), 1.0) if is_number(opacity) else 1.0
+
+
+def area_facts(T: Tokens, symbol: dict, ground: str) -> dict:
+    """What the greyscale check needs of an area symbol.
+
+    fills: [(fill hex, that fill mixed with the ground by its opacity)] · tone: the mix of the top fill, or None ·
+    outlines: the luma of each outline colour · form: a hatch or pattern layer, also of a kind this build does not
+    know yet (a `pattern` layer counts by its name)."""
+    fills, outlines = [], []
+    for layer in usable_layers(symbol):
+        if layer.get("kind") != "fill":
+            continue
+        colour = colour_of(T, layer.get("color"))
+        if colour is None:
+            continue
+        fills.append((colour, mix_hex(colour, ground, layer_alpha(layer))))
+        outline = colour_of(T, layer.get("outline"))
+        if outline is not None:
+            outlines.append(luma(outline))
+    raw = symbol.get("layers") if isinstance(symbol.get("layers"), list) else []
+    form = any(isinstance(layer, dict) and layer.get("kind") in FORM_FEATURES for layer in raw)
+    return {"fills": fills, "tone": fills[-1][1] if fills else None, "outlines": outlines, "form": form}
+
+
+def line_facts(T: Tokens, symbol: dict, ground: str):
+    """What the greyscale check needs of a line symbol, or None without a drawable line layer.
+
+    colour: the top line mixed with the ground · dash: its dash as numbers · extras: casing, ticks or marker
+    present · width: the widest line after expanding casings (mm)."""
+    layers = usable_layers(symbol)
+    lines = [layer for layer in expand_casing(T, layers) if layer.get("kind", "line") == "line"]
+    colour = colour_of(T, lines[-1].get("color")) if lines else None
+    if colour is None:
+        return None
+    dash = lines[-1].get("dash")
+    return {"colour": mix_hex(colour, ground, layer_alpha(lines[-1])),
+            "dash": tuple(T.number(v) for v in dash) if isinstance(dash, list) else (),
+            "extras": any(layer.get("kind") in ("casing", "ticks", "marker") for layer in layers),
+            "width": max(T.number(layer["width"]) for layer in lines)}
+
+
+def tells_apart(area: dict, tones: tuple) -> bool:
+    """True if the area has a form feature: a hatch or pattern, or an outline that differs from every tone in luma."""
+    return area["form"] or any(all(abs(outline - luma(tone)) >= LUMA_STEP_MIN - 1e-9 for tone in tones)
+                               for outline in area["outlines"])
+
+
+def look_alike_lines(first: dict, second: dict) -> bool:
+    """True if two lines differ neither in tone, nor in dash, nor in build, nor in width by a factor of 1.5."""
+    narrow, wide = sorted((first["width"], second["width"]))
+    return (abs(luma(first["colour"]) - luma(second["colour"])) < LUMA_STEP_MIN - 1e-9
+            and first["dash"] == second["dash"] and first["extras"] == second["extras"]
+            and not (narrow > 0 and wide / narrow >= 1.5))
+
+
+def declared_pairs(T: Tokens, areas: dict, known: set) -> set:
+    """The pairs named in `touches`, as frozensets of two symbol ids. A malformed entry is an error in every format.
+
+    `touches` lists symbol ids written "meadow", "symbol.meadow" or "{symbol.meadow}"; `areas` is {id: symbol
+    object} of the area symbols, `known` every symbol id."""
+    pairs = set()
+    for where, symbol in areas.items():
+        touches = symbol.get("touches")
+        if touches is None:
+            continue
+        if not isinstance(touches, list):
+            T.errors.append(f"{where}: touches must be a list of symbol ids")
+            continue
+        for ref in touches:
+            if not isinstance(ref, str):
+                T.errors.append(f"{where}: touches entries must be symbol ids (strings), not {ref!r}")
+                continue
+            other = ref.strip("{}")
+            other = other if other.startswith("symbol.") else f"symbol.{other}"
+            if other in areas:
+                if other != where:
+                    pairs.add(frozenset((where, other)))
+            elif other in known:
+                T.errors.append(f"{where}: touches {ref!r} is not an area symbol")
+            else:
+                T.errors.append(f"{where}: touches {ref!r} points at no symbol")
+    return pairs
+
+
+def check_greyscale(T: Tokens, symbols: list, settings: dict) -> list:
+    """Does the style still read in greyscale print? Returns rows {symbol, colour, luma, finding}; [] when print.greyscale is off.
+
+    The colour of an area is its fill mixed with the ground by the fill's opacity (no ground: white); luma is
+    Rec. 709 on the gamma-coded values. (a) A fill other than the ground itself must have luma <= LUMA_TINT_MAX.
+    (b) Two areas that `touches` names differ by LUMA_STEP_MIN in luma, or one has a form feature (hatch, pattern,
+    an outline apart from both fills): a finding is a requirement from 1.0. Two areas of one legend group that
+    close and not named get a warning. (c) Two lines of one group alike in tone, dash, build and width get a hint.
+    `symbols` is the list of (path, group) from groups_with; `settings` is print_settings."""
+    if not settings["greyscale"]:
+        return []
+    ground = settings["ground_hex"] or "#ffffff"
+    rows = []
+
+    def found(where: str, colour: str, tone: float, message: str, hard: bool) -> None:
+        rows.append({"symbol": where, "colour": colour, "luma": tone, "finding": message.removeprefix(f"{where}: ")})
+        if hard:
+            require(T, False, message)
+        else:
+            T.warnings.append(message)
+
+    areas = dict(symbol_objects(symbols, ("area",)))
+    facts = {where: area_facts(T, symbol, ground) for where, symbol in areas.items()}
+    for where, area in facts.items():
+        for colour, mixed in area["fills"]:
+            if colour != ground and luma(mixed) > LUMA_TINT_MAX + 1e-9:
+                found(where, mixed, luma(mixed), f"{where}: luma {luma(mixed):.2f} > {LUMA_TINT_MAX} — "
+                      "a tint with meaning vanishes in greyscale print", True)
+    declared = declared_pairs(T, areas, {where for where, _symbol in symbol_objects(symbols)})
+    for first, second in itertools.combinations(facts, 2):
+        a, b = facts[first], facts[second]
+        group = areas[first].get("group")
+        is_declared = frozenset((first, second)) in declared
+        same_group = isinstance(group, str) and group == areas[second].get("group")
+        if a["tone"] is None or b["tone"] is None or not (is_declared or same_group):
+            continue
+        tones = (a["tone"], b["tone"])
+        gap = abs(luma(tones[0]) - luma(tones[1]))
+        if gap >= LUMA_STEP_MIN - 1e-9 or tells_apart(a, tones) or tells_apart(b, tones):
+            continue
+        numbers = f"luma {luma(tones[0]):.2f} and {luma(tones[1]):.2f}, {gap:.2f} apart < {LUMA_STEP_MIN}"
+        if is_declared:
+            found(first, tones[0], luma(tones[0]), f"{first} and {second} touch ({numbers}) and neither has a hatch, "
+                  "a pattern or an outline that differs from both — they merge in greyscale print", True)
+        else:
+            found(first, tones[0], luma(tones[0]), f"{first} and {second} (group {group!r}) are close in grey ({numbers}) "
+                  "with no hatch, pattern or contrasting outline — if they touch, name them in touches and add one", False)
+    line_symbols = dict(symbol_objects(symbols, ("line",)))
+    lines = {where: line_facts(T, symbol, ground) for where, symbol in line_symbols.items()}
+    for first, second in itertools.combinations([where for where, fact in lines.items() if fact], 2):
+        group = line_symbols[first].get("group")
+        if isinstance(group, str) and group == line_symbols[second].get("group") and look_alike_lines(lines[first], lines[second]):
+            found(first, lines[first]["colour"], luma(lines[first]["colour"]), f"{first} and {second} (group {group!r}) "
+                  "look alike in greyscale (same tone, dash, build and width) — distinguish them by dash, casing or width", False)
+    return rows
+
+
+def greyscale_report(rows: list, checked: bool = True) -> list:
+    """The ## Greyscale section: a table of findings, "none" without any, a note when print.greyscale is off."""
+    lines = ["## Greyscale", ""]
+    if not checked:
+        return lines + ["not checked — print.greyscale is false", ""]
+    if not rows:
+        return lines + ["none", ""]
+    lines += ["| symbol | colour | luma | finding |", "|---|---|---|---|"]
+    lines += [f"| {r['symbol']} | {r['colour']} | {r['luma']:.2f} | {r['finding']} |" for r in rows]
+    return lines + [""]
 
 
 def restores(T: Tokens, target: str, source: str) -> bool:
@@ -357,13 +937,17 @@ def expand_casing(T: Tokens, layers: list) -> list:
     per side (usually a hairline step) instead of as a total that has to be kept in sync by hand."""
     concrete = []
     for index, layer in enumerate(layers):
+        if not isinstance(layer, dict):
+            continue   # check_symbols reports it
         if layer.get("kind") != "casing":
             concrete.append(layer)
             continue
         above = layers[index + 1] if index + 1 < len(layers) else None
-        if not above or above.get("kind", "line") != "line":
+        if not isinstance(above, dict) or above.get("kind", "line") != "line":
             T.errors.append("a casing layer must lie directly under a line layer")
             continue
+        if "width" not in above or "width" not in layer:
+            continue   # check_symbols reports the missing width
         line = dict(layer)
         line["kind"] = "line"
         line["width"] = round(T.number(above["width"]) + 2 * T.number(layer["width"]), 3)
@@ -375,16 +959,29 @@ def expand_casing(T: Tokens, layers: list) -> list:
 
 
 def qgis_layer(T: Tokens, layer: dict):
-    """One symbol layer → (QGIS layer class, list of <Option> lines)."""
+    """One symbol layer → (QGIS layer class, list of <Option> lines), or None.
+
+    None for a layer QGIS cannot take: an unknown kind, a colour that is no alias, a ticks layer without a tick colour,
+    a pattern without a ground (check_symbols has reported what is wrong). A pattern comes out as its ground only."""
     kind = layer.get("kind", "line")
-    colour = T.resolve(layer["color"])[1] if layer.get("color") else None
+    colour = colour_of(T, layer.get("color"))
     n = T.number   # widths and sizes may be numbers or aliases to size steps
-    alpha = layer.get("opacity", 1.0)
+    alpha = layer_alpha(layer)
+    if kind == "pattern":
+        ground = colour_of(T, layer.get("ground"))
+        if ground is None:
+            return None
+        return "SimpleFill", [opt("color", rgba(ground)), opt("style", "solid"), opt("outline_style", "no")]
+    if kind == "ticks":
+        if not isinstance(layer.get("tick"), dict) or colour_of(T, layer["tick"].get("color")) is None:
+            return None
+    elif colour is None:
+        return None
     if kind == "line":
         options = [opt("line_color", rgba(colour, alpha)), opt("line_width", n(layer["width"])),
                    opt("line_width_unit", "MM"), opt("capstyle", layer.get("cap", "flat")),
                    opt("joinstyle", layer.get("join", "miter"))]
-        if layer.get("dash"):
+        if isinstance(layer.get("dash"), list) and layer["dash"]:
             dash = ";".join(str(n(v)) for v in layer["dash"])
             options += [opt("use_custom_dash", 1), opt("customdash", dash), opt("customdash_unit", "MM")]
         if layer.get("offset"):
@@ -392,8 +989,8 @@ def qgis_layer(T: Tokens, layer: dict):
         return "SimpleLine", options
     if kind == "fill":
         options = [opt("color", rgba(colour, alpha)), opt("style", "solid")]
-        if layer.get("outline"):
-            outline = T.resolve(layer["outline"])[1]
+        outline = colour_of(T, layer.get("outline"))
+        if outline is not None:
             options += [opt("outline_color", rgba(outline)), opt("outline_width", n(layer.get("outlineWidth", 0.15))),
                         opt("outline_width_unit", "MM"), opt("outline_style", "solid"), opt("joinstyle", "miter")]
         else:
@@ -407,8 +1004,8 @@ def qgis_layer(T: Tokens, layer: dict):
     if kind == "marker":
         options = [opt("name", layer.get("shape", "circle")), opt("color", rgba(colour, alpha)),
                    opt("size", n(layer["size"])), opt("size_unit", "MM")]
-        if layer.get("outline"):
-            outline = T.resolve(layer["outline"])[1]
+        outline = colour_of(T, layer.get("outline"))
+        if outline is not None:
             options += [opt("outline_color", rgba(outline)), opt("outline_width", n(layer.get("outlineWidth", 0.2))),
                         opt("outline_width_unit", "MM"), opt("outline_style", "solid")]
         else:
@@ -418,39 +1015,56 @@ def qgis_layer(T: Tokens, layer: dict):
         options = [opt("interval", n(layer["interval"])), opt("interval_unit", "MM"),
                    opt("placements", "Interval"), opt("rotate", 1)]
         return "MarkerLine", options
-    raise SystemExit(f"unknown layer kind {kind}")
+    return None
 
 
 def font_marker(T: Tokens, layer: dict) -> tuple:
     """The content of a marker (a digit, "i", "P") as a QGIS FontMarker layer on top of it."""
     size = T.number(layer["labelSize"]) if layer.get("labelSize") else round(0.7 * T.number(layer["size"]), 3)
-    colour = T.resolve(layer["labelColor"])[1] if layer.get("labelColor") else "#ffffff"
+    colour = colour_of(T, layer.get("labelColor")) or "#ffffff"
     return "FontMarker", [opt("chr", layer["label"]), opt("font", layer.get("labelFont", "Sans Serif")),
                           opt("font_style", "Bold"), opt("size", size), opt("size_unit", "MM"),
                           opt("color", rgba(colour)), opt("outline_width", 0)]
 
 
 def qgis_layers(T: Tokens, layers: list):
-    """(token layer, QGIS layer) pairs, bottom to top; a marker with a label gets a FontMarker above it."""
+    """(token layer, QGIS layer) pairs, bottom to top; a marker with a label gets a FontMarker above it.
+
+    A layer of an unknown kind or without its required keys is skipped: check_symbols has reported it."""
     for layer in layers:
-        yield layer, qgis_layer(T, layer)
+        if not isinstance(layer, dict) or missing_keys(layer):
+            continue
+        qgis = qgis_layer(T, layer)
+        if qgis is None:
+            continue
+        yield layer, qgis
         if layer.get("kind") == "marker" and layer.get("label"):
             yield layer, font_marker(T, layer)
 
 
 def qgis_xml(T: Tokens, symbols: list, prefix: str) -> str:
-    """QGIS style library XML for all line, area and point symbols."""
+    """QGIS style library XML for all line, area and point symbols.
+
+    A `pattern` layer is left out with a warning (only its `ground` is written, as a plain fill): kartengestaltung builds it."""
     qgis_type = {"line": "line", "area": "fill", "point": "marker"}
     out = ['<!DOCTYPE qgis_style>', '<qgis_style version="2">', ' <symbols>']
     for path, group in symbols:
         symbol = ext(group)["symbol"]
-        if symbol["form"] not in qgis_type:
+        if not isinstance(symbol, dict) or symbol.get("form") not in qgis_type:
             continue
+        layers = symbol.get("layers") if isinstance(symbol.get("layers"), list) else []
+        for layer in layers:
+            if isinstance(layer, dict) and layer.get("kind") == "pattern" and not missing_keys(layer):
+                T.warnings.append(f"{'.'.join(path)}: pattern layer not in qgis-symbols.xml — kartengestaltung builds it (0.10)")
+        drawn = list(qgis_layers(T, expand_casing(T, layers)))
+        if not drawn:
+            continue   # nothing QGIS can take (a pattern without ground, only malformed layers): no empty symbol
         name = group.get("$description") or path[-1]
-        tags = ",".join(x for x in (prefix, symbol.get("group", "")) if x)
+        legend_group = symbol.get("group")   # a malformed group is reported by check_symbols; leave it out of the tags
+        tags = ",".join(x for x in (prefix, legend_group if isinstance(legend_group, str) else "") if x)
         out.append(f'  <symbol name={quoteattr(prefix + " · " + name)} type="{qgis_type[symbol["form"]]}" alpha="1" '
                    f'clip_to_extent="1" force_rhr="0" tags={quoteattr(tags)}>')
-        for index, (layer, (layer_class, options)) in enumerate(qgis_layers(T, expand_casing(T, symbol["layers"]))):
+        for index, (layer, (layer_class, options)) in enumerate(drawn):
             out.append(f'   <layer class="{layer_class}" enabled="1" locked="0" pass="{index}">')
             out.append('    <Option type="Map">')
             out += options
@@ -559,6 +1173,12 @@ def restored_report(T: Tokens, rows: list) -> list:
     evidence = ext(first).get("evidence")
     evidence = evidence if isinstance(evidence, dict) else {}
     residual = evidence.get("residual_dE_ok") if isinstance(evidence.get("residual_dE_ok"), dict) else {}
+    limits = evidence.get("limits") if isinstance(evidence.get("limits"), dict) else {}
+
+    def limit(key: str, old: float):
+        """The limit restore_colors.py recorded in the evidence; a file from 0.8 has none, so the old number."""
+        value = limits.get(key)
+        return value if isinstance(value, (int, float)) and not isinstance(value, bool) else old
     lines.append("")
     if any(ext(t).get("status") == "assumed" for t in tones.values()):
         lines += ["Status: assumed — the white point only, no ink was fitted.", ""]
@@ -570,13 +1190,22 @@ def restored_report(T: Tokens, rows: list) -> list:
         verdict = "yes" if evidence["recommend_restored"] else "no"
         reason = evidence.get("recommend_reason")
         because = f" — {reason}" if verdict == "no" and reason else ""
-        lines.append(f"Recommend restored for the design system: {verdict} (median ≤ 0.03, max ≤ 0.06, every fitted "
-                     f"ink in at least two strong references){because}.")  # limits of restore_colors.py
+        lines.append(f"Recommend restored for the design system: {verdict} (median ≤ {limit('median', 0.03)}, "
+                     f"max ≤ {limit('max', 0.06)}, every fitted ink in at least two strong references){because}.")
     outliers = evidence.get("outliers")
     if isinstance(outliers, list):
         named = ", ".join(f"{o.get('name')} ({o.get('residual_dE_ok')})" for o in outliers if isinstance(o, dict))
-        lines.append(f"Outlier references (ΔE_OK > 0.05, largest first): {named or 'none'}.")
+        lines.append(f"Outlier references (ΔE_OK > {limit('outlier', 0.05)}, largest first): {named or 'none'}.")
     return lines + [""]
+
+
+def product_line(product) -> str:
+    """One product of the brief as a line: `name — medium, tool, format, scale, extent` (what is given)."""
+    if not isinstance(product, dict):
+        return str(product)
+    details = [str(product[key]) for key in ("medium", "tool", "format", "scale", "extent")
+               if non_empty(product.get(key)) or is_number(product.get(key))]
+    return f"{product.get('name', '(no name)')} — {', '.join(details)}" if details else str(product.get("name", "(no name)"))
 
 
 def tailoring_report(meta: dict, rows: list) -> list:
@@ -584,9 +1213,13 @@ def tailoring_report(meta: dict, rows: list) -> list:
     if not tailoring:
         return ["## Tailoring", "", "no source group and no decisions — the style was not tailored from a source", ""]
     lines = ["## Tailoring", ""]
-    brief = tailoring.get("brief", {})
-    for key, value in brief.items():
-        lines.append(f"- **{key}:** {value}")
+    brief = tailoring.get("brief", {}) if isinstance(tailoring, dict) else {}
+    for key, value in (brief.items() if isinstance(brief, dict) else ()):   # a brief that is no object: check_brief says so
+        if key == "products" and isinstance(value, list):
+            lines.append("- **products:**")
+            lines += [f"  - {product_line(product)}" for product in value]
+        else:
+            lines.append(f"- **{key}:** {value}")
     lines += ["", "| from | decision | to | by | reason |", "|---|---|---|---|---|"]
     for d in rows:
         lines.append(f"| {d.get('from', '—')} | {d.get('decision')} | {d.get('to', '—')} | {d.get('by')} | {d.get('reason', '')} |")
@@ -601,6 +1234,26 @@ def tailoring_report(meta: dict, rows: list) -> list:
     return lines
 
 
+def contract_report(meta: dict, print_: dict) -> list:
+    """The ## Contract section: what kartengestaltung reads (products, content classes, print, screen zoom rule)."""
+    tailoring = meta.get("tailoring")
+    brief = tailoring.get("brief") if isinstance(tailoring, dict) else None
+    products = brief.get("products") if isinstance(brief, dict) else None
+    names = [p.get("name") for p in products if isinstance(p, dict) and non_empty(p.get("name"))] if isinstance(products, list) else []
+    content = meta.get("content")
+    screen = meta.get("screen")
+    lines = ["## Contract", "",
+             "Products: " + (", ".join(names) if names else "none"),
+             f"Content classes: {len(content) if isinstance(content, dict) else 0}",
+             f"Print: paper {print_['paper']}, ground {print_['ground_hex'] or 'none'}, "
+             f"greyscale {'on' if print_['greyscale'] else 'off'}"]
+    if isinstance(screen, dict) and screen.get("zoom") is not None:
+        lines.append("Screen zoom rule: present (MapLibre sizes are built by kartengestaltung)")
+    else:
+        lines.append("Screen zoom rule: none")
+    return lines + [""]
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("tokens")
@@ -611,6 +1264,9 @@ def main() -> None:
     with open(args.tokens, encoding="utf-8") as f:
         data = json.load(f)
     T = Tokens(data)
+    T.base_dir = os.path.dirname(os.path.abspath(args.tokens))
+    version = format_version(T)
+    T.strict = version != LEGACY
     meta = ext(data)
     prefix = meta.get("qgisPrefix") or meta.get("prefix", "ds")
     name = meta.get("name", prefix)
@@ -625,6 +1281,13 @@ def main() -> None:
     check_palette(T, T.of_type(SOURCE + ".", "color"), "")
     restored_rows = check_restored(T)
     check_map(T)
+    check_symbols(T, symbols)
+    check_extension_rules(T, symbols)
+    check_brief(T)
+    check_content(T, symbols)
+    print_ = print_settings(T)
+    check_screen(T)
+    grey_rows = check_greyscale(T, symbols, print_)
     role_hex = {}
     for path, token in roles.items():
         role_hex[path] = T.resolve(token["$value"])[1]
@@ -649,6 +1312,8 @@ def main() -> None:
 
     # report.md
     report = [f"# Report — {name}", "", f"_{head}_", ""]
+    report += [f"**Format:** {version}" if T.strict else
+               f"**Format:** {version} — see tokens-format.md, *Changes from 0.x*", ""]
     tally = {}
     for token in palette.values():
         status = ext(token).get("status")
@@ -675,6 +1340,8 @@ def main() -> None:
     report += ["", "## Palette without a role", "", ", ".join(unused) or "none", ""]
     report += restored_report(T, restored_rows)
     report += tailoring_report(meta, tailoring_rows)
+    report += contract_report(meta, print_)
+    report += greyscale_report(grey_rows, print_["greyscale"])
     report += ["## Assumptions", ""]
     report += [f"- {x}" for x in meta.get("assumptions", [])] or ["none recorded"]
     T.errors = list(dict.fromkeys(T.errors))   # drop duplicates, keep order (like Array#uniq)
@@ -682,13 +1349,14 @@ def main() -> None:
     report += ["", "## Problems", ""] + (problems or ["none"])
     write(args.out, "report.md", "\n".join(report) + "\n")
 
-    drawn = [g for _p, g in symbols if ext(g)["symbol"]["form"] in ("line", "area", "point")]
-    print(f"→ {args.out}: tokens.css, palette.gpl, qgis-symbols.xml ({len(drawn)} symbols), maplibre-colors.json, "
+    print(f"→ {args.out}: tokens.css, palette.gpl, qgis-symbols.xml ({len(symbol_objects(symbols, DRAWN_FORMS))} symbols), maplibre-colors.json, "
           f"tokens.typ, report.md — {len(T.errors)} errors, {len(T.warnings)} warnings")
     for e in T.errors:
         print("  ✗", e)
     for w in T.warnings:
         print("  !", w)
+    if version == LEGACY and any(w.endswith("(required from format 1.0)") for w in T.warnings):
+        print("  format 0.x: see tokens-format.md, Changes from 0.x")
     if args.check and T.errors:
         sys.exit(1)
 

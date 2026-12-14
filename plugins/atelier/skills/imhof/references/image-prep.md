@@ -118,6 +118,8 @@ Check, and report:
   Clipped pixels spread over 9 of the 16 cells count as paper and give no `glare_advice`; only a
   compact blown-out region is sheen. On such paper nothing brighter can be seen, so sheen there is
   not detectable either.
+  The same limit holds for a reflection that is itself clipped: from about 35 % of the photo on it is
+  spread enough to count as paper and is not marked. Take the photo again from another angle.
 
 ## 4 · Prepare: `enhance.py`
 

@@ -1,4 +1,4 @@
-"""Colour helpers: sRGB ↔ OKLab ↔ OKLCH, hex, WCAG contrast. numpy only.
+"""Colour helpers: sRGB ↔ OKLab ↔ OKLCH, hex, WCAG contrast, luma. numpy only.
 
 Needs: Python 3, numpy.
 
@@ -97,6 +97,15 @@ def oklch_to_hex(lch) -> str:
 def rel_luminance(rgb) -> np.ndarray:
     l = _lin(rgb)
     return 0.2126 * l[..., 0] + 0.7152 * l[..., 1] + 0.0722 * l[..., 2]
+
+
+def luma(hex_colour: str) -> float:
+    """Grey value of a colour in greyscale print, 0…1: Rec. 709 weights on the gamma-coded sRGB values.
+
+    0.2126 R' + 0.7152 G' + 0.0722 B' — not the relative luminance above (that one is linear light and
+    serves the WCAG contrast)."""
+    red, green, blue = hex_to_rgb(hex_colour)
+    return float(0.2126 * red + 0.7152 * green + 0.0722 * blue)
 
 
 def contrast(hex1: str, hex2: str) -> float:

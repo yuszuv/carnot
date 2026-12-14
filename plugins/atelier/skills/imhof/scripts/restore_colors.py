@@ -48,7 +48,8 @@ has a spare reference: at least two references whose target coverage of that ink
 one reference only is fitted exactly to it, so its residual is 0 by construction and proves nothing (one K100 text
 sample: K fitted, residual 0). A weak coverage (above 0.1, so it enters the fit) barely weighs in the least squares
 (0.15² against 1²) and does not count as a check; this also keeps out the K a hex target picks up in the naive
-conversion. The evidence records "references_per_ink" (per fitted ink, the references with a strong coverage),
+conversion. The evidence records "limits" (the three numbers above, so build_tokens.py prints them from the file
+instead of keeping a copy), "references_per_ink" (per fitted ink, the references with a strong coverage),
 "spare_references" (the smallest count minus one, 0 when nothing was fitted) and "recommend_reason" (why not, or
 null).
 
@@ -77,9 +78,11 @@ CLIP_TOLERANCE = 0.02       # coverage up to this far beyond 1 is rounding noise
 BOUND_TOLERANCE = 0.02      # a factor estimate this far outside 0…1 is noise, not a bound that was hit
 OUTLIER = 0.05              # ΔE_OK above which a reference is named an outlier
 MEDIAN_OK, MAX_OK = 0.03, 0.06
+LIMITS = {"median": MEDIAN_OK, "max": MAX_OK, "outlier": OUTLIER}   # written into every tone's evidence
 METHOD = "ink fade model per process ink (naive CMYK, no ICC profile), least squares from in-image references"
 METHOD_PAPER_ONLY = "white point only (naive CMYK, no ICC profile): no ink references, the paper tone is divided out"
 CAPTION = "restored, not measured"
+CHUNK_PIXELS = 65_536       # restored_view works in strips of this many pixels (whole rows): the model's arrays are float64, 150 bytes a pixel or so
 
 
 # ---------------------------------------------------------------- naive CMYK
@@ -296,6 +299,7 @@ def build_group(tones: dict, model: dict, residuals: list, outliers: list, paper
         "spare_references": spare_references(model["references_per_ink"]),
         "recommend_restored": reason is None,
         "recommend_reason": reason,
+        "limits": dict(LIMITS),
     }
     palette = {}
     for path, (hex_, clipped) in tones.items():
@@ -344,19 +348,25 @@ def report_text(model: dict, rows: list, outliers: list, paper_info: dict, tones
 
 
 def restored_view(img: np.ndarray, model: dict) -> Image.Image:
-    rgb, _clipped = restore_array(img.astype(np.float64) / 255, model)
-    out = Image.fromarray(np.round(np.clip(rgb, 0, 1) * 255).astype(np.uint8))
+    """The image with the model applied per pixel, a caption band below it. Done in strips of CHUNK_PIXELS (the
+    model's arrays are float64 with four inks per pixel, some 150 bytes a pixel: 1.8 GB on a 12 MP photo); each strip
+    comes in as float32, the picture is written straight into the result."""
+    h, w = img.shape[:2]
     # Pillow's default font is tiny: draw the caption small, then scale it to the image width
     text = Image.new("L", (160, 14), 0)
     ImageDraw.Draw(text).text((3, 1), CAPTION, fill=255)
-    scale = max(1, out.width // 640)
+    scale = max(1, w // 640)
     text = text.resize((text.width * scale, text.height * scale), Image.NEAREST)
-    band = Image.new("RGB", (out.width, text.height), (0, 0, 0))
+    band = Image.new("RGB", (w, text.height), (0, 0, 0))
     band.paste((255, 255, 255), (0, 0), text)
-    view = Image.new("RGB", (out.width, out.height + band.height))
-    view.paste(out, (0, 0))
-    view.paste(band, (0, out.height))
-    return view
+    view = np.empty((h + band.height, w, 3), np.uint8)
+    rows = max(1, CHUNK_PIXELS // w)
+    for top in range(0, h, rows):
+        strip = slice(top, min(top + rows, h))
+        rgb, _clipped = restore_array(img[strip].astype(np.float32) / 255, model)
+        view[strip] = np.round(np.clip(rgb, 0, 1) * 255).astype(np.uint8)
+    view[h:] = np.asarray(band)
+    return Image.fromarray(view)
 
 
 def main() -> None:

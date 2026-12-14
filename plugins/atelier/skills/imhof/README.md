@@ -8,6 +8,19 @@ for people.
 The skill is named after Eduard Imhof (1895–1986), the Swiss cartographer whose systematic,
 rule-based approach to map design (colour, relief, lettering) it follows.
 
+## What's new in 0.9
+
+- Format 1.0: `formatVersion`, a `group` and `order` on every symbol, `pattern` layers and `form: special`
+  symbols with their own SVG. A file without `formatVersion` still runs as 0.x: the new requirements are
+  warnings, see `references/tokens-format.md`, *Changes from 0.x*.
+- `build_tokens.py --check` also tests products, content classes, print, the screen zoom rule and the
+  greyscale reading of tints, touching areas and line classes.
+- `build_specimens.py`: one card per legend group with chapter prefixes (`B0_Palette` …), every
+  `preview.html` under 256 KB, README tables from `gen` markers. `--size-family` now defaults to
+  `dimensions`.
+- `frame_fit.py --world` fits world projections; `measure.py` gains `width`, `streets` and `ruler`.
+- New eval `format-migration`.
+
 ## What's new in 0.8
 
 - One workflow per source kind: photo, scan, vector SVG/PDF, catalogue or text brief, data first.
@@ -115,7 +128,9 @@ Raise the plugin version before you benchmark a change worth comparing, so the s
 
 Cheapest first:
 
-1. `make test` after every script change.
+1. `make test` after every script change. It includes the token format: `tests/fixtures/format-1-0.json` must pass
+   `build_tokens.py --check` as a 1.0 file, and `tests/fixtures/tailored.json`, a 0.x file, must still pass,
+   with a warning "(required from format 1.0)" for each 1.0 requirement it lacks (`tests/test_format.py`).
 2. `make synthetic` after changing an image script (about 40 seconds). The synthetic photos (`evals/synthetic-phone-photos/files/`) are rendered from a drawn map fragment: geometry and labels are invented; only the style imitates a town-map leaflet. It runs three passes against the known truth:
    - normal: buildings, courtyards, water and solid within the colour limits;
    - glare: three copies of the overview with a reflection each, fused with `mosaic.py --deglare`; same limits, at most 0.5 % glare left;
@@ -169,12 +184,21 @@ classDiagram
       $extensions.de_sternprodukt
     }
     class Meta {
+      formatVersion = "1.0"
       name, prefix, qgisPrefix
       source: title, rights, capture
+      map: geometry, scale, projection
       assumptions[]
     }
+    class Contract {
+      content: class → label, symbol, legend, data
+      print: paper, ground, greyscale
+      screen.zoom: reference, pxPerMm, perZoom
+      legendGroups · relief · inset
+    }
     class Tailoring {
-      brief: purpose, media, audience, extent, data, handover
+      brief: purpose, audience, data, handover
+      brief.products[]: name, medium, tool, format, scale, extent
       decisions[]
     }
     class Decision {
@@ -192,21 +216,26 @@ classDiagram
       palette · role · size · typography · symbol
     }
     class Step {
-      size.stroke.thin = 0.35 mm
+      size.stroke.thin = 0.35 mm, widthMeaning stroke
+      size.clearance.thin = 0.1 mm, widthMeaning clearance-per-side
       status derived, evidence = members
     }
     class Symbol {
       form: line | area | point | special | label
-      group
+      group, order
+      touches[] (areas)
+      svg, size (special)
       layers[] bottom → top
     }
     class Layer {
-      kind: line | casing | fill | hatch | marker | ticks
-      width = alias to a step
+      kind: line | casing | fill | hatch | marker | ticks | pattern
+      width = alias to a step (casing: clearance)
       color = alias to a role
     }
     TokensJson *-- Meta
+    Meta *-- Contract
     Meta *-- Tailoring
+    Contract ..> Symbol : content.symbol
     Tailoring *-- "many" Decision
     TokensJson *-- Source
     TokensJson *-- DesignSystem

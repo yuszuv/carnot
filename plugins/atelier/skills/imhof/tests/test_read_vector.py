@@ -15,9 +15,12 @@ import subprocess
 import sys
 import tempfile
 import unittest
+import xml.etree.ElementTree as ET
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 SCRIPT = os.path.join(HERE, "..", "scripts", "read_vector.py")
+sys.path.insert(0, os.path.join(HERE, "..", "scripts"))
+import read_vector  # noqa: E402
 HAS_PDFPLUMBER = importlib.util.find_spec("pdfplumber") is not None
 
 
@@ -252,6 +255,38 @@ class SvgUseTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             data = read(write(tmp, "map.svg", svg), tmp)
         self.assertAlmostEqual(data["strokes"][0]["width_mm"], 2.0)
+
+    def test_use_multiplies_symbol_opacity(self):
+        svg = ('<svg xmlns="http://www.w3.org/2000/svg" width="100mm" height="100mm" viewBox="0 0 100 100">'
+               '<symbol id="s" opacity="0.5"><rect id="in-symbol" width="1" height="1" fill="#228b22"/></symbol>'
+               '<use id="u1" href="#s"/>'
+               '<use id="u2" href="#s" opacity="0.5"/>'
+               '<g opacity="0.5"><use id="u3" href="#s" fill-opacity="0.5"/></g></svg>')
+        with tempfile.TemporaryDirectory() as tmp:
+            data = read(write(tmp, "map.svg", svg), tmp)
+        opacities = sorted(f["opacity"] for f in data["fills"])
+        # the symbol's 0.5 alone, times the use's 0.5, times a group's 0.5 and the fill-opacity's 0.5
+        self.assertEqual(opacities, [0.125, 0.25, 0.5])
+        self.assertTrue(any("opacity" in n for n in data["notes"]), data["notes"])
+
+    def test_use_xy_with_units(self):
+        def offset(x, y):
+            return read_vector.use_offset(ET.fromstring(f'<use x="{x}" y="{y}"/>'))
+        self.assertEqual(offset("10", "20"), (10.0, 20.0))
+        self.assertEqual(offset("96px", "0"), (96.0, 0.0))
+        mm = 96 / 25.4                                        # CSS: 1 mm = 96/25.4 user units, as for stroke-width
+        x, y = offset("10mm", "2.54cm")
+        self.assertAlmostEqual(x, 10 * mm)
+        self.assertAlmostEqual(y, 96.0)
+        self.assertEqual(offset("50%", ""), (0.0, 0.0))         # not plain lengths: no offset, as before
+        self.assertEqual(read_vector.use_offset(ET.fromstring("<use/>")), (0.0, 0.0))
+
+    def test_use_with_unit_offsets_is_still_read(self):
+        svg = ('<svg xmlns="http://www.w3.org/2000/svg" width="100mm" height="100mm" viewBox="0 0 100 100">'
+               '<symbol id="s"><circle r="2" fill="#aa0000"/></symbol><use href="#s" x="10mm" y="5mm"/></svg>')
+        with tempfile.TemporaryDirectory() as tmp:
+            data = read(write(tmp, "map.svg", svg), tmp)
+        self.assertEqual(data["fills"][0]["count"], 1)
 
 
 class SvgOpacityTest(unittest.TestCase):

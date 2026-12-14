@@ -14,9 +14,10 @@ runs rectify → mosaic → enhance → colors and compares the clusters with th
   glare   three copies of overall.jpg with a soft reflection (variants.add_glare) at different places, fused
           with mosaic.py --deglare; the same limits, and at most 0.5 % of the mosaic glare-left.
   faded   the bleached photos (evals/faded-photo-restore/files/, from variants.py --write-faded). The
-          references paper, solid and water are the clusters nearest to the faded truth; with them
-          restore_colors.fit/restore must bring buildings and courtyards within ΔE_OK 0.05 of the truth
-          and closer to it than the unrestored cluster.
+          references solid and water are the clusters nearest to the faded truth, the paper the cluster
+          nearest to PAPER_TARGET; with them restore_colors.fit/restore must bring buildings and courtyards
+          within ΔE_OK 0.05 of the truth and closer to it than the unrestored cluster; where the unrestored
+          error is ≥ 0.02, at most half of it is left.
 
 Exit 1 if a line fails.
 
@@ -50,6 +51,7 @@ GLARE_SPOTS = [(0.30, 0.35), (0.70, 0.60), (0.45, 0.80)]   # one reflection per 
 GLARE_RADIUS = 0.10                                          # of the long edge
 GLARE_LEFT_LIMIT = 0.005
 RESTORE_LIMIT = 0.05
+HALF_FROM = 0.02                                             # from this unrestored error on, restoring must at least halve it
 PAPER_TARGET = "#f4f4f4"                                     # what enhance.py makes of the paper (--paper-target neutral)
 REFERENCES = ("solid", "water")                              # plus the paper; buildings and courtyards are checked
 
@@ -160,7 +162,7 @@ def faded_pass(work: str) -> int:
     # What the user would give restore_colors: the paper and two solids as seen in the photo, with their known
     # targets. enhance.py has pulled the paper to #f4f4f4, so "seen" is the faded truth divided by the paper tone
     # PAPER and multiplied by the paper as found; the target frame is the same white (#f4f4f4), not #ffffff.
-    paper_found = nearest_cluster(clusters, hex_to_rgb(PAPER))["hex"]
+    paper_found = nearest_cluster(clusters, hex_to_rgb(PAPER_TARGET))["hex"]
 
     def seen(truth: str) -> str:
         expected = fade(hex_to_rgb(truth), FADE, PAPER) / hex_to_rgb(PAPER) * hex_to_rgb(paper_found)
@@ -174,9 +176,13 @@ def faded_pass(work: str) -> int:
         found = seen(truth)
         restored, _clipped = restore(found, model)
         before, after = distance(truth, found), distance(truth, restored)
-        failures += report(after <= RESTORE_LIMIT and after < before,
+        # a tone that faded visibly (≥ 0.02) must be at least halved: buildings (0.048 → 0.016) pass the plain
+        # limit even unrestored, only the half rule tells a working restore from a lucky one
+        halved = before < HALF_FROM or after <= before / 2
+        failures += report(after <= RESTORE_LIMIT and after < before and halved,
                            f"{name:10s} truth {truth}  faded {found} (ΔE_OK {before:.4f})  "
-                           f"restored {restored} (ΔE_OK {after:.4f}, limit {RESTORE_LIMIT})")
+                           f"restored {restored} (ΔE_OK {after:.4f}, limit {RESTORE_LIMIT}"
+                           + (f", at most half of {before:.4f}" if before >= HALF_FROM else "") + ")")
     return failures
 
 

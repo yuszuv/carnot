@@ -19,6 +19,10 @@ FIXTURE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "fixtures", "
 
 
 class StepsTest(unittest.TestCase):
+    def test_tint_check_uses_the_one_luma(self):
+        import colorspace
+        self.assertIs(steps.luma, colorspace.luma)        # one Rec. 709 formula, not a copy that can drift
+
     def test_groups_close_values(self):
         groups = steps.group_into_steps([("a", 0.35), ("b", 0.38), ("c", 0.6), ("d", 0.55)], 0.2)
         self.assertEqual([[v for _w, v in g] for g in groups], [[0.35, 0.38], [0.55, 0.6]])
@@ -122,6 +126,121 @@ class StepsCommandTest(unittest.TestCase):
             self.assertEqual(result.returncode, 0, result.stderr)
             with open(os.path.join(out, "steps.md"), encoding="utf-8") as f:
                 self.assertIn("hairline (0) — kept as QGIS hairline", f.read())
+
+
+def colour(hex_value):
+    return {"$type": "color", "$value": {"colorSpace": "srgb", "components": [0, 0, 0], "hex": hex_value},
+            "$extensions": {"de.sternprodukt": {"status": "measured"}}}
+
+
+def millimetres(value):
+    return {"$type": "number", "$value": value, "$extensions": {"de.sternprodukt": {"unit": "mm", "status": "measured"}}}
+
+
+class StepsFamiliesTest(unittest.TestCase):
+    """Values near 0, the hairline sentence, casings as their own family, tint series."""
+
+    def steps_for(self, edit):
+        """Run steps.py --source on the fixture after edit(data); return (steps.md text, steps.json)."""
+        with open(FIXTURE, encoding="utf-8") as f:
+            data = json.load(f)
+        data["source"]["palette"]["paper"] = colour("#f4efe3")
+        edit(data)
+        with tempfile.TemporaryDirectory() as out:
+            path = os.path.join(out, "t.json")
+            with open(path, "w", encoding="utf-8") as f:
+                json.dump(data, f)
+            result = subprocess.run([sys.executable, SCRIPT, path, "--out", out, "--source", "--ink", "source.palette.violet",
+                                     "--paper", "source.palette.paper"], capture_output=True, encoding="utf-8")
+            self.assertEqual(result.returncode, 0, result.stderr)
+            with open(os.path.join(out, "steps.md"), encoding="utf-8") as f:
+                text = f.read()
+            with open(os.path.join(out, "steps.json"), encoding="utf-8") as f:
+                return text, json.load(f)
+
+    def test_values_rounding_to_zero_do_not_crash(self):
+        values = [0.004, 0.1, 0.18, 0.35]
+        result = steps.propose("stroke", [(f"v{i}", v) for i, v in enumerate(values)], 0.2, None, "mm", 0.12)
+        self.assertEqual(result["rounds_to_zero"], [("v0", 0.004)])
+        self.assertTrue(all(s["value"] > 0 for s in result["steps"]))
+        self.assertFalse(any("v0" in [w for w, _v in s["members"]] for s in result["steps"]), "kept out of the systems")
+
+        def edit(data):
+            for i, v in enumerate(values):
+                data["source"][f"line-{i}"] = millimetres(v)
+        text, _ = self.steps_for(edit)
+        self.assertIn("rounds to 0: a hairline, or measure again", text)
+        self.assertIn("source.line-0 0.004 mm", text)
+
+    def test_only_values_rounding_to_zero_make_no_steps(self):
+        result = steps.propose("stroke", [("a", 0.004), ("b", 0.01)], 0.2, None, "mm", 0.12)
+        self.assertEqual((result["steps"], len(result["rounds_to_zero"])), ([], 2))
+
+    def test_no_hairline_sentence_for_type(self):
+        lines = steps.listing_lines("type", {"hairlines": ["role.a"], "rounds_to_zero": [("role.b", 0.2)]})
+        self.assertNotIn("hairline", " ".join(lines))
+        self.assertIn("rounds to 0: measure again", " ".join(lines))
+
+        def edit(data):
+            data["source"]["size"] = {"poi": {"diameter": millimetres(0), "edge": millimetres(2.0)}}
+        text, _ = self.steps_for(edit)
+        self.assertIn("zero values, kept out of the steps: source.size.poi.diameter", text)
+        self.assertNotIn("hairline (0)", text, "the hairline sentence belongs to the stroke family")
+
+    def test_hairline_sentence_stays_in_the_stroke_family(self):
+        lines = steps.listing_lines("stroke", {"hairlines": ["a"], "rounds_to_zero": []})
+        self.assertIn("hairline (0)", " ".join(lines))
+
+    @staticmethod
+    def with_casing(data):
+        data["source"]["symbol"]["street"]["$extensions"]["de.sternprodukt"]["symbol"]["layers"] = [
+            {"kind": "line", "width": 1.3, "color": "{source.palette.violet}"},
+            {"kind": "line", "width": 1.0, "color": "{source.palette.red}"}]
+
+    def test_casings_form_the_clearance_family(self):
+        text, out = self.steps_for(self.with_casing)
+        self.assertIn("{size.clearance.<step>}", text)
+        self.assertNotIn("{size.stroke.<step>}", text)
+        clearance = out["tokens"]["size"]["clearance"]
+        self.assertEqual([v["$value"] for v in clearance.values()], [0.15])
+        casing_keys = [k for k in out["replace"] if k.endswith("casing per side")]
+        self.assertEqual(len(casing_keys), 1)
+        self.assertTrue(out["replace"][casing_keys[0]].startswith("{size.clearance."))
+        for step in out["tokens"]["size"]["stroke"].values():
+            self.assertNotEqual(step["$value"], 0.15, "the per-side casing is not a stroke")
+
+    def test_proposed_steps_carry_their_width_meaning(self):
+        _, out = self.steps_for(self.with_casing)
+        meanings = {family: {s["$extensions"]["de.sternprodukt"].get("widthMeaning") for s in group.values()}
+                    for family, group in out["tokens"]["size"].items()}
+        self.assertEqual(meanings["stroke"], {"stroke"})
+        self.assertEqual(meanings["clearance"], {"clearance-per-side"})
+        for family in set(meanings) - {"stroke", "clearance"}:
+            self.assertEqual(meanings[family], {None}, f"{family} steps are no widths")
+
+    def test_clearance_group_is_a_family(self):
+        self.assertEqual(steps.family_of("size.clearance.hairline", "mm"), "clearance")
+        self.assertEqual(steps.family_of("source.size.clearance.thin", "mm"), "clearance")
+
+    def tint_data(self, tones):
+        def edit(data):
+            for name, hex_value in tones:
+                data["source"]["palette"][name] = colour(hex_value)
+        return edit
+
+    def test_tints_are_listed_by_coverage_descending(self):
+        text, out = self.steps_for(self.tint_data([("tone-a", "#b8b4b7"), ("tone-b", "#6e6b7e"), ("tone-c", "#d9d6d2")]))
+        proposals = [row["proposal"].split()[0] for row in out["tints"] if row["proposal"].startswith("violet-")]
+        percents = [int(name.split("-")[1]) for name in proposals]
+        self.assertEqual(percents, sorted(percents, reverse=True))
+        self.assertGreaterEqual(len(percents), 3)
+        self.assertNotIn("warning", text)
+
+    def test_tint_names_against_lightness_warn(self):
+        # violet-40 mixed in OKLab is darker than violet-50 mixed in linear light: the names run against the lightness
+        text, _ = self.steps_for(self.tint_data([("tone-a", "#a5a2a8"), ("tone-b", "#b7b3af")]))
+        self.assertIn("**warning:** violet-40", text)
+        self.assertIn("is darker than violet-50", text)
 
 
 class ColourTest(unittest.TestCase):

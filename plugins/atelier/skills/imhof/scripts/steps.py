@@ -15,7 +15,9 @@ the tailoring round decides, and the design system then refers to the steps by a
 
 Families
   stroke   line widths, outline and tick widths, hatch line widths, mm tokens that are widths
-           → hairline · thin · regular · strong · heavy …
+           → hairline · thin · regular · strong · heavy …   (widthMeaning "stroke")
+  clearance the width per side of casings, a street's edge → hairline · thin · regular …
+           (widthMeaning "clearance-per-side"; kept apart from stroke even where a value is the same)
   symbol   marker sizes and diameter/edge/size tokens (mm) → xs · s · m · l · xl …
   dash     dash and gap lengths (mm) → short · medium · long …
   type     print sizes of the typography roles (pt) → xs · s · m · l · xl …
@@ -23,7 +25,7 @@ Families
            where the tone really is a tint; others stay as they are)
 
 Which family an mm number token joins: its group decides first (size.stroke.*, size.line.* → stroke;
-size.symbol.* → symbol; size.dash.* → dash; the same under source.), then its own name (diameter, edge,
+size.symbol.* → symbol; size.dash.* → dash; size.clearance.* → clearance; the same under source.), then its own name (diameter, edge,
 size → symbol; dash → dash; width, stroke, line, band, casing, outline, tick, hairline → stroke). Lengths,
 distances and formats (sheet, page, format, paper, spacing groups, a scale-bar length) are no widths:
 they join no family and are listed under "not a step family".
@@ -31,13 +33,18 @@ they join no family and are listed under "not a step family".
 Values within --tolerance (relative, default 0.2 for mm and 0.08 for pt) above the median of the
 current step join it; the step value is the members' median. A plain line directly under a narrower
 line of another colour is recognised as a casing (the street's edge): its width per side goes into
-the stroke family, and steps.md suggests the layer kind `casing`. --grid snaps the step values to an
+the clearance family (size.clearance.*, widthMeaning "clearance-per-side"), and steps.md suggests the
+layer kind `casing` with `{size.clearance.<step>}`. Every proposed step in steps.json carries its
+widthMeaning (`stroke` for the stroke family, `clearance-per-side` for clearance). --grid snaps the step values to an
 outside grid as well (iso-pens: ISO 128 pen widths; pt-scale: 5 6 7 8 9 10 11 12 14 16 18 20 24 …),
 only if the user asked for that in the tailoring round.
 
 Output: steps.md (tables per family) and steps.json (the proposed step tokens as a DTCG fragment plus
-which value would become which alias). A width of 0 is a hairline: listed on its own line, kept out of
-every system.
+which value would become which alias). A stroke width of 0 is a hairline: listed on its own line, kept
+out of every system. A value that is not 0 but rounds to 0 at its family's precision (0.004 mm at 0.05)
+is kept out of the systems as well and listed as "rounds to 0: a hairline, or measure again". Tints are
+listed by coverage, strongest first; when the names contradict the measured lightness (violet-30
+darker than violet-50) steps.md says so in a warning line.
 
 --source reads the group "source" (stage 3, before tailoring) instead of the design system. Without it
 (stage 5: raw numbers left in the design system?) the files are steps-design.md and steps-design.json,
@@ -54,7 +61,7 @@ import statistics
 import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from colorspace import hex_to_rgb, rgb_to_hex, srgb_to_oklab, oklab_to_hex, delta_e_ok, _lin, _gamma  # noqa: E402
+from colorspace import hex_to_rgb, rgb_to_hex, srgb_to_oklab, oklab_to_hex, delta_e_ok, luma, _lin, _gamma  # noqa: E402
 from build_tokens import Tokens, ext, groups_with  # noqa: E402
 
 ISO_PENS = [0.1, 0.13, 0.18, 0.25, 0.35, 0.5, 0.7, 1.0, 1.4, 2.0]
@@ -68,9 +75,11 @@ NAMES = {
     "dash": {1: ["regular"], 2: ["short", "long"], 3: ["short", "medium", "long"]},
 }
 NAMES["type"] = NAMES["symbol"]
+NAMES["clearance"] = NAMES["stroke"]
 SIZE_WORDS = ("diameter", "edge", "size")
 WIDTH_WORDS = ("width", "stroke", "line", "band", "casing", "outline", "tick", "hairline")
-FAMILY_GROUPS = {"stroke": "stroke", "line": "stroke", "symbol": "symbol", "dash": "dash"}
+FAMILY_GROUPS = {"stroke": "stroke", "line": "stroke", "clearance": "clearance", "symbol": "symbol", "dash": "dash"}
+WIDTH_MEANING = {"stroke": "stroke", "clearance": "clearance-per-side"}
 FORMAT_GROUPS = ("sheet", "page", "format", "paper", "spacing")
 
 
@@ -104,7 +113,7 @@ def family_of(path: str, unit: str):
 
 def collect(T: Tokens, data: dict, source: bool) -> dict:
     """{family: [(where, value)]} for every raw number (aliases are already steps and are skipped)."""
-    found = {"stroke": [], "symbol": [], "dash": [], "type": [], "casings": [], "other": []}
+    found = {"stroke": [], "clearance": [], "symbol": [], "dash": [], "type": [], "casings": [], "other": []}
     numbers = T.of_type("source.", "number") if source else T.design("number")
     for path, token in numbers.items():
         if not source and path.startswith("size."):
@@ -130,7 +139,7 @@ def collect(T: Tokens, data: dict, source: bool) -> dict:
             casing = looks_like_casing(layers, index)
             if casing is not None:
                 found["casings"].append((where, layer["width"], layers[index + 1]["width"], casing))
-                found["stroke"].append((f"{where} casing per side", casing))
+                found["clearance"].append((f"{where} casing per side", casing))
                 continue
             for key in ("width", "outlineWidth"):
                 if isinstance(layer.get(key), (int, float)):
@@ -212,6 +221,7 @@ RULES = {
     "dash": {"precision": 0.5, "modules": [0.5, 1.0], "ratios": [1.5, 2.0]},
     "type": {"precision": 0.5, "modules": [1.0, 2.0], "ratios": [1.2, 1.25, 4 / 3, 1.5, 1.618]},
 }
+RULES["clearance"] = RULES["stroke"]
 
 
 def score(raw: list, values: list) -> dict:
@@ -269,7 +279,7 @@ def ratio_system(raw: list, rule: dict) -> dict:
             values = []
             for r in raw:
                 k = round(math.log(r / anchor, ratio))
-                values.append(round_to(anchor * ratio ** k, rule["precision"]))
+                values.append(max(round_to(anchor * ratio ** k, rule["precision"]), rule["precision"]))
             result = score(raw, values)
             result["name"] = f"ratio {ratio:.3g} from {anchor}"
             if best is None or (result["merges"], result["max"], result["mean"]) < (best["merges"], best["max"], best["mean"]):
@@ -293,17 +303,19 @@ def propose(family: str, values: list, tolerance: float, grid: list, unit: str, 
     """Steps for one family: measured steps, three candidate systems, the chosen one.
 
     A value of 0 is a hairline (the thinnest line the renderer draws), not a width: it stays out of
-    every system and is only listed under "hairlines"."""
+    every system and is only listed under "hairlines". A value that is not 0 but rounds to 0 at the
+    family's precision is no step either: it is listed under "rounds_to_zero" ((where, value) pairs)."""
+    rule = RULES[family]
     hairlines = [where for where, value in values if value == 0]
-    values = [(where, value) for where, value in values if value != 0]
+    tiny = [(where, value) for where, value in values if value != 0 and round_to(value, rule["precision"]) == 0]
+    values = [(where, value) for where, value in values if value != 0 and round_to(value, rule["precision"]) != 0]
     if not values:
-        return {"steps": [], "systems": [], "chosen": "none", "hairlines": hairlines}
+        return {"steps": [], "systems": [], "chosen": "none", "hairlines": hairlines, "rounds_to_zero": tiny}
     groups = group_into_steps(values, tolerance)
     names = step_names(family, len(groups))
     raw = []
     for members in groups:
         raw.append(round(statistics.median(v for _w, v in members), 3))
-    rule = RULES[family]
     by_kind = {"rounded": rounded_system(raw, rule), "module": module_system(raw, rule, limit), "ratio": ratio_system(raw, rule)}
     systems = [by_kind["rounded"], by_kind["module"], by_kind["ratio"]]
     chosen = choose(family, by_kind, limit)
@@ -317,7 +329,7 @@ def propose(family: str, values: list, tolerance: float, grid: list, unit: str, 
             spread = max(spread, abs(member - value) / value if value else 0.0)
         steps.append({"name": name, "value": value, "measured": measured, "unit": unit, "members": members, "spread": spread})
     return {"steps": steps, "systems": systems, "chosen": chosen["name"] + (" + outside grid" if grid else ""),
-            "hairlines": hairlines}
+            "hairlines": hairlines, "rounds_to_zero": tiny}
 
 
 # ---------------------------------------------------------------- tints
@@ -348,6 +360,7 @@ def tint_fit(paper_hex: str, ink_hex: str, tone_hex: str):
 
 
 def tints(T: Tokens, palette: dict, ink: str, paper: str) -> list:
+    """One row per tone, tints first and by coverage (percent of the ink) from strong to light, then the rest."""
     rows = []
     ink_hex = T.resolve(ink)[1]
     paper_hex = T.resolve(paper)[1]
@@ -363,9 +376,39 @@ def tints(T: Tokens, palette: dict, ink: str, paper: str) -> list:
         percent = int(round(t * 10) * 10)
         stepped = mix(paper_hex, ink_hex, percent / 100, space)
         distance = delta_e_ok(srgb_to_oklab(hex_to_rgb(tone_hex)), srgb_to_oklab(hex_to_rgb(stepped)))
-        rows.append({"token": path, "raw": tone_hex, "proposal": f"{ink_name}-{percent} {stepped}",
+        rows.append({"token": path, "raw": tone_hex, "proposal": f"{ink_name}-{percent} {stepped}", "percent": percent,
                      "note": f"fit t={t:.2f} ({space}), ΔE_OK {distance:.3f} to the 10 % step"})
-    return rows
+    return sorted(rows, key=lambda row: -row.get("percent", -1))
+
+
+def tint_name_warnings(rows: list) -> list:
+    """Warning lines where a tint with less ink is darker than one with more ink (violet-30 darker than violet-50).
+
+    The names come from the fitted coverage, which is mixed in OKLab or in linear light per tone; two tones
+    fitted in different spaces can then be named against their measured lightness."""
+    tones = [(row["percent"], row["proposal"].split()[0], luma(row["raw"])) for row in rows if "percent" in row]
+    lines = []
+    for less, name_less, luma_less in tones:
+        for more, name_more, luma_more in tones:
+            if less < more and luma_less < luma_more:
+                lines.append(f"**warning:** {name_less} (luma {luma_less:.2f}) is darker than {name_more} "
+                             f"(luma {luma_more:.2f}) - the names contradict the measured lightness; check them")
+    return lines
+
+
+def listing_lines(family: str, result: dict) -> list:
+    """The lines about values kept out of a family's steps: zeros, and values that round to 0."""
+    lines = []
+    unit = "pt" if family == "type" else "mm"
+    if result["hairlines"]:
+        if family == "stroke":
+            lines.append("- hairline (0) — kept as QGIS hairline: " + ", ".join(result["hairlines"]))
+        else:
+            lines.append("- zero values, kept out of the steps: " + ", ".join(result["hairlines"]))
+    if result["rounds_to_zero"]:
+        advice = "a hairline, or measure again" if family == "stroke" else "measure again"
+        lines.append(f"- rounds to 0: {advice} - " + ", ".join(f"{where} {value} {unit}" for where, value in result["rounds_to_zero"]))
+    return lines + [""] if lines else lines
 
 
 # ---------------------------------------------------------------- output
@@ -401,6 +444,7 @@ def main() -> None:
 
     families = {}
     for family, unit, default_tolerance, grid in (("stroke", "mm", 0.2, ISO_PENS if "iso-pens" in grids else None),
+                                                   ("clearance", "mm", 0.2, None),
                                                    ("symbol", "mm", 0.2, None),
                                                    ("dash", "mm", 0.2, None),
                                                    ("type", "pt", 0.08, PT_SCALE if "pt-scale" in grids else None)):
@@ -417,8 +461,7 @@ def main() -> None:
         steps = result["steps"]
         unit = "pt" if family == "type" else "mm"
         lines += [f"## {family}", ""]
-        if result["hairlines"]:
-            lines += ["- hairline (0) — kept as QGIS hairline: " + ", ".join(result["hairlines"]), ""]
+        lines += listing_lines(family, result)
         if not steps:
             continue
         lines += [f"**Chosen: {result['chosen']}**", "",
@@ -434,9 +477,10 @@ def main() -> None:
             members = ", ".join(f"{where} {raw}" for where, raw in step["members"])
             lines.append(f"| {step['name']} | {step['value']} {unit} | {step['measured']} | {members} | {step['spread'] * 100:.0f} % |")
             evidence = f"{result['chosen']}; measured median {step['measured']} of " + ", ".join(f"{where} {raw}" for where, raw in step["members"])
+            meaning = {"widthMeaning": WIDTH_MEANING[family]} if family in WIDTH_MEANING else {}
             fragment["size"][token_group][step["name"]] = {
                 "$type": "number", "$value": step["value"],
-                "$extensions": {"de.sternprodukt": {"unit": step["unit"], "status": "derived", "evidence": evidence[:400]}}}
+                "$extensions": {"de.sternprodukt": {"unit": step["unit"], **meaning, "status": "derived", "evidence": evidence[:400]}}}
             for where, _raw in step["members"]:
                 replace[where] = "{size." + token_group + "." + step["name"] + "}"
         lines.append("")
@@ -449,8 +493,8 @@ def main() -> None:
         lines.append("")
     if found["casings"]:
         lines += ["## casings", "", "These bottom layers are the edge of the line above them. Model them as",
-                  '`{"kind": "casing", "width": "{size.stroke.<step>}"}` (width per side) — they then follow the line',
-                  "instead of being a separate total to keep in sync.", "",
+                  '`{"kind": "casing", "width": "{size.clearance.<step>}"}` (width per side; the clearance family, widthMeaning',
+                  '`clearance-per-side`) - they then follow the line instead of being a separate total to keep in sync.', "",
                   "| layer | total | line above | per side |", "|---|---|---|---|"]
         for where, total, top, per_side in found["casings"]:
             lines.append(f"| {where} | {total} mm | {top} mm | {per_side} mm |")
@@ -464,6 +508,9 @@ def main() -> None:
         for row in tint_rows:
             lines.append(f"| {row['token']} | {row['raw']} | {row['proposal']} | {row['note']} |")
         lines.append("")
+        warnings = tint_name_warnings(tint_rows)
+        if warnings:
+            lines += warnings + [""]
 
     # The source run (stage 3) owns steps.md/steps.json; the design-system run (stage 5) must not overwrite them.
     stem = "steps" if args.source else "steps-design"
@@ -475,7 +522,9 @@ def main() -> None:
         for family, result in families.items():
             systems[family] = {"chosen": result["chosen"], "candidates": result["systems"]}
         hairlines = {family: result["hairlines"] for family, result in families.items() if result["hairlines"]}
-        json.dump({"tokens": fragment, "replace": replace, "systems": systems, "hairlines": hairlines, "tints": tint_rows}, f, indent=2, ensure_ascii=False)
+        tiny = {family: [list(pair) for pair in result["rounds_to_zero"]] for family, result in families.items() if result["rounds_to_zero"]}
+        json.dump({"tokens": fragment, "replace": replace, "systems": systems, "hairlines": hairlines, "roundsToZero": tiny,
+                   "tints": tint_rows}, f, indent=2, ensure_ascii=False)
     counts = ", ".join(f"{family} {len(result['steps'])}" for family, result in families.items())
     print(f"→ {args.out}/{stem}.md, {stem}.json — steps: {counts}" + (f", tints {len(tint_rows)}" if tint_rows else ""))
 

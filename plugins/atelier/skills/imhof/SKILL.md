@@ -1,6 +1,6 @@
 ---
 name: imhof
-description: "Distills a documented map style from a source: a DTCG tokens.json with provenance per value, tailored with the user in question rounds, then QGIS, MapLibre and Typst outputs, a Design System artifact and a handover. Sources: photos and scans of maps, vector PDF/SVG exports, drawn or schematic maps, images without a map (comic, poster) for their visual language, QGIS/MapLibre styles, official catalogues, open data (OSM, CLC, DEM), or only a text brief; it can restore faded colours. Use for “mach ein Design System aus dieser Karte”, “extract the colours/symbols”, “hier sind Fotos von einem Stadtplan”, “die Karte ist ausgeblichen”, “bau den Atlas-Look in QGIS nach”, “develop a map style from the data”, whenever photos of a map arrive without further explanation, and for benchmark runs (“benchmark neuruppin”). NOT for: building a map or designing one in an existing style (kartengestaltung), getting geodata (geodaten-quellen), picture choice and image look (bildlook)."
+description: "Distills a documented map style from a source: a DTCG tokens.json with provenance per value, tailored with the user in question rounds, then QGIS, MapLibre and Typst outputs, a Design System artifact and a handover. Sources: photos and scans of maps, vector PDF/SVG exports, drawn or schematic maps, images without a map (comic, poster) for their visual language, QGIS/MapLibre styles, official catalogues, open data (OSM, CLC, DEM), or a text brief; it can restore faded colours. Use for “mach ein Design System aus dieser Karte”, “extract the colours/symbols”, “hier sind Fotos von einem Stadtplan”, “die Karte ist ausgeblichen”, “bau den Atlas-Look in QGIS nach”, “develop a map style from the data”, “bring die tokens.json auf den aktuellen Stand”, whenever map photos arrive without explanation, and for benchmark runs (“benchmark neuruppin”). NOT for: building a map or designing one in an existing style (kartengestaltung), getting geodata (geodaten-quellen), image look (bildlook)."
 ---
 
 # imhof: distil a map style
@@ -31,7 +31,8 @@ Earlier systems and what they teach, with the conclusions drawn from them: `refe
              ├─ official catalogue ───────► read the catalogue, the foreign catalogue wins ─────────────────► 3
              ├─ image without a map ──────► as scan where measured ─────────────────────────────────────────► 2 (visual language)
              ├─ text brief ───────────────► show variants, everything assumed ──────────────────────────────► 3
-             └─ data first ───────────────► class list, merge (derived) ────────────────────────────────────► 4
+             ├─ data first ───────────────► class list, merge (derived) ────────────────────────────────────► 4
+             └─ existing tokens.json ─────► --check; to format 1.0 (tokens-format.md, Changes from 0.x) ───► 5
 3 source into tokens.json ─► 4 tailoring (rounds) ─► 5 build the design system and check
   ─► 6 show (artifact) ─► 7 handover (Claude Code · Claude Design · Figma · existing project)
 ```
@@ -61,7 +62,7 @@ script, so vector and data-first sources need no OpenCV:
 | `inventory.py`, `rectify.py`, `enhance.py`, `measure.py` | numpy, Pillow, OpenCV ≥ 4.4 (no SIFT needed) |
 | `mosaic.py` | numpy, Pillow, OpenCV ≥ 4.4 **with SIFT** (feature matching; in the main package since 4.4) |
 | `colors.py` | numpy, Pillow, OpenCV ≥ 4.4, plus scikit-learn |
-| `measure.py stroke` | numpy, Pillow, OpenCV ≥ 4.4, plus scikit-image |
+| `measure.py stroke`, `streets` | numpy, Pillow, OpenCV ≥ 4.4, plus scikit-image |
 | `frame_fit.py` | numpy, pyproj |
 | `read_vector.py` | numpy; for PDF also pdfplumber (`make deps-vector`) |
 
@@ -78,14 +79,16 @@ record each as an assumption). Settled late, each cost a rebuild; round 1 of the
 1. **Source type → way:** a row of *Ways by source type* below (a mix: one way per source); `references/sources.md`.
 2. **Products, each with medium and tool:** what gets made, per product its medium (print and screen are
    equal defaults) and tool (QGIS, MapLibre, Typst — never QGIS for everything); a project with its own
-   `tokens.json` receives the values there. Record under `tailoring.brief`.
+   `tokens.json` receives the values there. Every deliverable the user names is its own product with its own tool (a palette for GIMP is not part of the QGIS product). Record under `tailoring.brief.products`; `format`, `scale` and `extent` only as
+   the user or the data said them. A working scale the run needs goes under `assumptions` and into the reply, not into the product.
 3. **Scope:** only what the source shows, or a whole catalogue it shapes? Widening later reopens every
    decision. A fragment (a handful of elements) → ask for the full source first.
 4. **Rights**, bound to **every** output (artifact, ZIP, proof sheet, test bench):
    `$extensions["de.sternprodukt"].source.rights` holds the licence **and**, where the source has a credit
    line, that line verbatim (`references/sources.md`, *Rights before technique*); the README, the footer of
    `preview.html`, the kickoff, the Claude Design brief, the Figma notes and `data-sources.yaml` repeat it
-   word for word.
+   word for word. Open data from a known provider: if its page cannot be fetched, write the provider's standard credit
+   line marked unchecked and name the check as an open question; never leave the line out.
 5. **Geometry and size:** `surveyed` (scale and projection from `frame_fit.py`) or `schematic` (no
    `frame_fit.py`; one sentence on what is not true to the ground) → `$extensions["de.sternprodukt"].map`
    (`references/tokens-format.md`). Sheet format or one known length? Without it: ratios, no mm.
@@ -109,6 +112,7 @@ record each as an assumption). Settled late, each cost a rebuild; round 1 of the
 | **Text brief** (“a 1970s school atlas”) | no `source` group; draft variants and show them in a Design artifact; the user chooses | 0 3 4 5 6 7 | `assumed`; after the choice `by: user` |
 | **Data first** (OSM, CLC, DEM) | no `source` group; class list → merge (at most 7 area classes plus one visible catch-all; variants of a class count one each) → one symbol per class | 0 4 5 6 7 | `derived` |
 | **Mix** | each source its own way | per source | per value |
+| **Existing `tokens.json`** (an earlier run, a project's own file) | bring it up to date, then rebuild the design system: stage 5 *An existing file*; rounds only for what it lacks | 0 (4) 5 6 (7) | kept; new values `assumed` until confirmed |
 
 - **Vector PDF / SVG:** `python3 $S/read_vector.py FILE --out 06-measurements [--sheet-mm WxH] [--page N]`
   → `vector.json`, `vector.md`; sizes, paper, type and the reference board: `references/sources.md`.
@@ -173,18 +177,30 @@ Coarse to fine (`references/analysis.md`): sheet layout → plates and colour cl
 line stacks in mm → symbols by form → type roles → generalisation and minimum sizes → what is missing.
 A drawn map or an image without a map adds its visual language (`references/visual-language.md`); a
 vector source skips the measuring and only names its values and groups them into roles.
+Note for stage 5 the source's legend groups and their order, which areas border each other (`touches`) and the
+drawings that are no stack of layers (scale bar, north arrow: `form: special`, one SVG each).
 
 ```bash
 python3 $S/colors.py 04-prepared/measure.png --out 05-colors --k 12 --area x,y,w,h \
         --sample "water=x,y,25" --core "title=x,y,w,h:chroma" --core "type=x,y,w,h:dark"
 python3 $S/measure.py 04-prepared/measure.png stroke --px-per-mm 12 --area … --darker-than 0.5 --ink "#…" --json 06-measurements/measurements.json
 python3 $S/measure.py 04-prepared/measure.png blobs  --px-per-mm 12 --area … --darker-than 0.42 --min-mm 2 --json 06-measurements/measurements.json
+python3 $S/measure.py 04-prepared/measure.png width  --px-per-mm 12 --across x1,y1,x2,y2 --ink "#…" --json 06-measurements/measurements.json
+python3 $S/measure.py 04-prepared/measure.png streets --px-per-mm 12 --area … --color "#…" --json 06-measurements/measurements.json
+python3 $S/measure.py 04-prepared/photo.png ruler --area x,y,w,h --tick-mm 1 --json 06-measurements/measurements.json
 ```
 
 Check samples for plausibility: a “building” sample that returns paper white missed its target.
 For `stroke`, pass the line's colour from `05-colors` as `--ink`; without it, blur makes thin strokes
-read too wide and the log marks them `"width_is_upper_bound": true`. A reference lighter than the
+read too wide, and the log marks them `"width_is_upper_bound": true` when the line's core is weaker than
+90 % of a clearly thicker stroke of the same ink in the area, or, when there is none (and for `width`), when its
+cross-section is rounded instead of flat-topped. A reference lighter than the
 line's core (a centroid that took in edge pixels) reads slightly wide: 20 % towards paper ≈ +0.03 mm.
+`width` is for lines that give no clean mask, for example at an area edge: one profile across one stroke
+(`--across` in px, ending on the background on both sides), each side against its own background.
+`streets` measures streets drawn as an area between casings (mask from the street fill, one entry per street).
+`ruler` takes the scale from a ruler photographed with the sheet (ticks only, no digits in the strip) instead
+of control points on the sheet, and stops with “no clear tick period” rather than guess.
 
 **Scale and projection from control points, not from the scale bar.** A printed bar can be wrong (Landpartie: bar
 1:506 000, content 1:436 000). Measure three or more well-spread points on the rectified sheet whose coordinates you
@@ -193,8 +209,17 @@ the smallest residuals is the map's projection. Record the fit as `map.scale` an
 `tokens-format.md`, *Map geometry*) with the fit as evidence; round only to a value that keeps the layout (check
 that the area still fits the sheet). Only for `surveyed` geometry: a schematic map has no projection to fit.
 
+**World maps:** `--world` scans Robinson, Winkel Tripel, Eckert IV, Mollweide, Miller, Plate Carrée and Natural Earth
+over central meridians (`--world-meridians`, default `-180:180:10`) instead of Transverse Mercator. A map centred on
+the Pacific shows in the winner's `lon_0`. Where the edges have no graticule intersections, take coastal points (capes,
+river mouths, isthmuses): at least six, spread over all four quadrants, collected in one CSV with the header
+`name,u_mm,v_mm,lon,lat` (`--points FILE`, combinable with `--point`). Cylindrical projections cannot tell `lon_0` apart
+(it only shifts the map); of equal fits the script takes the `lon_0` nearest the middle of the points. A projection
+without an inverse (Winkel Tripel in older PROJ) gives `centre_lonlat: null` and the centre in `centre_projected_m`.
+
 ```bash
 python3 $S/frame_fit.py --point "name=u_mm,v_mm,lon,lat" … [--scale <rounded>] --json 06-measurements/frame.json
+python3 $S/frame_fit.py --world --points 06-measurements/points.csv [--scale <rounded>] --json 06-measurements/frame.json
 ```
 
 ### 3 · Write the source into tokens.json and prepare the questions
@@ -202,6 +227,8 @@ python3 $S/frame_fit.py --point "name=u_mm,v_mm,lon,lat" … [--scale <rounded>]
 Write what the source has under the group **`source`** (`references/tokens-format.md`):
 `source.palette` (OKLCH + hex, status, evidence), `source.size`, `source.typography`, `source.symbol`.
 Invent nothing: year, publisher, printing process, scale only from the source or a cited reference.
+A new file starts with `"formatVersion": "1.0"` in `$extensions["de.sternprodukt"]`; tokens-format.md ends with a
+complete 1.0 file to copy the shape from.
 
 ```bash
 python3 $S/build_tokens.py tokens.json --out 07-build          # checks the source, writes report.md
@@ -220,7 +247,8 @@ A match is a hypothesis for the tailoring round, not a replacement of the measur
 a few named steps, shows which value falls where, and offers three systems for them — rounded, whole
 multiples of one module, a modular scale — with how much each changes and merges; it picks the
 coherent one when it stays within ~12 %. It also recognises casings (a street's edge: width per
-side, layer kind `casing`) and tones that are tint steps of one ink. Lengths and formats in mm (sheet size,
+side, layer kind `casing`, its own `clearance` family) and tones that are tint steps of one ink. Values
+too small for the family's precision (0.004 mm) are listed under “rounds to 0”, not turned into steps. Lengths and formats in mm (sheet size,
 scale-bar length, spacings) get no steps; `steps.md` lists them under “not a step family”.
 Outside grids (ISO pens, a pt scale) only with `--grid`, when the user asks for one.
 `reference-board.jpg` shows where each measurement was taken. Without `--check` here: the coverage check would fail until stage 5
@@ -255,8 +283,10 @@ or a Design artifact). After every round write the decisions to `tokens.json` an
 
 From the answers: `palette`, `role`, `size`, `typography`, `symbol` — kept tones may alias
 `{source.palette.x}`, steps are `derived` with their members as evidence, and symbol layers refer to
-steps by alias (`"width": "{size.stroke.thin}"`). Record every decision in
-`$extensions["de.sternprodukt"].tailoring` (brief + decisions).
+steps by alias: a line to `{size.stroke.thin}` (`widthMeaning: stroke`), a casing to `{size.clearance.thin}`
+(`clearance-per-side`). Every symbol gets `group` and `order` (round 3). In the root extension: every decision under
+`tailoring` (brief with `products`, round 1; decisions), one `content` class per drawn symbol (label, symbol, legend
+text), `print` when the paper is printed. Format 1.0, field by field: `references/tokens-format.md`.
 
 ```bash
 python3 $S/build_tokens.py tokens.json --out 07-build --check
@@ -264,8 +294,19 @@ python3 $S/steps.py tokens.json --out 07-build   # → steps-design.md: raw numb
 ```
 
 `--check` fails on a source element without a decision, a decision pointing nowhere, contrast errors,
-missing status, hex/OKLCH drift, unresolved aliases. Fix the cause in `tokens.json`, never in the
-outputs. `report.md` lists the decisions and every assumption still to confirm.
+missing status, hex/OKLCH drift, unresolved aliases, a tint with meaning lighter than luma 0.88, a pair of
+touching areas (`touches`) closer than 0.05 luma without a form feature, an unknown format version and,
+from format 1.0, a missing symbol group or order, width meaning or product list (before 1.0 these are
+warnings "(required from format 1.0)"). Fix the cause in `tokens.json`, never in the
+outputs. `report.md` lists the decisions and every assumption still to confirm. **Greyscale** findings
+(`## Greyscale`): darken the tint, add a hatch or pattern, or name touching areas in `touches`;
+`print.greyscale: false` only when the user says the style need not read in grey.
+
+**An existing file** (no `formatVersion`: format 0.x): run `--check` first; each warning "(required from format 1.0)" is
+one gap. Ask whether to migrate to 1.0 (recommended; stay on 0.x only while the project builds with its own older
+`build_tokens.py`). Then follow `tokens-format.md`, *Migrating a project*: move what the file already decides, ask
+what it lacks (rights, products, groups and order, content texts) as the tailoring rounds would, invent none of it,
+set `formatVersion` last, and rebuild the design system (stage 6).
 
 ### 6 · Design System
 
@@ -275,12 +316,20 @@ skill runs (see *Where this runs*). README order, specimens, rights and QGIS cra
 
 ```bash
 mkdir -p <dir>/project/assets && cp 07-build/reference-board.jpg <dir>/project/assets/   # only if the rights round allowed the board
-python3 $S/build_specimens.py tokens.json --out <dir>/project [--board assets/reference-board.jpg] [--size-family abmessungen]
+python3 $S/build_specimens.py tokens.json --out <dir>/project [--board assets/reference-board.jpg] [--size-family abmessungen] [--readme <dir>/project/README.md]
 # after the hand-written components exist, once more with:  --single-page <dir>/project/preview.html
 ```
 
-The page titles the sizes section from its key: name it in the page's language (`--size-family`, a–z only, no
-umlauts). `build_specimens.py` keeps cards it did not write (`--force` replaces them), so a hand-made card survives a
+`--readme` fills the tables of the README between its `<!-- gen:NAME -->` markers (source, palette, roles, symbols,
+type, assumptions, tailoring) and touches nothing else; with an unclosed marker it writes nothing and exits 1. Start
+the README from the skeleton in `references/outputs.md` (*README skeleton*). `<dir>`: `design-system/` beside `tokens.json`,
+or the existing one (`references/outputs.md`, *Where the folder lives*).
+`--single-page` ends the page with the rights footer from `source.rights`.
+
+The script writes the cards `B0_Palette`, `B1_Roles`, `C0_TypeRoles`, one `D01_<group>` per legend group (symbols in
+`order`, each drawn by form) and `E0_Legend`, plus `F0_SourceReference` with `--board`; the chapter prefixes sort
+them. The page titles the sizes section from its key: name it in the page's language (`--size-family`, default
+`dimensions`, a–z only, no umlauts). `build_specimens.py` keeps cards it did not write (`--force` replaces them), so a hand-made card survives a
 re-run.
 
 - **Showcase first:** a component `A0_Showcase` (the prefix sorts it first) draws the whole sheet from the tokens on
@@ -292,9 +341,12 @@ re-run.
   Tiles of real geometry did not read (Landpartie).
 - **Readable furniture:** at 1:1 on screen a legend or info panel is illegible — show it ×2–2.5 beside the 1:1.
 
-By hand: `README.md` (with the tailoring section), **MapFragment** (every symbol together on invented
-geometry, reading size), **SheetLayout**, **Cover**, `components/bundle.css`, `design-system.json`
-(last). `project/tools/`: the DTCG `tokens.json`, the build outputs, `steps.md`, the handover files.
+By hand: the rest of `README.md` (character, principles, sheet, tools, measurement log; the tables come from `--readme`), **E1_MapFragment** (every symbol together on invented
+geometry, reading size), **E2_SheetLayout**, **Cover**, `components/bundle.css`, `design-system.json`
+(last). Minimum for every system: the README's hand sections and E1_MapFragment; the others when the run has what
+they need (data, a sheet product, the Design System type), else named as open (`references/outputs.md`).
+`project/tools/`: the DTCG `tokens.json`, the build outputs, `steps.md`, the handover files, and a `.txt` twin of every
+`.gpl`, `.typ`, `.yaml` and `.qml` (`palette.gpl.txt`; the viewer refuses the raw formats with 415, `references/outputs.md`).
 `project/assets/`: the reference board if the tailoring allowed it. The run log (measurements, colour
 samples, scripts written for this run) stays in the work folder, never in the artifact; hand it over
 beside it (the folder, or a zip in a sandbox). Then show it:
@@ -311,7 +363,8 @@ Look at the specimens before calling it done.
 The brief names the target(s); `references/handover.md` says what each gets. Usually:
 - **Claude Code** builds the map — `claude-code-kickoff.md` (the prompt for a fresh session), `data-sources.yaml` (every
   layer with source, licence, attribution, CRS, fetch/prepare commands, class → symbol; look sources
-  up with geodaten-quellen), `.claude/rules/map-style.md`.
+  up with geodaten-quellen), `.claude/rules/map-style.md`. The kickoff names the contract: format 1.0, the
+  `content` classes (what the map shows) and `tailoring.brief.products`.
 - **Claude Design** — a brief for `/design` (Claude Code) or a Design artifact (app).
 - **Figma** — `tokens.json` plus the import rules (no `source`, count check, units).
 - **An existing project** — merge into its `tokens.json`.
@@ -361,6 +414,7 @@ which assumed, and what to photograph or measure next to turn assumptions into m
 ## Conventions
 
 - Files, identifiers and prose in English; established German map terms in parentheses where they help. QGIS menu paths in the English UI. Talk to the user in their language.
+- `tokens.json` follows format 1.0 (`formatVersion`); a file without it is 0.x and is migrated, not rewritten.
 - Print in mm and pt, screen in px; both where both are needed.
 - Free fonts (OFL/Apache), one family per role with the needed cuts, woff2; licence noted.
 - Work files and photos stay in the work folder.
@@ -373,8 +427,8 @@ line, run rules, the scripted answer sheet, the report format. The skill's versi
 
 ## Tests
 
-- `make test` — unit tests (token checks, tailoring coverage, steps, colour matching).
-- `make synthetic` — stages 1–2 on the synthetic phone photos against the known truth (buildings #918eaa, courtyards #d0cede, water #aba7af within ΔE_OK 0.03, solid #3c3955 within 0.04), in three passes: normal; glare (three copies of the overview with a reflection each, fused with `mosaic.py --deglare`: the same limits, and at most 0.5 % glare-left); faded (bleached photos in `evals/faded-photo-restore/files/`, paper, solid and water as references: buildings and courtyards after `restore_colors` within ΔE_OK 0.05 of the truth and closer to it than unrestored). Run it after changing an image script.
+- `make test` — unit tests (token checks, format 1.0 and the 0.x migration warnings, tailoring coverage, steps, colour matching).
+- `make synthetic` — stages 1–2 on the synthetic phone photos against the known truth (buildings #918eaa, courtyards #d0cede, water #aba7af within ΔE_OK 0.03, solid #3c3955 within 0.04), in three passes: normal; glare (three copies of the overview with a reflection each, fused with `mosaic.py --deglare`: the same limits, and at most 0.5 % glare-left); faded (bleached photos in `evals/faded-photo-restore/files/`, solid and water as references, the paper cluster nearest the neutral paper target: buildings and courtyards after `restore_colors` within ΔE_OK 0.05 of the truth, and where unrestored they are off by 0.02 or more, at most half of that left). Run it after changing an image script.
 - `evals/`: scenario cases (synthetic photos, a MapLibre style as source, a vector SVG as source, a text brief, faded photos to restore, data first with CLC) and the Neuruppin benchmark (`bench/bench.sh`, log in `runs-<name>.tsv` next to the runs).
 
 ## References
@@ -387,12 +441,12 @@ line, run rules, the scripted answer sheet, the report format. The skill's versi
 | `references/restore.md` | stage 1b: faded colours, `references.csv`, reading `restore-report.md` |
 | `references/analysis.md` | stage 2 |
 | `references/visual-language.md` | stage 2 for an image without a map or a drawn map: line, hatching, type, ornament, narrative devices |
-| `references/tokens-format.md` | stages 3 and 5 |
+| `references/tokens-format.md` | stages 3 and 5; an existing `tokens.json` (*Changes from 0.x*, *Migrating a project*); the example 1.0 file at its end |
 | `references/colour-standards.md` | stage 3: are the colours defined somewhere (CD manual, spot inks, RAL)? |
 | `references/tailoring.md` | stage 4 — always |
 | `references/catalogue.md` | stage 4, round 3: reference catalogue per theme, legend groups, style per group, inset maps |
 | `references/glossary.md` | explaining a technical term to the user (first use in a question) |
-| `references/outputs.md` | stages 5–6, QGIS and MapLibre details |
+| `references/outputs.md` | stages 5–6: cards, README skeleton, the minimum by hand; QGIS and MapLibre details |
 | `references/reading-python.md` | reading or changing a script |
 | `references/handover.md`, `assets/handover/` | stage 7: Claude Code kickoff, Claude Design brief, Figma import |
 | `data/` | bundled RAL Classic approximations (MIT, with attribution) |
