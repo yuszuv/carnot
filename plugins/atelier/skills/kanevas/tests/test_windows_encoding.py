@@ -641,6 +641,32 @@ class BuildAssetsAsciiLocaleTest(unittest.TestCase):
             self.assertIn("error: maplibre-style.json: layers[0]: Größe — falsch".encode("utf-8"), result.stdout.splitlines())
             self.assertFalse(os.path.exists(out))
 
+    @unittest.skipUnless(os.name == "posix", "the fake npx is a shell script")
+    def test_the_line_of_an_npx_that_could_not_run_the_validator(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            bin_dir = os.path.join(tmp, "bin")
+            os.makedirs(bin_dir)
+            fake = os.path.join(bin_dir, "npx")
+            with open(fake, "w", encoding="utf-8") as f:
+                f.write("#!/bin/sh\necho 'npm error network' >&2\nexit 1\n")
+            os.chmod(fake, 0o755)
+            result = run(self.SCRIPT, os.path.join(MINI, "tokens.json"), "--out", os.path.join(tmp, "build"), "--data-sources",
+                         os.path.join(MINI, "data-sources.yaml"), env={"PATH": bin_dir + os.pathsep + os.environ["PATH"]})
+            self.assertEqual(result.returncode, 0, result.stdout.decode("utf-8", "replace") + result.stderr.decode("utf-8", "replace"))
+            self.assertIn(b"\nnot checked: npx could not run the validator\n", result.stdout)
+
+    def test_the_error_of_two_images_with_one_name_keeps_the_umlauts(self):
+        def collide(data):
+            data["symbol"]["Gr\u00f6\u00dfe-x"] = json.loads(json.dumps(data["symbol"]["chapel"]))
+            data["symbol"]["Gr\u00f6\u00dfe"] = {"x": json.loads(json.dumps(data["symbol"]["chapel"]))}
+        with tempfile.TemporaryDirectory() as tmp:
+            out = os.path.join(tmp, "build")
+            result = run(self.SCRIPT, self.mini_with(tmp, collide), "--out", out)
+            self.assertEqual(result.returncode, 1, result.stderr.decode("utf-8", "replace"))
+            self.assertIn("error: sprite name 'Gr\u00f6\u00dfe-x' is made by symbol.Gr\u00f6\u00dfe-x and symbol.Gr\u00f6\u00dfe.x: rename one of them"
+                          .encode("utf-8"), result.stdout.splitlines())
+            self.assertFalse(os.path.exists(out))
+
     @needs_qgis
     def test_an_umlaut_in_a_symbol_name_reaches_sprite_json_and_the_style(self):
         name = "Kapellenhäuschen"

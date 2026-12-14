@@ -26,6 +26,7 @@ import datasources  # noqa: E402
 import make_fixture  # noqa: E402
 import scaffold  # noqa: E402
 import tokens_io  # noqa: E402
+from tokens_io import ext  # noqa: E402
 from qgis_test import needs_qgis, run_qgis  # noqa: E402
 
 MINI = os.path.join(HERE, "fixtures", "mini")
@@ -212,6 +213,29 @@ class ScaffoldTest(unittest.TestCase):
         with self.assertRaises(scaffold.Refused) as raised:
             scaffold_into(self.out, product="Web")
         self.assertIn("print", "\n".join(raised.exception.lines))
+
+    def test_the_medium_of_the_product_is_tied_to_the_template(self):
+        T = tokens_io.load(TOKENS)
+        self.assertEqual(scaffold.MEDIA, {"sheet-inset": "print", "web-map": "screen"})
+        self.assertEqual(scaffold.product_named(T, "Sheet", "sheet-inset")["scale"], "1:25000")
+        self.assertEqual(scaffold.product_named(T, "Web", "web-map")["scale"], "zoom 12 to 16")
+        for name, template, medium in (("Web", "sheet-inset", "print"), ("Sheet", "web-map", "screen")):
+            with self.assertRaises(scaffold.Refused, msg=f"{name} for {template}") as raised:
+                scaffold.product_named(T, name, template)
+            self.assertIn(f"{template} is for a {medium} product", "\n".join(raised.exception.lines))
+
+    def test_a_screen_product_needs_a_format_and_a_zoom_range(self):
+        T = tokens_io.load(TOKENS)
+        web = next(p for p in ext(T.data)["tailoring"]["brief"]["products"] if p["name"] == "Web")
+        for key, value, word in (("format", "", "format"), ("scale", "1:25000", "zoom range"), ("scale", "zoom 16 to 12", "zoom range"),
+                                 ("scale", 'zoom 1 to 2"; rm -rf', "zoom range"), ("scale", "zoom 12 to 40", "zoom range")):
+            with self.subTest(key=key, value=value):
+                changed = dict(web)
+                changed[key] = value
+                T.data["$extensions"]["de.sternprodukt"]["tailoring"]["brief"]["products"] = [changed]
+                with self.assertRaises(scaffold.Refused) as raised:
+                    scaffold.product_named(T, "Web", "web-map")
+                self.assertIn(word, "\n".join(raised.exception.lines))
 
     def test_an_unknown_template_lists_the_templates(self):
         with self.assertRaises(scaffold.Refused) as raised:

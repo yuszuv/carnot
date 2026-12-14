@@ -37,6 +37,7 @@ import sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import build_assets  # noqa: E402  (its refusal text for a 0.x file, so both commands say the same)
 import tokens_io  # noqa: E402
+import web_style  # noqa: E402
 from tokens_io import ext  # noqa: E402
 
 SCRIPTS = os.path.dirname(os.path.abspath(__file__))
@@ -46,6 +47,7 @@ SHARED = os.path.join(SKILL, "assets", "templates")
 SLOTS = ("name", "product", "format", "scale", "crs", "skill_scripts", "tokens")
 SLOT = re.compile(r"\{\{(\w+)\}\}")
 SCALE = re.compile(r"1:[1-9]\d*")                   # as datasources.SCALE, which needs PyYAML to import
+MEDIA = {"sheet-inset": "print", "web-map": "screen"}   # the medium of the product each template is made for
 SLUG = re.compile(r"[A-Za-z0-9][A-Za-z0-9_-]*")
 RESERVED = "meine-"                                  # the hand-made project of the user: no build writes to it
 FORMS = {"area": "polygon", "line": "line", "point": "point", "special": "point", "label": "point"}   # symbol form → data geometry
@@ -90,9 +92,10 @@ def read_text(path: str) -> str:
         return f.read()
 
 
-def product_named(T, name: str) -> dict:
-    """The product `name` of tailoring.brief.products, as a dict with a `format` and a `scale` like 1:25000 of a print
-    product. Refused with the list of products when there is no such one, or it is no sheet."""
+def product_named(T, name: str, template: str) -> dict:
+    """The product `name` of tailoring.brief.products, as a dict with a `format` and a `scale`, for `template`: its medium is the
+    one the template is made for (MEDIA), its scale like 1:25000 for a print sheet and like "zoom 12 to 16" for a screen map.
+    Refused with the list of products when there is no such one, or it does not fit the template."""
     brief = (ext(T.data).get("tailoring") or {}).get("brief")
     products = brief.get("products") if isinstance(brief, dict) else None
     products = [p for p in products if isinstance(p, dict)] if isinstance(products, list) else []
@@ -100,13 +103,16 @@ def product_named(T, name: str) -> dict:
     if found is None:
         names = ", ".join(repr(p.get("name")) for p in products) or "none"
         raise Refused(f"no product {name!r} in tailoring.brief.products of the tokens", f"  the products there: {names}")
-    if found.get("medium") != "print":
-        raise Refused(f"product {name!r} has medium {found.get('medium')!r}: a sheet project is for a print product")
+    medium = MEDIA[template]
+    if found.get("medium") != medium:
+        raise Refused(f"product {name!r} has medium {found.get('medium')!r}: {template} is for a {medium} product")
     for key in ("format", "scale"):
         if not isinstance(found.get(key), str) or not found[key].strip():
-            raise Refused(f"product {name!r} has no {key}: a sheet project needs one (tailoring.brief.products)")
-    if not SCALE.fullmatch(found["scale"].strip()):
+            raise Refused(f"product {name!r} has no {key}: a {template} project needs one (tailoring.brief.products)")
+    if medium == "print" and not SCALE.fullmatch(found["scale"].strip()):
         raise Refused(f"product {name!r}: scale {found['scale']!r} is not a scale like 1:25000")
+    if medium == "screen" and web_style.zoom_range(found["scale"]) is None:
+        raise Refused(f"product {name!r}: scale {found['scale']!r} is not a zoom range like 'zoom 12 to 16' (0 to {web_style.MAX_ZOOM}, low to high)")
     return found
 
 
@@ -245,7 +251,7 @@ def scaffold(template: str, tokens: str, out: str, product: str, name: str, crs:
     T = tokens_io.load(tokens)
     if not T.strict:
         raise LegacyTokens(T)
-    sheet = product_named(T, product)
+    sheet = product_named(T, product, template)
     scale = sheet["scale"].strip()
     values = {"name": name, "product": product, "format": sheet["format"].strip(), "scale": scale, "crs": crs,
               "skill_scripts": SCRIPTS, "tokens": relative_tokens(tokens, out)}

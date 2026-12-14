@@ -9,6 +9,7 @@ validator is `npx`. A test that needs a tool skips itself without it. Everything
 For a Ruby reader: unittest is Minitest; `self.assertEqual(a, b)` is `assert_equal b, a`; `self.assertIn(a, b)` is
 `assert_includes b, a`; `mock.patch.dict(os.environ, …)` sets environment variables for a block; `next(x for x in xs if …)` is `xs.find { … }`.
 """
+import copy
 import json
 import os
 import shutil
@@ -28,7 +29,9 @@ MINI = os.path.join(HERE, "fixtures", "mini")
 SCRIPT = os.path.join(SCRIPTS, "build_assets.py")
 import datasources  # noqa: E402
 import map_assets  # noqa: E402
+import build_assets  # noqa: E402
 import qgis_run  # noqa: E402
+import sprite  # noqa: E402
 import tokens_io  # noqa: E402
 import web_style  # noqa: E402
 
@@ -70,6 +73,12 @@ def png_size(path: str) -> tuple:
 def run_build(tokens: str, out: str, *more: str, env: dict = None):
     result = subprocess.run([sys.executable, SCRIPT, tokens, "--out", out, *more], capture_output=True, env=env or os.environ)
     return result.returncode, result.stdout.decode("utf-8"), result.stderr.decode("utf-8")
+
+
+def build_sprite(T, out: str):
+    """The sprite written the way build_assets writes it: the paths, [] when nothing is drawn, None without a rasteriser."""
+    files = sprite.sprite_files(T)
+    return None if files is None else build_assets.write_files(out, files)
 
 
 def fake_tool(folder: str, name: str, script: str) -> None:
@@ -206,14 +215,18 @@ class StyleTest(unittest.TestCase):
 
     def test_pattern_without_sprite_falls_back_to_ground(self):                # no QGIS needed
         T, ds = mini()
+        colors, _ = web_inputs(T)
         style = style_of(T, ds)
         heath = [layer for layer in of_layer(style, "landcover") if layer["metadata"]["kanevas:class"] == "heath"]
         self.assertTrue(heath)
         self.assertTrue(all("fill-pattern" not in layer["paint"] for layer in heath))
         self.assertIn("#e3d79a", [layer["paint"].get("fill-color") for layer in heath], "the ground colour is drawn")
         self.assertIn("pattern heath: no sprite, ground colour only", T.warnings)
-        self.assertIn("special chapel: no sprite, not drawn", T.warnings)
-        self.assertEqual(of_layer(style, "sights"), [])
+        self.assertIn("special chapel: no sprite, drawn as a circle", T.warnings)
+        sights = of_layer(style, "sights")                       # a point without its image stays visible (Review Focus 3)
+        self.assertEqual([layer["type"] for layer in sights], ["circle"])
+        self.assertEqual(sights[0]["paint"]["circle-color"], colors["{role.map.chapel}"])
+        self.assertIsInstance(sights[0]["paint"]["circle-radius"], list, "its size goes through the zoom rule")
 
     def test_with_a_sprite_the_pattern_is_a_fill_pattern_and_the_special_an_icon(self):
         T, ds = mini()
@@ -331,12 +344,26 @@ class ValidatorTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             empty = os.path.join(tmp, "bin")
             os.makedirs(empty)
-            out, code, stdout, stderr = self.build(tmp, env={**os.environ, "PATH": empty})
+            out, code, stdout, stderr = self.build(tmp, env={**os.environ, "PATH": empty, "HOME": tmp})
             self.assertEqual(code, 0, stdout + stderr)
             self.assertIn("not checked: npx missing", stdout.splitlines())
             self.assertTrue(os.path.isfile(os.path.join(out, "maplibre-style.json")), "the style is written, unchecked")
         with mock.patch.object(qgis_run, "tool", return_value=None):
-            self.assertIsNone(web_style.validate_style("whatever.json"))
+            self.assertEqual(web_style.validate_style("whatever.json"), web_style.NPX_MISSING)
+
+    def test_the_validator_package_is_pinned_to_a_major_version(self):
+        self.assertRegex(" ".join(web_style.VALIDATOR), r"@maplibre/maplibre-gl-style-spec@\d+ ")
+
+    @unittest.skipUnless(os.name == "posix", "the fake npx is a shell script")
+    def test_the_fake_npx_is_asked_for_the_pinned_package(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            bin_dir = os.path.join(tmp, "bin")
+            os.makedirs(bin_dir)
+            fake_tool(bin_dir, "npx", f'echo "$@" > "{tmp}/args"\nexit 0\n')
+            with mock.patch.dict(os.environ, {"PATH": bin_dir + os.pathsep + os.environ["PATH"]}):
+                self.assertEqual(web_style.validate_style("style.json"), [])
+            with open(os.path.join(tmp, "args"), encoding="utf-8") as f:
+                self.assertRegex(f.read(), r"-p @maplibre/maplibre-gl-style-spec@\d+ gl-style-validate style\.json")
 
     @unittest.skipUnless(os.name == "posix", "the fake npx is a shell script")
     def test_validator_errors_stop_the_build_and_write_nothing(self):
@@ -351,7 +378,7 @@ class ValidatorTest(unittest.TestCase):
             self.assertFalse(os.path.exists(out))
 
     @unittest.skipUnless(os.name == "posix", "the fake npx is a shell script")
-    def test_an_npx_that_cannot_run_the_validator_is_a_skipped_check(self):      # offline without the package
+    def test_an_npx_that_cannot_run_the_validator_has_its_own_line(self):      # offline without the package
         with tempfile.TemporaryDirectory() as tmp:
             bin_dir = os.path.join(tmp, "bin")
             os.makedirs(bin_dir)
@@ -359,8 +386,15 @@ class ValidatorTest(unittest.TestCase):
             style = os.path.join(tmp, "style.json")
             with open(style, "w", encoding="utf-8") as f:
                 f.write("{}")
-            with mock.patch.dict(os.environ, {"PATH": bin_dir + os.pathsep + os.environ["PATH"]}):
-                self.assertIsNone(web_style.validate_style(style))
+            env = {**os.environ, "PATH": bin_dir + os.pathsep + os.environ["PATH"]}
+            with mock.patch.dict(os.environ, env):
+                self.assertEqual(web_style.validate_style(style), web_style.NPX_FAILED)
+            out, code, stdout, stderr = self.build(tmp, env=env)
+            self.assertEqual(code, 0, stdout + stderr)
+            lines = stdout.splitlines()
+            self.assertIn("not checked: npx could not run the validator", lines)
+            self.assertNotIn("not checked: npx missing", lines, "npx is there: it only could not run")
+            self.assertTrue(os.path.isfile(os.path.join(out, "maplibre-style.json")), "the style is written, unchecked")
 
 
 class SpriteTest(unittest.TestCase):
@@ -385,9 +419,9 @@ class SpriteTest(unittest.TestCase):
     @needs_qgis
     def test_sprite_has_pattern_and_special_at_two_ratios(self):
         with tempfile.TemporaryDirectory() as tmp:
-            code, out, err = run_qgis("import json, sys\nimport tokens_io, web_style\n"
-                                      "print(json.dumps(web_style.build_sprite(tokens_io.load(sys.argv[1]), sys.argv[2])))\n"
-                                      "print(web_style.rasteriser())\n", os.path.join(MINI, "tokens.json"), tmp)
+            code, out, err = run_qgis("import json, sys\nimport build_assets, sprite, tokens_io\n"
+                                      "print(json.dumps(build_assets.write_files(sys.argv[2], sprite.sprite_files(tokens_io.load(sys.argv[1])))))\n"
+                                      "print(sprite.rasteriser())\n", os.path.join(MINI, "tokens.json"), tmp)
             self.assertEqual(code, 0, out + err)
             lines = out.strip().splitlines()
             self.assertEqual(lines[-1], "qtsvg")
@@ -410,16 +444,16 @@ class SpriteTest(unittest.TestCase):
     @needs_rsvg
     def test_sprite_with_rsvg_without_qgis(self):
         with tempfile.TemporaryDirectory() as tmp, mock.patch.dict(os.environ, {"KANEVAS_NO_QGIS": "1"}):
-            self.assertEqual(web_style.rasteriser(), "rsvg")
+            self.assertEqual(sprite.rasteriser(), "rsvg")
             T, _ = mini()
-            self.check_sprite(tmp, web_style.build_sprite(T, tmp))
+            self.check_sprite(tmp, build_sprite(T, tmp))
 
     def test_without_both_there_is_no_sprite(self):
         with tempfile.TemporaryDirectory() as tmp, mock.patch.dict(os.environ, {"KANEVAS_NO_QGIS": "1"}), \
                 mock.patch.object(qgis_run, "tool", return_value=None):
-            self.assertIsNone(web_style.rasteriser())
+            self.assertIsNone(sprite.rasteriser())
             T, _ = mini()
-            self.assertIsNone(web_style.build_sprite(T, tmp))
+            self.assertIsNone(build_sprite(T, tmp))
             self.assertEqual(os.listdir(tmp), [])
 
     @needs_rsvg
@@ -427,7 +461,7 @@ class SpriteTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp, mock.patch.dict(os.environ, {"KANEVAS_NO_QGIS": "1"}):
             T, _ = mini()
             del T.data["symbol"]["heath"], T.data["symbol"]["chapel"]
-            self.assertEqual(web_style.build_sprite(T, tmp), [])
+            self.assertEqual(build_sprite(T, tmp), [])
             self.assertEqual(os.listdir(tmp), [])
 
     @needs_rsvg
@@ -435,7 +469,7 @@ class SpriteTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp, mock.patch.dict(os.environ, {"KANEVAS_NO_QGIS": "1"}):
             T, _ = mini()
             T.data["symbol"]["chapel"]["$extensions"]["de.sternprodukt"]["symbol"]["svg"] = "symbols/missing.svg"
-            web_style.build_sprite(T, tmp)
+            build_sprite(T, tmp)
             with open(os.path.join(tmp, "sprite.json"), encoding="utf-8") as f:
                 self.assertEqual(list(json.load(f)), ["heath"])
             self.assertIn("symbol.chapel: drawing symbols/missing.svg not readable — not in the sprite", T.warnings)
@@ -444,8 +478,77 @@ class SpriteTest(unittest.TestCase):
     def test_the_sprite_is_the_same_bytes_every_run(self):
         T, _ = mini()
         with mock.patch.dict(os.environ, {"KANEVAS_NO_QGIS": "1"}):
-            first, second = web_style.sprite_files(T), web_style.sprite_files(T)
+            first, second = sprite.sprite_files(T), sprite.sprite_files(T)
         self.assertEqual(first, second)
+
+
+class SpriteNamesTest(unittest.TestCase):
+    """Two symbols must not make one image name: the later would be drawn with the image of the first, silently."""
+
+    @staticmethod
+    def collide_nested(T):                                      # ("symbol", "a-b") and ("symbol", "a", "b") are both `a-b`
+        T.data["symbol"]["a-b"] = copy.deepcopy(T.data["symbol"]["chapel"])
+        T.data["symbol"]["a"] = {"b": copy.deepcopy(T.data["symbol"]["chapel"])}
+
+    @staticmethod
+    def collide_second_pattern(T):                              # heath's second pattern is `heath-2`, so is a symbol of that name
+        layers = T.data["symbol"]["heath"]["$extensions"]["de.sternprodukt"]["symbol"]["layers"]
+        layers.append(copy.deepcopy(next(layer for layer in layers if layer["kind"] == "pattern")))
+        T.data["symbol"]["heath-2"] = copy.deepcopy(T.data["symbol"]["chapel"])
+
+    def test_two_symbols_that_make_one_name_are_refused_with_both_named(self):
+        T, _ = mini()
+        self.collide_nested(T)
+        with self.assertRaises(ValueError) as raised:
+            sprite.check_names(T)
+        self.assertEqual(str(raised.exception), "sprite name 'a-b' is made by symbol.a-b and symbol.a.b: rename one of them")
+
+    def test_a_second_pattern_layer_named_like_a_symbol_is_refused(self):
+        T, _ = mini()
+        self.collide_second_pattern(T)
+        with self.assertRaises(ValueError) as raised:
+            sprite.check_names(T)
+        self.assertEqual(str(raised.exception),
+                         "sprite name 'heath-2' is made by symbol.heath (its pattern 2) and symbol.heath-2: rename one of them")
+
+    def test_the_mini_project_has_no_collision(self):
+        T, _ = mini()
+        self.assertEqual(sprite.names(T), [("heath", "symbol.heath"), ("chapel", "symbol.chapel")])
+        sprite.check_names(T)
+
+    def test_the_build_stops_on_a_collision_with_or_without_a_rasteriser(self):       # one verdict on every machine
+        for env in ({}, {"KANEVAS_NO_QGIS": "1", "PATH": "/nonexistent"}):
+            with self.subTest(env=env), tempfile.TemporaryDirectory() as tmp:
+                folder = os.path.join(tmp, "project")
+                shutil.copytree(MINI, folder)
+                path = os.path.join(folder, "tokens.json")
+                T = tokens_io.load(path)
+                self.collide_nested(T)
+                with open(path, "w", encoding="utf-8") as f:
+                    json.dump(T.data, f)
+                out = os.path.join(tmp, "build")
+                code, stdout, stderr = run_build(path, out, env={**os.environ, **env})
+                self.assertEqual(code, 1, stdout + stderr)
+                self.assertIn("error: sprite name 'a-b' is made by symbol.a-b and symbol.a.b: rename one of them", stdout.splitlines())
+                self.assertFalse(os.path.exists(out), "nothing is written")
+
+
+class WriteFilesTest(unittest.TestCase):
+    def test_text_and_bytes_are_written_as_they_are_with_their_folders(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            out = os.path.join(tmp, "build")
+            written = build_assets.write_files(out, {"a.json": "{}\n", "styles/b.qml": "ü\n", "sprite.png": b"\x89PNG\r\n"})
+            self.assertEqual([os.path.relpath(path, out) for path in written], ["a.json", os.path.join("styles", "b.qml"), "sprite.png"])
+            with open(written[0], "rb") as f:
+                self.assertEqual(f.read(), b"{}\n", "text has \\n line ends on every system")
+            with open(written[1], "rb") as f:
+                self.assertEqual(f.read(), "ü\n".encode("utf-8"))
+            with open(written[2], "rb") as f:
+                self.assertEqual(f.read(), b"\x89PNG\r\n")
+
+    def test_the_sprite_has_no_writer_of_its_own(self):
+        self.assertFalse(hasattr(sprite, "build_sprite"))
+        self.assertFalse(hasattr(web_style, "build_sprite"))
 
 
 if __name__ == "__main__":

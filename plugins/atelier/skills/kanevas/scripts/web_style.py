@@ -1,16 +1,17 @@
-"""The web side of a map: a MapLibre base style (style spec 8) and a sprite, both made from tokens.json and data-sources.yaml.
+"""The web side of a map: a MapLibre base style (style spec 8), made from tokens.json and data-sources.yaml. Its sprite is sprite.py's.
 
-Needs: Python 3, numpy, PyYAML. The style needs no QGIS. The sprite is rastered by QGIS's QtSvg when this Python has PyQGIS,
-else by the optional command `rsvg-convert` (qgis_run.tool); with neither there is no sprite (build_sprite returns None).
-`validate_style` runs the optional `npx` (the MapLibre style spec's own validator).
+Needs: Python 3, numpy, PyYAML. The style needs no QGIS. `validate_style` runs the optional `npx` (the MapLibre style spec's own
+validator).
 
     import web_style
     style = web_style.maplibre_style(T, ds, colors, sizes)       # a dict, ready for json.dumps; warnings go to T.warnings
-    web_style.build_sprite(T, "design/build")                    # → ["…/sprite.png", "…/sprite.json", "…/sprite@2x.png", "…/sprite@2x.json"]
-    web_style.validate_style("design/build/maplibre-style.json") # → [] (valid), error lines, or None when npx is missing
+    web_style.validate_style("design/build/maplibre-style.json") # → [] (valid), error lines, or NPX_MISSING / NPX_FAILED (not checked)
+    web_style.zoom_range("zoom 12 to 16")                        # → (12, 16); None for anything else
 
 `colors` and `sizes` are maplibre-colors.json and maplibre-sizes.json (map_assets.maplibre_colors, maplibre_sizes; `sizes` is
-None without a screen zoom rule). The style has one source, `kanevas`, a PMTiles archive tiles/<project.name>.pmtiles whose
+None without a screen zoom rule).
+
+The style has one source, `kanevas`, a PMTiles archive tiles/<project.name>.pmtiles whose
 source layers are named like the data layers (their `id`), one MapLibre layer for each symbol layer of each class of each
 data layer, in the order of data-sources.yaml (one source of the order for QGIS and the web); labels come last, on top.
 The filters come from datasources.class_conditions, the same rules the QML styles are made from, the ELSE class last
@@ -26,9 +27,8 @@ For a Ruby reader: a dict is a Hash, a list an Array, `for x in xs:` is `xs.each
 `x or y` is `x || y`, `def f(x: str) -> int:` only annotates types (nothing is enforced), `yield` makes a lazy Enumerator,
 `{**a, "k": v}` is `a.merge("k" => v)`, and `with … as x:` is a method that yields.
 """
-import importlib.util
-import json
 import os
+import re
 import subprocess
 import sys
 
@@ -37,40 +37,24 @@ import layer_styles  # noqa: E402
 import map_assets  # noqa: E402
 import qgis_run  # noqa: E402
 import tokens_io  # noqa: E402
+from sprite import CSS_PX_PER_MM, px_per_mm, sprite_name, warn, zoom_rule  # noqa: E402,F401  (web_style.CSS_PX_PER_MM and the others stay reachable)
 from tokens_io import ALIAS, ext, groups_with  # noqa: E402
 
 SPEC_VERSION = 8
 SOURCE = "kanevas"
 GLYPHS = "glyphs/{fontstack}/{range}.pbf"
-CSS_PX_PER_MM = 96 / 25.4                    # a CSS pixel is 1/96 inch: the size of a mm without a zoom rule
 DEFAULT_OUTLINE_MM = 0.15                    # QGIS's default outline of a fill and of a marker (map_assets.qgis_layer)
 DEFAULT_MARKER_OUTLINE_MM = 0.2
 CAPS = {"flat": "butt", "square": "square", "round": "round"}      # QGIS cap style → MapLibre line-cap
 JOINS = {"miter": "miter", "bevel": "bevel", "round": "round"}
-SPRITE_GAP = 1                               # px between two images of the sprite at pixel ratio 1
-VALIDATOR = ("-p", "@maplibre/maplibre-gl-style-spec", "gl-style-validate")
+VALIDATOR = ("-p", "@maplibre/maplibre-gl-style-spec@27", "gl-style-validate")    # pinned to a major version: a new major may judge a style anew
+NPX_MISSING = "npx missing"                  # validate_style: not checked, there is no npx
+NPX_FAILED = "npx could not run the validator"          # … npx is there but could not fetch or start the package (offline)
+ZOOM_RANGE = re.compile(r"zoom (\d{1,2}) to (\d{1,2})")
+MAX_ZOOM = 22
 
 
 # ---------------------------------------------------------------- sizes as zoom expressions
-
-def zoom_rule(T: tokens_io.Tokens):
-    """screen.zoom of the tokens (check_screen has passed it), or None."""
-    screen = ext(T.data).get("screen")
-    zoom = screen.get("zoom") if isinstance(screen, dict) else None
-    return zoom if isinstance(zoom, dict) else None
-
-
-def px_per_mm(T: tokens_io.Tokens) -> float:
-    """The px of one mm at the reference zoom: screen.zoom.pxPerMm, or CSS_PX_PER_MM without a zoom rule."""
-    zoom = zoom_rule(T)
-    return zoom["pxPerMm"] if zoom else CSS_PX_PER_MM
-
-
-def warn(T: tokens_io.Tokens, text: str) -> None:
-    """A warning, once."""
-    if text not in T.warnings:
-        T.warnings.append(text)
-
 
 def is_stops(expression) -> bool:
     return isinstance(expression, list) and expression[:1] == ["interpolate"]
@@ -136,13 +120,6 @@ def symbol_of(T: tokens_io.Tokens, name: str):
         if match and ".".join(path) == match.group(1):
             return path, ext(group)["symbol"]
     return None
-
-
-def sprite_name(path: tuple, index: int = 0) -> str:
-    """The name of a symbol's image in the sprite: its path without the leading `symbol`, joined by -; a second pattern
-    layer of one symbol gets -2, -3 …"""
-    parts = path[1:] if path[0] == "symbol" and len(path) > 1 else path
-    return "-".join(parts) + (f"-{index + 1}" if index else "")
 
 
 def opacity(paint: dict, key: str, layer: dict) -> dict:
@@ -238,14 +215,16 @@ def pattern_layers(b: Build, where: str, path: tuple, layer: dict, index: int) -
 
 def special_layer(b: Build, path: tuple, symbol: dict) -> dict:
     """A special symbol: an icon of the sprite, at the size of the symbol through the zoom rule (relative to the image).
-    Without the image it is not drawn, and a warning says so."""
+    Without the image (no rasteriser, or a drawing that cannot be read) a circle of its size in its colour, so a point of an ELSE
+    class is never missing from the map, and a warning says so."""
     name = sprite_name(path)
-    if name not in b.sprite:
-        b.warn(f"special {name}: no sprite, not drawn")
-        return {}
-    image = b.sprite[name]
     mm = symbol.get("size", 5)
     size = b.px(mm, "point")
+    if name not in b.sprite:
+        b.warn(f"special {name}: no sprite, drawn as a circle")
+        colour = tokens_io.colour_of(b.T, symbol.get("color")) or tokens_io.colour_of(b.T, symbol.get("outline")) or "#000000"
+        return {"type": "circle", "paint": {"circle-radius": scaled(size, 0.5), "circle-color": colour}}
+    image = b.sprite[name]
     longer = max(image["width"], image["height"]) / image["pixelRatio"]       # the px the image has at its own ratio
     return {"type": "symbol", "layout": {"icon-image": name, "icon-size": scaled(size, 1 / longer),
                                          "icon-allow-overlap": True, "icon-ignore-placement": True}, "paint": {}}
@@ -371,184 +350,26 @@ def maplibre_style(T: tokens_io.Tokens, ds: dict, colors: dict, sizes, sprite: d
     return style
 
 
+def zoom_range(text: str):
+    """(minzoom, maxzoom) of a screen product's scale like "zoom 12 to 16" (0 to MAX_ZOOM, the first not above the second), else None."""
+    match = ZOOM_RANGE.fullmatch(text.strip()) if isinstance(text, str) else None
+    low, high = (int(number) for number in match.groups()) if match else (1, 0)
+    return (low, high) if low <= high <= MAX_ZOOM else None
+
+
 def validate_style(path: str):
-    """The errors of a style file, found by the MapLibre style spec's validator (`npx`, which fetches the package on its first
-    run and keeps it in npm's cache): [] when it is valid, else one line each, `<path>:<line>: <message>`. None when npx is
-    missing or cannot run the validator (offline without the package): the check is skipped, never a failure."""
+    """The errors of a style file, found by the MapLibre style spec's validator (`npx`, which fetches the package, pinned in
+    VALIDATOR, on its first run and keeps it in npm's cache): [] when it is valid, else one line each,
+    `<path>:<line>: <message>`. NPX_MISSING when there is no npx, NPX_FAILED when npx is there but could not run the validator
+    (offline without the package): the check is skipped, never a failure, and the two say so in their own words."""
     npx = qgis_run.tool("npx")
     if npx is None:
-        return None
+        return NPX_MISSING
     try:
         result = subprocess.run([npx, "--yes", *VALIDATOR, path], capture_output=True, timeout=180)
     except (OSError, subprocess.SubprocessError):
-        return None
+        return NPX_FAILED
     lines = [line for line in result.stdout.decode("utf-8", "replace").splitlines() if line.strip()]
     if result.returncode == 0:
         return []
-    return lines or None
-
-
-# ---------------------------------------------------------------- the sprite
-
-class Image:
-    """One image of the sprite at pixel ratio 1: its name, its size in px and the SVG nodes (inside `box`) that draw it."""
-
-    def __init__(self, name: str, width: int, height: int, drawing: str):
-        self.name, self.width, self.height, self.drawing = name, width, height, drawing
-
-
-def placed(node, prefix: str, x: float, y: float, width: float, height: float) -> str:
-    """The drawing `node` (map_assets.read_drawing) scaled to fit width × height px and put at x, y: the markup of a group.
-    What the <svg> root itself carries (a fill for all) stays on an inner group; ids get `prefix`, so images do not collide."""
-    name, attributes, children = node
-    min_x, min_y, box_w, box_h = map_assets.view_box(attributes)
-    scale = min(width / box_w, height / box_h)
-    shift_x, shift_y = x + (width - box_w * scale) / 2 - min_x * scale, y + (height - box_h * scale) / 2 - min_y * scale
-    rest = {key: value for key, value in attributes.items() if key not in ("viewBox", "width", "height", "transform", "xmlns")}
-    inner = map_assets.node_markup(("g", rest, children), map_assets.node_ids(node), prefix)
-    return f'<g transform="translate({shift_x:.4f} {shift_y:.4f}) scale({scale:.6f})">{inner}</g>'
-
-
-def read_node(T, where: str, relative, colours: dict):
-    """The drawing of a tile or special file with the colours put in, or None (a warning names what is left out)."""
-    node = map_assets.read_drawing(os.path.join(T.base_dir, relative), colours) if isinstance(relative, str) and relative else None
-    if node is None:
-        warn(T, f"{where}: drawing {relative} not readable — not in the sprite")
-    return node
-
-
-def sprite_images(T: tokens_io.Tokens) -> list:
-    """The Images of the sprite, in the order of the symbols of tokens.json: every pattern (one cell: `spacing` mm square, its
-    mark in the middle, the ground left out, the ground is a fill of the style) and every special symbol, in px of the
-    screen zoom rule (pxPerMm). A cell is a whole number of px, so the repeat is exact; its mm are scaled to it."""
-    ppm = px_per_mm(T)
-    images = []
-    for path, group in groups_with(T.data, "symbol"):
-        symbol = ext(group)["symbol"]
-        where = ".".join(path)
-        if not isinstance(symbol, dict):
-            continue
-        if symbol.get("form") == "special":
-            colour, outline = (tokens_io.colour_of(T, symbol.get(key)) for key in ("color", "outline"))
-            relative = tokens_io.special_file(symbol, path[-1], T.base_dir)
-            node = read_node(T, where, relative, {"fill": colour or "#000000", "outline": outline or colour or "#000000"}) if relative else None
-            if node is None:
-                continue
-            box_w, box_h = map_assets.view_box(node[1])[2:]
-            longer = max(1, round(T.number(symbol["size"] if "size" in symbol else 5) * ppm))
-            width, height = (longer, max(1, round(longer * box_h / box_w))) if box_w >= box_h else (max(1, round(longer * box_w / box_h)), longer)
-            images.append(Image(sprite_name(path), width, height, placed(node, f"i{len(images)}", 0, 0, width, height)))
-            continue
-        index = 0
-        for layer in map_assets.expand_casing(T, symbol.get("layers") if isinstance(symbol.get("layers"), list) else []):
-            if not isinstance(layer, dict) or layer.get("kind") != "pattern" or tokens_io.missing_keys(layer):
-                continue
-            name = sprite_name(path, index)
-            index += 1
-            colour = tokens_io.colour_of(T, layer["color"])
-            node = read_node(T, where, layer.get("tile"), {"fill": colour, "outline": colour})
-            if node is None:
-                continue
-            if tokens_io.is_number(layer.get("angle")) and layer["angle"] % 360:
-                warn(T, f"pattern {name}: angle {layer['angle']} is not drawn on the web (a sprite cell repeats square)")
-            spacing, mark = T.number(layer["spacing"]), T.number(layer["size"])
-            cell = max(1, round(spacing * ppm))
-            mark_w = mark * cell / spacing                                           # the mark's width in px, as the cell is scaled
-            box_w, box_h = map_assets.view_box(node[1])[2:]
-            mark_h = mark_w * box_h / box_w
-            images.append(Image(name, cell, cell, placed(node, f"i{len(images)}", (cell - mark_w) / 2, (cell - mark_h) / 2, mark_w, mark_h)))
-    return images
-
-
-def sprite_layout(images: list, ratio: int) -> tuple:
-    """(index, atlas width, atlas height): {name: {width, height, x, y, pixelRatio}} for sprite.json at `ratio`, one image under
-    the other, the sizes in px at that ratio."""
-    index, y = {}, 0
-    for image in images:
-        index[image.name] = {"height": image.height * ratio, "pixelRatio": ratio, "width": image.width * ratio,
-                             "x": 0, "y": y * ratio}
-        y += image.height + SPRITE_GAP
-    return index, max(image.width for image in images) * ratio, max(0, y - SPRITE_GAP) * ratio
-
-
-def atlas_svg(images: list, ratio: int) -> str:
-    """One SVG for the whole sprite at `ratio`: each image in its own clipped group, the drawing in px of ratio 1 and the
-    whole scaled by width and height (the viewBox is ratio 1)."""
-    width = max(image.width for image in images)
-    height = sum(image.height for image in images) + SPRITE_GAP * (len(images) - 1)
-    clips, groups, y = [], [], 0
-    for number, image in enumerate(images):
-        clips.append(f'<clipPath id="clip{number}"><rect x="0" y="{y}" width="{image.width}" height="{image.height}"/></clipPath>')
-        groups.append(f'<g clip-path="url(#clip{number})"><g transform="translate(0 {y})">{image.drawing}</g></g>')
-        y += image.height + SPRITE_GAP
-    return (f'<svg xmlns="http://www.w3.org/2000/svg" width="{width * ratio}" height="{height * ratio}" '
-            f'viewBox="0 0 {width} {height}"><defs>{"".join(clips)}</defs>{"".join(groups)}</svg>')   # a clipPath outside defs is drawn by QtSvg
-
-
-def rasteriser():
-    """'qtsvg' when this Python has PyQGIS (QGIS's QtSvg), else 'rsvg' when rsvg-convert is found, else None."""
-    if qgis_run.qgis_available() and importlib.util.find_spec("qgis") is not None:
-        return "qtsvg"
-    return "rsvg" if qgis_run.tool("rsvg-convert") else None
-
-
-def render_png(svg: str, width: int, height: int, how: str) -> bytes:
-    """The PNG (transparent ground, no timestamp or text chunk: the same bytes every run) of an SVG at width × height px."""
-    if how == "rsvg":
-        result = subprocess.run([qgis_run.tool("rsvg-convert"), "-f", "png", "-w", str(width), "-h", str(height)],
-                                input=svg.encode("utf-8"), capture_output=True)
-        if result.returncode != 0:
-            raise ValueError(f"rsvg-convert failed: {result.stderr.decode('utf-8', 'replace').strip()}")
-        return result.stdout
-    qgis_run.start()
-    from qgis.PyQt.QtCore import QBuffer, QByteArray, QIODevice
-    from qgis.PyQt.QtCore import Qt
-    from qgis.PyQt.QtGui import QImage, QPainter
-    from qgis.PyQt.QtSvg import QSvgRenderer
-    renderer = QSvgRenderer(QByteArray(svg.encode("utf-8")))
-    if not renderer.isValid():
-        raise ValueError("QtSvg cannot read the sprite drawing")
-    image = QImage(width, height, QImage.Format.Format_ARGB32)
-    image.fill(Qt.GlobalColor.transparent)
-    painter = QPainter(image)
-    painter.setRenderHint(QPainter.RenderHint.Antialiasing)
-    renderer.render(painter)
-    painter.end()
-    buffer = QBuffer()
-    buffer.open(QIODevice.OpenModeFlag.WriteOnly)
-    image.save(buffer, "PNG")
-    return bytes(buffer.data())
-
-
-def sprite_files(T: tokens_io.Tokens):
-    """{file name: bytes or text} of the sprite at pixel ratio 1 and 2, in the order sprite.png, sprite.json, sprite@2x.png,
-    sprite@2x.json; {} when tokens.json has no pattern and no special symbol; None without a rasteriser (rasteriser()).
-    A drawing that cannot be read is left out with a warning in T.warnings. ValueError when the rasteriser fails."""
-    how = rasteriser()
-    if how is None:
-        return None
-    images = sprite_images(T)
-    if not images:
-        return {}
-    files = {}
-    for ratio, suffix in ((1, ""), (2, "@2x")):
-        index, width, height = sprite_layout(images, ratio)
-        files[f"sprite{suffix}.png"] = render_png(atlas_svg(images, ratio), width, height, how)
-        files[f"sprite{suffix}.json"] = json.dumps(index, indent=2, ensure_ascii=False) + "\n"
-    return files
-
-
-def build_sprite(T: tokens_io.Tokens, out: str):
-    """Write the sprite into `out` (made when needed) and return the paths; [] when there is nothing to draw; None without
-    a rasteriser (QGIS's QtSvg or rsvg-convert)."""
-    files = sprite_files(T)
-    if files is None:
-        return None
-    written = []
-    for name, content in files.items():
-        os.makedirs(out, exist_ok=True)
-        path = os.path.join(out, name)
-        with open(path, "wb" if isinstance(content, bytes) else "w", **({} if isinstance(content, bytes) else {"encoding": "utf-8", "newline": "\n"})) as f:
-            f.write(content)
-        written.append(path)
-    return written
+    return lines or NPX_FAILED

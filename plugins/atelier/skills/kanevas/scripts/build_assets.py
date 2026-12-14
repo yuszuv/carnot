@@ -10,7 +10,8 @@ need PyQGIS (a Python that has none runs the script again with QGIS's, when QGIS
         With --data-sources it also writes maplibre-style.json (a MapLibre base style, checked with npx when there is one);
         with QGIS and --data-sources styles/<layer id>.qml and styles/<layer id>.greyscale.qml.
         With QGIS's Python, or else rsvg-convert, and any pattern or special symbol in the tokens: sprite.png, sprite.json,
-        sprite@2x.png and sprite@2x.json (web_style.py).
+        sprite@2x.png and sprite@2x.json (sprite.py).
+        A style that npx could not check is reported as `not checked: npx missing` or `not checked: npx could not run the validator` (offline).
         Exit 0; 1 when the file is a 0.x file or has errors (nothing is written then); 2 when it cannot be read.
 
     import build_assets
@@ -41,6 +42,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import layer_styles  # noqa: E402
 import map_assets  # noqa: E402
 import qgis_run  # noqa: E402
+import sprite as sprite_module  # noqa: E402  (`sprite` is a parameter name below)
 import tokens_io  # noqa: E402
 import web_style  # noqa: E402
 from tokens_io import ext, groups_with  # noqa: E402
@@ -49,7 +51,6 @@ SHAPE_ERRORS = layer_styles.SHAPE_ERRORS                               # what a 
 REEXEC = "KANEVAS_REEXEC"                                              # set in the child that runs the build again with QGIS's Python
 NO_QGIS_LINE = "not built without QGIS: styles/*.qml, sprite"            # no QGIS and no rsvg-convert
 NO_QGIS_STYLES_LINE = "not built without QGIS: styles/*.qml"             # the sprite was built by rsvg-convert
-NOT_CHECKED_LINE = "not checked: npx missing"
 EPSG_CODE = re.compile(r"\s*EPSG:\d+\s*", re.IGNORECASE)
 WKT_START = re.compile(r"\s*[A-Z_]+\[")          # PROJCRS[…, GEOGCS[…, COMPD_CS[…
 
@@ -102,9 +103,11 @@ def crs_wkt(ds: dict, T: tokens_io.Tokens):
 
 def web_texts(T: tokens_io.Tokens, ds, colors: dict, sizes, sprite: bool) -> dict:
     """{"maplibre-style.json": text (with `ds`), and with `sprite` the sprite files}; the style names the sprite's images only
-    when the sprite is made. A class that cannot be drawn, or a rasteriser that fails, is an error in T.errors (and the result {})."""
+    when the sprite is made. A class that cannot be drawn, two images with one name
+    (checked with or without a rasteriser) or a rasteriser that fails is an error in T.errors (and the result {})."""
     try:
-        files = web_style.sprite_files(T) if sprite else None
+        sprite_module.check_names(T)
+        files = sprite_module.sprite_files(T) if sprite else None
         images = json.loads(files["sprite.json"]) if files else None
         style = {"maplibre-style.json": dumps(web_style.maplibre_style(T, ds, colors, sizes, images))} if ds is not None else {}
     except ValueError as error:
@@ -118,7 +121,7 @@ def portable_texts(T: tokens_io.Tokens, ds: dict = None, source: str = "tokens.j
     """{file name: text or bytes} of the portable assets, in the order they are written. Checks as it goes: whatever is wrong
     goes into T.errors (a token, the palette, the zoom rule, a project variable, the data-sources file) and the caller decides
     whether to write. The zoom rule is read only when it passed its check. With `ds` and no error so far the MapLibre style
-    is added; with `sprite` also the sprite (web_style.rasteriser says whether this Python can make it); with `styles` (and
+    is added; with `sprite` also the sprite (sprite.rasteriser says whether this Python can make it); with `styles` (and
     QGIS's Python) the layer styles as "styles/<id>.qml" and "styles/<id>.greyscale.qml"."""
     meta = ext(T.data)
     prefix = meta.get("qgisPrefix") or meta.get("prefix", "ds")
@@ -163,29 +166,28 @@ def portable_texts(T: tokens_io.Tokens, ds: dict = None, source: str = "tokens.j
     return texts
 
 
-def check_style(T: tokens_io.Tokens, texts: dict) -> bool:
+def check_style(T: tokens_io.Tokens, texts: dict):
     """Check the MapLibre style of `texts` with the style spec's validator (web_style.validate_style); its errors go to
-    T.errors as `maplibre-style.json: <line>`. True when the check ran, False when there is no style or no npx."""
+    T.errors as `maplibre-style.json: <line>`. None when the check ran (or there is no style to check), else why it did not:
+    web_style.NPX_MISSING or web_style.NPX_FAILED."""
     if "maplibre-style.json" not in texts:
-        return False
+        return None
     with tempfile.TemporaryDirectory(prefix="kanevas-style-") as tmp:
         path = os.path.join(tmp, "maplibre-style.json")
         with open(path, "w", encoding="utf-8", newline="\n") as f:
             f.write(texts["maplibre-style.json"])
         found = web_style.validate_style(path)
-    if found is None:
-        return False
+    if isinstance(found, str):
+        return found
     prefix = re.compile(re.escape(path) + r":\d+:\s*")                  # the validator writes <path>:<line>: <message>
     T.errors += [f"maplibre-style.json: {prefix.sub('', line)}" for line in found]
-    return True
+    return None
 
 
-def write_texts(T: tokens_io.Tokens, out: str, texts: dict) -> list:
-    """Write `texts` into `out` and return the paths. With any error in T.errors nothing is written (not even `out` is made)
-    and the result is []. A value that is bytes (a PNG) is written as it is, text as UTF-8 with \\n line ends."""
-    T.errors = list(dict.fromkeys(T.errors))               # drop duplicates, keep order (like Array#uniq)
-    if T.errors:
-        return []
+def write_files(out: str, texts: dict) -> list:
+    """Write `texts` ({name with / for folders: text or bytes}) into `out`, made when needed, and return the paths. Bytes (a PNG)
+    are written as they are, text as UTF-8 with \\n line ends. The one writer of the assets: write_texts, the sprite and the
+    layer styles all go through it."""
     os.makedirs(out, exist_ok=True)
     written = []
     for name, content in texts.items():
@@ -199,6 +201,15 @@ def write_texts(T: tokens_io.Tokens, out: str, texts: dict) -> list:
                 f.write(content)
         written.append(path)
     return written
+
+
+def write_texts(T: tokens_io.Tokens, out: str, texts: dict) -> list:
+    """Write `texts` into `out` and return the paths. With any error in T.errors nothing is written (not even `out` is made)
+    and the result is []."""
+    T.errors = list(dict.fromkeys(T.errors))               # drop duplicates, keep order (like Array#uniq)
+    if T.errors:
+        return []
+    return write_files(out, texts)
 
 
 def build_portable(T: tokens_io.Tokens, out: str, ds: dict = None, source: str = "tokens.json", styles: bool = False,
@@ -259,10 +270,10 @@ def main(argv: list = None) -> int:
             print(f"cannot read {args.data_sources}: {error}")
             return 2
     with_qgis = qgis_run.qgis_available() and not (hidden and ds is not None)    # a Python that cannot import qgis makes no styles
-    with_sprite = web_style.rasteriser() is not None                             # QGIS's QtSvg in this Python, or rsvg-convert
+    with_sprite = sprite_module.rasteriser() is not None                             # QGIS's QtSvg in this Python, or rsvg-convert
     try:
         texts = portable_texts(T, ds, os.path.basename(args.tokens), styles=with_qgis, sprite=with_sprite)
-        checked = check_style(T, texts)
+        not_checked = check_style(T, texts)
         written = write_texts(T, args.out, texts)
     except SHAPE_ERRORS as error:
         return malformed(args.tokens, error)
@@ -279,7 +290,7 @@ def main(argv: list = None) -> int:
     if ds is None:
         print("maplibre-style.json: not built, give --data-sources")
     else:
-        print("maplibre-style.json: valid (MapLibre style spec)" if checked else NOT_CHECKED_LINE)
+        print(f"not checked: {not_checked}" if not_checked else "maplibre-style.json: valid (MapLibre style spec)")
     sprite_files = [path for path in written if os.path.basename(path).startswith("sprite")]
     if sprite_files:
         print(f"sprite: {len(json.loads(texts['sprite.json']))} images at pixel ratio 1 and 2 ({', '.join(os.path.basename(path) for path in sprite_files if path.endswith('.png'))})")
