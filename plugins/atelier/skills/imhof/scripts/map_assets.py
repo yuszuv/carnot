@@ -259,9 +259,12 @@ def qgis_xml(T: Tokens, symbols: list, prefix: str, head: str = None) -> str:
     """QGIS style library XML for all line, area, point and special symbols; `head` (when given) is written as a comment
     inside <qgis_style>.
 
+    A `--` in `head` (a tokens file named a--b.json) is written as `- -`: XML does not allow it inside a comment.
+
     A `pattern` layer is a PointPatternFill over its `ground` (a SimpleFill), a `special` symbol an SvgMarker: both
     embed their SVG, read from beside tokens.json (T.base_dir). A drawing that cannot be read is left out with a warning."""
     qgis_type = {"line": "line", "area": "fill", "point": "marker"}
+    head = re.sub(r"-(?=-)", "- ", head) if head else head     # "--" may not stand inside an XML comment: a file named a--b.json
     out = ['<!DOCTYPE qgis_style>', '<qgis_style version="2">', *([f' <!-- {head} -->'] if head else []), ' <symbols>']
     for path, group in symbols:
         symbol = ext(group)["symbol"]

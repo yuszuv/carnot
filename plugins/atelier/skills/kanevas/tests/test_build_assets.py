@@ -130,6 +130,30 @@ class RefusalTest(unittest.TestCase):
             self.assertIn("palette.water: status missing or unknown (guessed)", stdout)
             self.assertFalse(os.path.exists(out))
 
+    def test_malformed_tokens_are_an_error_line_not_a_traceback(self):
+        def number_role(data):
+            data["role"]["map"]["water"]["$value"] = 5
+        cases = {"a role whose $value is a number": lambda tmp: copy_mini(tmp, number_role)[0],
+                 "a root that is a JSON array": lambda tmp: self.write(tmp, "[1, 2]")}
+        for name, make in cases.items():
+            with self.subTest(name), tempfile.TemporaryDirectory() as tmp:
+                tokens = make(tmp)
+                out = os.path.join(tmp, "build")
+                code, stdout, stderr = run(tokens, out)
+                self.assertEqual(code, 1, stdout + stderr)
+                self.assertNotIn("Traceback", stderr)
+                lines = stdout.splitlines()
+                self.assertTrue(lines[0].startswith(f"error: {tokens} is malformed: "), lines)
+                self.assertEqual(lines[-1], "nothing written")
+                self.assertFalse(os.path.exists(out))
+
+    @staticmethod
+    def write(tmp: str, text: str) -> str:
+        path = os.path.join(tmp, "tokens.json")
+        with open(path, "w", encoding="utf-8") as f:
+            f.write(text)
+        return path
+
     def test_an_unreadable_tokens_file_is_an_exit_not_a_traceback(self):
         with tempfile.TemporaryDirectory() as tmp:
             code, stdout, stderr = run(os.path.join(tmp, "missing.json"), os.path.join(tmp, "build"))
@@ -211,6 +235,16 @@ class PortableTest(unittest.TestCase):
             out = os.path.join(tmp, "build")
             self.assertEqual(run(renamed, out)[0], 0)
             self.assertEqual(read(out, "tokens.typ").splitlines()[0], "// generated from my-style.json — do not edit")
+
+    def test_a_double_hyphen_in_the_tokens_file_name_keeps_the_library_well_formed(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            tokens, _ = copy_mini(tmp)
+            renamed = os.path.join(os.path.dirname(tokens), "a--b.json")
+            os.rename(tokens, renamed)
+            out = os.path.join(tmp, "build")
+            self.assertEqual(run(renamed, out)[0], 0)
+            ET.parse(os.path.join(out, "qgis-symbols.xml"))          # a "--" inside <!-- --> would not parse
+            self.assertIn("a- -b.json", read(out, "qgis-symbols.xml"))
 
     def test_fonts_md_lists_families_with_weights_and_warns_about_silent_replacement(self):
         def second_weight(data):

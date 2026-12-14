@@ -135,6 +135,16 @@ class BuildAssetsAsciiLocaleTest(unittest.TestCase):
             self.assertIn("alias does not resolve: {palette.Tinte-Größe}".encode("utf-8"), bad.stdout)
             self.assertIn("nothing written — 1 errors".encode("utf-8"), bad.stdout)
 
+    def test_malformed_tokens_give_their_error_line(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = os.path.join(tmp, "tokens.json")
+            with open(path, "w", encoding="utf-8") as f:
+                f.write("[1, 2]")
+            result = run(self.SCRIPT, path, "--out", os.path.join(tmp, "build"))
+            self.assertEqual(result.returncode, 1, result.stderr.decode("utf-8", "replace"))
+            self.assertIn(f"error: {path} is malformed: ".encode("utf-8"), result.stdout)
+            self.assertIn(b"nothing written", result.stdout)
+
 
 if __name__ == "__main__":
     unittest.main()

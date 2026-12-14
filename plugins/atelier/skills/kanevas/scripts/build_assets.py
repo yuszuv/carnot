@@ -30,6 +30,7 @@ import qgis_run  # noqa: E402
 import tokens_io  # noqa: E402
 from tokens_io import ext, groups_with  # noqa: E402
 
+SHAPE_ERRORS = (AttributeError, TypeError, KeyError, IndexError)   # what a token file of the wrong shape raises
 NO_QGIS_LINE = "not built without QGIS: styles/*.qml, sprite"
 EPSG_CODE = re.compile(r"\s*EPSG:\d+\s*", re.IGNORECASE)
 WKT_START = re.compile(r"\s*[A-Z_]+\[")          # PROJCRS[…, GEOGCS[…, COMPD_CS[…
@@ -148,6 +149,14 @@ def refuse(T: tokens_io.Tokens, tokens_path: str) -> int:
     return 1
 
 
+def malformed(path: str, error: Exception) -> int:
+    """Exit 1 for a tokens file whose shape the readers cannot take (a root that is no object, a role whose $value is a
+    number): one error line instead of a Traceback. Nothing was written: every text is made before any file is."""
+    print(f"error: {path} is malformed: {type(error).__name__}: {error}")
+    print("nothing written")
+    return 1
+
+
 def main(argv: list = None) -> int:
     parser = argparse.ArgumentParser(description="Build the portable map assets from a tokens.json (format 1.0).")
     parser.add_argument("tokens", help="tokens.json (format 1.0)")
@@ -159,6 +168,8 @@ def main(argv: list = None) -> int:
     except (OSError, ValueError) as error:                 # json.JSONDecodeError is a ValueError
         print(f"cannot read {args.tokens}: {error}")
         return 2
+    except SHAPE_ERRORS as error:
+        return malformed(args.tokens, error)
     if not T.strict:                                       # no formatVersion, or one that is unknown
         return refuse(T, args.tokens)
     ds = None
@@ -169,7 +180,10 @@ def main(argv: list = None) -> int:
         except (OSError, datasources.yaml.YAMLError) as error:
             print(f"cannot read {args.data_sources}: {error}")
             return 2
-    written = build_portable(T, args.out, ds, os.path.basename(args.tokens))
+    try:
+        written = build_portable(T, args.out, ds, os.path.basename(args.tokens))
+    except SHAPE_ERRORS as error:
+        return malformed(args.tokens, error)
     for line in T.errors:
         print(f"error: {line}")
     for line in T.warnings:
