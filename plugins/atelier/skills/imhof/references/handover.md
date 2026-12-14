@@ -3,7 +3,8 @@
 The design system is done when someone can build with it. Stage 7 packs it for where the work
 goes next. The target is part of the tailoring brief (round 1: *where does this go next?*); more
 than one target is fine. Every package is filled from `tokens.json` and the tailoring decisions —
-nothing is retyped by hand — and every `<…>` slot is filled or removed:
+nothing is retyped by hand — and every `<…>` slot is filled or removed (the kickoff's `<date>` and `<topic>` too: today's
+date and a short slug of the project, in `docs/plans/<date>-<topic>-plan.md` and `feat/<topic>`):
 
 ```bash
 grep -nE '<[^>]*$|^[^<]*>|<[^>]+>' <handover files>
