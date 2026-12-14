@@ -372,6 +372,7 @@ class StagesTest(unittest.TestCase):
         self.assertEqual(self.read[2]["labels"], {"places": {"default": False, "greyscale": False}})
         self.assertEqual(self.read[3]["labels"], {"places": {"default": True, "greyscale": True}})
         self.assertIn("labels: 1 layer(s)", text(self.runs[3]))
+        self.assertTrue(self.pngs[3] != self.pngs[2], "stage 3 draws no label")   # a label-only class (place) draws its labels
 
     def test_each_stage_writes_its_preview_and_the_project_and_the_assets_only(self):
         files = [f.replace(os.sep, "/") for f in tree(self.out)]

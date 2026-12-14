@@ -335,6 +335,22 @@ class QmlTest(StyleCase):
         self.assertEqual(found["grey"], colorspace.grey_of_hex("#e3d79a"))
         self.assertEqual(found["grey-variable"], colorspace.grey_of_hex("#e3d79a"))   # the greyscale style ignores the variable
 
+    @unittest.skipUnless(make_fixture.OSGEO, "osgeo not installed")
+    def test_a_label_only_class_draws_its_labels_and_no_symbol(self):
+        # a class whose symbol form is `label` (mini: place) has a rule that draws nothing visible; QGIS labels only the features
+        # a rule draws, so without such a rule the labels are on and the map shows none
+        for grey in (False, True):
+            rules = rule_list(self.qml("places", grey))
+            self.assertEqual([(rule.filter, rule.label) for rule in rules], [("TRUE", "Village name")])
+            self.assertEqual(rules[0].symbol_alpha, 0)                    # a symbol that draws nothing, not no symbol
+        code, out, err = run_qgis(LABEL_SCRIPT, self.out)
+        self.assertEqual(code, 0, out + err)
+        found = dict(line.split(" ", 1) for line in out.strip().splitlines())
+        for style in ("places", "places.greyscale"):
+            ink, other = (int(n) for n in found[style].split())
+            self.assertGreater(ink, 20, f"{style}: no label pixel")
+            self.assertEqual(other, 0, f"{style}: something besides the label is drawn")
+
 
 RENDER_SCRIPT = r"""
 import os, sys, tempfile
@@ -374,6 +390,42 @@ print("grey", dominant("landcover.greyscale"))
 print("grey-variable", dominant("landcover.greyscale", "#ff0000"))
 """
 
+
+LABEL_SCRIPT = r"""
+import os, sys, tempfile
+import qgis_run
+qgis_run.start()
+from qgis.core import QgsProject, QgsRectangle, QgsVectorLayer
+from qgis.PyQt.QtGui import QImage
+import make_fixture
+out = sys.argv[1]
+folder = tempfile.mkdtemp()
+gpkg = make_fixture.make(folder)
+x, y = make_fixture.X0 + 1200, make_fixture.Y0 + 1050          # Kieselbach, a place: the class `place` is label only
+extent = QgsRectangle(x - 500, y - 500, x + 500, y + 500)
+
+for style in ("places", "places.greyscale"):
+    layer = QgsVectorLayer(gpkg + "|layername=places", "places", "ogr")
+    message, ok = layer.loadNamedStyle(os.path.join(out, "styles", style + ".qml"))
+    assert ok, message
+    project = QgsProject()
+    project.setCrs(layer.crs())
+    project.addMapLayer(layer)
+    png = os.path.join(folder, style + ".png")
+    qgis_run.render_map(project, extent, 40, 40, 300, png)
+    image = QImage(png)
+    ink = other = 0
+    for i in range(image.width()):
+        for j in range(image.height()):
+            colour = image.pixelColor(i, j)
+            if colour.alpha() == 0 or colour.name() == "#ffffff":
+                continue
+            if max(colour.red(), colour.green(), colour.blue()) < 128:          # the dark ink of the label (role.text.primary)
+                ink += 1
+            elif abs(colour.red() - colour.green()) > 40 or abs(colour.green() - colour.blue()) > 40:
+                other += 1                                                      # a colour that is no grey of the ink: a symbol
+    print(style, ink, other)
+"""
 
 def expected_bindings(T, entry: dict, names: set) -> set:
     """The var() expressions a layer's style must hold: one for every colour and width of its symbols that is an alias with

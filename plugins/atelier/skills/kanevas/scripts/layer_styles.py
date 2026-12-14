@@ -217,14 +217,32 @@ def fits_geometry(layer: dict, name: str, form: str) -> None:
         raise ValueError(f"layer {layer['id']}: class {name} is drawn as a {have}, which cannot go on a {layer['geometry']} layer")
 
 
+def label_only_symbol(geometry: str):
+    """The symbol of a `label` class on a layer of `geometry` (polygon, line, point): it draws nothing (no fill, no stroke,
+    opacity 0), but its rule takes the features, and QGIS labels only the features a rule draws. A rule without a symbol
+    would leave the labels switched on and the map without them."""
+    from qgis.core import QgsFillSymbol, QgsLineSymbol, QgsMarkerSymbol
+    make = {"polygon": lambda: QgsFillSymbol.createSimple({"style": "no", "outline_style": "no"}),
+            "line": lambda: QgsLineSymbol.createSimple({"line_style": "no"}),
+            "point": lambda: QgsMarkerSymbol.createSimple({"color": "0,0,0,0", "outline_style": "no"})}[geometry]
+    symbol = make()
+    symbol.setOpacity(0)
+    return symbol
+
+
+def is_label_only(symbol) -> bool:
+    """Whether `symbol` is the symbol of a `label` class (label_only_symbol): one that draws nothing."""
+    return symbol is not None and symbol.opacity() == 0
+
+
 def symbol_for_layer(T, layer: dict, name: str, library: dict, prefix: str, variables: dict, greyscale: bool):
     """The symbol of content class `name` on `layer`: a copy of the library's, line classes on a polygon layer wrapped in
-    a fill symbol (the boundary of an area), the colours and widths bound to variables (not in a greyscale style).
-    ValueError for a class that cannot be drawn on this geometry."""
+    a fill symbol (the boundary of an area), the colours and widths bound to variables (not in a greyscale style); for a
+    `label` class the symbol that draws nothing (label_only_symbol). ValueError for a class that cannot be drawn on this geometry."""
     from qgis.core import QgsFillSymbol
     symbol, pairs, form = content_symbol(T, name, library, prefix)
     if symbol is None:
-        return None
+        return label_only_symbol(layer["geometry"])
     have, want = SYMBOL_TYPE[form], LAYER_TYPE[layer["geometry"]]
     symbol = symbol.clone()
     fits_geometry(layer, name, form)
@@ -330,7 +348,7 @@ def layer_qml(T: tokens_io.Tokens, layer: dict, variables: dict, greyscale: bool
         symbol = symbol_for_layer(T, layer, name, symbols, prefix, variables, greyscale)
         entry = content.get(name, {})
         root.appendChild(QgsRuleBasedRenderer.Rule(symbol, 0, 0, expression, entry.get("legend") or entry.get("label") or name))
-        levels = levels or (symbol is not None and symbol.symbolLayerCount() > 1)    # all edges under all lines (streets)
+        levels = levels or symbol.symbolLayerCount() > 1                             # all edges under all lines (streets)
     renderer = QgsRuleBasedRenderer(root)
     renderer.setUsingSymbolLevels(levels)
     if scale:
