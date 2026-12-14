@@ -5,6 +5,7 @@
 #   make frame          fit the map frame from points.csv (SHEET=297x210, the sheet in millimetres)
 #   make stage1 … stage5  build the project up to that stage → stages/<n>.png and {{name}}.qgz
 #   make sheet          stage 5: the layout and the export → export/{{name}}.pdf, export/{{name}}.png, export/export.log
+#   make atlas          stage 5 as a series of sheets: one PDF page per sheet of a grid over the extent, "n / total" on each
 #   make probe          stage 3 for one area only: make probe BBOX=xmin,ymin,xmax,ymax
 #
 # The kanevas scripts are run with QGIS's Python (qgis_run.py finds it).
@@ -14,7 +15,7 @@ SCRIPTS := "{{skill_scripts}}"
 TOKENS  := {{tokens}}
 RUN     := $(PY) $(SCRIPTS)/qgis_run.py run
 
-.PHONY: check floors frame stage1 stage2 stage3 stage4 stage5 sheet probe
+.PHONY: check floors frame stage1 stage2 stage3 stage4 stage5 sheet atlas probe
 
 check:
 	$(RUN) $(SCRIPTS)/datasources.py data-sources.yaml --tokens $(TOKENS) --check
@@ -30,6 +31,9 @@ stage1 stage2 stage3 stage4 stage5:
 	$(PY) build_project.py --stage $(subst stage,,$@) --tokens $(TOKENS)
 
 sheet: stage5
+
+atlas:
+	$(PY) build_project.py --stage 5 --tokens $(TOKENS) --atlas
 
 probe:
 	@test -n "$(BBOX)" || { echo "make probe: give the area, e.g. BBOX=401000,5801000,402000,5802000" >&2; exit 1; }

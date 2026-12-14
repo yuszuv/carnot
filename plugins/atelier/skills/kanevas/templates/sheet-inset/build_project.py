@@ -4,7 +4,7 @@
 Needs: QGIS's Python (run it with any Python: it finds QGIS's and runs itself again with it), PyYAML and numpy (QGIS's Python
 brings both). The kanevas scripts it uses are in the folder below (set when the project was created).
 
-    python3 build_project.py --stage N [--out {{name}}.qgz] [--bbox xmin,ymin,xmax,ymax] [--tokens {{tokens}}]
+    python3 build_project.py --stage N [--out {{name}}.qgz] [--bbox xmin,ymin,xmax,ymax] [--tokens {{tokens}}] [--atlas]
 
 Each stage builds on the ones before it, from the data, every time, and writes stages/<N>.png (a preview of the whole map at
 100 dpi, from stage 4 on of the whole sheet; or of --bbox: a probe of one area of the map at the scale of the sheet) and the project.
@@ -19,7 +19,12 @@ Each stage builds on the ones before it, from the data, every time, and writes s
     5  the export: export/{{name}}.pdf (vector; refused while a layer is missing or empty, see MAY_BE_EMPTY), export/{{name}}.png
        at 150 dpi and export/export.log (this build's log and the licence, attribution and fetch of every layer)
 
-It writes the project file, stages/ (the previews and the ground layer, stages/ground.gpkg), in stage 2 what build_assets writes
+With --atlas stage 4 lays out a series of sheets instead of one: the map of the layout is one sheet at the scale of the map, a grid
+of sheets (stages/sheets.gpkg, overlapping by OVERLAP_MM) covers the extent, every page of the PDF is one sheet with its number "n / total"
+above the map, the inset becomes an overview that outlines the current sheet, and the legend lists the classes of all sheets. The PNGs
+are one per sheet (<name>.png, <name>_2.png, …).
+
+It writes the project file, stages/ (the previews, the ground layer stages/ground.gpkg and with --atlas the sheet grid), in stage 2 what build_assets writes
 to design/build/, and in stage 5 export/. It never writes a project named meine-*: that is the project you make by hand.
 Where the furniture goes is set by the constants below (the sheet geometry): change them, they are this project's.
 
@@ -31,6 +36,7 @@ import importlib.util
 import json
 import math
 import os
+import re
 import subprocess
 import sys
 import types
@@ -49,6 +55,7 @@ EXPORT_DPI = 150                             # of export/<name>.png
 # scale bar and credit line below it; where the sheet has no room for them beside the map (a map that fills the sheet) they
 # move onto the map, on a panel of paper.
 MARGIN_MM = 10
+OVERLAP_MM = 10                              # --atlas: neighbouring sheets overlap by this much on paper
 GAP_MM = 5                                   # between the map and the furniture
 INSET_MM = (32, 32)                          # width, height of the inset
 BAND_MM = 25                                 # the height of the band: the legend and the scale bar, the credit line under them
@@ -93,6 +100,7 @@ def parse(argv: list):
     parser.add_argument("--out", default=os.path.join(ROOT, f"{NAME}.qgz"), help=f"the project file (default {NAME}.qgz next to this file); never meine-*")
     parser.add_argument("--bbox", type=bbox_type, help="xmin,ymin,xmax,ymax in the project CRS: render only this area (a probe)")
     parser.add_argument("--tokens", default=TOKENS, help=f"tokens.json (default {TOKENS}); build_assets writes into design/build/ of this project")
+    parser.add_argument("--atlas", action="store_true", help="from stage 4: a series of sheets over the extent, one PDF page per sheet")
     return parser.parse_args(argv)
 
 
@@ -275,35 +283,60 @@ def credit_line(ds: dict) -> str:
     return "; ".join(str(text).strip() for text in found)
 
 
+def png_range(base: str, count: int) -> str:
+    """`<base>.png`, or with several sheets `<base>.png to <base>_<count>.png` (the names render_layout gives them)."""
+    return f"{base}.png" if count == 1 else f"{base}.png to {os.path.basename(base)}_{count}.png"
+
+
 def stage4(b) -> None:
     """The layout: the page, the main map in the theme print, the inset (when the tokens have an inset rule), the legend of what
-    the map draws, the scale bar, the credit line; panels of paper behind the furniture (see the sheet geometry at the top)."""
+    the map draws, the scale bar, the credit line; panels of paper behind the furniture (see the sheet geometry at the top).
+    With --atlas the main map is one sheet of a grid over the extent, the atlas pages it, and the inset is the overview."""
     import frame_gate
     import layout_kit
+    from qgis.core import QgsRectangle
     from tokens_io import ext
     T = b.T
     rule = ext(T.data).get("inset")
     rule = rule.get("rule") if isinstance(rule, dict) else None
-    inset = "no inset (the tokens have no inset rule)"
+    word = "overview" if b.atlas else "inset"
+    inset = f"no {word} (the tokens have no inset rule)"
+    atlas = ""
     try:
         width, height = layout_kit.page_size(FORMAT)
         b.background = layout_kit.paper_colour(b.project, b.paper, b.ground)[0]       # what the PNGs of the sheet lie on
         layout = layout_kit.new_layout(b.project, PRODUCT, FORMAT, b.paper, ground=b.ground)
         drawn = b.project.mapThemeCollection().mapThemeVisibleLayers("print")
-        main = layout_kit.add_main_map(layout, b.extent, b.scale, drawn, at_mm=(MARGIN_MM, MARGIN_MM), theme="print")
+        seen = QgsRectangle(*b.extent)                                                # what the legend is made from
+        if b.atlas:                                                                   # the map is a sheet: what is left of the page
+            sheet = (width - 2 * MARGIN_MM - (GAP_MM + INSET_MM[0] if rule else 0), height - 2 * MARGIN_MM - GAP_MM - BAND_MM)
+            columns, rows, cells = layout_kit.grid_cells(b.extent, sheet, b.scale, OVERLAP_MM)
+            seen = QgsRectangle(min(c[0] for c in cells), min(c[1] for c in cells), max(c[2] for c in cells), max(c[3] for c in cells))
+            main = layout_kit.add_main_map(layout, cells[0], b.scale, drawn, at_mm=(MARGIN_MM, MARGIN_MM), theme="print")
+        else:
+            main = layout_kit.add_main_map(layout, b.extent, b.scale, drawn, at_mm=(MARGIN_MM, MARGIN_MM), theme="print")
         size = main.sizeWithUnits()
         right = min(MARGIN_MM + size.width() + GAP_MM, width - MARGIN_MM - INSET_MM[0])
         band = min(MARGIN_MM + size.height() + GAP_MM, height - MARGIN_MM - BAND_MM)
+        box = (right, MARGIN_MM, *INSET_MM) if rule else None
         if rule:
-            box = (right, MARGIN_MM, *INSET_MM)
+            layout_kit.add_panel(layout, box, b.paper, b.ground)
+        if rule and not b.atlas:
             bbox = data_extent(b)
             _, fits, needed = frame_gate.inset_extent(bbox, INSET_MM, b.scale)
             scale = b.scale if fits else layout_kit.nice(needed, up=True)      # the map's scale when the data fits, else a round one
-            layout_kit.add_panel(layout, box, b.paper, b.ground)
             layout_kit.add_inset(layout, box, bbox, scale, drawn, FURNITURE_ROLE)
             inset = f"inset 1:{scale:g}"
         layout_kit.add_panel(layout, (MARGIN_MM, band, width - 2 * MARGIN_MM, BAND_MM), b.paper, b.ground)
-        entries = layout_kit.legend_entries(b.project, main)
+        if b.atlas:
+            coverage = layout_kit.atlas_grid(b.extent, sheet, b.scale, OVERLAP_MM, b.crs, os.path.join(ROOT, "stages", "sheets.gpkg"))
+            layout_kit.enable_atlas(layout, main, coverage, overview_box_mm=box, frame_role=FURNITURE_ROLE,
+                                    text=layout_kit.furniture_format(T, b.project, "legend"))
+            b.sheets = coverage.featureCount()
+            atlas = f", atlas of {b.sheets} sheets ({columns} x {rows}, overlap {OVERLAP_MM:g} mm)"
+            if rule:
+                inset = f"overview 1:{layout.itemById('inset').scale():g}"
+        entries = layout_kit.legend_entries(b.project, main, seen)
         layout_kit.add_legend(layout, entries, (MARGIN_MM, band, width - 2 * MARGIN_MM - SCALE_COLUMN_MM, BAND_MM - CREDIT_MM - 1), T)
         layout_kit.add_scale_bar(layout, main, SCALE_BAR_MM, FURNITURE_ROLE, at_mm=(width - MARGIN_MM - SCALE_COLUMN_MM + GAP_MM, band + 1),
                                  text=layout_kit.furniture_format(T, b.project, "legend"), decimal=DECIMAL_MARK)
@@ -312,7 +345,7 @@ def stage4(b) -> None:
         raise Stop(1, f"error: legend: {error.args[0]}") from None
     except (ValueError, RuntimeError) as error:
         raise Stop(1, f"error: {error}") from None
-    b.log.append(f"stage 4: layout {PRODUCT} ({FORMAT}, {width:g} x {height:g} mm), {len(entries)} legend entries, {inset}")
+    b.log.append(f"stage 4: layout {PRODUCT} ({FORMAT}, {width:g} x {height:g} mm), {len(entries)} legend entries, {inset}{atlas}")
 
 
 def source_lines(ds: dict) -> list:
@@ -332,15 +365,16 @@ def stage5(b) -> None:
     folder = os.path.join(ROOT, "export")
     os.makedirs(folder, exist_ok=True)
     pdf, png = (os.path.join(folder, f"{NAME}.{suffix}") for suffix in ("pdf", "png"))
-    for stale in (pdf, png, os.path.join(folder, "export.log")):      # what an earlier build left: no file of it beside a refusal
-        if os.path.exists(stale):
-            os.remove(stale)
+    for name in os.listdir(folder):                    # what an earlier build left (also the sheets of a longer atlas): none beside a refusal
+        if name in (f"{NAME}.pdf", f"{NAME}.png", "export.log") or re.fullmatch(re.escape(NAME) + r"_\d+\.png", name):
+            os.remove(os.path.join(folder, name))
     try:
         qgis_run.export_pdf(b.project, PRODUCT, pdf, may_be_empty=MAY_BE_EMPTY)
-        qgis_run.render_layout(b.project, PRODUCT, png, EXPORT_DPI, background=b.background)
+        count = qgis_run.render_layout(b.project, PRODUCT, png, EXPORT_DPI, background=b.background)
     except RuntimeError as error:
         raise Stop(1, f"error: {error}") from None
-    b.log += [f"wrote export/{NAME}.pdf", f"wrote export/{NAME}.png ({EXPORT_DPI} dpi)", "wrote export/export.log"]
+    pages = f" ({b.sheets} pages)" if b.atlas else ""
+    b.log += [f"wrote export/{NAME}.pdf{pages}", f"wrote export/{png_range(NAME, count)} ({EXPORT_DPI} dpi)", "wrote export/export.log"]
     with open(os.path.join(folder, "export.log"), "w", encoding="utf-8") as f:
         f.write("\n".join([*b.log, "", "data sources:", *source_lines(b.ds)]) + "\n")
 
@@ -357,14 +391,15 @@ def build(args) -> list:
         ds = datasources.load(os.path.join(ROOT, "data-sources.yaml"))
     except (OSError, SystemExit, datasources.yaml.YAMLError) as error:
         raise Stop(1, f"error: cannot read data-sources.yaml: {getattr(error, 'strerror', None) or error}") from None
-    b = types.SimpleNamespace(ds=ds, tokens=args.tokens, log=[], theme=None)
+    b = types.SimpleNamespace(ds=ds, tokens=args.tokens, log=[], theme=None, atlas=args.atlas, sheets=None)
     for number in range(1, args.stage + 1):
         STAGES[number](b)
     os.makedirs(os.path.join(ROOT, "stages"), exist_ok=True)
     png = os.path.join(ROOT, "stages", f"{args.stage}.png")
+    count = 1
     try:
-        if args.stage >= 4 and not args.bbox:                       # the sheet
-            qgis_run.render_layout(b.project, PRODUCT, png, DPI, background=b.background)
+        if args.stage >= 4 and not args.bbox:                       # the sheet (with --atlas one image per sheet)
+            count = qgis_run.render_layout(b.project, PRODUCT, png, DPI, background=b.background)
         else:                                                       # the map, or a probe of one area of it
             area = args.bbox or b.extent
             width_mm, height_mm = ((area[2] - area[0]) / b.scale * 1000, (area[3] - area[1]) / b.scale * 1000)
@@ -375,7 +410,7 @@ def build(args) -> list:
     os.makedirs(os.path.dirname(out), exist_ok=True)
     if not b.project.write(out):
         raise Stop(1, f"error: cannot write {out}")
-    return [*b.log, f"wrote stages/{args.stage}.png", f"wrote {os.path.basename(out)}"]
+    return [*b.log, f"wrote stages/{png_range(str(args.stage), count)}", f"wrote {os.path.basename(out)}"]
 
 
 def main(argv: list = None) -> int:

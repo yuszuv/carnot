@@ -232,32 +232,53 @@ def render_map(project, extent, width_mm: float, height_mm: float, dpi: int, png
         raise RuntimeError(f"cannot write {png}")
 
 
-def render_layout(project, layout_name: str, png: str, dpi: int, background: str | None = None) -> None:
+def atlas_sheets(layout) -> int | None:
+    """How many sheets the atlas of `layout` has (0 when it has none), or None when the layout is no atlas."""
+    atlas = layout.atlas()
+    return atlas.updateFeatures() if atlas.enabled() else None
+
+
+def render_layout(project, layout_name: str, png: str, dpi: int, background: str | None = None) -> int:
     """Render the layout `layout_name` to `png` at `dpi` (a layout of several pages gets `name_2.png`, … for the later
-    pages). A page without fill (unprinted paper) is transparent in the image; `background` ('#rrggbb') lays every page
-    on that colour. The pages are rendered, not exported: an export would try to georeference the PNG, which GDAL cannot
-    and says on stderr. RuntimeError when there is no such layout or a page cannot be rendered or written."""
+    pages; an atlas gets the same for each sheet: the layout's page as every sheet shows it). A page without fill (unprinted
+    paper) is transparent in the image; `background` ('#rrggbb') lays every page on that colour. The pages are rendered,
+    not exported: an export would try to georeference the PNG, which GDAL cannot and says on stderr. → the number of images
+    written. RuntimeError when there is no such layout, an atlas has no sheet, or a page cannot be rendered or written."""
     start()
     from qgis.core import QgsLayoutExporter
     from qgis.PyQt.QtCore import QSize
     from qgis.PyQt.QtGui import QColor, QImage, QPainter
     layout = layout_named(project, layout_name)
     exporter = QgsLayoutExporter(layout)
+    atlas = layout.atlas()
+    sheets = atlas_sheets(layout)
+    if sheets == 0:
+        raise RuntimeError(f"layout {layout_name}: the atlas has no sheet")
+    if sheets is not None and not atlas.beginRender():
+        raise RuntimeError(f"layout {layout_name}: the atlas cannot start: {atlas.error()}")
     base, suffix = os.path.splitext(png)
-    for number in range(layout.pageCollection().pageCount()):
-        path = png if number == 0 else f"{base}_{number + 1}{suffix}"
-        page = exporter.renderPageToImage(number, QSize(), dpi)
-        if page.isNull():
-            raise RuntimeError(f"layout {layout_name}: page {number + 1} could not be rendered")
-        image = QImage(page.size(), QImage.Format.Format_ARGB32)
-        image.fill(QColor(background) if background else QColor(0, 0, 0, 0))
-        painter = QPainter(image)
-        painter.drawImage(0, 0, page)
-        painter.end()
-        image.setDotsPerMeterX(round(dpi / 0.0254))
-        image.setDotsPerMeterY(round(dpi / 0.0254))
-        if not image.save(path):
-            raise RuntimeError(f"cannot write {path}")
+    count = layout.pageCollection().pageCount() if sheets is None else sheets
+    try:
+        for number in range(count):
+            path = png if number == 0 else f"{base}_{number + 1}{suffix}"
+            if sheets is not None and not atlas.seekTo(number):
+                raise RuntimeError(f"layout {layout_name}: sheet {number + 1} could not be prepared: {atlas.error()}")
+            page = exporter.renderPageToImage(0 if sheets is not None else number, QSize(), dpi)
+            if page.isNull():
+                raise RuntimeError(f"layout {layout_name}: page {number + 1} could not be rendered")
+            image = QImage(page.size(), QImage.Format.Format_ARGB32)
+            image.fill(QColor(background) if background else QColor(0, 0, 0, 0))
+            painter = QPainter(image)
+            painter.drawImage(0, 0, page)
+            painter.end()
+            image.setDotsPerMeterX(round(dpi / 0.0254))
+            image.setDotsPerMeterY(round(dpi / 0.0254))
+            if not image.save(path):
+                raise RuntimeError(f"cannot write {path}")
+    finally:
+        if sheets is not None:
+            atlas.endRender()
+    return count
 
 
 def layer_id(layer) -> str:
@@ -286,7 +307,9 @@ def export_pdf(project, layout_name: str, pdf: str, may_be_empty: Iterable[str] 
     """Export the layout `layout_name` as a vector PDF (nothing rasterised, text as outlines, metadata in).
 
     Refused with RuntimeError, before anything is written: a layer problem of check_layers (`may_be_empty` is passed on)
-    and a page with "exclude from exports" (QGIS reports success for those and writes the PDF without the page).
+    and a page with "exclude from exports" (QGIS reports success for those and writes the PDF without the page). A layout
+    with an atlas is exported as one PDF with a page per sheet; an atlas of no sheet is refused too, and so is a PDF whose
+    pages are not the sheets (QGIS reports success for that as well).
     The PDF is written beside the target under a temporary name and moved into place only on success, so a failed
     export leaves no partial file; it then gets the mode of any new file (0666 less the umask), not the 0600 of a temporary one.
     The author in the PDF's metadata is `author`: QGIS takes it from the project's metadata, which a new QgsProject fills
@@ -297,6 +320,10 @@ def export_pdf(project, layout_name: str, pdf: str, may_be_empty: Iterable[str] 
     problems = check_layers(project, may_be_empty)
     problems += [f"page {number} is excluded from export"
                  for number, page in enumerate(layout.pageCollection().pages(), 1) if page.excludeFromExports()]
+    atlas = layout.atlas()
+    sheets = atlas_sheets(layout)
+    if sheets == 0:
+        problems.append("atlas: no sheet to export")
     if problems:
         raise RuntimeError("; ".join(problems))
     settings = QgsLayoutExporter.PdfExportSettings()
@@ -311,9 +338,19 @@ def export_pdf(project, layout_name: str, pdf: str, may_be_empty: Iterable[str] 
     metadata.setAuthor(author)
     project.setMetadata(metadata)
     try:
-        result = QgsLayoutExporter(layout).exportToPdf(partial, settings)
+        if sheets is None:
+            result, message = QgsLayoutExporter(layout).exportToPdf(partial, settings), ""
+        else:
+            result, message = QgsLayoutExporter.exportToPdf(atlas, partial, settings)
         if result != QgsLayoutExporter.ExportResult.Success:
-            raise RuntimeError(f"layout {layout_name}: PDF export failed ({result.name})")
+            raise RuntimeError(f"layout {layout_name}: PDF export failed ({result.name}{': ' + message if message else ''})")
+        if sheets is not None:
+            try:
+                pages = len(pdf_page_sizes(partial))
+            except ValueError as error:
+                raise RuntimeError(f"layout {layout_name}: the atlas PDF cannot be read back: {error}") from None
+            if pages != sheets:
+                raise RuntimeError(f"layout {layout_name}: the atlas has {sheets} sheets but the PDF has {pages} pages")
         os.replace(partial, pdf)
         umask = os.umask(0o022)
         os.umask(umask)

@@ -15,6 +15,9 @@ module is a library: the project templates call it (sheet-inset, stage 4), they 
     entries = layout_kit.legend_entries(project, main)                      # [("wood", "Wood and copse"), …]: only what main draws
     layout_kit.add_legend(layout, entries, (10, 175, 222, 20), T)           # RuntimeError with the shortfall when it does not fit
     layout_kit.add_credit(layout, "Data: …", (10, 196, 277, 4), T)          # RuntimeError when the text does not fit
+    # a series of sheets: the main map is one sheet (its box is the size of a sheet), the grid covers the extent
+    coverage = layout_kit.atlas_grid(extent, (120, 80), 25000, 10, crs, "stages/sheets.gpkg")      # 10 mm overlap; layer `sheets`, field `page`
+    layout_kit.enable_atlas(layout, main, coverage, overview_box_mm=(255, 10, 32, 32))   # one PDF page per sheet, "n / total" on each
 
 Every item lives in the layout of the project, so the layout's expression context has the project scope: the var('tok_…')
 colours of the layer styles resolve on the sheet as on the map (a bare QgsMapSettings has no project scope, qgis_run.render_map
@@ -27,8 +30,14 @@ on a copy of the bar rendered alone, and the item is moved so the ink's top-left
 the item an inset is clipped by, so the inset gets a second polygon, drawn on top, as its visible frame. No expression here
 uses overlay_*.
 
+The atlas is a sheet grid (grid_cells: the cells of the sheet's map box at the map's scale, overlapping by a width on paper, the
+grid centred on the extent, pages numbered along the rows from the top left) and QGIS's own atlas on it: the main map is driven by
+the coverage layer at a fixed scale, the page number is a label of `[% @atlas_featurenumber %] / [% @atlas_totalfeatures %]`, and
+the overview is an inset with an overview frame of the main map in it, so it marks the current sheet. The coverage layer joins the
+project (kept in the qgz); qgis_run.export_pdf and render_layout write one page per sheet.
+
 For a Ruby reader: a tuple (a, b) is a frozen Array; `class Entry(tuple)` is a pair that carries two more attributes, like a
-Struct that still compares equal to [a, b]; `math.ceil` is `Float#ceil`; `min(xs, key=f)` is `xs.min_by(&f)`; a keyword-only
+Struct that still compares equal to [a, b]; `math.ceil` is `Float#ceil`; a list comprehension `[f(x) for x in xs]` is `xs.map { |x| f(x) }`; `min(xs, key=f)` is `xs.min_by(&f)`; a keyword-only
 argument (after `*`) is a Ruby keyword argument; `next(iterator, None)` is `enum.first`.
 """
 import math
@@ -304,6 +313,135 @@ def add_inset(layout, box_mm: tuple, extent, scale: float, layers, frame_role: s
     return item
 
 
+# ---------------------------------------------------------------- atlas: a series of sheets
+
+PAGE_NUMBER_MM = (20.0, 4.0)    # the page number "n / total" above the map's right edge: width, height
+OVERVIEW_MARGIN = 1.08          # the overview shows the whole grid and this much more around it
+
+
+def grid_cells(extent, sheet_map_mm: tuple, scale: float, overlap_mm: float) -> tuple:
+    """(columns, rows, cells) of the grid of sheets that covers `extent` (xmin, ymin, xmax, ymax): a sheet's map is
+    `sheet_map_mm` (width, height) on paper at 1:`scale`, neighbours overlap by `overlap_mm` on paper. A cell is (xmin, ymin,
+    xmax, ymax) in the units of the extent; the cells run along the rows, from the top left. The grid has the fewest sheets that
+    cover the extent and is centred on it. ValueError for an empty extent, a sheet of no size, or an overlap that is negative
+    or leaves no step (as large as the sheet)."""
+    xmin, ymin, xmax, ymax = (float(value) for value in extent)
+    width, height = (float(value) * scale / 1000 for value in sheet_map_mm)
+    overlap = float(overlap_mm) * scale / 1000
+    if not (xmin < xmax and ymin < ymax):
+        raise ValueError(f"the extent {tuple(extent)} is empty: give xmin, ymin, xmax, ymax with min below max")
+    if width <= 0 or height <= 0 or scale <= 0:
+        raise ValueError(f"a sheet of {sheet_map_mm[0]:g} x {sheet_map_mm[1]:g} mm at 1:{scale:g} has no size")
+    if overlap < 0 or overlap >= min(width, height):
+        raise ValueError(f"the overlap of {overlap_mm:g} mm leaves no step on a sheet of {sheet_map_mm[0]:g} x {sheet_map_mm[1]:g} mm: "
+                         f"give an overlap of at least 0 and less than the sheet")
+    step_x, step_y = width - overlap, height - overlap
+    columns = max(1, math.ceil((xmax - xmin - overlap) / step_x - 1e-9))
+    rows = max(1, math.ceil((ymax - ymin - overlap) / step_y - 1e-9))
+    left = xmin - ((columns - 1) * step_x + width - (xmax - xmin)) / 2
+    top = ymax + ((rows - 1) * step_y + height - (ymax - ymin)) / 2
+    cells = [(left + column * step_x, top - row * step_y - height, left + column * step_x + width, top - row * step_y)
+             for row in range(rows) for column in range(columns)]
+    return columns, rows, cells
+
+
+def atlas_grid(extent, sheet_map_mm: tuple, scale: float, overlap_mm: float, crs, path: str):
+    """The grid of sheets (grid_cells) as the layer `sheets` of the GeoPackage `path` (a file of that name is replaced), in
+    `crs`, with the field `page` (1 … n, along the rows from the top left). The layer carries kanevas/layer = sheets, the id
+    a message names it by. ValueError as grid_cells; RuntimeError when the file cannot be written."""
+    qgis_run.start()
+    from qgis.core import (QgsCoordinateTransformContext, QgsFeature, QgsField, QgsGeometry, QgsRectangle, QgsVectorFileWriter,
+                           QgsVectorLayer)
+    from qgis.PyQt.QtCore import QMetaType
+    area = rectangle(extent)
+    _, _, cells = grid_cells((area.xMinimum(), area.yMinimum(), area.xMaximum(), area.yMaximum()), sheet_map_mm, scale, overlap_mm)
+    memory = QgsVectorLayer("Polygon", "sheets", "memory")
+    memory.setCrs(crs)
+    memory.dataProvider().addAttributes([QgsField("page", QMetaType.Type.Int)])
+    memory.updateFields()
+    features = []
+    for page, cell in enumerate(cells, 1):
+        feature = QgsFeature(memory.fields())
+        feature["page"] = page
+        feature.setGeometry(QgsGeometry.fromRect(QgsRectangle(*cell)))
+        features.append(feature)
+    memory.dataProvider().addFeatures(features)
+    if os.path.exists(path):
+        os.remove(path)
+    options = QgsVectorFileWriter.SaveVectorOptions()
+    options.driverName = "GPKG"
+    options.layerName = "sheets"
+    options.fileEncoding = "UTF-8"
+    error, message, _, _ = QgsVectorFileWriter.writeAsVectorFormatV3(memory, path, QgsCoordinateTransformContext(), options)
+    if error != QgsVectorFileWriter.WriterError.NoError:
+        raise RuntimeError(f"cannot write the sheet grid {path}: {message}")
+    layer = QgsVectorLayer(f"{path}|layername=sheets", "sheets", "ogr")
+    layer.setCustomProperty("kanevas/layer", "sheets")
+    return layer
+
+
+def add_page_number(layout, box_mm: tuple, text=None):
+    """The label `[% @atlas_featurenumber %] / [% @atlas_totalfeatures %]` in `box_mm` (x, y, width, height), right-aligned, in
+    the text format `text` (QGIS's default without). ValueError when the box leaves the page."""
+    from qgis.core import QgsLayoutItemLabel
+    from qgis.PyQt.QtCore import Qt
+    x, y, width, height = box_mm
+    page_width, page_height = page_mm(layout)
+    if x < -FIT_MM or y < -FIT_MM or x + width > page_width + FIT_MM or y + height > page_height + FIT_MM:
+        raise ValueError(f"the page number does not fit the page of {page_width:g} x {page_height:g} mm at ({x:g}, {y:g}) mm, "
+                         f"{width:g} x {height:g} mm")
+    label = QgsLayoutItemLabel(layout)
+    label.setId("page number")
+    label.setText("[% @atlas_featurenumber %] / [% @atlas_totalfeatures %]")
+    if text is not None:
+        label.setTextFormat(text)
+    label.setMarginX(0)
+    label.setMarginY(0)
+    label.setHAlign(Qt.AlignmentFlag.AlignRight)
+    label.setVAlign(Qt.AlignmentFlag.AlignBottom)
+    layout.addLayoutItem(label)
+    place(label, *box_mm)
+    return label
+
+
+def enable_atlas(layout, map_item, coverage, overview_box_mm: tuple | None = None, *, frame_role: str = "role.text.primary",
+                 page_box_mm: tuple | None = None, text=None) -> None:
+    """Turn the layout into an atlas over the layer `coverage` (atlas_grid): one page per feature, in the order of its `page`.
+    `map_item` shows each sheet at its fixed scale, centred on the sheet; the layer joins the project (not its layer tree) so
+    the qgz keeps it. The page number (add_page_number) goes to `page_box_mm` (x, y, width, height), by default right above the
+    right edge of the map, in the text format `text`. With `overview_box_mm` the layout gets an overview in that box: an inset
+    (add_inset, of copies of the map's layers, framed in the colour of `frame_role`) of the whole coverage at a round scale,
+    with the current sheet outlined in the same colour. ValueError when the page number or the overview does not fit."""
+    qgis_run.start()
+    from qgis.core import QgsLayoutItemMap, QgsLayoutItemMapOverview
+    project = layout.project()
+    if project.mapLayer(coverage.id()) is None:
+        project.addMapLayer(coverage, False)
+    if page_box_mm is None:
+        position, size = map_item.positionWithUnits(), map_item.sizeWithUnits()
+        page_box_mm = (position.x() + size.width() - PAGE_NUMBER_MM[0], position.y() - PAGE_NUMBER_MM[1] - 1, *PAGE_NUMBER_MM)
+    add_page_number(layout, page_box_mm, text)
+    if overview_box_mm is not None:
+        area = coverage.extent()
+        _, _, box_width, box_height = overview_box_mm
+        scale = nice(max(area.width() / box_width, area.height() / box_height) * 1000 * OVERVIEW_MARGIN, up=True)
+        overview = add_inset(layout, overview_box_mm, area, scale, map_item.layers(), frame_role)
+        colour, expression = qgis_project.project_colour(project, variable_name(frame_role), "the overview colour")
+        link = QgsLayoutItemMapOverview("current sheet", overview)
+        link.setLinkedMap(map_item)
+        link.setFrameSymbol(outline(colour, expression, FRAME_MM * 2))
+        overview.overviews().addOverview(link)
+    atlas = layout.atlas()
+    atlas.setCoverageLayer(coverage)
+    atlas.setSortFeatures(True)
+    atlas.setSortExpression('"page"')
+    atlas.setSortAscending(True)
+    atlas.setHideCoverage(False)
+    atlas.setEnabled(True)
+    map_item.setAtlasDriven(True)
+    map_item.setAtlasScalingMode(QgsLayoutItemMap.AtlasScalingMode.Fixed)
+
+
 # ---------------------------------------------------------------- scale bar
 
 def configure_scale_bar(bar, map_item, length_mm: float, colour: str, expression: str | None, text, decimal: str = ".") -> None:
@@ -429,8 +567,9 @@ def label_text(layer, feature) -> str:
     return str(QgsExpression(settings.fieldName).evaluate(context))
 
 
-def legend_entries(project, map_item) -> list:
-    """[Entry(content class, legend text)] of the classes `map_item` draws: for each layer it draws (bottom first), each
+def legend_entries(project, map_item, extent=None) -> list:
+    """[Entry(content class, legend text)] of the classes `map_item` draws (inside `extent` when one is given, a QgsRectangle
+    in the map's CRS, instead of the map's own: the classes of every sheet of an atlas): for each layer it draws (bottom first), each
     active rule of its rule-based renderer that holds at the map's scale and takes a feature that lies in the map's extent
     (the else rule: a feature no other rule takes). A rule of a label class (its symbol draws nothing) counts only when the
     layer's labels are on. A class drawn by two rules (its own and the else rule) is listed once.
@@ -438,7 +577,7 @@ def legend_entries(project, map_item) -> list:
     qgis_run.start()
     from qgis.core import (Qgis, QgsCoordinateTransform, QgsExpression, QgsFeatureRequest, QgsRuleBasedRenderer,
                            QgsVectorLayer)
-    extent, crs, scale = map_item.extent(), map_item.crs(), map_item.scale()
+    extent, crs, scale = extent or map_item.extent(), map_item.crs(), map_item.scale()
     entries, seen = [], set()
     for layer in reversed(map_item.layersToRender()):
         renderer = layer.renderer() if isinstance(layer, QgsVectorLayer) else None

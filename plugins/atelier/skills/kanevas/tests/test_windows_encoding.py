@@ -12,7 +12,10 @@ frame that passes, the refusal that names a control point with an umlaut, its fr
 umlaut, the error lines), and `scaffold.py` (the product list of a refusal, the files it writes) and `build_project.py` of the
 template sheet-inset (the refusal of a meine-* output, the stage line with a project name with an umlaut, the line of build_assets
 with its arrow, the floor line of a layer id with an umlaut; the stage 4 line with a product with an umlaut, the export lines,
-export.log with an attribution with a copyright sign, the refusals of a legend without its text and of an empty layer).
+export.log with an attribution with a copyright sign, the refusals of a legend without its text and of an empty layer; the
+stage 4 line without an inset, the errors of a legend, a map and a credit line that do not fit, a rule without its content class;
+with --atlas the stage 4 line with its overview and sheets, the export lines of the pages and PNGs, the errors of an overlap
+and of a page number that do not fit).
 Run: python3 -m unittest tests.test_windows_encoding -v   (from the skill folder)
 
 For a Ruby reader: unittest is Minitest; `self.assertIn(a, b)` is `assert_includes b, a`.
@@ -388,6 +391,50 @@ print(len(QgsDatumTransform.operations(QgsCoordinateReferenceSystem("EPSG:25833"
             "attribution: Synthetic test data from the carnot repository", "attribution: \u00a9 " + "Vermessungsamt Gr\u00f6\u00dfenhain " * 12)))
         self.assertEqual(code, 1, lines)
         self.assertTrue(any(line.startswith("error: the credit line does not fit: it needs ") for line in lines), lines)
+
+    @needs_qgis
+    @unittest.skipUnless(make_fixture.OSGEO, "osgeo not installed")
+    def test_the_atlas_lines_and_refusals_keep_a_product_with_an_umlaut(self):
+        import test_scaffold
+
+        def atlas(stage, prepare=None, scale="1:10000"):
+            """A fresh mini project at `scale`, its product renamed, that `prepare` changes, built with --atlas → (exit code, lines)."""
+            with tempfile.TemporaryDirectory() as tmp:
+                def both(out):
+                    self.edit(out, "data-sources.yaml", lambda text: text.replace("scale: 1:25000", f"scale: {scale}"))
+                    self.edit(out, "build_project.py", lambda text: text.replace('PRODUCT = "Sheet"', f'PRODUCT = "{self.UMLAUT_PRODUCT}"'))
+                    if prepare:
+                        prepare(out)
+                out = test_scaffold.prepare_mini(tmp, both)
+                result = run(os.path.join(out, "build_project.py"), "--stage", str(stage), "--atlas", env=UTF8_ARGS_ENV)
+                self.assertNotIn(b"Traceback", result.stderr)
+                return result.returncode, result.stdout.decode("utf-8").splitlines()
+
+        code, lines = atlas(5)
+        self.assertEqual(code, 0, lines)
+        self.assertIn(f"stage 4: layout {self.UMLAUT_PRODUCT} (A4 landscape, 297 x 210 mm), 7 legend entries, overview 1:250000, "
+                      "atlas of 9 sheets (3 x 3, overlap 10 mm)", lines)
+        self.assertEqual(lines[-5:], ["wrote export/mini-sheet.pdf (9 pages)", "wrote export/mini-sheet.png to mini-sheet_9.png (150 dpi)",
+                                      "wrote export/export.log", "wrote stages/5.png to 5_9.png", "wrote mini-sheet.qgz"])
+
+        def no_inset(out):
+            path = os.path.join(out, "design", "tokens.json")
+            with open(path, encoding="utf-8") as f:
+                data = json.load(f)
+            del data["$extensions"]["de.sternprodukt"]["inset"]
+            with open(path, "w", encoding="utf-8") as f:
+                json.dump(data, f, ensure_ascii=False)
+        code, lines = atlas(4, no_inset)
+        self.assertEqual(code, 0, lines)
+        self.assertIn(f"stage 4: layout {self.UMLAUT_PRODUCT} (A4 landscape, 297 x 210 mm), 7 legend entries, "
+                      "no overview (the tokens have no inset rule), atlas of 9 sheets (3 x 3, overlap 10 mm)", lines)
+        code, lines = atlas(4, lambda out: self.edit(out, "build_project.py", lambda text: text.replace("OVERLAP_MM = 10 ", "OVERLAP_MM = 200 ", 1)))
+        self.assertEqual(code, 1, lines)
+        self.assertIn("error: the overlap of 200 mm leaves no step on a sheet of 240 x 160 mm: give an overlap of at least 0 and "
+                      "less than the sheet", lines)
+        code, lines = atlas(4, lambda out: self.edit(out, "build_project.py", lambda text: text.replace("MARGIN_MM = 10\n", "MARGIN_MM = 4\n", 1)))
+        self.assertEqual(code, 1, lines)
+        self.assertTrue(any(line.startswith("error: the page number does not fit the page of 297 x 210 mm at (") for line in lines), lines)
 
     @staticmethod
     def edit(folder: str, name: str, change) -> None:

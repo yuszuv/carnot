@@ -83,6 +83,17 @@ and writes `export/export.log`: the build log (with the `else:` counts) and, per
 command. A layer that did not load or has no features stops the export with its id; list the ids of layers that may be empty
 on this sheet in `MAY_BE_EMPTY`.
 
+## The atlas
+
+`make atlas` (or `python3 build_project.py --stage 5 --atlas`) builds a series of sheets instead of one sheet. The map of the layout
+is then one sheet: what is left of the page beside the inset and above the band. A grid of sheets covers the extent of the map at its
+scale, neighbours overlapping by `OVERLAP_MM`, centred on the extent (`stages/sheets.gpkg`, layer `sheets`, field `page`, numbered along
+the rows from the top left). The PDF has one page per sheet, each with its number as `n / total` above the right edge of the map. The
+inset becomes an overview of the whole grid with the current sheet outlined (no inset rule in the tokens: no overview). The legend lists
+the classes of all sheets, since it is the same on every page. The PNGs are one per sheet (`{{name}}.png`, `{{name}}_2.png`, …). An
+atlas export is refused like a single sheet (a layer missing or empty, a page excluded from exports), and when its PDF does not have a
+page per sheet. The build writes the same files as without `--atlas`, and the grid into `stages/`; never `meine-*`.
+
 Colours are token variables (`var('tok_…')`): change the tokens, run stage 2 again, and the map follows. The themes are
 `print` (what the printer gets), `screen` (with the ground colour) and `greyscale`; the ground is drawn in `print` and
 `greyscale` only when the tokens say the paper is printed (`print.paper`).
