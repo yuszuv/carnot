@@ -7,11 +7,13 @@ Needs: Python 3, nothing else.
 
 Why not `python3 -m http.server`: it answers a Range request with the whole file (status 200), and pmtiles.js gives up on that.
 Here one range gets 206 and a Content-Range, a range that starts past the end gets 416, several ranges or a header that is no
-range get the whole file, and every answer says `Accept-Ranges: bytes`.
+range (also a number of more than 18 digits) get the whole file, and every answer says `Accept-Ranges: bytes`.
 
-It binds 127.0.0.1 and nothing else, so only this machine reaches it. It serves files below the folder of this file and nothing
-outside it: a `..` (also as %2e%2e), a path that starts at the root of the disk, a backslash or a drive letter in a path, and
-a symlink that points out of the folder all give 404. A folder has no listing; its index.html is served, else 404.
+It binds 127.0.0.1 and nothing else, so only this machine reaches it, and it answers only a request whose Host header is
+127.0.0.1:<port> or localhost:<port> (else 421): a web page of another name that a DNS trick points at this machine reads nothing.
+It serves files below the folder of this file and nothing outside it: a `..` (also as %2e%2e), a path that starts at the root of
+the disk, a backslash or a drive letter in a path, and a symlink that points out of the folder all give 404, and so does every name
+that starts with a dot (`.git`, `.claude`, `.env`): the folder is a project, not only a website. A folder has no listing; its index.html is served, else 404.
 
     import serve
     httpd = serve.make_server(port=0, root="web")      # for tests; httpd.server_address[1] is the port, httpd.serve_forever() runs it
@@ -36,7 +38,7 @@ MIME = {                                             # our own table: Windows wo
     ".json": "application/json", ".pbf": "application/x-protobuf", ".pmtiles": "application/octet-stream",
     ".png": "image/png", ".svg": "image/svg+xml", ".txt": "text/plain; charset=utf-8",
 }
-RANGE = re.compile(r"bytes=(\d*)-(\d*)")
+RANGE = re.compile(r"bytes=(\d{0,18})-(\d{0,18})")      # 18 digits are far beyond any file; a longer number is garbage, not a range
 
 
 class Gone(Exception):
@@ -45,11 +47,11 @@ class Gone(Exception):
 
 def names_of(target: str) -> list:
     """The names of the path of a request (with %-escapes), as a list below the root: [] for the root itself. Gone when a name is
-    `..` or holds a backslash, a colon or a NUL, so that nothing but a name below the root is ever joined to the root: a path that
+    `..`, starts with a dot, or holds a backslash, a colon or a NUL, so that nothing but a name below the root is ever joined to the root: a path that
     starts at the root of the disk (`/etc/passwd`, `//host/share`, `%2fetc`) is read as names below ours and finds nothing."""
     path = urllib.parse.unquote(urllib.parse.urlsplit(target).path)
     names = [name for name in path.split("/") if name not in ("", ".")]
-    if any(name == ".." or any(char in name for char in "\\:\0") for name in names):
+    if any(name.startswith(".") or any(char in name for char in "\\:\0") for name in names):
         raise Gone(path)
     return names
 
@@ -99,7 +101,15 @@ class Handler(BaseHTTPRequestHandler):
     def do_GET(self):
         self.send_file(body=True)
 
+    def own_host(self) -> bool:
+        """True when the Host header names this machine and this server's port (127.0.0.1:<port> or localhost:<port>)."""
+        port = self.server.server_address[1]
+        return (self.headers.get("Host") or "").strip().lower() in (f"{HOST}:{port}", f"localhost:{port}")
+
     def send_file(self, body: bool) -> None:
+        if not self.own_host():
+            self.send_error(HTTPStatus.MISDIRECTED_REQUEST, "Misdirected request")
+            return
         try:
             names = names_of(self.path)
             path = inside(self.root, os.path.join(self.root, *names))

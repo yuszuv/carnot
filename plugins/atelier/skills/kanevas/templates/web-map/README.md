@@ -13,7 +13,7 @@ are not regenerated.
 | `{{tokens}}` | the style (not created here: put it there, or pass `--tokens`) |
 | `build_tiles.py` | the tiles: `tiles/<project.name>.pmtiles`; the zoom range of the product is `PRODUCT_ZOOM` in it |
 | `build_glyphs.py` | the glyphs of the labels: `glyphs/<font>/<range>.pbf`, one folder for each font face the typography tokens name |
-| `serve.py` | the local server: 127.0.0.1 only, with HTTP byte ranges |
+| `serve.py` | the local server: 127.0.0.1 only, with HTTP byte ranges; it answers only Host `127.0.0.1:<port>` or `localhost:<port>` and never a name that starts with a dot (`.git`, `.env`) |
 | `index.html` | the viewer. It reads `design/build/maplibre-style.json` and names no address outside this folder |
 | `vendor/` | `fetch.sh` downloads MapLibre GL JS and pmtiles.js into it (pinned versions, SHA-256 checked); see `vendor/README.md` |
 | `Makefile` | the steps as `make` targets |

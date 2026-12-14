@@ -128,7 +128,7 @@ class ServerTest(unittest.TestCase):
         """(status, headers, body) of a request; the path goes on the wire as written (no normalising)."""
         connection = http.client.HTTPConnection("127.0.0.1", self.port, timeout=10)
         try:
-            connection.putrequest(method, path, skip_accept_encoding=True)
+            connection.putrequest(method, path, skip_accept_encoding=True, skip_host="Host" in (headers or {}))
             for key, value in (headers or {}).items():
                 connection.putheader(key, value)
             connection.endheaders()
@@ -161,11 +161,39 @@ class ServerTest(unittest.TestCase):
         self.assertNotIn("content-range", headers)
 
     def test_several_ranges_or_garbage_give_the_whole_file(self):
-        for asked in ("bytes=0-1,5-6", "items=0-4", "bytes=5-2", "bytes=", "bytes=x-y", "0-4"):
+        for asked in ("bytes=0-1,5-6", "items=0-4", "bytes=5-2", "bytes=", "bytes=x-y", "0-4",
+                      "bytes=" + "9" * 5000 + "-", "bytes=-" + "9" * 5000, "bytes=0-" + "9" * 5000):
             with self.subTest(asked=asked):
                 status, headers, body = self.get("/data.bin", {"Range": asked})
                 self.assertEqual((status, body), (200, self.DATA))
                 self.assertEqual(headers["accept-ranges"], "bytes")
+
+    def test_a_foreign_host_is_refused_and_this_machine_is_served(self):        # DNS rebinding: a page of another name reaches 127.0.0.1
+        for host in ("attacker.example", f"attacker.example:{self.port}", "127.0.0.1", f"127.0.0.1.attacker.example:{self.port}",
+                     f"localhost.attacker.example:{self.port}", "[::1]:1", ""):
+            with self.subTest(host=host):
+                for path in ("/data.bin", "/index.html", "/"):
+                    status, _, body = self.get(path, {"Host": host})
+                    self.assertEqual(status, 421, f"{path} with Host {host!r}")
+                    self.assertNotIn(self.DATA[:8], body)
+        for host in (f"127.0.0.1:{self.port}", f"localhost:{self.port}", f"LocalHost:{self.port}"):
+            with self.subTest(host=host):
+                self.assertEqual(self.get("/data.bin", {"Host": host})[0], 200)
+
+    def test_a_head_request_with_a_foreign_host_is_refused_too(self):
+        self.assertEqual(self.get("/data.bin", {"Host": "attacker.example"}, method="HEAD")[0], 421)
+
+    def test_a_name_that_starts_with_a_dot_is_not_served(self):
+        write(os.path.join(self.root, ".git", "config"), "[core]\n")
+        write(os.path.join(self.root, ".hidden.txt"), "SECRET\n")
+        write(os.path.join(self.root, "sub", ".claude", "settings.json"), "{}\n")
+        write(os.path.join(self.root, "sub", ".env"), "KEY=1\n")
+        for path in ("/.git/config", "/.git/", "/.git", "/.hidden.txt", "/sub/.claude/settings.json", "/sub/.env", "/%2egit/config",
+                     "/%2Ehidden.txt", "/sub/%2eclaude/settings.json", "/./.git/config", "/sub/../.git/config", "//.git/config"):
+            with self.subTest(path=path):
+                self.assertEqual(self.get(path)[0], 404)
+        self.assertEqual(self.get("/sub/")[0], 200)                                # a normal folder next to a dot folder still works
+        self.assertEqual(self.get("/./data.bin")[0], 200)                          # a single dot is the folder itself, not a dot name
 
     def test_range_416(self):
         for asked in ("bytes=1024-", "bytes=5000-6000", "bytes=-0"):
