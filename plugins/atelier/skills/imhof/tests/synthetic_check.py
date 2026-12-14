@@ -3,6 +3,9 @@
 
     python3 tests/synthetic_check.py [--keep DIR]     (make synthetic)
 
+Without --keep the work folder is a temporary one and is removed at the end; with --keep DIR the outputs
+stay in DIR for a look.
+
 The photos in evals/synthetic-phone-photos/files/ were rendered from a known map fragment
 (150 × 96 mm), photographed in a simulation with a warm cast, a rotated close-up and blur. Each pass
 runs rectify → mosaic → enhance → colors and compares the clusters with the truth:
@@ -179,12 +182,16 @@ def faded_pass(work: str) -> int:
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("--keep", help="work folder to keep (default: a temporary one)")
+    parser.add_argument("--keep", metavar="DIR",
+                        help="work folder to keep (default: a temporary one, removed at the end)")
     args = parser.parse_args()
-    work = args.keep or tempfile.mkdtemp(prefix="imhof-synthetic-")
-    os.makedirs(work, exist_ok=True)
-    failures = normal_pass(work) + glare_pass(work) + faded_pass(work)
-    print(f"work folder: {work}" if args.keep else "", end="")
+    if args.keep:
+        os.makedirs(args.keep, exist_ok=True)
+        failures = normal_pass(args.keep) + glare_pass(args.keep) + faded_pass(args.keep)
+        print(f"work folder: {args.keep}")
+    else:
+        with tempfile.TemporaryDirectory(prefix="imhof-synthetic-") as work:
+            failures = normal_pass(work) + glare_pass(work) + faded_pass(work)
     sys.exit(1 if failures else 0)
 
 
