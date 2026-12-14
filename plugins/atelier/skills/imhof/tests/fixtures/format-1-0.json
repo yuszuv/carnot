@@ -37,8 +37,25 @@
             "to": "symbol.scale-bar",
             "by": "user",
             "reason": "the source has no scale bar"
+          },
+          {
+            "decision": "add",
+            "to": "$extensions.relief.thematic",
+            "by": "user",
+            "reason": "relief: none on thematic pages"
           }
         ]
+      },
+      "legendGroups": {
+        "Transport": {
+          "style": "geometric"
+        }
+      },
+      "relief": {
+        "thematic": {
+          "kind": "none",
+          "note": "a height band would share its tone with forest"
+        }
       }
     }
   },

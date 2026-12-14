@@ -74,6 +74,9 @@ TICK_KEYS = ("length", "width", "color")
 WIDTH_MEANINGS = ("stroke", "clearance-per-side")
 WIDTH_SLOTS = {"line": ("width",), "casing": ("width",), "hatch": ("width",), "fill": ("outlineWidth",),
                "marker": ("outlineWidth",), "ticks": ("tick.width",)}
+GROUP_STYLES = ("geometric", "pictogram", "code-in-shape", "source-language", "pattern")
+RELIEF_KINDS = ("hillshade", "contours", "hachures", "tints", "none")
+EXTENSIONS_PATH = "$extensions."   # a tailoring path that starts here points into the root extension
 
 
 # ---------------------------------------------------------------- reading the token tree
@@ -238,9 +241,12 @@ class Tokens:
         return value or ""
 
     def has_path(self, path: str) -> bool:
-        """True if `path` names a token or a group."""
+        """True if `path` names a token, a group, or (`$extensions.relief.thematic`) a rule in the root extension."""
         node = self.data
-        for part in path.split("."):
+        parts = path.split(".")
+        if path.startswith(EXTENSIONS_PATH):
+            node, parts = ext(self.data), parts[1:]
+        for part in parts:
             if not isinstance(node, dict) or part not in node:
                 return False
             node = node[part]
@@ -402,6 +408,27 @@ def check_symbols(T: Tokens, symbols: list) -> None:
                     T.warnings.append(f"{where}: {kind} layer has unknown key {key}")
             for slot in WIDTH_SLOTS[kind]:
                 check_width_meaning(T, where, kind, slot, slot_value(layer, slot))
+
+
+def check_extension_rules(T: Tokens, symbols: list) -> None:
+    """The rules under the root extension: a style per legend group and the relief per sheet type.
+
+    Errors in every format: a style or relief kind outside its list. A legend group without a symbol is a warning.
+    `symbols` is the list of (path, group) from groups_with."""
+    meta = ext(T.data)
+    groups = {ext(group)["symbol"].get("group") for _path, group in symbols if isinstance(ext(group)["symbol"], dict)}
+    legend_groups = meta.get("legendGroups", {})
+    for name, rule in legend_groups.items() if isinstance(legend_groups, dict) else []:
+        style = rule.get("style") if isinstance(rule, dict) else None
+        if style is not None and style not in GROUP_STYLES:
+            T.errors.append(f"legendGroups.{name}.style {style!r} is not one of {GROUP_STYLES}")
+        if name not in groups:
+            T.warnings.append(f"legendGroups.{name} has no symbol in that group")
+    relief = meta.get("relief", {})
+    for sheet, rule in relief.items() if isinstance(relief, dict) else []:
+        kind = rule.get("kind") if isinstance(rule, dict) else None
+        if kind not in RELIEF_KINDS:
+            T.errors.append(f"relief.{sheet}.kind {kind!r} is not one of {RELIEF_KINDS}")
 
 
 def restores(T: Tokens, target: str, source: str) -> bool:
@@ -764,6 +791,7 @@ def main() -> None:
     restored_rows = check_restored(T)
     check_map(T)
     check_symbols(T, symbols)
+    check_extension_rules(T, symbols)
     role_hex = {}
     for path, token in roles.items():
         role_hex[path] = T.resolve(token["$value"])[1]

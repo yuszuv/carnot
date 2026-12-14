@@ -304,6 +304,35 @@ Required from 1.0; a 0.x file gets a warning per symbol.
 named by its path (`tick.length`), in every format version. An unknown key is a warning. `form` is one of
 `line`, `area`, `point`, `special`, `label`; another value is an error.
 
+## Rules under $extensions
+
+Decisions that are not a token live as small objects in the root extension
+(`$extensions["de.sternprodukt"]`). A tailoring decision points at one with `to: "$extensions.<path>"`; the
+path is read inside that root extension, so `$extensions.relief.thematic` means `relief` → `thematic` there.
+`--check` fails if the target does not exist, like any other `to`.
+
+| where | what | values |
+|---|---|---|
+| `legendGroups.<Group>.style` | the symbol style of one legend group (`catalogue.md`, *Style per legend group*); optional `note` | `geometric` · `pictogram` · `code-in-shape` · `source-language` · `pattern` |
+| `relief.<sheetType>` | the relief on one sheet type: `{"kind": …, "note": …}` | `kind`: `hillshade` · `contours` · `hachures` · `tints` · `none` |
+| `inset` | the inset rule (`catalogue.md`, *Inset maps*): `{"rule": "…"}`, the rule as text | free text |
+| `visualLanguage.<name>` | rules of the source's visual language, as since 0.8 (`visual-language.md`) | `rule`, `status` as there |
+
+```jsonc
+"$extensions": {"de.sternprodukt": {
+  "legendGroups": {"Transport": {"style": "geometric"}},
+  "relief": {"thematic": {"kind": "none", "note": "a height band would share its tone with forest"}},
+  "inset": {"rule": "location map on every town plan, hairline frame, own scale bar"},
+  "tailoring": {"decisions": [
+    {"decision": "add", "to": "$extensions.relief.thematic", "by": "user", "reason": "relief: none on thematic pages"}
+  ]}
+}}
+```
+
+An unknown `style` or relief `kind` is an error in every format. A `legendGroups` key without a symbol of
+that group in its `group` gives a warning. The fields are optional in a 0.x file and in a 1.0 file; the
+catalogue and the tailoring rounds say when to fill them.
+
 ## Rules
 
 - **status** is required on palette tones, sizes and type roles: `measured` (on the source, name the measurement file) · `derived` (concluded from measured values, name the rule) · `assumed` (set, give the reason) · `adopted` (from a foreign style or catalogue, name file/page).
@@ -314,13 +343,14 @@ named by its path (`tick.length`), in every format version. An unknown key is a 
 
 ## Changes from 0.x
 
-Each row is a requirement that is new in 1.0. In a 0.x file it is a warning "(required from format 1.0)", in a 1.0 file an error.
+Each row is new in 1.0. A requirement is, in a 0.x file, a warning "(required from format 1.0)" and, in a 1.0 file, an error; a row marked optional gives neither.
 
 | change | 0.x | 1.0 | migrate |
 |---|---|---|---|
 | formatVersion | field missing | `"formatVersion": "1.0"` in `$extensions["de.sternprodukt"]` | add the field once `--check` shows no migration warning |
 | symbol `group` and `order` | optional, `order` unknown | every symbol has a `group` (non-empty string) and an `order` (number over the whole catalogue) | give each symbol both; number the catalogue in map-building order (*Group and order*) |
 | `widthMeaning` | width steps carry no meaning | every step that a layer width aliases has `widthMeaning`: `stroke` or `clearance-per-side`; a casing needs the latter | tag each step; move casing widths to a `size.clearance.*` step (*What a width means*) |
+| rules under `$extensions` (optional) | a group's style, the relief and the inset rule only in the reasons of decisions; `to` reaches tokens only | `legendGroups.<Group>.style`, `relief.<sheetType>`, `inset` in the root extension; `to: "$extensions.…"` points at them | move the answer from the reason into the field when you next touch the group (*Rules under $extensions*) |
 
 ### Migrating a project
 

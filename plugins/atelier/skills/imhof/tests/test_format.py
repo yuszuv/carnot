@@ -165,3 +165,42 @@ class SymbolSchemaTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+def decide(data: dict, to: str, decision: str = "add", **fields) -> None:
+    ext_of(data)["tailoring"]["decisions"].append({"decision": decision, "to": to, "by": "user", "reason": "decided in a round", **fields})
+
+
+class ExtensionPathTest(unittest.TestCase):
+    def test_decision_on_extensions_path_passes(self):
+        data = fixture("format-1-0.json")
+        decide(data, "$extensions.relief.thematic", "adapt", **{"from": "source.palette.violet"})
+        code, out, _ = build(data)
+        self.assertEqual(code, 0, out)
+
+    def test_decision_on_missing_extensions_path_fails(self):
+        data = fixture("format-1-0.json"); del ext_of(data)["relief"]
+        code, out, _ = build(data)
+        self.assertEqual(code, 1, out)
+        self.assertIn("'to' $extensions.relief.thematic does not exist", out)
+
+    def test_group_style_unknown_value_fails(self):
+        data = fixture("format-1-0.json")
+        ext_of(data)["legendGroups"] = {"Transport": {"style": "glyphs"}}
+        code, out, _ = build(data)
+        self.assertEqual(code, 1, out)
+        self.assertIn("legendGroups.Transport.style 'glyphs' is not one of", out)
+
+    def test_group_style_for_unknown_group_warns(self):
+        data = fixture("format-1-0.json")
+        ext_of(data)["legendGroups"] = {"Mining": {"style": "pictogram"}}
+        code, out, _ = build(data)
+        self.assertEqual(code, 0, out)
+        self.assertIn("legendGroups.Mining has no symbol", out)
+
+    def test_relief_kind_unknown_value_fails(self):
+        data = fixture("format-1-0.json")
+        ext_of(data)["relief"] = {"thematic": {"kind": "shading"}}
+        code, out, _ = build(data)
+        self.assertEqual(code, 1, out)
+        self.assertIn("relief.thematic.kind 'shading' is not one of", out)
