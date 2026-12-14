@@ -11,7 +11,8 @@ slot (check: `grep -nE '<[^>]*$|^[^<]*>|<[^>]+>' project/tools/handover/claude-c
 Required slots: map name and purpose (from `tailoring.brief`), media, extent and scale, the
 project root, the design-system source (`design/tokens.json`) and artifact link, the data
 sources (`data-sources.yaml`), the path of the skill folder (to copy the build script, section 3),
-the deliverables, the acceptance evidence.
+the deliverables, the acceptance evidence, and the attribution line from `source.rights` (remove that slot
+and its sentence for a source without a credit line: protected photos, a text brief).
 
 ````markdown
 # Kickoff: <map name>

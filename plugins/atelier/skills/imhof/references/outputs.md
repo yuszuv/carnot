@@ -44,7 +44,7 @@ Written by hand per system:
   9. *What this system does not claim*: assumptions and disclaimer (from `assumptions`)
   10. *Tailoring*: the brief and the decision table from `report.md` — what was kept, adapted, dropped, added, and which decisions are still assumptions
   11. *Measurement log*: where the run log is (`colors.json`, `measurements.json`, `registration.json`, `balance.json`, `reference-board.json`); it travels beside the artifact, not in it
-- **preview.html**: a footer with the rights line (licence and attribution, verbatim from `source.rights`) after the last component.
+- **preview.html footer**: `build_specimens.py --single-page` has no footer option, so after the last `--single-page` run add a footer with the rights line (licence and attribution, verbatim from `source.rights`) before `</body>`; a re-run replaces the page and the footer with it.
 - **MapFragment**: every symbol together in reading size on invented geometry.
 - **SheetLayout**: where things sit on the sheet, folds, what is absent.
 - **Cover** (last; the type's `cover.md`), `components/bundle.css` (web-font import), `design-system.json` (written last of all).

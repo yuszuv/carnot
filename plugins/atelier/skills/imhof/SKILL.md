@@ -82,9 +82,9 @@ record each as an assumption). Settled late, each cost a rebuild; round 1 of the
 3. **Scope:** only what the source shows, or a whole catalogue it shapes? Widening later reopens every
    decision. A fragment (a handful of elements) → ask for the full source first.
 4. **Rights**, bound to **every** output (artifact, ZIP, proof sheet, test bench):
-   `$extensions["de.sternprodukt"].source.rights` holds the licence **and** the attribution line verbatim
-   (`references/sources.md`, *Rights before technique*); the README, the footer of `preview.html`, the kickoff
-   and `data-sources.yaml` repeat that line word for word.
+   `$extensions["de.sternprodukt"].source.rights` holds the licence **and**, where the source has a credit
+   line, that line verbatim (`references/sources.md`, *Rights before technique*); the README, the footer of
+   `preview.html`, the kickoff and `data-sources.yaml` repeat it word for word.
 5. **Geometry and size:** `surveyed` (scale and projection from `frame_fit.py`) or `schematic` (no
    `frame_fit.py`; one sentence on what is not true to the ground) → `$extensions["de.sternprodukt"].map`
    (`references/tokens-format.md`). Sheet format or one known length? Without it: ratios, no mm.
