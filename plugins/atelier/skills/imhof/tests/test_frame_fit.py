@@ -192,6 +192,14 @@ class FrameFitTest(unittest.TestCase):
                 frame_fit.read_points(csv_path)
             self.assertIn("name,u_mm,v_mm,lon,lat", str(cm.exception))
 
+    def test_points_csv_with_a_byte_order_mark_is_read(self):
+        import frame_fit
+        with tempfile.TemporaryDirectory() as tmp:
+            csv_path = os.path.join(tmp, "points.csv")
+            with open(csv_path, "w", encoding="utf-8-sig", newline="") as f:     # Excel and Notepad write a BOM first
+                f.write("name,u_mm,v_mm,lon,lat\r\nQuellsee,10,10,10,50\r\n")
+            self.assertEqual(frame_fit.read_points(csv_path), [("Quellsee", 10.0, 10.0, 10.0, 50.0)])
+
 
 if __name__ == "__main__":
     unittest.main()

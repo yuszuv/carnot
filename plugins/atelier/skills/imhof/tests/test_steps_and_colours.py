@@ -19,6 +19,10 @@ FIXTURE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "fixtures", "
 
 
 class StepsTest(unittest.TestCase):
+    def test_tint_check_uses_the_one_luma(self):
+        import colorspace
+        self.assertIs(steps.luma, colorspace.luma)        # one Rec. 709 formula, not a copy that can drift
+
     def test_groups_close_values(self):
         groups = steps.group_into_steps([("a", 0.35), ("b", 0.38), ("c", 0.6), ("d", 0.55)], 0.2)
         self.assertEqual([[v for _w, v in g] for g in groups], [[0.35, 0.38], [0.55, 0.6]])

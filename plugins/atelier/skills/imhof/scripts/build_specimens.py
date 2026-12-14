@@ -64,7 +64,8 @@ import unicodedata
 import xml.etree.ElementTree as ET
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from build_tokens import Tokens, ext, groups_with, css_name, expand_casing, is_number, missing_keys, special_file  # noqa: E402
+from build_tokens import (Tokens, ext, groups_with, css_name, expand_casing, is_number, missing_keys, special_file,  # noqa: E402
+                          usable_layers)
 
 FOOT = "</div>\n"
 PREVIEW_LIMIT = 262_144          # bytes; the Design System page shows a larger preview.html as an empty card
@@ -470,18 +471,19 @@ def area_svg(T: Tokens, layers: list, symbol_id: str, width: float = 40, height:
     defs = Defs() if own else defs
     out = [f'<svg width="{width}mm" height="{height}mm" viewBox="0 0 {width} {height}">']
     for index, layer in enumerate(layers):
-        if layer["kind"] == "pattern" and not missing_keys(layer):
+        kind = layer.get("kind", "line")
+        if kind == "pattern" and not missing_keys(layer):
             pattern = f"p{symbol_id}{index}"
             if layer.get("ground"):
                 out.append(f'<rect x="0.5" y="0.5" width="{width - 1}" height="{height - 1}" fill="{var(T, layer["ground"])}"/>')
             out.append(f'<defs>{pattern_defs(T, layer, pattern, base_dir, defs)}</defs>'
                        f'<rect x="0.5" y="0.5" width="{width - 1}" height="{height - 1}" fill="url(#{pattern})"/>')
-        elif layer["kind"] == "fill":
+        elif kind == "fill":
             stroke = ""
             if layer.get("outline"):
                 stroke = f' stroke="{var(T, layer["outline"])}" stroke-width="{T.number(layer.get("outlineWidth", .15))}"'
             out.append(f'<rect x="0.5" y="0.5" width="{width - 1}" height="{height - 1}" fill="{var(T, layer["color"])}"{stroke}/>')
-        elif layer["kind"] == "hatch":
+        elif kind == "hatch":
             # QGIS LinePatternFill: 0° horizontal, 90° vertical, counter-clockwise. SVG turns clockwise
             # (y points down), so a horizontal line turned by minus the angle.
             pattern = f"p{symbol_id}{index}"
@@ -658,8 +660,8 @@ ENLARGED_MAX = 60               # mm; the enlarged view of a special symbol is �
 def symbol_row(T: Tokens, path: tuple, g: dict, s: dict, base_dir: str, defs: Defs):
     """One symbol drawn by its form as a row of a group card: (row html, estimated height in px), or None for a form not drawn.
 
-    Tiles and special drawings go into `defs`, the card's shared <symbol> block."""
-    form, layers = s.get("form"), s.get("layers") if isinstance(s.get("layers"), list) else []
+    Tiles and special drawings go into `defs`, the card's shared <symbol> block. Layers `--check` reports as broken are left out."""
+    form, layers = s.get("form"), usable_layers(s)
     if form == "line" and layers:
         drawing = line_svg(T, layers, 30, 1) + '<div style="height:6px"></div>' + line_svg(T, layers, 12, 4)
         columns, per_row = "150px 50mm 1fr", 70
@@ -801,7 +803,7 @@ def legend_card(T: Tokens, symbols: list, group: str, base_dir: str = "") -> str
     defs, by_group, cell, extra = Defs(), {}, 12, 0
     for name, items in legend_groups(symbols):
         for path, g, s in items:
-            layers = s.get("layers") if isinstance(s.get("layers"), list) else []
+            layers = usable_layers(s)                 # without the layers `--check` reports as broken
             if s.get("form") == "line" and layers:
                 icon = line_svg(T, layers, 12, 1)
             elif s.get("form") == "point" and layers:

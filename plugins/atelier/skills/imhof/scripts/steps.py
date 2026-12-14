@@ -61,7 +61,7 @@ import statistics
 import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from colorspace import hex_to_rgb, rgb_to_hex, srgb_to_oklab, oklab_to_hex, delta_e_ok, _lin, _gamma  # noqa: E402
+from colorspace import hex_to_rgb, rgb_to_hex, srgb_to_oklab, oklab_to_hex, delta_e_ok, luma, _lin, _gamma  # noqa: E402
 from build_tokens import Tokens, ext, groups_with  # noqa: E402
 
 ISO_PENS = [0.1, 0.13, 0.18, 0.25, 0.35, 0.5, 0.7, 1.0, 1.4, 2.0]
@@ -357,12 +357,6 @@ def tint_fit(paper_hex: str, ink_hex: str, tone_hex: str):
             if error < best[2]:
                 best = (t, space, error)
     return best
-
-
-def luma(hex_colour: str) -> float:
-    """Rec. 709 luma on gamma-coded sRGB, 0-1 (the measure imhof uses for lightness)."""
-    r, g, b = hex_to_rgb(hex_colour)
-    return 0.2126 * r + 0.7152 * g + 0.0722 * b
 
 
 def tints(T: Tokens, palette: dict, ink: str, paper: str) -> list:

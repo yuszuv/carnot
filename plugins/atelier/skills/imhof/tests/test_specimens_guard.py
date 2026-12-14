@@ -71,5 +71,26 @@ class GuardTest(unittest.TestCase):
                 self.assertIn("new", f.read())
 
 
+class MalformedLayerTest(unittest.TestCase):
+    """Layers `build_tokens --check` reports as broken are left out of the drawings, never a traceback."""
+
+    def test_broken_layers_are_skipped_in_group_cards_and_legend(self):
+        def entry(name, form, layers):
+            return (("symbol", name), {"$description": name.title()}, {"form": form, "group": "Mixed", "layers": layers})
+        good = {"kind": "line", "width": 0.3, "color": "{palette.paper}"}
+        symbols = [entry("nokind", "area", [{"color": "{palette.paper}"}, {"width": 0.3, "color": "{palette.paper}"}]),
+                   entry("text-in-area", "area", ["fill"]),
+                   entry("text-in-line", "line", ["dashed", good]),
+                   entry("text-in-point", "point", ["dot"]),
+                   entry("road", "line", [good])]
+        T = Tokens(DATA)
+        cards = build_specimens.group_cards(T, symbols)
+        legend = build_specimens.legend_card(T, symbols, "Map")
+        self.assertEqual(len(cards), 1)
+        self.assertIn("Road", cards[0][1])
+        self.assertIn("Road", legend)
+        self.assertIn("Text-In-Line", legend)                # its usable layer is still drawn
+
+
 if __name__ == "__main__":
     unittest.main()

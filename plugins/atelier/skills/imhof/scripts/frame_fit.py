@@ -50,7 +50,7 @@ def candidates(world: bool, meridians: str) -> dict:
 
 def read_points(path: str) -> list:
     """Rows of a CSV with the header name,u_mm,v_mm,lon,lat → [(name, u_mm, v_mm, lon, lat)]. ValueError names the line."""
-    with open(path, encoding="utf-8", newline="") as f:
+    with open(path, encoding="utf-8-sig", newline="") as f:     # -sig: a CSV from Excel or Notepad starts with a BOM
         rows = [r for r in csv.reader(f) if any(c.strip() for c in r)]
     if not rows or [c.strip() for c in rows[0]] != POINTS_HEADER:
         raise ValueError(f"{path}: the first line must be the header {','.join(POINTS_HEADER)}")
