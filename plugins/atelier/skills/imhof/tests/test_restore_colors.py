@@ -25,6 +25,7 @@ FIXTURE = os.path.join(HERE, "fixtures", "tailored.json")
 sys.path.insert(0, os.path.join(HERE, "..", "scripts"))
 
 from colorspace import hex_to_rgb, rgb_to_hex, srgb_to_oklab, delta_e_ok  # noqa: E402
+import restore_colors  # noqa: E402
 from restore_colors import (cmyk_to_rgb, fade, fit, restore, recommend_restored, spare_references,  # noqa: E402
                             target_hex_of, why_not_restored)
 
@@ -32,6 +33,10 @@ FACTORS = {"c": 0.85, "m": 0.6, "y": 0.4, "k": 0.95}
 PAPER = "#f2e8cf"
 TARGETS = ["#0055a4", "#ef4135", "#ffce00", "#009739", "#000000"]
 NAMES = ["Flaggenblau", "Flaggenrot", "Flaggengelb", "Flaggengruen", "Flaggenschwarz"]
+# four inks, each strongly (coverage ≥ 0.5) in at least two references, never C, M and Y together: the colours of a
+# real print, not only the grey-violet of the fixture
+FOUR_INK = [(1, 0, 0, 0), (0.8, 0, 0.5, 0), (0, 1, 0, 0), (0, 0.7, 0.6, 0), (0, 0, 1, 0), (0.5, 0.6, 0, 0),
+            (0, 0, 0, 1), (0.5, 0, 0, 0.6)]
 THREE_INK = [(0.6, 0.5, 0.4, 0), (0.7, 0.6, 0.5, 0), (0.2, 0.6, 0.8, 0), (0.8, 0.3, 0.6, 0), (0.3, 0.4, 0.5, 0.6)]
 
 
@@ -155,6 +160,15 @@ class ModelTest(unittest.TestCase):
         for ink, f in FACTORS.items():
             self.assertAlmostEqual(model["factors"][ink], f, delta=0.05, msg=ink)
 
+    def test_four_ink_references_fit_every_factor(self):
+        # references that cover every ink strongly pin down every factor, not only the well-covered ones
+        measured = [rgb_to_hex(fade(cmyk_to_rgb(np.array(t)), FACTORS, PAPER)) for t in FOUR_INK]
+        model = fit(measured, FOUR_INK, paper_measured=PAPER)
+        self.assertEqual(model["unconstrained"], [])
+        self.assertTrue(all(n >= 2 for n in model["references_per_ink"].values()), model["references_per_ink"])
+        for ink, f in FACTORS.items():
+            self.assertAlmostEqual(model["factors"][ink], f, delta=0.05, msg=ink)
+
     def test_recommendation_follows_the_thresholds(self):
         two = {"m": 2, "y": 2}                                         # every fitted ink checked twice
         self.assertTrue(recommend_restored([0.01, 0.02, 0.05], two))     # median 0.02, max 0.05
@@ -195,6 +209,15 @@ class ModelTest(unittest.TestCase):
 
 class CliTest(unittest.TestCase):
     PALETTE = {"water": "#9fb7d0", "red": "#bc4034"}
+
+    def test_limits_recorded_in_evidence(self):
+        self.assertEqual(restore_colors.LIMITS, {"median": 0.03, "max": 0.06, "outlier": restore_colors.OUTLIER})
+        with tempfile.TemporaryDirectory() as tmp:
+            result, out, _ = run_cli(tmp, reference_rows(), self.PALETTE)
+            self.assertEqual(result.returncode, 0, result.stderr)
+            for tone in read_json(os.path.join(out, "restored.json"))["restored"]["palette"].values():
+                self.assertEqual(tone["$extensions"]["de.sternprodukt"]["evidence"]["limits"],
+                                 {"median": 0.03, "max": 0.06, "outlier": 0.05})
 
     def test_cli_writes_group_and_leaves_source_alone(self):
         with tempfile.TemporaryDirectory() as tmp:

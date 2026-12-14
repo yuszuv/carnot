@@ -1170,6 +1170,12 @@ def restored_report(T: Tokens, rows: list) -> list:
     evidence = ext(first).get("evidence")
     evidence = evidence if isinstance(evidence, dict) else {}
     residual = evidence.get("residual_dE_ok") if isinstance(evidence.get("residual_dE_ok"), dict) else {}
+    limits = evidence.get("limits") if isinstance(evidence.get("limits"), dict) else {}
+
+    def limit(key: str, old: float):
+        """The limit restore_colors.py recorded in the evidence; a file from 0.8 has none, so the old number."""
+        value = limits.get(key)
+        return value if isinstance(value, (int, float)) and not isinstance(value, bool) else old
     lines.append("")
     if any(ext(t).get("status") == "assumed" for t in tones.values()):
         lines += ["Status: assumed — the white point only, no ink was fitted.", ""]
@@ -1181,12 +1187,12 @@ def restored_report(T: Tokens, rows: list) -> list:
         verdict = "yes" if evidence["recommend_restored"] else "no"
         reason = evidence.get("recommend_reason")
         because = f" — {reason}" if verdict == "no" and reason else ""
-        lines.append(f"Recommend restored for the design system: {verdict} (median ≤ 0.03, max ≤ 0.06, every fitted "
-                     f"ink in at least two strong references){because}.")  # limits of restore_colors.py
+        lines.append(f"Recommend restored for the design system: {verdict} (median ≤ {limit('median', 0.03)}, "
+                     f"max ≤ {limit('max', 0.06)}, every fitted ink in at least two strong references){because}.")
     outliers = evidence.get("outliers")
     if isinstance(outliers, list):
         named = ", ".join(f"{o.get('name')} ({o.get('residual_dE_ok')})" for o in outliers if isinstance(o, dict))
-        lines.append(f"Outlier references (ΔE_OK > 0.05, largest first): {named or 'none'}.")
+        lines.append(f"Outlier references (ΔE_OK > {limit('outlier', 0.05)}, largest first): {named or 'none'}.")
     return lines + [""]
 
 

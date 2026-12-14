@@ -404,7 +404,7 @@ line, run rules, the scripted answer sheet, the report format. The skill's versi
 ## Tests
 
 - `make test` — unit tests (token checks, tailoring coverage, steps, colour matching).
-- `make synthetic` — stages 1–2 on the synthetic phone photos against the known truth (buildings #918eaa, courtyards #d0cede, water #aba7af within ΔE_OK 0.03, solid #3c3955 within 0.04), in three passes: normal; glare (three copies of the overview with a reflection each, fused with `mosaic.py --deglare`: the same limits, and at most 0.5 % glare-left); faded (bleached photos in `evals/faded-photo-restore/files/`, paper, solid and water as references: buildings and courtyards after `restore_colors` within ΔE_OK 0.05 of the truth and closer to it than unrestored). Run it after changing an image script.
+- `make synthetic` — stages 1–2 on the synthetic phone photos against the known truth (buildings #918eaa, courtyards #d0cede, water #aba7af within ΔE_OK 0.03, solid #3c3955 within 0.04), in three passes: normal; glare (three copies of the overview with a reflection each, fused with `mosaic.py --deglare`: the same limits, and at most 0.5 % glare-left); faded (bleached photos in `evals/faded-photo-restore/files/`, solid and water as references, the paper cluster nearest the neutral paper target: buildings and courtyards after `restore_colors` within ΔE_OK 0.05 of the truth, and where unrestored they are off by 0.02 or more, at most half of that left). Run it after changing an image script.
 - `evals/`: scenario cases (synthetic photos, a MapLibre style as source, a vector SVG as source, a text brief, faded photos to restore, data first with CLC) and the Neuruppin benchmark (`bench/bench.sh`, log in `runs-<name>.tsv` next to the runs).
 
 ## References
