@@ -1,7 +1,8 @@
 """The scripts run where Python's default encoding is not UTF-8, as on Windows before Python 3.15.
 
 The tests run them under an ASCII locale, which is stricter than cp1252: `qgis_run.py env --tokens` on a font family
-with an umlaut, and the warning with an em dash that map_assets writes for a special drawing it cannot read.
+with an umlaut, the warning with an em dash that map_assets writes for a special drawing it cannot read, and the
+`datasources.py --check` output (an em dash in the summary, an umlaut in an error that quotes a class name).
 Run: python3 -m unittest tests.test_windows_encoding -v   (from the skill folder)
 
 For a Ruby reader: unittest is Minitest; `self.assertIn(a, b)` is `assert_includes b, a`.
@@ -18,6 +19,7 @@ sys.path.insert(0, HERE)
 from qgis_test import SCRIPTS, needs_qgis  # noqa: E402
 
 FIXTURES = os.path.join(HERE, "fixtures")
+MINI = os.path.join(FIXTURES, "mini")
 ASCII_ENV = {k: v for k, v in os.environ.items() if k not in ("PYTHONIOENCODING", "PYTHONUTF8")}
 ASCII_ENV.update(LC_ALL="C", LANG="C", PYTHONUTF8="0", PYTHONCOERCECLOCALE="0")
 
@@ -67,6 +69,22 @@ class AsciiLocaleTest(unittest.TestCase):
         self.assertIn(b"scale bar written: True", result.stdout)
         self.assertIn("symbol.chapel: special drawing symbols/chapel.svg not readable — not in qgis-symbols.xml".encode("utf-8"),
                       result.stdout)
+
+    def test_datasources_check_output_keeps_its_dash_and_umlaut(self):
+        script = os.path.join(SCRIPTS, "datasources.py")
+        tokens = os.path.join(MINI, "tokens.json")
+        with open(os.path.join(MINI, "data-sources.yaml"), encoding="utf-8") as f:
+            text = f.read()
+        ok = run(script, os.path.join(MINI, "data-sources.yaml"), "--tokens", tokens, "--check")
+        self.assertEqual(ok.returncode, 0, ok.stderr.decode("utf-8", "replace"))
+        self.assertIn(" — 5 layers, 0 errors, 0 warnings".encode("utf-8"), ok.stdout)
+        with tempfile.TemporaryDirectory() as tmp:
+            path = os.path.join(tmp, "data-sources.yaml")
+            with open(path, "w", encoding="utf-8") as f:
+                f.write(text.replace("content: chapel", "content: Kapellenfläche"))
+            bad = run(script, path, "--tokens", tokens, "--check")
+        self.assertEqual(bad.returncode, 1, bad.stderr.decode("utf-8", "replace"))
+        self.assertIn("error: layer sights: content names unknown content class 'Kapellenfläche'".encode("utf-8"), bad.stdout)
 
 
 if __name__ == "__main__":

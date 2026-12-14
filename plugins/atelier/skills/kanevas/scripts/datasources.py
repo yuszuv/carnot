@@ -1,0 +1,195 @@
+#!/usr/bin/env python3
+"""Read and check a data-sources.yaml (format 1.0): which layers a map draws, where they come from, how they are classed.
+
+Needs: Python 3, PyYAML (QGIS's Python brings it), tokens_io.py next to this file.
+
+    datasources.py data-sources.yaml --tokens design/tokens.json --check
+                                       prints one line per error and warning and a summary; exit 0, or 1 on errors
+
+    import datasources
+    ds = datasources.load("data-sources.yaml")
+    errors, warnings = datasources.validate(ds, tokens_io.load("tokens.json"))
+    datasources.class_rules(layer)     # [("wood", "\"kind\" = 'wood'"), …, ("heath", "ELSE")]
+
+The field contract is in assets/templates/data-sources.yaml (one comment per field). In short: a layer has `id`, `file`,
+`layer`, `geometry`, `fields`, `crs`, `licence`, `attribution`, `resampling`, and either `content` (one content class
+of tokens.json) or `classes` (`field`, `map` value → content class, `else` → the visible class for any other value).
+
+For a Ruby reader: `yaml.safe_load` is `YAML.safe_load`; a tuple (a, b) is a frozen two-element Array; `str | None`
+is "a String or nil" (annotations only, nothing is enforced); `for key in KEYS:` is `KEYS.each do |key|`; an
+f-string f"{x}" is "#{x}".
+"""
+import argparse
+import os
+import sys
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import tokens_io  # noqa: E402
+
+try:
+    import yaml
+except ImportError:   # a Python without PyYAML: say what to run instead of a traceback
+    raise SystemExit("datasources.py needs PyYAML: run it with QGIS's Python (qgis_run.py run datasources.py …)")
+
+FORMAT = "1.0"
+PROJECT_KEYS = ("name", "crs", "extent", "scale")
+LAYER_KEYS = ("id", "file", "layer", "geometry", "fields", "crs", "licence", "attribution", "resampling")
+TEXT_FIELD_TYPES = ("String",)      # the field types whose values are quoted in a QGIS expression; others stay bare
+
+
+def load(path: str) -> dict:
+    """The data-sources.yaml at `path` (UTF-8) as a dict; SystemExit when it is not a mapping."""
+    with open(path, encoding="utf-8") as f:
+        ds = yaml.safe_load(f)
+    if not isinstance(ds, dict):
+        raise SystemExit(f"{path}: not a data-sources.yaml (a YAML mapping with formatVersion, project and layers)")
+    return ds
+
+
+def blank(value) -> bool:
+    """True for a missing, non-string or whitespace-only value."""
+    return not (isinstance(value, str) and value.strip())
+
+
+def content_classes(T: tokens_io.Tokens) -> dict:
+    """The `content` object of tokens.json, class id → entry; {} without one."""
+    content = tokens_io.ext(T.data).get("content")
+    return content if isinstance(content, dict) else {}
+
+
+def validate(ds: dict, T: tokens_io.Tokens) -> tuple:
+    """Check a data-sources.yaml against tokens.json: (errors, warnings), lists of messages.
+
+    Errors: formatVersion other than "1.0"; a missing key of `project` or of a layer (licence and attribution
+    included), an extent that is not four numbers; neither or both of `content` and `classes`; a content class that
+    tokens.json does not know; `classes` without `field`, `map` or `else`; a `fields` without the class field.
+    Warnings: a layer without `floor`; a content class no layer draws."""
+    errors, warnings = [], []
+    version = ds.get("formatVersion")
+    if version != FORMAT:
+        hint = f'write the string "{version}"' if tokens_io.is_number(version) and str(version) == FORMAT else \
+            f"this build reads {FORMAT} only"
+        errors.append(f"formatVersion {version!r} is unknown; {hint}")
+
+    project = ds.get("project") if isinstance(ds.get("project"), dict) else {}
+    for key in PROJECT_KEYS:
+        if project.get(key) is None or project.get(key) == "":
+            errors.append(f"project.{key} is required")
+    extent = project.get("extent")
+    if extent not in (None, "") and not (isinstance(extent, list) and len(extent) == 4 and all(map(tokens_io.is_number, extent))):
+        errors.append("project.extent must be [xmin, ymin, xmax, ymax] in the project CRS")
+
+    known = content_classes(T)
+    layers = ds.get("layers") if isinstance(ds.get("layers"), list) else []
+    if not layers:
+        errors.append("layers: needs a list with at least one layer")
+    used = set()
+    for index, layer in enumerate(layers):
+        if not isinstance(layer, dict):
+            errors.append(f"layers[{index}]: must be a mapping")
+            continue
+        where = f"layer {layer.get('id') or index}"
+        check_layer(layer, where, known, used, errors, warnings)
+    for name in known:
+        if name not in used:
+            warnings.append(f"content class '{name}' is drawn by no layer")
+    return errors, warnings
+
+
+def check_layer(layer: dict, where: str, known: dict, used: set, errors: list, warnings: list) -> None:
+    """The checks for one layer; adds to `errors`, `warnings` and to `used` (the content classes it draws)."""
+    for key in LAYER_KEYS:
+        value = layer.get(key)
+        if value is None or (isinstance(value, str) and not value.strip()):
+            errors.append(f"{where}: {key} is required")
+    if not isinstance(layer.get("floor"), dict):
+        warnings.append(f"{where}: floor missing (an empty result would pass unnoticed)")
+
+    classes = layer.get("classes")
+    if "content" in layer and classes is not None:
+        errors.append(f"{where}: give either content or classes, not both")
+    elif "content" not in layer and classes is None:
+        errors.append(f"{where}: give content (one class) or classes (a field mapped to classes)")
+    if "content" in layer:
+        check_class(layer["content"], f"{where}: content", known, used, errors)
+    if classes is None:
+        return
+    if not isinstance(classes, dict):
+        errors.append(f"{where}: classes must be a mapping with field, map and else")
+        return
+    fields = layer.get("fields") if isinstance(layer.get("fields"), dict) else {}
+    field = classes.get("field")
+    if blank(field):
+        errors.append(f"{where}: classes.field is required")
+    elif field not in fields:
+        errors.append(f"{where}: fields lacks '{field}', the field classes works on")
+    values = classes.get("map")
+    if not isinstance(values, dict) or not values:
+        errors.append(f"{where}: classes.map is required (value → content class)")
+    else:
+        for value, name in values.items():
+            check_class(name, f"{where}: classes.map '{value}'", known, used, errors)
+    if blank(classes.get("else")):
+        errors.append(f"{where}: classes needs an else (the visible class for unknown values)")
+    else:
+        check_class(classes["else"], f"{where}: classes.else", known, used, errors)
+
+
+def check_class(name, where: str, known: dict, used: set, errors: list) -> None:
+    """A content class named in a layer: it must be one of tokens.json. `where` reads "layer x: content"."""
+    if isinstance(name, str) and name in known:
+        used.add(name)
+    else:
+        errors.append(f"{where} names unknown content class {name!r}")
+
+
+def quote(name: str) -> str:
+    """A field name in a QGIS expression: "name", with a quote doubled."""
+    return '"' + name.replace('"', '""') + '"'
+
+
+def literal(value, field_type: str) -> str:
+    """A value in a QGIS expression: 'text' (quote doubled) for a text field, bare for a number field."""
+    if field_type in TEXT_FIELD_TYPES:
+        return "'" + str(value).replace("'", "''") + "'"
+    return str(value)
+
+
+def class_rules(layer: dict) -> list:
+    """The rules a layer is drawn by: [(content class, QGIS expression)], the else rule last as (class, "ELSE").
+
+    A layer with `classes` gets one rule per mapped value, `"kind" = 'wood'`, in the order of the file. A layer with
+    `content` has one rule, (class, "TRUE")."""
+    if "content" in layer:
+        return [(layer["content"], "TRUE")]
+    classes = layer["classes"]
+    field = classes["field"]
+    field_type = (layer.get("fields") or {}).get(field, "String")
+    rules = [(name, f"{quote(field)} = {literal(value, field_type)}") for value, name in classes["map"].items()]
+    return rules + [(classes["else"], "ELSE")]
+
+
+def main(argv: list = None) -> int:
+    parser = argparse.ArgumentParser(description="Check a data-sources.yaml (format 1.0) against tokens.json.")
+    parser.add_argument("data_sources", help="data-sources.yaml")
+    parser.add_argument("--tokens", required=True, help="tokens.json (format 1.0): its `content` names the classes")
+    parser.add_argument("--check", action="store_true", help="print errors and warnings; exit 1 on errors")
+    args = parser.parse_args(argv)
+    if not args.check:
+        parser.error("nothing to do: pass --check")
+    ds = load(args.data_sources)
+    T = tokens_io.load(args.tokens)
+    errors, warnings = validate(ds, T)
+    errors = T.errors + errors
+    for line in errors:
+        print(f"error: {line}")
+    for line in warnings:
+        print(f"warning: {line}")
+    layers = ds.get("layers") if isinstance(ds.get("layers"), list) else []
+    print(f"{args.data_sources} — {len(layers)} layers, {len(errors)} errors, {len(warnings)} warnings")
+    return 1 if errors else 0
+
+
+if __name__ == "__main__":
+    sys.stdout.reconfigure(encoding="utf-8")
+    sys.exit(main())

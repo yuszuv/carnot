@@ -1,0 +1,110 @@
+# The synthetic mini project: invented places (Kieselbach, Brunnhagen, Quellsee), invented coordinates.
+# tests/make_fixture.py writes mini.gpkg next to this file; the layers below are bottom to top.
+# The `empty` layer of the GeoPackage is not listed: the floor tests add it to a copy of this file.
+
+formatVersion: "1.0"
+
+project:
+  name: Mini
+  crs: EPSG:25833
+  extent: [400000, 5800000, 406000, 5804000]
+  scale: 1:25000
+
+layers:
+  - id: landcover
+    file: mini.gpkg
+    layer: landcover
+    geometry: polygon
+    fields:
+      kind: String
+    crs: EPSG:25833
+    licence: CC0-1.0
+    attribution: Synthetic test data from the carnot repository
+    resampling: none
+    fetch: python3 tests/make_fixture.py .
+    prepare: echo nothing to prepare, the synthetic data is written ready
+    floor:
+      fetch: 5
+      prepare: 5
+    classes:
+      field: kind
+      map:
+        wood: wood
+        heath: heath
+      else: heath                # `bog` has no class of its own: it is drawn as heath and counted in the log
+
+  - id: water
+    file: mini.gpkg
+    layer: water
+    geometry: polygon
+    fields:
+      name: String
+    crs: EPSG:25833
+    licence: CC0-1.0
+    attribution: Synthetic test data from the carnot repository
+    resampling: none
+    fetch: python3 tests/make_fixture.py .
+    prepare: echo nothing to prepare, the synthetic data is written ready
+    floor:
+      fetch: 2
+      prepare: 2
+    content: water
+
+  - id: roads
+    file: mini.gpkg
+    layer: roads
+    geometry: line
+    fields:
+      class: String
+    crs: EPSG:25833
+    licence: CC0-1.0
+    attribution: Synthetic test data from the carnot repository
+    resampling: none
+    fetch: python3 tests/make_fixture.py .
+    prepare: echo nothing to prepare, the synthetic data is written ready
+    floor:
+      fetch: 4
+      prepare: 4
+    classes:
+      field: class
+      map:
+        road: road
+        track: track
+      else: track
+
+  - id: sights
+    file: mini.gpkg
+    layer: sights
+    geometry: point
+    fields:
+      name: String
+    crs: EPSG:25833
+    licence: CC0-1.0
+    attribution: Synthetic test data from the carnot repository
+    resampling: none
+    fetch: python3 tests/make_fixture.py .
+    prepare: echo nothing to prepare, the synthetic data is written ready
+    floor:
+      fetch: 1
+      prepare: 1
+    content: chapel
+
+  - id: places
+    file: mini.gpkg
+    layer: places
+    geometry: point
+    fields:
+      name: String
+    crs: EPSG:25833
+    licence: CC0-1.0
+    attribution: Synthetic test data from the carnot repository
+    resampling: none
+    fetch: python3 tests/make_fixture.py .
+    prepare: echo nothing to prepare, the synthetic data is written ready
+    floor:
+      fetch: 2
+      prepare: 2
+    content: place
+    labels:
+      field: name
+      typography: typography.place

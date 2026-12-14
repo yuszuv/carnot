@@ -24,3 +24,9 @@ measured, what assumed, and what to photograph or measure next.
 
 Data sources for the Claude Code target come from the brief; look them up (skill
 `geodaten-quellen`) — licence and attribution per layer — instead of writing them from memory.
+
+`data-sources.yaml` follows format 1.0 (`formatVersion: "1.0"`): per layer `id`, `file`, `layer`, `geometry`,
+`fields`, `crs`, `licence`, `attribution`, `resampling`, `fetch`, `prepare` and `floor`, and either `content` (one
+content class of `tokens.json`) or `classes` (`field`, `map` value → content class, `else`). The template has a comment
+per field. Name the classes from `tokens.json`'s `content`, not symbol paths; kanevas's `datasources.py --check`
+checks the file.

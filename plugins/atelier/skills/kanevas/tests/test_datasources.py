@@ -1,0 +1,206 @@
+"""datasources.py (the data-sources.yaml 1.0 contract) and make_fixture.py (the synthetic mini project).
+
+Run: python3 -m unittest tests.test_datasources -v   (from the skill folder)
+
+The mini project is tests/fixtures/mini/: tokens.json (format 1.0) and data-sources.yaml. make_fixture.make writes the
+geodata it points at (needs osgeo, which QGIS's Python brings; those tests skip without it). Every test that
+breaks the contract changes its own fresh load of the mini data-sources.yaml in memory.
+
+For a Ruby reader: unittest is Minitest; `self.assertEqual(a, b)` is `assert_equal b, a`; `self.assertIn(a, b)` is
+`assert_includes b, a`; `{x for …}` is a Set built with a block.
+"""
+import os
+import subprocess
+import sys
+import tempfile
+import unittest
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+MINI = os.path.join(HERE, "fixtures", "mini")
+SCRIPTS = os.path.join(os.path.dirname(HERE), "scripts")
+sys.path[:0] = [SCRIPTS, HERE]
+import datasources  # noqa: E402
+import make_fixture  # noqa: E402
+import tokens_io  # noqa: E402
+
+needs_osgeo = unittest.skipUnless(make_fixture.OSGEO, "osgeo not installed")
+
+
+def mini() -> dict:
+    return datasources.load(os.path.join(MINI, "data-sources.yaml"))
+
+
+def layer(ds: dict, layer_id: str) -> dict:
+    return next(entry for entry in ds["layers"] if entry["id"] == layer_id)
+
+
+def tokens() -> "tokens_io.Tokens":
+    return tokens_io.load(os.path.join(MINI, "tokens.json"))
+
+
+class ValidateTest(unittest.TestCase):
+    def test_mini_fixture_validates(self):
+        errors, warnings = datasources.validate(mini(), tokens())
+        self.assertEqual(errors, [])
+        self.assertEqual(warnings, [])
+
+    def test_unknown_content_class_is_error(self):
+        ds = mini()
+        layer(ds, "landcover")["classes"]["map"]["heath"] = "moorland"
+        layer(ds, "sights")["content"] = "shrine"
+        errors, _ = datasources.validate(ds, tokens())
+        self.assertIn("layer landcover: classes.map 'heath' names unknown content class 'moorland'", errors)
+        self.assertIn("layer sights: content names unknown content class 'shrine'", errors)
+
+    def test_classes_without_else_is_error(self):
+        ds = mini()
+        del layer(ds, "roads")["classes"]["else"]
+        errors, _ = datasources.validate(ds, tokens())
+        self.assertIn("layer roads: classes needs an else (the visible class for unknown values)", errors)
+
+    def test_else_with_unknown_class_is_error(self):
+        ds = mini()
+        layer(ds, "roads")["classes"]["else"] = "path"
+        errors, _ = datasources.validate(ds, tokens())
+        self.assertIn("layer roads: classes.else names unknown content class 'path'", errors)
+
+    def test_missing_licence_is_error(self):
+        ds = mini()
+        del layer(ds, "water")["licence"]
+        layer(ds, "places")["attribution"] = "  "
+        errors, _ = datasources.validate(ds, tokens())
+        self.assertIn("layer water: licence is required", errors)
+        self.assertIn("layer places: attribution is required", errors)
+
+    def test_fields_without_the_class_field_is_error(self):
+        ds = mini()
+        del layer(ds, "landcover")["fields"]["kind"]
+        errors, _ = datasources.validate(ds, tokens())
+        self.assertIn("layer landcover: fields lacks 'kind', the field classes works on", errors)
+
+    def test_content_and_classes_together_is_error(self):
+        ds = mini()
+        layer(ds, "roads")["content"] = "road"
+        errors, _ = datasources.validate(ds, tokens())
+        self.assertIn("layer roads: give either content or classes, not both", errors)
+
+    def test_format_version_other_than_1_0_is_error(self):
+        for given in ("0.9", 1.0, None):
+            ds = mini()
+            if given is None:
+                del ds["formatVersion"]
+            else:
+                ds["formatVersion"] = given
+            errors, _ = datasources.validate(ds, tokens())
+            self.assertTrue(any(line.startswith("formatVersion") for line in errors), f"{given!r}: {errors}")
+
+    def test_project_extent_must_be_four_numbers(self):
+        ds = mini()
+        ds["project"]["extent"] = "Kieselbach"
+        errors, _ = datasources.validate(ds, tokens())
+        self.assertIn("project.extent must be [xmin, ymin, xmax, ymax] in the project CRS", errors)
+
+    def test_warns_about_a_content_class_no_layer_draws_and_a_missing_floor(self):
+        ds = mini()
+        ds["layers"] = [entry for entry in ds["layers"] if entry["id"] != "sights"]
+        del layer(ds, "water")["floor"]
+        _, warnings = datasources.validate(ds, tokens())
+        self.assertIn("content class 'chapel' is drawn by no layer", warnings)
+        self.assertIn("layer water: floor missing (an empty result would pass unnoticed)", warnings)
+
+
+class ClassRulesTest(unittest.TestCase):
+    def test_class_rules_put_else_last(self):
+        rules = datasources.class_rules(layer(mini(), "landcover"))
+        self.assertEqual(rules, [("wood", "\"kind\" = 'wood'"), ("heath", "\"kind\" = 'heath'"), ("heath", "ELSE")])
+
+    def test_else_stays_last_whatever_the_order_in_the_file(self):
+        entry = {"fields": {"kind": "String"},
+                 "classes": {"else": "track", "field": "kind", "map": {"a": "road", "b": "wood"}}}
+        self.assertEqual(datasources.class_rules(entry)[-1], ("track", "ELSE"))
+
+    def test_quotes_are_escaped_and_numbers_stay_bare(self):
+        text = {"fields": {"na\"me": "String"}, "classes": {"field": "na\"me", "map": {"it's": "road"}, "else": "track"}}
+        self.assertEqual(datasources.class_rules(text)[0], ("road", "\"na\"\"me\" = 'it''s'"))
+        number = {"fields": {"code": "Integer"}, "classes": {"field": "code", "map": {1: "road"}, "else": "track"}}
+        self.assertEqual(datasources.class_rules(number)[0], ("road", "\"code\" = 1"))
+
+    def test_a_single_class_layer_has_one_rule_for_everything(self):
+        self.assertEqual(datasources.class_rules(layer(mini(), "water")), [("water", "TRUE")])
+
+
+class FixtureDataTest(unittest.TestCase):
+    @needs_osgeo
+    def test_make_fixture_writes_six_layers(self):
+        from osgeo import ogr
+        counts = {"water": 2, "landcover": 5, "roads": 4, "places": 2, "sights": 1, "empty": 0}
+        with tempfile.TemporaryDirectory() as tmp:
+            path = make_fixture.make(tmp)
+            self.assertEqual(os.path.basename(path), "mini.gpkg")
+            source = ogr.Open(path)
+            found = {source.GetLayerByIndex(i).GetName(): source.GetLayerByIndex(i) for i in range(source.GetLayerCount())}
+            self.assertEqual(sorted(found), sorted(counts))
+            self.assertEqual({name: lyr.GetFeatureCount() for name, lyr in found.items()}, counts)
+            self.assertEqual(found["water"].GetSpatialRef().GetAuthorityCode(None), "25833")
+            kinds = sorted(f["kind"] for f in found["landcover"])
+            self.assertEqual(kinds, ["bog", "heath", "heath", "wood", "wood"])
+            self.assertEqual(sorted(f["name"] for f in found["places"]), ["Brunnhagen", "Kieselbach"])
+            source = None
+
+    @needs_osgeo
+    def test_only_bog_has_no_class_and_falls_to_else(self):
+        # R4: a later test expects the log line "else: 1 feature(s) in landcover".
+        from osgeo import ogr
+        entry = layer(mini(), "landcover")
+        with tempfile.TemporaryDirectory() as tmp:
+            source = ogr.Open(make_fixture.make(tmp))
+            kinds = {f["kind"] for f in source.GetLayerByName("landcover")}
+            source = None
+        self.assertEqual(kinds - set(entry["classes"]["map"]), {"bog"})
+
+    @needs_osgeo
+    def test_every_layer_of_the_data_sources_is_in_the_geopackage_with_its_fields(self):
+        from osgeo import ogr
+        ds = mini()
+        with tempfile.TemporaryDirectory() as tmp:
+            source = ogr.Open(make_fixture.make(tmp))
+            for entry in ds["layers"]:
+                lyr = source.GetLayerByName(entry["layer"])
+                self.assertIsNotNone(lyr, entry["id"])
+                names = [lyr.GetLayerDefn().GetFieldDefn(i).GetName() for i in range(lyr.GetLayerDefn().GetFieldCount())]
+                self.assertEqual(sorted(names), sorted(entry["fields"]), entry["id"])
+                self.assertEqual(lyr.GetFeatureCount(), entry["floor"]["prepare"], entry["id"])
+            source = None
+
+
+class CliTest(unittest.TestCase):
+    def run_cli(self, *args, ds: dict | None = None):
+        argv = [sys.executable, os.path.join(SCRIPTS, "datasources.py")]
+        with tempfile.TemporaryDirectory() as tmp:
+            path = os.path.join(MINI, "data-sources.yaml")
+            if ds is not None:
+                import yaml
+                path = os.path.join(tmp, "data-sources.yaml")
+                with open(path, "w", encoding="utf-8") as f:
+                    yaml.safe_dump(ds, f, allow_unicode=True)
+            return subprocess.run([*argv, path, "--tokens", os.path.join(MINI, "tokens.json"), *args],
+                                  capture_output=True, encoding="utf-8")
+
+    def test_check_passes_on_the_mini_project(self):
+        result = self.run_cli("--check")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("5 layers, 0 errors, 0 warnings", result.stdout)
+
+    def test_check_fails_with_exit_1_and_names_the_error(self):
+        ds = mini()
+        del layer(ds, "roads")["licence"]
+        result = self.run_cli("--check", ds=ds)
+        self.assertEqual(result.returncode, 1)
+        self.assertIn("error: layer roads: licence is required", result.stdout)
+
+    def test_nothing_to_do_without_check(self):
+        self.assertNotEqual(self.run_cli().returncode, 0)
+
+
+if __name__ == "__main__":
+    unittest.main()
