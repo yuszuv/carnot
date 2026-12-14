@@ -529,7 +529,7 @@ and a warning it gives is named in the row. Rows marked "every format" or "the v
    value under `assumptions` (content labels from the symbols' `$description`); products only with what the file or
    the brief already says, the rest stays an open question (*Brief and products*).
    **Rights:** a file without `source.rights` gets the rights question of stage 0 (`sources.md`, *Rights before
-   technique*). Never write a licence nobody gave you. Until it is answered, the README's `gen:source` block shows only
+   technique*). Never write a licence nobody gave you for a source the user brought; for open data the provider publishes the licence and credit line (`sources.md`, *Rights before technique*, *data*). Until it is answered, the README's `gen:source` block shows only
    what `source` holds (with nothing, the line "no source recorded", which is wrong for a file with a `source` group:
    say so in the reply), `--single-page` writes no footer (`no source.rights: no footer`), and the rights are the first
    open question in the reply.

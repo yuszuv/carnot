@@ -79,7 +79,7 @@ record each as an assumption). Settled late, each cost a rebuild; round 1 of the
 1. **Source type → way:** a row of *Ways by source type* below (a mix: one way per source); `references/sources.md`.
 2. **Products, each with medium and tool:** what gets made, per product its medium (print and screen are
    equal defaults) and tool (QGIS, MapLibre, Typst — never QGIS for everything); a project with its own
-   `tokens.json` receives the values there. Record under `tailoring.brief.products`; `format`, `scale` and `extent` only as
+   `tokens.json` receives the values there. Every deliverable the user names is its own product with its own tool (a palette for GIMP is not part of the QGIS product). Record under `tailoring.brief.products`; `format`, `scale` and `extent` only as
    the user or the data said them. A working scale the run needs goes under `assumptions` and into the reply, not into the product.
 3. **Scope:** only what the source shows, or a whole catalogue it shapes? Widening later reopens every
    decision. A fragment (a handful of elements) → ask for the full source first.
@@ -87,7 +87,8 @@ record each as an assumption). Settled late, each cost a rebuild; round 1 of the
    `$extensions["de.sternprodukt"].source.rights` holds the licence **and**, where the source has a credit
    line, that line verbatim (`references/sources.md`, *Rights before technique*); the README, the footer of
    `preview.html`, the kickoff, the Claude Design brief, the Figma notes and `data-sources.yaml` repeat it
-   word for word.
+   word for word. Open data from a known provider: if its page cannot be fetched, write the provider's standard credit
+   line marked unchecked and name the check as an open question; never leave the line out.
 5. **Geometry and size:** `surveyed` (scale and projection from `frame_fit.py`) or `schematic` (no
    `frame_fit.py`; one sentence on what is not true to the ground) → `$extensions["de.sternprodukt"].map`
    (`references/tokens-format.md`). Sheet format or one known length? Without it: ratios, no mm.
