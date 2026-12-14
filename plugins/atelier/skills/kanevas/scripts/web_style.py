@@ -332,8 +332,8 @@ def data_layers(b: Build, ds: dict) -> list:
         for rule, current in enumerate(conditions):
             name = current[0]
             symbol = symbol_of(b.T, name)
-            if symbol is None:
-                continue                                                          # check_layer / content_symbol report it
+            if symbol is None:                                                    # datasources.validate refuses it too
+                raise ValueError(f"layer {layer['id']}: content class {name} names no symbol of tokens.json")
             layer_styles.fits_geometry(layer, name, symbol[1].get("form"))
             for pass_index, piece in enumerate(symbol_layers(b, *symbol)):
                 if piece:

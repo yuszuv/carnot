@@ -181,6 +181,39 @@ class BuildAssetsAsciiLocaleTest(unittest.TestCase):
                 none = run(self.SCRIPT, self.mini_with(tmp, self.without_drawings), "--out", os.path.join(tmp, "none"), env=no_qgis)
                 self.assertIn(b"\nsprite: nothing to draw, tokens.json has no pattern and no special symbol\n", none.stdout)
 
+    def test_the_warnings_of_the_web_style_and_sprite_keep_their_dash(self):
+        # a special drawing that is missing, no screen zoom rule, and the symbol features the web does not draw
+        def awkward(data):
+            data["symbol"]["chapel"]["$extensions"]["de.sternprodukt"]["symbol"]["svg"] = "symbols/fehlt.svg"
+            del data["$extensions"]["de.sternprodukt"]["screen"]
+            water = data["symbol"]["water"]["$extensions"]["de.sternprodukt"]["symbol"]["layers"]
+            water.append({"kind": "hatch", "color": "{role.map.road}", "width": 0.2, "angle": 45, "spacing": 1.5})
+            data["symbol"]["track"]["$extensions"]["de.sternprodukt"]["symbol"]["layers"][0]["offset"] = 0.3
+            data["symbol"]["heath"]["$extensions"]["de.sternprodukt"]["symbol"]["layers"][0]["angle"] = 45
+            data["$extensions"]["de.sternprodukt"]["content"]["spot"] = {"label": "Spot", "symbol": "{symbol.spot}", "legend": "Spot"}
+            data["symbol"]["spot"] = {"$description": "Spot", "$extensions": {"de.sternprodukt": {"symbol": {
+                "form": "point", "group": "Sights", "order": 9, "layers": [
+                    {"kind": "marker", "size": 3, "color": "{role.map.road}", "shape": "square", "label": "i"}]}}}}
+        with tempfile.TemporaryDirectory() as tmp:
+            tokens = self.mini_with(tmp, awkward)
+            sources = os.path.join(os.path.dirname(tokens), "data-sources.yaml")
+            with open(sources, encoding="utf-8") as f:
+                text = f.read()
+            with open(sources, "w", encoding="utf-8") as f:
+                f.write(text.replace("content: chapel", "content: spot"))
+            result = run(self.SCRIPT, tokens, "--out", os.path.join(tmp, "build"), "--data-sources", sources,
+                         env={"KANEVAS_NO_QGIS": "1"})
+            self.assertEqual(result.returncode, 0, result.stdout.decode("utf-8", "replace") + result.stderr.decode("utf-8", "replace"))
+            lines = result.stdout.splitlines()
+            for text in ("symbol.chapel: drawing symbols/fehlt.svg not readable \u2014 not in the sprite",
+                         "no zoom rule: fixed px",
+                         "symbol.water: a hatch layer is not drawn on the web (use a pattern for hatching)",
+                         "symbol.track: a line offset is not drawn on the web",
+                         "pattern heath: angle 45 is not drawn on the web (a sprite cell repeats square)",
+                         "symbol.spot: marker shape square is drawn as a circle on the web",
+                         "symbol.spot: the label 'i' in a marker is not drawn on the web"):
+                self.assertIn(f"warning: {text}".encode("utf-8"), lines, text)
+
     @staticmethod
     def without_drawings(data):
         del data["symbol"]["heath"], data["symbol"]["chapel"]

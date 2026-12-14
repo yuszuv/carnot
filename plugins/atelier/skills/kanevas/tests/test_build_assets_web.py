@@ -11,6 +11,7 @@ For a Ruby reader: unittest is Minitest; `self.assertEqual(a, b)` is `assert_equ
 """
 import json
 import os
+import shutil
 import stat
 import struct
 import subprocess
@@ -242,6 +243,29 @@ class StyleTest(unittest.TestCase):
         self.assertEqual(ticks["paint"]["line-dasharray"], [0.25, 1.417], "a tie 0.3 mm thick every 2 mm, in widths of 1.2 mm")
         self.assertEqual(ticks["layout"]["line-cap"], "butt")
         self.assertEqual(ticks["paint"]["line-width"][:3], ["interpolate", ["exponential", 1.41], ["zoom"]])
+
+    def test_a_class_without_a_symbol_is_an_error_not_a_missing_layer(self):
+        T, ds = mini()
+        tokens_io.ext(T.data)["content"]["heath"]["symbol"] = "{symbol.heathh}"        # heath is the else class of landcover
+        with self.assertRaisesRegex(ValueError, "layer landcover: content class heath names no symbol of tokens.json"):
+            style_of(T, ds)
+
+    def test_without_qgis_a_broken_symbol_alias_stops_the_build_as_with_qgis(self):    # Review Focus 3: two verdicts for one input
+        with tempfile.TemporaryDirectory() as tmp:
+            folder = os.path.join(tmp, "project")
+            shutil.copytree(MINI, folder)
+            path = os.path.join(folder, "tokens.json")
+            with open(path, encoding="utf-8") as f:
+                data = json.load(f)
+            data["$extensions"]["de.sternprodukt"]["content"]["heath"]["symbol"] = "{symbol.heathh}"
+            with open(path, "w", encoding="utf-8") as f:
+                json.dump(data, f)
+            out = os.path.join(tmp, "build")
+            code, stdout, stderr = run_build(path, out, "--data-sources", os.path.join(folder, "data-sources.yaml"),
+                                             env={**os.environ, "KANEVAS_NO_QGIS": "1"})
+            self.assertEqual(code, 1, stdout + stderr)
+            self.assertIn("error: content class 'heath': symbol '{symbol.heathh}' names no symbol group of tokens.json", stdout.splitlines())
+            self.assertFalse(os.path.exists(out))
 
     def test_a_hatch_is_not_dropped_without_a_word(self):
         T, ds = mini()

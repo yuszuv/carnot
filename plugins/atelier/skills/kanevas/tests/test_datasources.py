@@ -157,6 +157,18 @@ class ContractValueTest(unittest.TestCase):
         self.assertIn("layer places: content 'place' is a label class and the layer has no labels: nothing would be drawn", errors)
         self.assertEqual(datasources.validate(mini(), tokens())[0], [])                 # with its labels the same class is fine
 
+    def test_a_content_class_must_name_a_symbol_of_the_tokens(self):
+        for broken in ("{symbol.heathh}", "symbol.heath", None):
+            with self.subTest(symbol=broken):
+                T = tokens()
+                entry = tokens_io.ext(T.data)["content"]["heath"]
+                if broken is None:
+                    del entry["symbol"]
+                else:
+                    entry["symbol"] = broken
+                errors, _ = datasources.validate(mini(), T)
+                self.assertIn(f"content class 'heath': symbol {broken!r} names no symbol group of tokens.json", errors)
+
     def test_a_label_class_as_else_needs_labels_on_the_layer(self):
         ds = mini()
         layer(ds, "roads")["classes"]["else"] = "place"

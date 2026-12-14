@@ -62,14 +62,19 @@ def content_classes(T: tokens_io.Tokens) -> dict:
     return content if isinstance(content, dict) else {}
 
 
+def symbol_group(entry, groups: dict):
+    """The symbol group (a node of tokens.json) a content class names by its `symbol` alias, or None."""
+    alias = entry.get("symbol") if isinstance(entry, dict) else None
+    match = tokens_io.ALIAS.match(alias) if isinstance(alias, str) else None
+    return groups.get(match.group(1)) if match else None
+
+
 def label_classes(T: tokens_io.Tokens) -> set:
     """The content classes whose symbol has the form `label`: they draw no symbol, only the labels of their layer."""
     groups = {".".join(path): group for path, group in tokens_io.groups_with(T.data, "symbol")}
     found = set()
     for name, entry in content_classes(T).items():
-        alias = entry.get("symbol") if isinstance(entry, dict) else None
-        match = tokens_io.ALIAS.match(alias) if isinstance(alias, str) else None
-        group = groups.get(match.group(1)) if match else None
+        group = symbol_group(entry, groups)
         symbol = tokens_io.ext(group).get("symbol") if group is not None else None
         if isinstance(symbol, dict) and symbol.get("form") == "label":
             found.add(name)
@@ -85,7 +90,7 @@ def validate(ds: dict, T: tokens_io.Tokens) -> tuple:
     without the class field or the label field; `fields` that is no mapping; an id that is no file name or is used twice; a field type other than String, Integer, Real; a geometry or resampling
     that is not one of the known words; `labels` without a typography token of tokens.json; a `label` class (it draws no
     symbol) as `content` or as `classes.else` of a layer without `labels`: its features, or the values no class knows,
-    would vanish from the map.
+    would vanish from the map; a content class whose `symbol` names no symbol group of tokens.json.
     Warnings: a layer without `floor`; a content class no layer draws; a `classes.map` key that YAML read as a bool or
     number (no, yes, 007) where the field holds text."""
     errors, warnings = [], []
@@ -108,6 +113,11 @@ def validate(ds: dict, T: tokens_io.Tokens) -> tuple:
 
     known = content_classes(T)
     labels_only = label_classes(T)
+    groups = {".".join(path): group for path, group in tokens_io.groups_with(T.data, "symbol")}
+    for name, entry in known.items():                      # a class without a symbol would drop out of every style, QML or web
+        if symbol_group(entry, groups) is None:
+            errors.append(f"content class {name!r}: symbol {entry.get('symbol') if isinstance(entry, dict) else None!r} "
+                          "names no symbol group of tokens.json")
     layers = ds.get("layers") if isinstance(ds.get("layers"), list) else []
     if not layers:
         errors.append("layers: needs a list with at least one layer")
