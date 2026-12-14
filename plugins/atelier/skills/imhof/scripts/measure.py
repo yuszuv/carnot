@@ -190,7 +190,6 @@ PLATEAU_SAMPLES = 4      # a plateau is at least this many samples long (1 px at
 PLATEAU_SPREAD = 0.05    # and varies by less than this share of the line's own height
 NEIGHBOUR_RISE = 0.15    # a profile that rises again by this share of the line's height has met a neighbouring line
 WIDTH_STEP = 0.25        # px between the samples of a width profile
-BAND_SAMPLES = 2         # stroke profiles: a tint band 2 px wide has one pure pixel, so a plateau may be two samples (0.5 px) long
 
 
 def first_plateaus(values: np.ndarray, lengths=None, window: int = PLATEAU_SAMPLES, spread: float = PLATEAU_SPREAD):
@@ -259,7 +258,7 @@ def half_profile(colours: np.ndarray, ink: np.ndarray, paper: np.ndarray, valid:
     """
     axis = paper - ink
     pos = np.einsum("nkc,c->nk", colours - ink, axis) / max(float(axis @ axis), 1e-9)
-    begin, end = first_plateaus(np.where(valid, 1.0 - pos, 0.0), valid.sum(axis=1), BAND_SAMPLES)
+    begin, end = first_plateaus(np.where(valid, 1.0 - pos, 0.0), valid.sum(axis=1))
     steps = np.arange(pos.shape[1])[None, :]
     plateau = (steps >= begin[:, None]) & (steps < end[:, None])
     bg = (colours * plateau[..., None]).sum(1) / plateau.sum(1)[:, None]

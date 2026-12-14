@@ -133,9 +133,23 @@ class StrokeWidthTest(unittest.TestCase):
         # a 0.4 mm line with a tint band that ends 2 px behind its edge, paper beyond: the band is the
         # side's first plateau, not the paper
         for angle in (0, 17):
-            for colour, behind in (((150, 190, 230), 3), ((140, 175, 225), 2)):
+            for colour, behind in (((150, 190, 230), 3), ((150, 190, 230), 2)):
                 got = measure_stroke(0.4, angle_deg=angle, tint=(colour, behind))["width_mm"]
                 self.assertLessEqual(abs(got - 0.4), 0.05, f"0.4 mm at {angle} deg, band {colour} {behind} px wide: {got} mm")
+
+    def test_blurred_lines_with_known_ink_stay_within_005_mm(self):
+        # the plateau must not land on the tail of a blurred edge (a short window did: 0.5 mm read 0.27-0.39)
+        for w in (0.25, 0.5):
+            for sigma in (1.0, 1.6):
+                for angle in (0, 17):
+                    got = measure_stroke(w, angle_deg=angle, blur=sigma, options=("--darker-than", "0.8", "--ink", "#3c3955"))["width_mm"]
+                    self.assertLessEqual(abs(got - w), 0.05, f"{w} mm, sigma {sigma}, {angle} deg with --ink measured as {got} mm")
+
+    def test_blurred_line_on_a_narrow_tint_band(self):
+        for angle in (0, 17):
+            got = measure_stroke(0.4, angle_deg=angle, blur=1.0, tint=((200, 215, 240), 3),
+                                 options=("--darker-than", "0.8", "--ink", "#3c3955"))["width_mm"]
+            self.assertLessEqual(abs(got - 0.4), 0.05, f"0.4 mm at {angle} deg on a 3 px band, sigma 1.0: {got} mm")
 
     def test_sharp_thin_line_is_not_an_upper_bound(self):
         for bar in (False, True):

@@ -44,6 +44,9 @@ For every kind of line: purpose, colour, width (mm), pattern, stack.
 - Known limit: the edge of a stroke is where its profile falls to half of its own height. A tint band beside the line whose
   contrast to the ink is less than half (a very dark tint) never reaches that edge, so the band is not read as the
   background and the line reads a little too wide; use `--ink` and check such lines by eye.
+- Without `--ink`, anti-aliased sharp lines of about 2.4-3.6 px (0.2-0.3 mm at 12 px/mm) and 1 px lines may get
+  `width_is_upper_bound` too, because their cross-section is as rounded as a blurred one; that is the cautious side,
+  and `--ink` removes the doubt.
 - Streets drawn as an area between casings: `measure.py streets --px-per-mm 12 --area … --color "#…"` (the street fill).
   One entry per street with `median_mm`, `p10_mm`, `p90_mm`; widths are 2 × the distance to the edge along the centre line,
   without junctions and street ends. They are whole-pixel distances: read them to ±1 px (≈ 0.08 mm at 12 px/mm).
