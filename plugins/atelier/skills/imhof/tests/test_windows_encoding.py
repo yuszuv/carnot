@@ -84,7 +84,7 @@ class AsciiLocaleTest(unittest.TestCase):
             self.assertTrue(os.path.isfile(os.path.join(out, "components", "D04_sights", "preview.html")))
             check = run("build_tokens.py", path, "--out", os.path.join(tmp, "build"), "--check")
             self.assertEqual(check.returncode, 1, check.stderr.decode("utf-8", "replace"))   # the missing tile is an error
-            for text in ("✗ symbol.heath: pattern tile not found", "! symbol.heath: pattern layer not in qgis-symbols.xml", " — "):
+            for text in ("✗ symbol.heath: pattern tile not found", "! symbol.heath: pattern tile symbols/none.svg not readable — marks left out of qgis-symbols.xml", " — "):
                 self.assertIn(text.encode("utf-8"), check.stdout, text)
 
     def test_specimens_write_readme_and_rights_footer_with_umlauts(self):

@@ -38,8 +38,8 @@ a pattern or a contrasting outline (a requirement from 1.0, a warning before). L
 get a hint (references/tokens-format.md, *Greyscale check*).
 
 A `pattern` layer needs its tile (an SVG beside tokens.json) and `spacing` >= `size`; a `special` symbol needs `svg` and
-`size`. Both are drawn by build_specimens.py. qgis-symbols.xml leaves a pattern layer out with a warning (only its `ground`
-is written) and holds no special symbol: kanevas builds them.
+`size`. Both are drawn by build_specimens.py and written into qgis-symbols.xml (map_assets.py): a pattern as a point-pattern
+fill over its `ground`, a special symbol as an SVG marker. kanevas builds the project, layer styles and MapLibre from them.
 
 The format version is `$extensions["de.sternprodukt"].formatVersion`: "1.0", or missing for a 0.x file. Anything
 else is an error. A requirement new in 1.0 is an error in a 1.0 file and a warning "(required from format 1.0)" in a
@@ -60,7 +60,7 @@ from colorspace import hex_to_oklch, contrast, oklch_to_oklab, delta_e_ok, hex_t
 # What moved out keeps its name here: the other scripts and the tests import it from build_tokens.
 from tokens_io import (EXT, ALIAS, SOURCE, RESTORED, FORMAT_VERSIONS, LEGACY, EXTENSIONS_PATH, LAYER_KEYS, TICK_KEYS,  # noqa: E402,F401
                        Tokens, ext, walk, groups_with, colour_hex, css_name, format_version, require, is_number,
-                       missing_keys, colour_of, layer_alpha, load)
+                       missing_keys, colour_of, layer_alpha, load, special_file)
 from map_assets import (rgba, opt, expand_casing, qgis_layer, font_marker, qgis_layers, qgis_xml,  # noqa: E402,F401
                         palette_gpl, tokens_typ, maplibre_colors)
 
@@ -231,17 +231,6 @@ def check_symbols(T: Tokens, symbols: list) -> None:
                 check_width_meaning(T, where, kind, slot, slot_value(layer, slot))
             if kind == "pattern":
                 check_pattern(T, where, layer)
-
-
-def special_file(symbol: dict, symbol_id: str, base_dir: str):
-    """The SVG a `special` symbol is drawn from, as written in the file, or None.
-
-    Its `svg`; without one (a 0.x file) `symbols/<id>.svg` beside tokens.json, if that exists."""
-    svg = symbol.get("svg")
-    if svg is not None:
-        return svg if isinstance(svg, str) and svg.strip() else None
-    fallback = f"symbols/{symbol_id}.svg"
-    return fallback if os.path.isfile(os.path.join(base_dir, fallback)) else None
 
 
 def check_special(T: Tokens, where: str, symbol_id: str, symbol: dict) -> None:

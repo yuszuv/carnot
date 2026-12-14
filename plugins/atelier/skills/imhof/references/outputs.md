@@ -6,12 +6,12 @@
 |---|---|---|
 | `tokens.css` | web, specimens, design canvas | `--palette-*`, `--role-*` as `var()` aliases, sizes with unit, `--font-*` |
 | `palette.gpl` | GIMP, Inkscape, QGIS colour palette | name = token + status |
-| `qgis-symbols.xml` | QGIS Style Manager | `<qgis_style version="2">`, `<Option>` format, unit MM |
+| `qgis-symbols.xml` | QGIS Style Manager | `<qgis_style version="2">`, `<Option>` format, unit MM; line, area and point symbols, pattern areas (ground and point-pattern fill) and special symbols (SVG marker), their SVGs embedded as `base64:` |
 | `maplibre-colors.json` | MapLibre/Mapbox style templates | table `"{role.map.water}": "#aba7af"` replaces placeholders in the template (a pattern from earlier projects) |
 | `tokens.typ` | Typst print templates | `palette` and `role` dictionaries |
 | `report.md` | acceptance | WCAG contrast of text roles on their grounds, provenance tally, assumptions, problems |
 
-Generated files say “do not edit”. Change `tokens.json` and rebuild. `--check` makes the build fail
+The library holds every symbol the catalogue draws; kanevas builds the project, the layer styles and the MapLibre style from the same tokens. Generated files say “do not edit”. Change `tokens.json` and rebuild. `--check` makes the build fail
 on contrast errors, missing status, hex/OKLCH drift or unresolved aliases — use it in CI and in a
 pre-commit hook.
 

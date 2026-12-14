@@ -11,6 +11,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
+import xml.etree.ElementTree as ET
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 SCRIPT = os.path.join(HERE, "..", "scripts", "build_tokens.py")
@@ -539,7 +540,7 @@ class GreyscaleTest(unittest.TestCase):
 class PatternTest(unittest.TestCase):
     """Layer kind `pattern`, symbols of form `special`, and the QGIS writer's way with layers it cannot draw."""
 
-    def test_pattern_layer_passes_check_and_is_left_out_of_qgis_with_warning(self):
+    def test_pattern_layer_passes_check_and_is_written_into_qgis(self):
         with tempfile.TemporaryDirectory() as tmp:
             path = os.path.join(tmp, "tokens.json")
             with open(path, "w", encoding="utf-8") as f:
@@ -550,18 +551,22 @@ class PatternTest(unittest.TestCase):
             with open(os.path.join(tmp, "build", "qgis-symbols.xml"), encoding="utf-8") as f:
                 xml = f.read()
         self.assertEqual(run.returncode, 0, run.stdout)
-        self.assertIn("symbol.heath: pattern layer not in qgis-symbols.xml — kanevas builds it (0.10)", run.stdout)
-        self.assertNotIn("dot.svg", xml)
-        self.assertEqual(xml.count("Heath"), 1)             # the ground is still there, as a plain fill
-        self.assertIn('class="SimpleFill"', xml)
-        self.assertNotIn("Chapel", xml)                     # a special symbol is not a QGIS symbol either
+        self.assertNotIn("pattern layer not in qgis-symbols.xml", run.stdout)
+        self.assertEqual(xml.count("Heath"), 1)
+        self.assertIn('class="SimpleFill"', xml)            # the ground, under the marks
+        self.assertIn('class="PointPatternFill"', xml)      # kanevas has the library draw the marks
+        self.assertIn('class="SvgMarker"', xml)
+        self.assertEqual(xml.count("Chapel"), 1)            # a special symbol is a QGIS symbol too
 
-    def test_pattern_without_ground_leaves_no_empty_symbol(self):
+    def test_pattern_without_ground_is_written_without_a_fill_below(self):
         data = fixture("format-1-0.json"); del symbol_of(data, "heath")["layers"][0]["ground"]
         run, xml = run_build(data, "qgis-symbols.xml")
         self.assertEqual(run.returncode, 0, run.stdout)
-        self.assertIn("symbol.heath: pattern layer not in qgis-symbols.xml", run.stdout)
-        self.assertNotIn("Heath", xml)
+        self.assertNotIn("pattern layer not in qgis-symbols.xml", run.stdout)
+        self.assertEqual(xml.count("Heath"), 1)
+        self.assertIn('class="PointPatternFill"', xml)
+        heath = [x for x in ET.fromstring(xml).iter("symbol") if x.get("name", "").endswith("Heath")][0]
+        self.assertEqual(["PointPatternFill"], [x.get("class") for x in heath.findall("layer")])
 
     def test_missing_tile_is_an_error_naming_the_path(self):
         data = fixture("format-1-0.json"); symbol_of(data, "heath")["layers"][0]["tile"] = "symbols/none.svg"

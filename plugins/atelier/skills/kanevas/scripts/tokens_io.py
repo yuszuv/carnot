@@ -250,6 +250,17 @@ def layer_alpha(layer: dict) -> float:
     return min(max(opacity, 0.0), 1.0) if is_number(opacity) else 1.0
 
 
+def special_file(symbol: dict, symbol_id: str, base_dir: str):
+    """The SVG a `special` symbol is drawn from, as written in the file, or None.
+
+    Its `svg`; without one (a 0.x file) `symbols/<id>.svg` beside tokens.json, if that exists."""
+    svg = symbol.get("svg")
+    if svg is not None:
+        return svg if isinstance(svg, str) and svg.strip() else None
+    fallback = f"symbols/{symbol_id}.svg"
+    return fallback if os.path.isfile(os.path.join(base_dir, fallback)) else None
+
+
 def load(path: str) -> Tokens:
     """Read a tokens.json (UTF-8) into a Tokens, with base_dir set to its folder and strict set from its format version.
 

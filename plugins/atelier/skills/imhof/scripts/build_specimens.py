@@ -66,6 +66,8 @@ import xml.etree.ElementTree as ET
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from build_tokens import (Tokens, ext, groups_with, css_name, expand_casing, is_number, missing_keys, special_file,  # noqa: E402
                           usable_layers)
+# The allowlist sanitising of an SVG lives in map_assets (the QGIS library embeds the same cleaned drawing).
+from map_assets import safe_value, drawing_node, node_ids, node_markup, view_box  # noqa: E402,F401
 
 FOOT = "</div>\n"
 PREVIEW_LIMIT = 262_144          # bytes; the Design System page shows a larger preview.html as an empty card
@@ -251,22 +253,6 @@ def point_svg(T: Tokens, layers: list, factor: float) -> str:
     return "".join(out)
 
 
-SVG_PARAM = re.compile(r"param\((fill|outline)\)(?:\s+#[0-9a-fA-F]{3,8})?")   # QGIS: param(fill) or param(fill) #default
-URL_REFERENCE = re.compile(r"""url\(\s*(["']?)#([^)"'\s]+)\1\s*\)""", re.IGNORECASE)
-SAFE_CALL = re.compile(r"""url\(\s*["']?#[^"')\s]+["']?\s*\)|(?:rgb|rgba|hsl|hsla)\([\d\s.,%/-]*\)""", re.IGNORECASE)
-TRANSFORM = re.compile(r"(?:\s*(?:translate|rotate|scale|skewX|skewY|matrix)\([\d\s.,eE+-]*\)[\s,]*)+")
-LENGTH = re.compile(r"\s*(\d+(?:\.\d*)?(?:[eE][+-]?\d+)?|\.\d+)\s*(?:px|mm|cm|in|pt|pc)?\s*")   # an SVG width, unit dropped
-SVG_NS = "{http://www.w3.org/2000/svg}"
-XLINK_HREF = "{http://www.w3.org/1999/xlink}href"
-# The user's tile files are embedded in the page, so only drawing is let through: these elements and attributes, nothing
-# else (no script, style, foreignObject, a, on… attribute, no reference that leaves the file).
-DRAWING_ELEMENTS = frozenset(("svg", "g", "path", "circle", "ellipse", "rect", "line", "polyline", "polygon", "use", "defs", "symbol"))
-DRAWING_ATTRIBUTES = frozenset((
-    "d", "cx", "cy", "r", "rx", "ry", "x", "y", "x1", "y1", "x2", "y2", "width", "height", "points", "transform", "viewBox",
-    "fill", "stroke", "stroke-width", "stroke-linecap", "stroke-linejoin", "stroke-dasharray", "opacity", "fill-opacity",
-    "stroke-opacity", "fill-rule", "id", "href"))
-
-
 class Defs:
     """The <symbol>s of one card: every tile and special drawing once, by id `t-<slug of its file>`.
 
@@ -286,77 +272,6 @@ class Defs:
         if not self.symbols:
             return ""
         return f'<svg width="0" height="0" style="position:absolute"><defs>{self.markup()}</defs></svg>\n'
-
-
-def safe_value(key: str, value: str) -> bool:
-    """May this attribute value go onto the page? A browser reads it as CSS, where `u\\72l(` is a `url(`, so no backslash at all,
-    and no function call but url(#…) into the file and plain colours (rgb, hsl); a transform is only its own functions."""
-    if "\\" in value:
-        return False
-    if key == "transform":
-        return bool(TRANSFORM.fullmatch(value))
-    return "(" not in SAFE_CALL.sub("", SVG_PARAM.sub("", value))
-
-
-def drawing_node(element, colours: dict):
-    """(name, attributes, children) of an element and what is allowed below it, or None for an element that is not drawing.
-
-    A dropped element takes its whole subtree with it. An attribute stays when it is on the list, its value is `safe_value`,
-    and an href is local (#…); xlink:href becomes href. param(fill) and param(outline) are replaced by `colours` here, in the values."""
-    tag = element.tag
-    name = tag[len(SVG_NS):] if isinstance(tag, str) and tag.startswith(SVG_NS) else tag
-    if not isinstance(name, str) or name not in DRAWING_ELEMENTS:        # also an element of another namespace: "{…}script"
-        return None
-    attributes = {}
-    for key, value in element.attrib.items():
-        key = "href" if key == XLINK_HREF else key
-        if key not in DRAWING_ATTRIBUTES:
-            continue
-        if key == "href":
-            if not value.startswith("#") or "\\" in value:
-                continue
-        elif not safe_value(key, value):
-            continue
-        attributes[key] = SVG_PARAM.sub(lambda m: colours[m.group(1)], value)
-    children = [node for node in (drawing_node(child, colours) for child in element) if node]
-    return name, attributes, children
-
-
-def node_ids(node) -> set:
-    name, attributes, children = node
-    found = {attributes["id"]} if "id" in attributes else set()
-    return found.union(*(node_ids(child) for child in children))
-
-
-def node_markup(node, ids: set, prefix: str) -> str:
-    """The node as markup, its ids (and the url(#…) and href="#…" pointing at them) prefixed so tiles do not collide."""
-    name, attributes, children = node
-    out = []
-    for key, value in attributes.items():
-        if key == "id":
-            value = f"{prefix}-{value}"
-        elif key == "href":
-            value = f"#{prefix}-{value[1:]}" if value[1:] in ids else value
-        else:
-            value = URL_REFERENCE.sub(lambda m: f"url(#{prefix}-{m.group(2)})" if m.group(2) in ids else m.group(0), value)
-        out.append(f' {key}="{html.escape(value, quote=True)}"')
-    inner = "".join(node_markup(child, ids, prefix) for child in children)
-    return f"<{name}{''.join(out)}>{inner}</{name}>" if inner else f"<{name}{''.join(out)}/>"
-
-
-def view_box(attributes: dict) -> tuple:
-    """(min-x, min-y, width, height) of an SVG root: its viewBox; without a usable one its width and height (unit dropped)
-    from the origin; without those 0 0 10 10."""
-    try:
-        box = tuple(float(n) for n in re.split(r"[\s,]+", attributes.get("viewBox", "").strip()))
-    except ValueError:
-        box = ()
-    if len(box) == 4 and box[2] > 0 and box[3] > 0:
-        return box
-    sides = [LENGTH.fullmatch(attributes.get(key, "")) for key in ("width", "height")]
-    if all(sides) and all(float(side.group(1)) > 0 for side in sides):
-        return (0, 0, float(sides[0].group(1)), float(sides[1].group(1)))
-    return (0, 0, 10, 10)
 
 
 def tile_symbol(T: Tokens, path: str, base_dir: str, defs: Defs):

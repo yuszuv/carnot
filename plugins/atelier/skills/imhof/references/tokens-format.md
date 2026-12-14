@@ -331,9 +331,14 @@ when it shows one, else 40 mm, and write to `assumptions` "scale bar <n> mm: pla
 The specimens draw both from the files: a pattern in its group card and the legend, a special symbol in its group card
 (1:1 and ×4, or less where ×4 would not fit the column; the row says so) and the legend. A special symbol keeps the aspect
 of its drawing: `size` on the longer side, the other side from the SVG's viewBox (without one, its `width` and
-`height`). A missing file leaves a dashed placeholder `missing: <path>` and an error line, no abort. `qgis-symbols.xml` holds no
-pattern layer (a warning names it, only its `ground` is written as a plain fill), and no special symbol; QGIS and
-MapLibre output for both is built by kanevas.
+`height`). A missing file leaves a dashed placeholder `missing: <path>` and an error line, no abort.
+
+`qgis-symbols.xml` carries both. A pattern layer is a point-pattern fill (`spacing` as the distance in both directions,
+`angle` as written) whose mark is the tile, embedded in the library after the same cleaning the specimens apply (only
+drawing is kept: no script, style, image or reference that leaves the file), over a plain fill from `ground` when
+there is one. A special symbol is one SVG marker, `size` on its longer side. A tile or drawing that cannot be read is
+left out with a warning (`symbol.heath: pattern tile … not readable`), and the pattern keeps its ground. The `density`
+spacings for other scales are not in the library: kanevas builds the project, the layer styles and the MapLibre style.
 
 ## Brief and products
 
@@ -494,7 +499,7 @@ catalogue and the tailoring rounds say when to fill them.
 - **status** is required on palette tones, sizes and type roles: `measured` (on the source, name the measurement file) · `derived` (concluded from measured values, name the rule) · `assumed` (set, give the reason) · `adopted` (from a foreign style or catalogue, name file/page).
 - **Colours in symbols and type roles are role aliases**, never palette names or hex — recolouring then never touches a symbol.
 - Palette `hex` must agree with the OKLCH components; `build_tokens.py --check` fails otherwise.
-- Special symbols (form `special`) and pattern tiles live as SVG next to `tokens.json` (`symbols/<id>.svg`, colours as `param(fill)`/`param(outline)`) and are named by `svg` and `tile`; the specimens and the legend draw them from there (*Pattern and special symbols*). QGIS and MapLibre output for them is built by kanevas.
+- Special symbols (form `special`) and pattern tiles live as SVG next to `tokens.json` (`symbols/<id>.svg`, colours as `param(fill)`/`param(outline)`) and are named by `svg` and `tile`; the specimens and the legend draw them from there, and `qgis-symbols.xml` embeds them (*Pattern and special symbols*). kanevas builds the project, the layer styles and the MapLibre style from them.
 - The Design System artifact needs its own list-format `project/tokens.json`. That file is a generated view (`build_specimens.py`); the DTCG source travels as `project/tools/tokens.json`.
 
 ## Changes from 0.x
@@ -545,8 +550,8 @@ A project with its own copy of `build_tokens.py` stays on that copy, or sets `fo
 ## Example: a format 1.0 file
 
 Built on `tests/fixtures/format-1-0.json`, with orders numbered by catalogue place (Land use 30 …, Transport 50 …).
-Beside the fixture's `symbols/` folder (`chapel.svg`, `dot.svg`) it passes `--check` with one warning, the pattern
-layer left out of `qgis-symbols.xml`. The source group holds one tone and one symbol, each with a decision.
+Beside the fixture's `symbols/` folder (`chapel.svg`, `dot.svg`) it passes `--check` without a warning, and `qgis-symbols.xml`
+holds the heath (ground and marks) and the chapel. The source group holds one tone and one symbol, each with a decision.
 
 ```json
 {

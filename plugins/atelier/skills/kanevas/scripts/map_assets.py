@@ -1,5 +1,6 @@
 # shared with imhof/kanevas — maintained in kanevas; tests/test_shared_copies.py keeps the copies equal
 """Writing what a map tool takes from a token file: the QGIS style library, a GIMP palette, MapLibre colours, Typst tokens.
+Also the allowlist that cleans an SVG (a pattern tile, a special symbol) before it is embedded in a library or a page.
 
 Needs: Python 3, numpy (through colorspace.py and tokens_io.py next to it).
 
@@ -11,14 +12,22 @@ Every function takes the already checked Tokens and returns text (or a dict); no
 token. A layer QGIS cannot take is left out: the checks that report it are build_tokens.py in imhof. This module is
 shared by imhof and kanevas; kanevas is where it is maintained.
 
+The library holds line, area and point symbols, a `pattern` layer as a point-pattern fill over its ground, and a `special`
+symbol as an SVG marker. The SVGs are embedded as `base64:` in the symbol, cleaned by `clean_svg` first.
+
 For a Ruby reader: a dict is a Hash, a list an Array, `for x in xs:` is `xs.each do |x|`, an
 f-string f"{x}" is "#{x}", a generator (`yield`) is a lazy Enumerator, and `def f(x: str) -> int:` only annotates
 types (nothing is enforced).
 """
+import base64
+import html
+import os
+import re
+import xml.etree.ElementTree as ET
 from xml.sax.saxutils import quoteattr
 
 from colorspace import normalise_hex
-from tokens_io import Tokens, colour_of, ext, layer_alpha, missing_keys
+from tokens_io import Tokens, colour_of, ext, is_number, layer_alpha, missing_keys, special_file
 
 
 # ---------------------------------------------------------------- QGIS
@@ -67,17 +76,14 @@ def expand_casing(T: Tokens, layers: list) -> list:
 def qgis_layer(T: Tokens, layer: dict):
     """One symbol layer → (QGIS layer class, list of <Option> lines), or None.
 
-    None for a layer QGIS cannot take: an unknown kind, a colour that is no alias, a ticks layer without a tick colour,
-    a pattern without a ground (check_symbols has reported what is wrong). A pattern comes out as its ground only."""
+    None for a layer QGIS cannot take: an unknown kind, a colour that is no alias, a ticks layer without a tick colour
+    (check_symbols has reported what is wrong). A `pattern` is more than one layer: see pattern_layers."""
     kind = layer.get("kind", "line")
     colour = colour_of(T, layer.get("color"))
     n = T.number   # widths and sizes may be numbers or aliases to size steps
     alpha = layer_alpha(layer)
     if kind == "pattern":
-        ground = colour_of(T, layer.get("ground"))
-        if ground is None:
-            return None
-        return "SimpleFill", [opt("color", rgba(ground)), opt("style", "solid"), opt("outline_style", "no")]
+        return None
     if kind == "ticks":
         if not isinstance(layer.get("tick"), dict) or colour_of(T, layer["tick"].get("color")) is None:
             return None
@@ -133,12 +139,77 @@ def font_marker(T: Tokens, layer: dict) -> tuple:
                           opt("color", rgba(colour)), opt("outline_width", 0)]
 
 
-def qgis_layers(T: Tokens, layers: list):
-    """(token layer, QGIS layer) pairs, bottom to top; a marker with a label gets a FontMarker above it.
+def number_text(value) -> str:
+    """3.0 → '3', 1.2 → '1.2' (six digits at most): a number as QGIS options carry it."""
+    return f"{value:g}"
 
-    A layer of an unknown kind or without its required keys is skipped: check_symbols has reported it."""
+
+def pattern_marker(T: Tokens, layer: dict, base_dir: str):
+    """The SvgMarker (class, option lines) a `pattern` layer repeats, or None when its tile cannot be read.
+
+    The cleaned tile is embedded as `base64:`; param(fill) and param(outline) in it take the layer's `color`."""
+    tile = layer.get("tile")
+    svg = clean_svg(os.path.join(base_dir, tile)) if isinstance(tile, str) and tile else None
+    colour = colour_of(T, layer.get("color"))
+    if svg is None or colour is None:
+        return None
+    return svg_marker(svg, T.number(layer["size"]), colour, colour)
+
+
+def pattern_layers(T: Tokens, layer: dict, base_dir: str, where: str = "") -> list:
+    """A `pattern` layer → [(QGIS layer class, <Option> lines)], bottom to top: its `ground` as a SimpleFill (when set),
+    then a PointPatternFill whose sub-symbol is pattern_marker (qgis_xml writes it, see marker_symbol).
+
+    `spacing` is the distance between marks in both directions (QGIS: distance X and Y, centre to centre), `angle` turns
+    the grid. A tile that cannot be read leaves only the ground and puts a warning, led by `where`, into T.warnings."""
+    layers = []
+    ground = colour_of(T, layer.get("ground"))
+    if ground is not None:
+        layers.append(("SimpleFill", [opt("color", rgba(ground)), opt("style", "solid"), opt("outline_style", "no")]))
+    if pattern_marker(T, layer, base_dir) is None:
+        lead = f"{where}: " if where else ""
+        T.warnings.append(f"{lead}pattern tile {layer.get('tile')} not readable — marks left out of qgis-symbols.xml")
+        return layers
+    spacing = number_text(T.number(layer["spacing"]))
+    angle = number_text(layer["angle"]) if is_number(layer.get("angle")) else "0"
+    layers.append(("PointPatternFill", [opt("distance_x", spacing), opt("distance_y", spacing),
+                                        opt("distance_x_unit", "MM"), opt("distance_y_unit", "MM"), opt("angle", angle)]))
+    return layers
+
+
+def svg_marker(svg: str, size: float, colour: str, outline: str = None, ratio: float = None) -> tuple:
+    """(QGIS layer class, <Option> lines) of an SvgMarker for the cleaned `svg`: `size` mm wide, its fill `colour` and its
+    outline `outline` (hex; both left to the drawing's own when None), and a fixed height-to-width `ratio` when given."""
+    options = [opt("name", "base64:" + base64.b64encode(svg.encode("utf-8")).decode("ascii")),
+               opt("size", number_text(size)), opt("size_unit", "MM")]
+    if ratio is not None:
+        options.append(opt("fixedAspectRatio", number_text(ratio)))
+    if colour is not None:
+        options.append(opt("color", rgba(colour)))
+    if outline is not None:
+        options.append(opt("outline_color", rgba(outline)))
+    return "SvgMarker", options
+
+
+def marker_symbol(name: str, layer_class: str, options: list) -> list:
+    """The lines of the <symbol type="marker"> a layer carries below its options (a tick, the mark of a pattern)."""
+    return [f'    <symbol name="{name}" type="marker" alpha="1" clip_to_extent="1" force_rhr="0">',
+            f'     <layer class="{layer_class}" enabled="1" locked="0" pass="0">', '      <Option type="Map">',
+            *options, '      </Option>', '     </layer>', '    </symbol>']
+
+
+def qgis_layers(T: Tokens, layers: list, where: str = ""):
+    """(token layer, QGIS layer) pairs, bottom to top; a marker with a label gets a FontMarker above it, a pattern its ground.
+
+    A layer of an unknown kind or without its required keys is skipped: check_symbols has reported it. `where`
+    ("symbol.heath") leads a warning about a pattern tile that cannot be read."""
+    base_dir = T.base_dir
     for layer in layers:
         if not isinstance(layer, dict) or missing_keys(layer):
+            continue
+        if layer.get("kind") == "pattern":
+            for qgis in pattern_layers(T, layer, base_dir, where):
+                yield layer, qgis
             continue
         qgis = qgis_layer(T, layer)
         if qgis is None:
@@ -148,45 +219,203 @@ def qgis_layers(T: Tokens, layers: list):
             yield layer, font_marker(T, layer)
 
 
-def qgis_xml(T: Tokens, symbols: list, prefix: str) -> str:
-    """QGIS style library XML for all line, area and point symbols.
+def layer_lines(index: int, layer_class: str, options: list, sub: list = None) -> list:
+    """One <layer> of a symbol: its options, then the sub-symbol (the lines of marker_symbol) when it has one."""
+    return [f'   <layer class="{layer_class}" enabled="1" locked="0" pass="{index}">', '    <Option type="Map">',
+            *options, '    </Option>', *(sub or []), '   </layer>']
 
-    A `pattern` layer is left out with a warning (only its `ground` is written, as a plain fill): kanevas builds it."""
+
+def symbol_lines(name: str, qgis_type: str, tags: str, layer_blocks: list) -> list:
+    return [f'  <symbol name={quoteattr(name)} type="{qgis_type}" alpha="1" clip_to_extent="1" force_rhr="0" tags={quoteattr(tags)}>',
+            *layer_blocks, '  </symbol>']
+
+
+def special_symbol(T: Tokens, symbol_id: str, symbol: dict, base_dir: str, name: str = None, tags: str = ""):
+    """A `special` symbol as a <symbol type="marker"> with one SvgMarker, or None without a drawing that can be read.
+
+    The drawing is the cleaned SVG. `size` (default 5 mm) is its longer side; QGIS reads the size as the width, so the
+    ratio height ÷ width is fixed from the viewBox (the aspect rule of the specimens) and a tall drawing gets the
+    shorter width. `color` and `outline` are the ink of param(fill) and param(outline). `name` (default the id) and
+    `tags` are those of the library entry."""
+    path = special_file(symbol, symbol_id, base_dir)
+    node = read_drawing(os.path.join(base_dir, path), QGIS_PARAMS) if path else None
+    if node is None:
+        return None
+    width, height = view_box(node[1])[2:]
+    size = T.number(symbol["size"]) if "size" in symbol else 5
+    shown = size if width >= height else size * width / height   # the width on the page
+    layer_class, options = svg_marker(drawing_svg(node), shown, colour_of(T, symbol.get("color")),
+                                      colour_of(T, symbol.get("outline")), height / width)
+    return "\n".join(symbol_lines(name or symbol_id, "marker", tags, layer_lines(0, layer_class, options)))
+
+
+def qgis_xml(T: Tokens, symbols: list, prefix: str) -> str:
+    """QGIS style library XML for all line, area, point and special symbols.
+
+    A `pattern` layer is a PointPatternFill over its `ground` (a SimpleFill), a `special` symbol an SvgMarker: both
+    embed their SVG, read from beside tokens.json (T.base_dir). A drawing that cannot be read is left out with a warning."""
     qgis_type = {"line": "line", "area": "fill", "point": "marker"}
     out = ['<!DOCTYPE qgis_style>', '<qgis_style version="2">', ' <symbols>']
     for path, group in symbols:
         symbol = ext(group)["symbol"]
-        if not isinstance(symbol, dict) or symbol.get("form") not in qgis_type:
+        if not isinstance(symbol, dict) or symbol.get("form") not in (*qgis_type, "special"):
             continue
-        layers = symbol.get("layers") if isinstance(symbol.get("layers"), list) else []
-        for layer in layers:
-            if isinstance(layer, dict) and layer.get("kind") == "pattern" and not missing_keys(layer):
-                T.warnings.append(f"{'.'.join(path)}: pattern layer not in qgis-symbols.xml — kanevas builds it (0.10)")
-        drawn = list(qgis_layers(T, expand_casing(T, layers)))
-        if not drawn:
-            continue   # nothing QGIS can take (a pattern without ground, only malformed layers): no empty symbol
-        name = group.get("$description") or path[-1]
+        name = prefix + " · " + (group.get("$description") or path[-1])
         legend_group = symbol.get("group")   # a malformed group is reported by check_symbols; leave it out of the tags
         tags = ",".join(x for x in (prefix, legend_group if isinstance(legend_group, str) else "") if x)
-        out.append(f'  <symbol name={quoteattr(prefix + " · " + name)} type="{qgis_type[symbol["form"]]}" alpha="1" '
-                   f'clip_to_extent="1" force_rhr="0" tags={quoteattr(tags)}>')
+        if symbol["form"] == "special":
+            written = special_symbol(T, path[-1], symbol, T.base_dir, name, tags)
+            if written:
+                out.append(written)
+            elif special_file(symbol, path[-1], T.base_dir):
+                T.warnings.append(f"{'.'.join(path)}: special drawing {special_file(symbol, path[-1], T.base_dir)} not readable — "
+                                  "not in qgis-symbols.xml")
+            continue
+        layers = symbol.get("layers") if isinstance(symbol.get("layers"), list) else []
+        drawn = list(qgis_layers(T, expand_casing(T, layers), ".".join(path)))
+        if not drawn:
+            continue   # nothing QGIS can take (only malformed layers): no empty symbol
+        blocks = []
         for index, (layer, (layer_class, options)) in enumerate(drawn):
-            out.append(f'   <layer class="{layer_class}" enabled="1" locked="0" pass="{index}">')
-            out.append('    <Option type="Map">')
-            out += options
-            out.append('    </Option>')
+            sub = None
             if layer_class == "MarkerLine":
                 tick = layer["tick"]
                 tick_colour = T.resolve(tick["color"])[1]
-                out += [f'    <symbol name="@0@{index}" type="marker" alpha="1" clip_to_extent="1" force_rhr="0">',
-                        '     <layer class="SimpleMarker" enabled="1" locked="0" pass="0">', '      <Option type="Map">',
-                        opt("name", "line"), opt("angle", 90), opt("size", T.number(tick["length"])), opt("size_unit", "MM"),
-                        opt("outline_color", rgba(tick_colour)), opt("outline_width", T.number(tick["width"])),
-                        opt("outline_width_unit", "MM"), '      </Option>', '     </layer>', '    </symbol>']
-            out.append('   </layer>')
-        out.append('  </symbol>')
+                sub = marker_symbol(f"@0@{index}", "SimpleMarker",
+                                    [opt("name", "line"), opt("angle", 90), opt("size", T.number(tick["length"])),
+                                     opt("size_unit", "MM"), opt("outline_color", rgba(tick_colour)),
+                                     opt("outline_width", T.number(tick["width"])), opt("outline_width_unit", "MM")])
+            elif layer_class == "PointPatternFill":
+                mark_class, mark_options = pattern_marker(T, layer, T.base_dir)
+                sub = marker_symbol(f"@0@{index}", mark_class, mark_options)
+            blocks += layer_lines(index, layer_class, options, sub)
+        out += symbol_lines(name, qgis_type[symbol["form"]], tags, blocks)
     out += [' </symbols>', '</qgis_style>', '']
     return "\n".join(out)
+
+
+# ---------------------------------------------------------------- SVG: the allowlist
+
+SVG_PARAM = re.compile(r"param\((fill|outline)\)(?:\s+#[0-9a-fA-F]{3,8})?")   # QGIS: param(fill) or param(fill) #default
+URL_REFERENCE = re.compile(r"""url\(\s*(["']?)#([^)"'\s]+)\1\s*\)""", re.IGNORECASE)
+SAFE_CALL = re.compile(r"""url\(\s*["']?#[^"')\s]+["']?\s*\)|(?:rgb|rgba|hsl|hsla)\([\d\s.,%/-]*\)""", re.IGNORECASE)
+TRANSFORM = re.compile(r"(?:\s*(?:translate|rotate|scale|skewX|skewY|matrix)\([\d\s.,eE+-]*\)[\s,]*)+")
+LENGTH = re.compile(r"\s*(\d+(?:\.\d*)?(?:[eE][+-]?\d+)?|\.\d+)\s*(?:px|mm|cm|in|pt|pc)?\s*")   # an SVG width, unit dropped
+SVG_NS = "{http://www.w3.org/2000/svg}"
+XLINK_HREF = "{http://www.w3.org/1999/xlink}href"
+# The user's tile files are embedded in the page, so only drawing is let through: these elements and attributes, nothing
+# else (no script, style, foreignObject, a, on… attribute, no reference that leaves the file).
+DRAWING_ELEMENTS = frozenset(("svg", "g", "path", "circle", "ellipse", "rect", "line", "polyline", "polygon", "use", "defs", "symbol"))
+DRAWING_ATTRIBUTES = frozenset((
+    "d", "cx", "cy", "r", "rx", "ry", "x", "y", "x1", "y1", "x2", "y2", "width", "height", "points", "transform", "viewBox",
+    "fill", "stroke", "stroke-width", "stroke-linecap", "stroke-linejoin", "stroke-dasharray", "opacity", "fill-opacity",
+    "stroke-opacity", "fill-rule", "id", "href"))
+
+
+def safe_value(key: str, value: str) -> bool:
+    """May this attribute value go onto the page? A browser reads it as CSS, where `u\\72l(` is a `url(`, so no backslash at all,
+    and no function call but url(#…) into the file and plain colours (rgb, hsl); a transform is only its own functions."""
+    if "\\" in value:
+        return False
+    if key == "transform":
+        return bool(TRANSFORM.fullmatch(value))
+    return "(" not in SAFE_CALL.sub("", SVG_PARAM.sub("", value))
+
+
+def drawing_node(element, colours: dict):
+    """(name, attributes, children) of an element and what is allowed below it, or None for an element that is not drawing.
+
+    A dropped element takes its whole subtree with it. An attribute stays when it is on the list, its value is `safe_value`,
+    and an href is local (#…); xlink:href becomes href. param(fill) and param(outline) are replaced by `colours` here, in the values."""
+    tag = element.tag
+    name = tag[len(SVG_NS):] if isinstance(tag, str) and tag.startswith(SVG_NS) else tag
+    if not isinstance(name, str) or name not in DRAWING_ELEMENTS:        # also an element of another namespace: "{…}script"
+        return None
+    attributes = {}
+    for key, value in element.attrib.items():
+        key = "href" if key == XLINK_HREF else key
+        if key not in DRAWING_ATTRIBUTES:
+            continue
+        if key == "href":
+            if not value.startswith("#") or "\\" in value:
+                continue
+        elif not safe_value(key, value):
+            continue
+        attributes[key] = SVG_PARAM.sub(lambda m: colours[m.group(1)], value)
+    children = [node for node in (drawing_node(child, colours) for child in element) if node]
+    return name, attributes, children
+
+
+def node_ids(node) -> set:
+    name, attributes, children = node
+    found = {attributes["id"]} if "id" in attributes else set()
+    return found.union(*(node_ids(child) for child in children))
+
+
+def node_markup(node, ids: set, prefix: str) -> str:
+    """The node as markup, its ids (and the url(#…) and href="#…" pointing at them) prefixed so tiles do not collide."""
+    name, attributes, children = node
+    out = []
+    for key, value in attributes.items():
+        if key == "id":
+            value = f"{prefix}-{value}"
+        elif key == "href":
+            value = f"#{prefix}-{value[1:]}" if value[1:] in ids else value
+        else:
+            value = URL_REFERENCE.sub(lambda m: f"url(#{prefix}-{m.group(2)})" if m.group(2) in ids else m.group(0), value)
+        out.append(f' {key}="{html.escape(value, quote=True)}"')
+    inner = "".join(node_markup(child, ids, prefix) for child in children)
+    return f"<{name}{''.join(out)}>{inner}</{name}>" if inner else f"<{name}{''.join(out)}/>"
+
+
+def view_box(attributes: dict) -> tuple:
+    """(min-x, min-y, width, height) of an SVG root: its viewBox; without a usable one its width and height (unit dropped)
+    from the origin; without those 0 0 10 10."""
+    try:
+        box = tuple(float(n) for n in re.split(r"[\s,]+", attributes.get("viewBox", "").strip()))
+    except ValueError:
+        box = ()
+    if len(box) == 4 and box[2] > 0 and box[3] > 0:
+        return box
+    sides = [LENGTH.fullmatch(attributes.get(key, "")) for key in ("width", "height")]
+    if all(sides) and all(float(side.group(1)) > 0 for side in sides):
+        return (0, 0, float(sides[0].group(1)), float(sides[1].group(1)))
+    return (0, 0, 10, 10)
+
+
+QGIS_PARAMS = {"fill": "param(fill)", "outline": "param(outline)"}   # QGIS puts the symbol's colours in at these
+
+
+def read_drawing(path: str, colours: dict):
+    """The drawing node of the SVG file `path` (drawing_node of its root, `colours` for param(fill) and param(outline)),
+    or None for a file that is missing, does not parse, declares entities or is no <svg>."""
+    try:
+        with open(path, "rb") as f:
+            data = f.read()
+        if b"<!ENTITY" in data:
+            return None
+        node = drawing_node(ET.fromstring(data), colours)
+    except (OSError, ET.ParseError):
+        return None
+    return node if node and node[0] == "svg" else None
+
+
+def drawing_svg(node) -> str:
+    """The text of a drawing node (an <svg> root) as a standalone SVG: its viewBox settled by view_box, width and height
+    dropped, so the viewBox alone says the aspect."""
+    name, attributes, children = node
+    box = view_box(attributes)
+    root = {"xmlns": "http://www.w3.org/2000/svg", "viewBox": " ".join(f"{n:g}" for n in box),
+            **{key: value for key, value in attributes.items() if key not in ("viewBox", "width", "height")}}
+    return node_markup((name, root, children), node_ids(node), "svg")
+
+
+def clean_svg(path: str):
+    """The SVG file `path` with only drawing kept (the allowlist of the specimens: no script, style, image, foreignObject,
+    on… attribute or reference that leaves the file), as a standalone SVG. param(fill) and param(outline) stay as QGIS
+    reads them. None for a file that is missing or unreadable."""
+    node = read_drawing(path, QGIS_PARAMS)
+    return drawing_svg(node) if node else None
 
 
 # ---------------------------------------------------------------- palette, MapLibre, Typst
