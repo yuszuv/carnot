@@ -16,7 +16,8 @@ export.log with an attribution with a copyright sign, the refusals of a legend w
 stage 4 line without an inset, the errors of a legend, a map and a credit line that do not fit, a rule without its content class;
 with --atlas the stage 4 line with its overview and sheets, the export lines of the pages and PNGs, the errors of an overlap
 and of a page number that do not fit), and the test sheet of its stage 5 (the export lines and testsheet.md with a product with
-an umlaut, the not-checked lines of the tools that are missing, the error of a check page that does not fit).
+an umlaut, the not-checked lines of the tools that are missing, the error of a check page that does not fit; the command testsheet.py with a layout and paths with an umlaut: its
+lines, the not-checked lines and the refusals).
 Run: python3 -m unittest tests.test_windows_encoding -v   (from the skill folder)
 
 For a Ruby reader: unittest is Minitest; `self.assertIn(a, b)` is `assert_includes b, a`.
@@ -429,6 +430,40 @@ print(len(QgsDatumTransform.operations(QgsCoordinateReferenceSystem("EPSG:25833"
                                 and line.endswith(" mm of 210 mm") for line in crowded.stdout.decode("utf-8").splitlines()), crowded.stdout)
             self.assertNotIn(b"Traceback", crowded.stderr)
             self.assertFalse(os.path.exists(os.path.join(out, "export", "testsheet.md")))        # no report beside a refusal
+
+    @needs_qgis
+    @unittest.skipUnless(make_fixture.OSGEO, "osgeo not installed")
+    def test_the_testsheet_command_keeps_a_layout_and_a_path_with_an_umlaut(self):
+        import test_scaffold
+        script = os.path.join(SCRIPTS, "testsheet.py")
+        with tempfile.TemporaryDirectory() as tmp, tempfile.TemporaryDirectory() as empty:
+            out = test_scaffold.prepare_mini(tmp, lambda folder: self.edit(
+                folder, "build_project.py", lambda text: text.replace('PRODUCT = "Sheet"', f'PRODUCT = "{self.UMLAUT_PRODUCT}"')))
+            four = run(os.path.join(out, "build_project.py"), "--stage", "4", env=UTF8_ARGS_ENV)
+            self.assertEqual(four.returncode, 0, four.stdout.decode("utf-8", "replace") + four.stderr.decode("utf-8", "replace"))
+            project, tokens = os.path.join(out, "mini-sheet.qgz"), os.path.join(out, "design", "tokens.json")
+            sheet = os.path.join(tmp, "Pr\u00fcfb\u00f6gen", "testsheet.pdf")                          # an output folder with umlauts
+            done = run(script, project, "--layout", self.UMLAUT_PRODUCT, "--tokens", tokens, "--out", sheet,
+                       env={**UTF8_ARGS_ENV, "PATH": empty})                                        # no tools: the not-checked lines too
+            self.assertEqual(done.returncode, 0, done.stdout.decode("utf-8", "replace") + done.stderr.decode("utf-8", "replace"))
+            self.assertEqual(done.stdout.decode("utf-8").splitlines(), [
+                f"wrote {sheet} (3 pages)", f"wrote {os.path.splitext(sheet)[0]}.md (1 checked, 0 failed, 4 not checked)",
+                "testsheet: not checked: control bar and line widths in the PDF (mutool missing)",
+                "testsheet: not checked: no embedded font on the product page (pdffonts missing)",
+                "testsheet: not checked: printer greys (gs missing)", "testsheet: not checked: printer greys (pdftoppm missing)"])
+            with open(os.path.splitext(sheet)[0] + ".md", "rb") as f:
+                self.assertIn(f"# Test sheet: {self.UMLAUT_PRODUCT}\n\n- product: {self.UMLAUT_PRODUCT}\n".encode("utf-8"), f.read())
+            # the refusals quote the layout and the path of the user
+            gone = run(script, project, "--layout", "Gr\u00f6\u00dfe-fehlt", "--tokens", tokens, "--out", sheet, env=UTF8_ARGS_ENV)
+            self.assertEqual((gone.returncode, gone.stdout.decode("utf-8").splitlines()), (1, ["error: no layout Gr\u00f6\u00dfe-fehlt"]))
+            nothing = os.path.join(tmp, "fehlt-\u00fc.json")
+            no_tokens = run(script, project, "--layout", self.UMLAUT_PRODUCT, "--tokens", nothing, env=UTF8_ARGS_ENV)
+            self.assertEqual(no_tokens.returncode, 1)
+            self.assertTrue(no_tokens.stdout.decode("utf-8").startswith(f"error: cannot read {nothing}: "), no_tokens.stdout)
+            no_project = os.path.join(tmp, "fehlt-\u00f6.qgz")
+            missing = run(script, no_project, "--layout", self.UMLAUT_PRODUCT, "--tokens", tokens, env=UTF8_ARGS_ENV)
+            self.assertEqual((missing.returncode, missing.stdout.decode("utf-8").splitlines()), (1, [f"error: cannot read {no_project}"]))
+            self.assertNotIn(b"Traceback", gone.stderr + no_tokens.stderr + missing.stderr)
 
     @needs_qgis
     @unittest.skipUnless(make_fixture.OSGEO, "osgeo not installed")

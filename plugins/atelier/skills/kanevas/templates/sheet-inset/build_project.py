@@ -381,9 +381,8 @@ def stage5(b) -> None:
     except RuntimeError as error:
         raise Stop(1, f"error: {error}") from None
     pages = f" ({b.sheets} pages)" if b.atlas else ""
-    summary = testsheet.summary(report)
-    b.log += [f"wrote export/{NAME}.pdf{pages}", f"wrote export/{png_range(NAME, count)} ({EXPORT_DPI} dpi)", "wrote export/testsheet.pdf (3 pages)",
-              f"wrote export/testsheet.md ({summary[0]})", *summary[1:], "wrote export/export.log"]
+    b.log += [f"wrote export/{NAME}.pdf{pages}", f"wrote export/{png_range(NAME, count)} ({EXPORT_DPI} dpi)",
+              *testsheet.summary(report, "export/testsheet.pdf"), "wrote export/export.log"]
     with open(os.path.join(folder, "export.log"), "w", encoding="utf-8") as f:
         f.write("\n".join([*b.log, "", "data sources:", *source_lines(b.ds)]) + "\n")
 

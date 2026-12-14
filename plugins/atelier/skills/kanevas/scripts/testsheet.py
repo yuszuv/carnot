@@ -13,6 +13,7 @@ touched, the lines say what is off); 1 when the sheet cannot be made; 3 without 
 
     import testsheet
     report = testsheet.build(project, "Sheet", T, "export/testsheet.pdf", commit="a1b2c3d")   # → the path of testsheet.md
+    testsheet.summary(report, "export/testsheet.pdf")   # the lines to print: what was written, the counts, each FAIL and not checked
     report.failed, report.not_checked, report.checked                                          # lists and a count
     testsheet.pdf_path_widths("testsheet.pdf", 2)     # the horizontal extent in pt of every path of a page (mutool trace)
 
@@ -25,7 +26,8 @@ The pages of testsheet.pdf, all of the product's page size:
 
 What is measured is the PDF, not the layout: the bar's path must be 141.73 pt (50 mm) wide, give or take 0.1 pt, each line must
 be drawn with the width of its token give or take 0.02 mm, and the page sizes must be the layout's give or take 1 pt (R10: QGIS 4.4
-writes the MediaBox in whole points). With gs the PDF is converted to DeviceGray the way an office printer does it and the
+writes the MediaBox in whole points). It also scales the whole drawing with the page (A4 landscape by -0.05 %, A6 portrait by -0.2 %):
+the bar and the lines are measured against nominal x page scale (R20), and the scale is a line of the report. With gs the PDF is converted to DeviceGray the way an office printer does it and the
 palette fields, rasterised with pdftoppm, must come out as the token's luma give or take 0.04 (gs weighs the channels as Rec. 601,
 the tokens' luma as Rec. 709: on the mini palette they differ by up to 0.032). With pdffonts the product page
 has no embedded font (text as outlines). The clone lives in the project only while this runs.
@@ -48,14 +50,37 @@ from collections.abc import Iterable
 from typing import NamedTuple
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import qgis_run  # noqa: E402  (stdlib only)
+
+REEXEC = "KANEVAS_REEXEC"
+
+
+def rerun_with_qgis(argv: list) -> int | None:
+    """None when this Python is QGIS's; else run this file again with QGIS's Python → its exit code, or NO_QGIS_EXIT (3) with the
+    message when there is none (or this already is the second round). It runs before the imports below: numpy and PyQGIS may
+    not be in the Python that was started."""
+    if not qgis_run.no_qgis() and importlib.util.find_spec("qgis") is not None:
+        return None
+    prefix = qgis_run.find_qgis_python()
+    if prefix is None or os.environ.get(REEXEC):
+        print(qgis_run.missing_message())
+        return qgis_run.NO_QGIS_EXIT
+    return subprocess.call([*prefix, os.path.abspath(__file__), *argv], env={**os.environ, REEXEC: "1"})
+
+
+if __name__ == "__main__":
+    sys.stdout.reconfigure(encoding="utf-8")
+    _code = rerun_with_qgis(sys.argv[1:])
+    if _code is not None:
+        sys.exit(_code)
+
 import colorspace  # noqa: E402
 import layout_kit  # noqa: E402
 import qgis_project  # noqa: E402
-import qgis_run  # noqa: E402
 import tokens_io  # noqa: E402
 
-REEXEC = "KANEVAS_REEXEC"
 PT_PER_MM = 72 / 25.4
+PAGES = 3                         # the product, the check page, the greyscale page
 BAR_MM = 50                       # the control bar
 BAR_HEIGHT_MM = 2
 BAR_TOLERANCE_PT = 0.1
@@ -356,19 +381,31 @@ class Report(str):
     not_checked: list
 
 
+def page_scale(pdf_size: tuple, layout_size_pt: tuple) -> float:
+    """What QGIS did to the drawing when it wrote the page in whole points (R20): the PDF page over the layout's page, in the
+    dimension that is the more cut down (the smaller ratio). 1 is none; A4 landscape is 0.99954, A6 portrait 0.9979."""
+    return min(pdf_size[0] / layout_size_pt[0], pdf_size[1] / layout_size_pt[1])
+
+
 def measure(pdf: str, product: str, sizes_mm: tuple, placed: dict, T: tokens_io.Tokens) -> tuple:
-    """Measure the exported test sheet → (ok lines, FAIL lines, not checked lines). RuntimeError when the PDF's pages are not the
-    layout's (three, each of the page size give or take PAGE_TOLERANCE_PT)."""
+    """Measure the exported test sheet → (ok lines, FAIL lines, not checked lines, notes). RuntimeError when the PDF's pages are not
+    the layout's (three, each of the page size give or take PAGE_TOLERANCE_PT).
+
+    QGIS writes the page in whole points and scales the whole drawing with it (page_scale). The bar and the lines are measured
+    against their nominal size times that scale, with the tolerances of the brief, so what is tested is the drawing, not the rounding.
+    The scale and, when a grey check ran, why its tolerance is wide, are `notes`: lines of the report that are no check."""
     width_pt, height_pt = (v * PT_PER_MM for v in sizes_mm)
     try:
         pages = qgis_run.pdf_page_sizes(pdf)
     except ValueError as error:
         raise RuntimeError(f"the test sheet PDF cannot be read: {error}") from None
-    if len(pages) != 3 or any(abs(w - width_pt) > PAGE_TOLERANCE_PT or abs(h - height_pt) > PAGE_TOLERANCE_PT for w, h in pages):
+    if len(pages) != PAGES or any(abs(w - width_pt) > PAGE_TOLERANCE_PT or abs(h - height_pt) > PAGE_TOLERANCE_PT for w, h in pages):
         raise RuntimeError(f"the test sheet PDF has {len(pages)} pages of {', '.join(f'{w:g} x {h:g} pt' for w, h in pages)}, "
-                           f"expected 3 of {width_pt:.1f} x {height_pt:.1f} pt (give or take {PAGE_TOLERANCE_PT:g} pt)")
-    ok = [f"ok: page sizes: 3 pages of {pages[0][0]:g} x {pages[0][1]:g} pt (the layout's {width_pt:.1f} x {height_pt:.1f} pt)"]
+                           f"expected {PAGES} of {width_pt:.1f} x {height_pt:.1f} pt (give or take {PAGE_TOLERANCE_PT:g} pt)")
+    ok = [f"ok: page sizes: {PAGES} pages of {pages[0][0]:g} x {pages[0][1]:g} pt (the layout's {width_pt:.1f} x {height_pt:.1f} pt)"]
+    scale = page_scale(pages[0], (width_pt, height_pt))
     bad, missing = [], []
+    notes = [f"page scale {scale:.5f} (QGIS rounds the page to whole points)"]
 
     def need(tool: str, what: str):
         if qgis_run.tool(tool) is None:
@@ -380,14 +417,15 @@ def measure(pdf: str, product: str, sizes_mm: tuple, placed: dict, T: tokens_io.
         missing.append(f"not checked: {path} (not a width in mm)")
     if need("mutool", "control bar and line widths in the PDF"):
         paths = trace_paths(pdf, 2)
-        target = BAR_MM * PT_PER_MM
+        target = BAR_MM * PT_PER_MM * scale
         bar = min((p.extent for p in paths), key=lambda extent: abs(extent - target), default=None)
         if bar is not None and abs(bar - target) <= BAR_TOLERANCE_PT:
-            ok.append(f"ok: control bar: {bar:.2f} pt wide ({BAR_MM} mm = {target:.2f} pt)")
+            ok.append(f"ok: control bar: {bar:.2f} pt wide (expected {target:.2f} pt = {BAR_MM} mm x page scale {scale:.5f})")
         else:
-            bad.append(f"FAIL: control bar: {'no path' if bar is None else f'{bar:.2f} pt'}, expected {target:.2f} pt ({BAR_MM} mm) "
-                       f"give or take {BAR_TOLERANCE_PT:g} pt")
-        lines = [p.line / PT_PER_MM for p in paths if p.line is not None and abs(p.extent - STROKE_MM * PT_PER_MM) <= BAR_TOLERANCE_PT]
+            bad.append(f"FAIL: control bar: {'no path' if bar is None else f'{bar:.2f} pt'}, expected {target:.2f} pt "
+                       f"({BAR_MM} mm x page scale {scale:.5f}) give or take {BAR_TOLERANCE_PT:g} pt")
+        lines = [p.line / PT_PER_MM / scale for p in paths
+                 if p.line is not None and abs(p.extent - STROKE_MM * PT_PER_MM * scale) <= BAR_TOLERANCE_PT]
         for path, mm in placed["steps"]:
             found = min(lines, key=lambda width: abs(width - mm), default=None)
             if found is not None and abs(found - mm) <= STROKE_TOLERANCE_MM:
@@ -407,15 +445,18 @@ def measure(pdf: str, product: str, sizes_mm: tuple, placed: dict, T: tokens_io.
     elif all([need("gs", "printer greys"), need("pdftoppm", "printer greys")]):         # a list: both are asked, so both are named
         with tempfile.TemporaryDirectory(prefix="kanevas-grey-") as tmp:
             greys = grey_check(printer_grey(pdf, os.path.join(tmp, "grey.pdf")), placed["fields"], 2)
+        notes.append(f"grey tolerance {GREY_TOLERANCE:g}: gs converts with Rec. 601 weights, the token luma is Rec. 709")
         for grey in greys:
             line = f"printer grey of palette.{grey.name}: {grey.printer:.3f} (token luma {grey.token:.3f}, give or take {GREY_TOLERANCE:g})"
             (ok if grey.ok else bad).append(("ok: " if grey.ok else "FAIL: ") + line)
-    return ok, bad, missing
+    return ok, bad, missing, notes
 
 
-def write_report(path: str, product: str, date: str, commit: str | None, pages: tuple, ok: list, bad: list, missing: list) -> None:
+def write_report(path: str, product: str, date: str, commit: str | None, pages: tuple, ok: list, bad: list, missing: list,
+                 notes: list) -> None:
     lines = [f"# Test sheet: {product}", "", f"- product: {product}", f"- date: {date}", *([f"- commit: {commit}"] if commit else []),
-             f"- pages: {pages[0]:g} x {pages[1]:g} mm, three pages: the product, the check page, the main map in greyscale", "",
+             f"- pages: {pages[0]:g} x {pages[1]:g} mm, three pages: the product, the check page, the main map in greyscale",
+             *(f"- {note}" for note in notes), "",
              "## Checks", "", *(f"- {line}" for line in [*bad, *ok, *missing]), ""]
     with open(path, "w", encoding="utf-8") as f:
         f.write("\n".join(lines))
@@ -436,21 +477,23 @@ def build(project, layout_name: str, T: tokens_io.Tokens, out_pdf: str, commit: 
     finally:
         project.layoutManager().removeLayout(clone)         # deletes the layout: nothing of `clone` is used after this
     try:
-        ok, bad, missing = measure(out_pdf, layout_name, sizes, placed, T)
+        ok, bad, missing, notes = measure(out_pdf, layout_name, sizes, placed, T)
     except RuntimeError:
         os.remove(out_pdf)                                   # a PDF that is not the layout's stays no test sheet
         raise
     path = os.path.splitext(out_pdf)[0] + ".md"
-    write_report(path, layout_name, date, commit, sizes, ok, bad, missing)
+    write_report(path, layout_name, date, commit, sizes, ok, bad, missing, notes)
     report = Report(path)
     report.checked, report.failed, report.not_checked = len(ok) + len(bad), bad, missing
     return report
 
 
-def summary(report: Report) -> list:
-    """The lines a build prints about the report: how many checks ran, failed and did not run, then each failed and each
-    unchecked line."""
-    return [f"{report.checked} checked, {len(report.failed)} failed, {len(report.not_checked)} not checked",
+def summary(report: Report, shown_pdf: str) -> list:
+    """The lines a build or the command prints about the report, the one place that words them: where the PDF and the report were
+    written (`shown_pdf` as the caller names it, the report beside it), how many checks ran, failed and did not run, then each
+    failed and each unchecked line."""
+    return [f"wrote {shown_pdf} ({PAGES} pages)",
+            f"wrote {os.path.splitext(shown_pdf)[0]}.md ({report.checked} checked, {len(report.failed)} failed, {len(report.not_checked)} not checked)",
             *(f"testsheet: {line}" for line in [*report.failed, *report.not_checked])]
 
 
@@ -463,12 +506,6 @@ def main(argv: list) -> int:
     parser.add_argument("--tokens", required=True, help="tokens.json of the style")
     parser.add_argument("--out", default="testsheet.pdf", help="the PDF to write (testsheet.md goes beside it)")
     args = parser.parse_args(argv)
-    if importlib.util.find_spec("qgis") is None:                       # not QGIS's Python: run this file again with it
-        prefix = qgis_run.find_qgis_python()
-        if prefix is None or os.environ.get(REEXEC):
-            print(qgis_run.missing_message())
-            return qgis_run.NO_QGIS_EXIT
-        return subprocess.call([*prefix, os.path.abspath(__file__), *argv], env={**os.environ, REEXEC: "1"})
     qgis_run.start()
     from qgis.core import QgsProject
     try:
@@ -487,13 +524,10 @@ def main(argv: list) -> int:
     except RuntimeError as error:
         print(f"error: {error}")
         return 1
-    print(f"wrote {args.out} (3 pages)")
-    print(f"wrote {os.path.splitext(args.out)[0]}.md ({summary(report)[0]})")
-    for line in summary(report)[1:]:
+    for line in summary(report, args.out):
         print(line)
     return 0
 
 
 if __name__ == "__main__":
-    sys.stdout.reconfigure(encoding="utf-8")
     sys.exit(main(sys.argv[1:]))

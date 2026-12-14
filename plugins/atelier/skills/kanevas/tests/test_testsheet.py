@@ -75,9 +75,15 @@ with open(report, encoding="utf-8") as f:
     facts["md"] = f.read()
 facts.update(report=str(report), checked=report.checked, failed=report.failed, not_checked=report.not_checked,
              layouts=sorted(layout.name() for layout in manager.layouts()), product_pages=product.pageCollection().pageCount(),
-             product_theme=product.itemById("main map").followVisibilityPresetName(), summary=testsheet.summary(report))
+             product_theme=product.itemById("main map").followVisibilityPresetName(), summary=testsheet.summary(report, "testsheet.pdf"))
 print(json.dumps(facts))
 '''
+
+
+def page_scale(pdf: str, width_mm: float, height_mm: float) -> float:
+    """What QGIS did to the drawing when it wrote the page in whole points: the PDF page over the layout page, the smaller of the two."""
+    width, height = qgis_run.pdf_page_sizes(pdf)[0]
+    return min(width / (width_mm / 25.4 * 72), height / (height_mm / 25.4 * 72))
 
 
 def build_to_stage_4(tmp: str, edit=None) -> str:
@@ -119,6 +125,16 @@ class TestSheetTest(unittest.TestCase):
             self.assertAlmostEqual(width, A4_LANDSCAPE_PT[0], delta=1)       # R10: QGIS writes the MediaBox in whole points
             self.assertAlmostEqual(height, A4_LANDSCAPE_PT[1], delta=1)
         self.assertIn("ok: page sizes: 3 pages of ", self.facts["md"])
+
+    def test_the_page_scale_is_in_the_report(self):                           # R20
+        scale = page_scale(self.pdf, 297, 210)
+        self.assertLess(scale, 1)                                              # A4 landscape: 210 mm is 595.28 pt, the page 595
+        self.assertIn(f"- page scale {scale:.5f} (QGIS rounds the page to whole points)\n", self.facts["md"])
+        self.assertIn(f"- page scale {scale:.5f} (QGIS rounds the page to whole points)\n", self.bare["md"])   # also without a tool
+
+    @unittest.skipUnless(qgis_run.tool("gs") and qgis_run.tool("pdftoppm"), "gs or pdftoppm not installed")
+    def test_the_reason_for_the_grey_tolerance_is_in_the_report(self):        # R19
+        self.assertIn("- grey tolerance 0.04: gs converts with Rec. 601 weights, the token luma is Rec. 709\n", self.facts["md"])
 
     def test_the_pdf_has_no_login_name(self):
         import getpass
@@ -168,12 +184,16 @@ class TestSheetTest(unittest.TestCase):
 
     @unittest.skipUnless(qgis_run.tool("mutool"), "mutool not installed")
     def test_control_bar_measured_in_pdf(self):
+        scale = page_scale(self.pdf, 297, 210)
+        expected = 50 / 25.4 * 72 * scale                                      # 141.73 pt, as far as QGIS's whole-point page leaves it
         widths = testsheet.pdf_path_widths(self.pdf, 2)
-        self.assertTrue(any(abs(width - 50 / 25.4 * 72) <= 0.1 for width in widths), sorted(widths)[-6:])     # 141.73 pt
-        lines = sorted(round(path.line / (72 / 25.4), 2) for path in testsheet.trace_paths(self.pdf, 2)
-                       if path.line and abs(path.extent - 40 / 25.4 * 72) <= 0.1)
+        self.assertTrue(any(abs(width - expected) <= 0.03 for width in widths), (expected, sorted(widths)[-6:]))
+        lines = sorted(round(path.line / (72 / 25.4) / scale, 2) for path in testsheet.trace_paths(self.pdf, 2)
+                       if path.line and abs(path.extent - 40 / 25.4 * 72 * scale) <= 0.03)
         self.assertEqual(lines, [0.5, 0.9])                                   # drawn in the PDF, not only set in the layout
-        self.assertRegex(self.facts["md"], r"ok: control bar: 141\.\d\d pt wide \(50 mm = 141\.73 pt\)")
+        bar = min(widths, key=lambda width: abs(width - expected))
+        self.assertAlmostEqual(bar, expected, delta=0.03)                      # the drawing, against nominal x page scale
+        self.assertIn(f"ok: control bar: {bar:.2f} pt wide (expected {expected:.2f} pt = 50 mm x page scale {scale:.5f})", self.facts["md"])
         self.assertIn("ok: size.stroke.heavy: drawn 0.900 mm wide (token 0.9 mm)", self.facts["md"])
         self.assertEqual(self.facts["failed"], [])
 
@@ -182,7 +202,7 @@ class TestSheetTest(unittest.TestCase):
         import tokens_io
         T = tokens_io.load(os.path.join(self.out, "design", "tokens.json"))
         placed = {"steps": [("size.stroke.regular", 0.5), ("size.stroke.thin", 0.2)], "skipped": [], "fields": []}
-        ok, bad, missing = testsheet.measure(self.pdf, "Sheet", (297, 210), placed, T)
+        ok, bad, missing, notes = testsheet.measure(self.pdf, "Sheet", (297, 210), placed, T)
         self.assertEqual(bad, ["FAIL: size.stroke.thin: drawn 0.900 mm wide, token 0.2 mm give or take 0.02 mm"])
         self.assertIn("ok: size.stroke.regular: drawn 0.500 mm wide (token 0.5 mm)", ok)
         with self.assertRaises(RuntimeError) as caught:
@@ -220,15 +240,79 @@ class TestSheetTest(unittest.TestCase):
         for line in self.bare["not_checked"]:
             self.assertIn(f"- {line}", self.bare["md"])
         self.assertEqual(self.bare["checked"], 1)                             # the page sizes need no tool
-        self.assertEqual(self.bare["summary"][0], "1 checked, 0 failed, 4 not checked")
-        self.assertEqual(self.bare["summary"][1], "testsheet: not checked: control bar and line widths in the PDF (mutool missing)")
+        self.assertEqual(self.bare["summary"][:3], ["wrote testsheet.pdf (3 pages)", "wrote testsheet.md (1 checked, 0 failed, 4 not checked)",
+                                                    "testsheet: not checked: control bar and line widths in the PDF (mutool missing)"])
+        self.assertNotIn("grey tolerance", self.bare["md"])                   # no grey check ran: nothing to explain
         self.assertEqual(len(qgis_run.pdf_page_sizes(os.path.join(self.tmp, "bare", "testsheet.pdf"))), 3)     # the PDF is written all the same
+
+    # ---- the command line (R3)
+
+    def cli(self, *argv: str, env: dict = None, python: tuple = ()):
+        script = os.path.join(os.path.dirname(HERE), "scripts", "testsheet.py")
+        return subprocess.run([sys.executable, *python, script, *argv], capture_output=True, cwd=self.tmp,
+                              env={"PROJ_DEBUG": "0", **os.environ, **(env or {})})
+
+    def cli_args(self, layout: str = "Sheet", out: str = "cli/testsheet.pdf") -> list:
+        return [os.path.join(self.out, f"{NAME}.qgz"), "--layout", layout, "--tokens", os.path.join(self.out, "design", "tokens.json"),
+                "--out", out]
+
+    def test_the_command_writes_the_sheet_and_says_what_it_wrote(self):
+        with open(os.path.join(self.out, f"{NAME}.qgz"), "rb") as f:
+            before = f.read()
+        done = self.cli(*self.cli_args())
+        self.assertEqual(done.returncode, 0, done.stdout.decode("utf-8", "replace") + done.stderr.decode("utf-8", "replace"))
+        lines = done.stdout.decode("utf-8").splitlines()
+        self.assertEqual(lines[0], "wrote cli/testsheet.pdf (3 pages)")
+        self.assertRegex(lines[1], r"^wrote cli/testsheet\.md \(\d+ checked, 0 failed, \d+ not checked\)$")
+        self.assertEqual(len(qgis_run.pdf_page_sizes(os.path.join(self.tmp, "cli", "testsheet.pdf"))), 3)
+        self.assertTrue(os.path.isfile(os.path.join(self.tmp, "cli", "testsheet.md")))
+        with open(os.path.join(self.out, f"{NAME}.qgz"), "rb") as f:
+            self.assertEqual(f.read(), before, "the project is only read")
+
+    def test_the_command_names_the_tools_that_are_missing(self):
+        with tempfile.TemporaryDirectory() as empty:
+            done = self.cli(*self.cli_args(out="bare/testsheet.pdf"), env={"PATH": empty})
+        self.assertEqual(done.returncode, 0, done.stdout.decode("utf-8", "replace") + done.stderr.decode("utf-8", "replace"))
+        self.assertEqual(done.stdout.decode("utf-8").splitlines(), [
+            "wrote bare/testsheet.pdf (3 pages)", "wrote bare/testsheet.md (1 checked, 0 failed, 4 not checked)",
+            "testsheet: not checked: control bar and line widths in the PDF (mutool missing)",
+            "testsheet: not checked: no embedded font on the product page (pdffonts missing)",
+            "testsheet: not checked: printer greys (gs missing)", "testsheet: not checked: printer greys (pdftoppm missing)"])
+
+    def test_the_command_refuses_what_it_cannot_read_or_make(self):
+        missing = self.cli(*self.cli_args(layout="Nope"))
+        self.assertEqual((missing.returncode, missing.stdout.decode("utf-8").splitlines()), (1, ["error: no layout Nope"]))
+        tokens = os.path.join(self.tmp, "no-tokens.json")
+        no_tokens = self.cli(os.path.join(self.out, f"{NAME}.qgz"), "--layout", "Sheet", "--tokens", tokens)
+        self.assertEqual(no_tokens.returncode, 1)
+        self.assertTrue(no_tokens.stdout.decode("utf-8").startswith(f"error: cannot read {tokens}: "), no_tokens.stdout)
+        not_a_project = os.path.join(self.tmp, "not-a-project.qgz")
+        with open(not_a_project, "wb") as f:
+            f.write(b"nothing")
+        bad = self.cli(not_a_project, "--layout", "Sheet", "--tokens", os.path.join(self.out, "design", "tokens.json"))
+        self.assertEqual((bad.returncode, bad.stdout.decode("utf-8").splitlines()), (1, [f"error: cannot read {not_a_project}"]))
+        self.assertFalse(os.path.exists(os.path.join(self.tmp, "testsheet.pdf")))
+
+    def test_the_command_says_so_without_qgis(self):
+        done = self.cli(*self.cli_args(), env={"KANEVAS_NO_QGIS": "1"})
+        self.assertEqual((done.returncode, done.stdout.decode("utf-8").splitlines()), (qgis_run.NO_QGIS_EXIT, [qgis_run.missing_message()]))
+
+    def test_the_command_runs_itself_again_with_qgis_python(self):
+        hidden = subprocess.run([sys.executable, "-S", "-c", "import importlib.util, sys; sys.exit(importlib.util.find_spec('qgis') is None)"])
+        if hidden.returncode == 0:
+            self.skipTest("this Python finds qgis without its site folders: the first start cannot be made without QGIS")
+        done = self.cli(*self.cli_args(out="again/testsheet.pdf"), python=("-S",))        # -S: no site folders, so no qgis, no numpy
+        self.assertEqual(done.returncode, 0, done.stdout.decode("utf-8", "replace") + done.stderr.decode("utf-8", "replace"))
+        self.assertEqual(done.stdout.decode("utf-8").splitlines()[0], "wrote again/testsheet.pdf (3 pages)")
+        again = self.cli(*self.cli_args(), python=("-S",), env={"KANEVAS_REEXEC": "1"})   # the guard: no second round
+        self.assertEqual((again.returncode, again.stdout.decode("utf-8").splitlines()), (qgis_run.NO_QGIS_EXIT, [qgis_run.missing_message()]))
 
     def test_summary_counts_checks_failures_and_gaps(self):
         report = testsheet.Report("x.md")
         report.checked, report.failed, report.not_checked = 5, ["FAIL: a: b"], ["not checked: c (gs missing)"]
-        self.assertEqual(testsheet.summary(report), ["5 checked, 1 failed, 1 not checked", "testsheet: FAIL: a: b",
-                                                     "testsheet: not checked: c (gs missing)"])
+        self.assertEqual(testsheet.summary(report, "export/testsheet.pdf"), [
+            "wrote export/testsheet.pdf (3 pages)", "wrote export/testsheet.md (5 checked, 1 failed, 1 not checked)",
+            "testsheet: FAIL: a: b", "testsheet: not checked: c (gs missing)"])
 
     def test_the_commit_is_left_out_without_a_git_repository(self):
         self.assertIsNone(testsheet.git_commit(self.tmp))                    # a folder in /tmp that is no repository
@@ -260,6 +344,48 @@ class TestSheetTest(unittest.TestCase):
         self.assertEqual(status, 0, stdout + stderr)
         self.assertEqual(stdout.strip(), "no layout Nope")
         self.assertFalse(os.path.exists(os.path.join(self.tmp, "x.pdf")))
+
+
+SMALL = r'''
+import json, os, sys
+import qgis_run
+qgis_run.start()
+from qgis.core import QgsCoordinateReferenceSystem, QgsProject
+import layout_kit, testsheet, tokens_io
+fmt, tokens, folder = sys.argv[1:4]
+T = tokens_io.load(tokens)
+project = QgsProject()
+project.setCrs(QgsCoordinateReferenceSystem("EPSG:25833"))
+layout = layout_kit.new_layout(project, "Tiny", fmt, "unprinted")
+layout_kit.add_main_map(layout, [400000, 5800000, 406000, 5804000], 100000, [], at_mm=(5, 5), theme="print")      # 60 x 40 mm
+report = testsheet.build(project, "Tiny", T, os.path.join(folder, "testsheet.pdf"), today="2026-12-14")
+with open(report, encoding="utf-8") as f:
+    print(json.dumps({"md": f.read(), "failed": report.failed, "format": fmt}))
+'''
+
+
+@unittest.skipUnless(QGIS, "QGIS not installed")
+@unittest.skipUnless(qgis_run.tool("mutool"), "mutool not installed")
+class PageFormatTest(unittest.TestCase):
+    """R20: QGIS writes the page in whole points and scales the drawing with it (A4 landscape by -0.05 %, A6 by -0.2 %): the bar and
+    the lines are measured against the page's scale, so a correct build passes on every format and the scale is a line of the report."""
+    FORMATS = {"A6 portrait": (105, 148), "A6 landscape": (148, 105), "A5 landscape": (210, 148), "A4 landscape": (297, 210),
+               "A3 landscape": (420, 297), "A2 landscape": (594, 420)}
+
+    def test_a_correct_build_passes_on_small_and_large_sheets(self):
+        for fmt, (width, height) in self.FORMATS.items():
+            with self.subTest(fmt), tempfile.TemporaryDirectory(prefix="kanevas-format-") as tmp:
+                status, stdout, stderr = run_qgis(SMALL, fmt, os.path.join(test_scaffold.MINI, "tokens.json"), tmp, timeout=180)
+                self.assertEqual(status, 0, stdout + stderr)
+                found = json.loads(stdout.strip().splitlines()[-1])
+                self.assertEqual(found["failed"], [], found["md"])
+                pdf = os.path.join(tmp, "testsheet.pdf")
+                scale = page_scale(pdf, width, height)
+                self.assertIn(f"- page scale {scale:.5f} (QGIS rounds the page to whole points)\n", found["md"])
+                expected = 50 / 25.4 * 72 * scale
+                self.assertIn(f"(expected {expected:.2f} pt = 50 mm x page scale {scale:.5f})", found["md"])
+                bar = min(testsheet.pdf_path_widths(pdf, 2), key=lambda extent: abs(extent - expected))
+                self.assertAlmostEqual(bar, expected, delta=0.1)               # the brief's tolerance, against the scaled value
 
 
 @unittest.skipUnless(QGIS, "QGIS not installed")
