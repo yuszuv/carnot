@@ -72,7 +72,7 @@ SVG = """<svg xmlns="http://www.w3.org/2000/svg" width="200mm" height="100mm" vi
   <path id="road-1" d="M0 0 L10 10" fill="none"/>
   <path d="M0 0 L5 5" style="fill:none"/>
 </g>
-<text id="label-1" x="5" y="5" style="font-family:'Source Sans 3', sans-serif;font-size:30px" fill="#000">Neuruppin</text>
+<text id="label-1" x="5" y="5" style="font-family:'Source Sans 3', sans-serif;font-size:30px" fill="#000">Kieselbach</text>
 </svg>"""
 
 
