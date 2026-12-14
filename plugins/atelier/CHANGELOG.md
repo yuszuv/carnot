@@ -31,3 +31,6 @@ Faustregel: Jede Änderung, die bei Nutzern ankommen soll, hebt die Version in
 - imhof `rectify.py`: Liegt das Blatt quer zu `--mm` (Seitenverhältnis ≈ H/B), sagt die
   Meldung jetzt, `--mm` auf HxB zu tauschen oder `--rotate 90` zu nehmen; der Weg über
   `--corners` hätte das Blatt sonst stumm um etwa das Doppelte verzerrt.
+- imhof `mosaic.py --deglare`: Wird kein Foto registriert, sagt die Zusammenfassung jetzt
+  „nothing fused: only the base“, `registration.json` nennt `fused_photos: 1`, und das Skript
+  endet mit Exit-Code 3. Vorher meldete es eine Fusion, die nur aus der Vorlage bestand.

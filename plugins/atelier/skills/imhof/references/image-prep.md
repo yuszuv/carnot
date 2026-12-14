@@ -99,6 +99,10 @@ close-up mosaic. With the same `--px-per-mm` and `--base-px-per-mm` in both mosa
 images share one pixel grid, so coordinates carry over.
 
 Check, and report:
+- `registration.json` → `fused_photos` (the base plus every registered photo). If no photo registers,
+  the summary says “nothing fused: only the base” and `mosaic.py` exits with 3: the outputs are the
+  base alone, its sheen is all still there. Take the photos again (whole sheet, enough overlap) or
+  go on with the base and name its glare.
 - `glare-left.png`: white where every photo that covers the pixel shows sheen — the colour there is
   not reliable. `registration.json` gives that share as `glare_left_share`; say it, do not hide it.
   A spot that stays white needs another angle.

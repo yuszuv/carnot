@@ -106,6 +106,21 @@ class DeglareModeTest(unittest.TestCase):
             fused = np.asarray(Image.open(os.path.join(out, "mosaic.png")).convert("RGB")).astype(int)
             window = (slice(75, 85), slice(115, 125))                          # where the base photo had its blob
             self.assertLess(np.median(np.abs(fused[window] - textured_sheet().astype(int)[window])), 20)
+            self.assertEqual(report["fused_photos"], 2)                          # the base and one photo
+
+    def test_deglare_with_every_photo_rejected_says_only_the_base(self):
+        base = textured_sheet()
+        unrelated = np.random.default_rng(5).integers(0, 255, base.shape).astype(np.uint8)   # nothing to match
+        with tempfile.TemporaryDirectory() as tmp:
+            result, out = run_deglare(base, unrelated, tmp)
+            stdout = result.stdout.decode("utf-8", "replace")
+            self.assertEqual(result.returncode, 3, result.stderr.decode("utf-8", "replace"))
+            self.assertIn("nothing fused: only the base", stdout)
+            self.assertNotIn("glare in every photo", stdout)
+            with open(os.path.join(out, "registration.json"), encoding="utf-8") as f:
+                report = json.load(f)
+            self.assertEqual(report["fused_photos"], 1)
+            self.assertEqual(report["images"]["other.png"]["status"], "rejected")
 
 
 if __name__ == "__main__":

@@ -32,14 +32,20 @@ paper does not):
                     glare.fuse_without_glare, i.e. the mean of the samples that show no sheen.
 
 Output: mosaic.png, glare-left.png (white = glare in every photo that covers the pixel: the colour
-there is NOT reliable), registration.json with "mode": "deglare" and "glare_left_share" (share of the
-mosaic that is glare-left; report it, do not hide it). coverage.png is not written in this mode.
+there is NOT reliable), registration.json with "mode": "deglare", "glare_left_share" (share of the
+mosaic that is glare-left; report it, do not hide it) and "fused_photos" (the base plus every registered
+photo). coverage.png is not written in this mode. If no photo registers, the outputs are the base alone,
+fused_photos is 1, the summary says "nothing fused: only the base" and the exit code is 3: take the
+photos again (whole sheet, enough overlap) or continue with the base and its glare named.
 
 glare-left marks only DETECTABLE sheen: a reflection brighter than the paper and nearly colourless. Sheen
 over dark ink or over a saturated colour fill is not detected (it stays darker than the paper, or keeps its
 chroma), so "not marked" does not mean "clean". The paper level is read from the brightest large plateau of
-nearly colourless pixels; a map printed edge to edge (no paper in view), or a lighting gradient of more than
-about ±0.08 L across the sheet, can make clean areas count as sheen or sheen as paper.
+nearly colourless pixels that is spread over at least 9 of 16 cells (glare.paper_level). A flat reflection
+over about 35 % of the photo passes for the paper and is not found; a sheet filling less than about 30 % of
+the frame on a colourless desk lets the desk pass for the paper. A map printed edge to edge (no paper in
+view), or a lighting gradient of more than about ±0.08 L across the sheet, can make clean areas count as
+sheen or sheen as paper.
 
 For a Ruby reader: references/reading-python.md explains the numpy idioms used here (arrays, boolean
 masks, `[..., None]`, `@`).
@@ -230,8 +236,13 @@ def main() -> None:
         mosaic, glare_left = fuse_without_glare(np.stack(samples), np.stack(covers))
         Image.fromarray(glare_left.astype(np.uint8) * 255).save(os.path.join(args.out, "glare-left.png"))
         report["glare_left_share"] = round(float(glare_left.mean()), 4)
+        report["fused_photos"] = len(samples)            # the base counts: 1 means no photo was registered
         Image.fromarray(mosaic).save(os.path.join(args.out, "mosaic.png"))
         write_report(report, args.out)
+        if len(samples) == 1:
+            print(f"→ mosaic.png {W}×{H}: nothing fused: only the base (no photo registered); glare-left.png marks "
+                  f"its own sheen ({report['glare_left_share'] * 100:.2f} %), registration.json")
+            sys.exit(3)
         print(f"→ mosaic.png {W}×{H}, glare-left.png ({report['glare_left_share'] * 100:.2f} % glare in every photo), registration.json")
         return
     mosaic = normalise(acc, wsum, b_up)
