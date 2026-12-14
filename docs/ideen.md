@@ -56,6 +56,8 @@ Voraussetzungen in den Skript-Köpfen und im Skill gegen den tatsächlichen Code
 ## 2026-12-05 INSPIRE-Geoportal: widersprüchliche Angaben, zwei CSW-Pfade
 Die Angaben zum INSPIRE-Geoportal widersprechen sich zwischen den Referenzen, und es sind zwei
 CSW-Pfade genannt. Klären, welcher gilt, und nur einen nennen.
+Erledigt 2026-12-14: Das Geoportal ist abgeschaltet; die Katalogsuche steht nur noch in
+`datensaetze-entdecken.md`, mit einem CSW-Pfad (`gdk.gdi-de.org/gdi-de/srv/ger/csw`).
 
 ## 2026-12-05 Tote oder umgezogene Dienste
 Der DOP20c-WMS liefert 404, LANIS ist umgezogen, und der BfN-WFS antwortet mit 500. URLs
@@ -161,6 +163,11 @@ Overpass (406 ohne User-Agent, 502 unter Last, Ausweich-Mirrors), JSON-Suche der
 Geoportale RLP/Hessen, InfoFer oft nicht erreichbar und ohne offene Lizenz. Vor der Übernahme
 erneut prüfen und ohne Projektbezug schreiben. Nach imhof (0.7.0), eigene Version. Der Agent
 selbst wird nicht eingezogen.
+Erledigt 2026-12-14: übernommen in `rheinland-pfalz-loreley.md` (Einzellagen-WFS, DGM1-Metalink,
+Hessen), `global-offen.md` (Overpass an einer Stelle), `datensaetze-entdecken.md`
+(Mapbender-JSON-Suche) und `verkehr-bahn.md`. Nicht bestätigt: „InfoFer ohne offene Lizenz“ —
+der Fahrplan liegt als XML unter OGL-ROU-1.0 auf data.gov.ro; „InfoFer oft nicht erreichbar“
+war im Test erreichbar und entfällt.
 
 ## 2026-12-07 WikiVoyage und MediaWiki als Quelle
 Reiseinhalte aus WikiVoyage: MediaWiki-API oder Dumps, Listings aus den Vorlagen

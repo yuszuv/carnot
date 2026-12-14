@@ -2,7 +2,8 @@
 
 Der Kern des Skills: eine Kennzahl-Tabelle über den **Gebietsschlüssel** an
 Verwaltungsgrenzen hängen. Geometrie kommt aus `geodaten-quellen` (DE: VG250; EU:
-GISCO-NUTS; RO: geo-spatial.org UAT). Verifikationsstand August 2026.
+GISCO-NUTS; RO: geo-spatial.org UAT; Welt: Natural Earth). Verifikationsstand August
+2026, Abschnitt „Welt“ Dezember 2026.
 
 ## Schlüsselsysteme
 
@@ -25,6 +26,36 @@ GISCO-NUTS; RO: geo-spatial.org UAT). Verifikationsstand August 2026.
 - 6-stelliger, hierarchischer Ortsschlüssel (județ → UAT → localitate). Join-Ziel:
   geo-spatial.org-UAT (hat SIRUTA-Attribut). Exporte enthalten oft nur den Ortsnamen
   → über SIRUTA-Nomenklator (`data.gov.ro/dataset/siruta`) nachschlüsseln.
+
+### Welt — ISO 3166
+- **Schlüssel ISO 3166-1 alpha-3** (`DEU`), als Text. Weltbank `countryiso3code`,
+  UN WPP `ISO3_code`, Our World in Data `Code`. FAOSTAT hat nur **M49**
+  (`Area Code (M49)` mit Apostroph: `'276`) → über die countrycode-Tabelle (Spalten
+  `un` → `iso3c`, Fundort in geodaten-quellen `references/welt.md`) übersetzen.
+- **An Natural Earth immer `ISO_A3_EH`, nie `ISO_A3`.** In `ISO_A3` stehen u. a.
+  Frankreich und Norwegen als `-99`; ein Join darüber verliert sie lautlos.
+- **Gemessen** (Dezember 2026, Weltbank-Einwohner 2024, 217 Länder) mit der deutschen
+  Sicht `ne_10m_admin_0_countries_deu` (250 Flächen) über `ISO_A3_EH`:
+  - Zahl ohne Fläche: **Kosovo** (Weltbank `XKX`, Natural Earth `ADM0_A3 = KOS`,
+    `ISO_A3_EH = -99`) und **Kanalinseln** (`CHI`; Natural Earth trennt Jersey `JEY`
+    und Guernsey `GGY`). Beide von Hand zuordnen.
+  - Fläche ohne Zahl (30): Gebiete ohne eigene Weltbank-Reihe (Taiwan, Westsahara,
+    Vatikanstadt, Antarktika, Falklandinseln, Åland, Jersey, Guernsey, kleine
+    Außengebiete) und sechs weitere `-99` (Dekelia, Akrotiri, Guantánamo, Bir Tawil,
+    Wake, Scarborough-Riff) → NoData. Taiwan hat Zahlen bei UN WPP und OWID.
+  - Mit `ISO_A3` statt `ISO_A3_EH` fehlen zusätzlich Frankreich und Norwegen.
+  - Mit 110m (177 Flächen) fehlen 48 Weltbank-Länder (Kleinstaaten und Inseln wie
+    Andorra, Malta, Singapur, Bahrain), dazu sind Somaliland und Nordzypern eigene
+    Flächen ohne Zahl. Für eine Tafel mit allen Ländern die 10m-Sicht nehmen.
+- **Ein Code, mehrere Flächen:** in `_deu` tragen Clipperton `FRA`, Isla Brasilera
+  `BRA` und drei australische Außengebiete `AUS`. Für eine Tabelle je Land nach
+  `ISO_A3_EH` zusammenfassen, Werte nicht mehrfach zählen.
+- **Aggregate ausfiltern:** Die Weltbank liefert Regionen und Einkommensgruppen mit,
+  Einkommensgruppen sogar mit **leerem** `countryiso3code`. Darum mit einer
+  Positivliste filtern: `https://api.worldbank.org/v2/country?format=json&per_page=400`,
+  Länder sind `region.id != "NA"` (217 Länder, 79 Aggregate). UN WPP:
+  `LocTypeName = 'Country/Area'`. OWID: Codes `OWID_…` und leere Codes sind
+  Aggregate, außer `OWID_KOS` (Kosovo).
 
 ## Join-Workflow in QGIS
 1. **Geometrie laden** (VG250 `vg250_krs`/`vg250_gem`; bzw. GISCO-NUTS; bzw. UAT).

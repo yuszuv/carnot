@@ -29,6 +29,19 @@ kennzeichnen.
 | Eurostat (Datenbank, API) | Weiterverwendung kommerziell und nicht kommerziell erlaubt, wenn die Quelle genannt wird (Kommissionsbeschluss vom 12.12.2011) | „Source: Eurostat, <Datensatz>, <Abrufdatum>", Änderungen kennzeichnen. Daten Dritter und Daten zu Ländern außerhalb EU/EFTA/Kandidaten: nur nicht kommerziell | https://ec.europa.eu/eurostat/help/copyright-notice |
 | Eurostat GISCO (NUTS, LAU, Gemeinden) | Sonderbedingungen EuroGeographics | **nur nicht kommerziell**; Vermerk „© EuroGeographics bezüglich der Verwaltungsgrenzen" in Legende und Einleitung; kommerziell nur mit Lizenz von EuroGeographics | https://ec.europa.eu/eurostat/web/gisco/geodata/statistical-units |
 
+## Welt
+
+Geprüft im Dezember 2026.
+
+| Quelle | Lizenz / Bedingungen | Was zählt | Beleg |
+|---|---|---|---|
+| Weltbank (WDI, API) | CC BY 4.0 | „World Bank, World Development Indicators, <Indikator>, Abruf <Datum>"; kommerzielle Nutzung erlaubt | https://datacatalog.worldbank.org/public-licenses |
+| UN WPP 2024 | nicht belegt; laut Sekundärangaben CC BY 3.0 IGO | vor Veröffentlichung bei der UN Population Division nachsehen | — |
+| FAOSTAT | CC BY 4.0 mit Zusatzbedingungen der FAO-Datenbanken | „Quelle: FAO, FAOSTAT, <Datensatz>, Abruf <Datum>"; Änderungen kennzeichnen | https://www.fao.org/contact-us/terms/db-terms-of-use/en/ |
+| Our World in Data | eigene Aufbereitung CC BY 4.0 | OWID **und** die Ursprungsquelle der Reihe nennen; deren Lizenz gilt mit | https://ourworldindata.org/faqs |
+| Natural Earth (Geometrie) | Public Domain | Lizenz der Geometrie, nicht der Zahl (→ `geodaten-quellen`) | https://www.naturalearthdata.com/ |
+| CShapes 2.0 (Geometrie früherer Jahre) | **CC BY-NC-SA 4.0** | **nur nicht kommerziell**, abgeleitete Karten unter derselben Lizenz | https://icr.ethz.ch/data/cshapes/ |
+
 ## Rumänien und Serbien
 
 | Quelle | Lizenz / Bedingungen | Was zählt | Beleg |

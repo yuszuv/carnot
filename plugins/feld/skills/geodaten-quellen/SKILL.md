@@ -1,12 +1,13 @@
 ---
 name: geodaten-quellen
 description: >-
-  Beschafft und erschließt frei zugängliche Geodaten als Layer für QGIS 4.0,
-  QField Coral Sea und Web: Quelle finden, Daten ziehen, aufbereiten, einbinden.
+  Beschafft und erschließt frei zugängliche Geodaten als Layer für QGIS 4,
+  QField 4 und Web: Quelle finden, Daten ziehen, aufbereiten, einbinden.
   Für Orthophotos/DOP, Höhenmodelle, Basiskarten, Grenzen, Flurstücke/ALKIS,
   Feldblöcke, Landnutzung, OpenStreetMap, Bahn/ÖPNV (GTFS), Schutzgebiete
   (Natura 2000, NSG/LSG), Artenverbreitung (GBIF), Boden/Humus, Klima (DWD),
-  Gewässer, historische Karten, Katalogsuche (INSPIRE). Quellen u. a. BKG,
+  Gewässer, historische Karten, Weltkarten (Natural Earth, Flaggen, frühere
+  Grenzen), Katalogsuche (data.europa.eu, GDI-DE). Quellen u. a. BKG,
   Geobroker BB, LVermGeo/LANIS RLP, BfN, ANCPI, OSM, Copernicus, via
   WMS/WFS/OAPIF/XYZ, Download, API. Export GeoJSON (EPSG:4326) oder GeoPackage;
   respektiert die vorgegebene Einbindungsart. Schwerpunkte Deutschland,
@@ -23,8 +24,8 @@ description: >-
 Die meiste Zeit im GIS geht nicht ins Kartenmachen, sondern in die Frage
 *„woher kommen eigentlich die Daten?"*. Dieser Skill ist das Adressbuch und die
 Werkstatt dafür: Er weiß, welche **frei zugängliche** Quelle für einen Zweck
-und eine Region die richtige ist, wie man sie in **QGIS 4.0** anbindet und wie
-man daraus einen Layer macht, der **offline in QField „Coral Sea"** funktioniert.
+und eine Region die richtige ist, wie man sie in **QGIS 4** anbindet und wie
+man daraus einen Layer macht, der **offline in QField 4** funktioniert.
 
 Drei Betriebsarten, je nach Anfrage — der **Beschaffer ist der Default**:
 
@@ -69,9 +70,9 @@ wählt der Skill die sinnvollste und begründet sie kurz.
   Shapefile und losen WFS-Verbindungen überlegen. `.qlr` nur für reine
   Online-Dienst­definitionen (WMS/XYZ) sinnvoll.
 - **Nichts erfinden.** Wenn eine URL nicht sicher ist, sag das und verweise auf
-  den Katalog (Geobroker, geoportal.de, INSPIRE-Geoportal), statt eine
-  plausible URL zu raten. Endpunkte ändern sich; im Zweifel GetCapabilities
-  abrufen und prüfen.
+  den Katalog (Geobroker, geoportal.de, data.europa.eu; siehe
+  `references/datensaetze-entdecken.md`), statt eine plausible URL zu raten.
+  Endpunkte ändern sich; im Zweifel GetCapabilities abrufen und prüfen.
 
 ## Laufzeit & Grenzen
 
@@ -140,16 +141,17 @@ Lies gezielt die zur Region und Aufgabe passende Datei — nicht alle auf einmal
 |---|---|
 | `references/deutschland-bund.md` | Bundesweite Basis: BKG (TopPlusOpen, VG250, DGM200), basemap.de, geoportal.de/Katalogsuche. Immer, wenn ein deutschlandweiter oder länderübergreifender Hintergrund/Grenze gebraucht wird. |
 | `references/brandenburg.md` | Alles in Brandenburg: Geobroker/LGB — DOP20c, DGM/DOM (1 m), WebAtlasDE, ALKIS/Flurstücke, Feldblöcke (DFBK). CRS 25833, ISO-8859-1-Fallstrick. |
-| `references/rheinland-pfalz-loreley.md` | Loreley, 56355 Diethardt, Rhein-Lahn-Kreis, ganz RLP: LVermGeo RLP (DOP, DGM, TK, ALKIS) und LANIS-Naturschutz. CRS 25832. |
+| `references/rheinland-pfalz-loreley.md` | Loreley, 56355 Diethardt, Rhein-Lahn-Kreis, ganz RLP: LVermGeo RLP (DOP, DGM1-Download, TK, ALKIS), LANIS-Naturschutz, Einzellagen Weinbau (LWK), Hessen an der Landesgrenze. CRS 25832. |
 | `references/banat-rumaenien.md` | Banat und Rumänien allgemein: ANCPI-Geoportal (Orthophoto, Verwaltung), rumänischer INSPIRE-WFS, plus die paneuropäischen Copernicus-Layer, die das Banat abdecken. |
 | `references/global-offen.md` | Weltweit und als Lückenfüller: Natural Earth, OSM (Geofabrik/Overpass/QuickOSM), Wikidata SPARQL, GeoNames, Copernicus DEM, OpenTopography, CORINE, ESA WorldCover, Overture. |
+| `references/welt.md` | Welt- und Kontinentkarten: Natural Earth mit deutscher Sicht und Namen, Meerestiefen, Flaggen, Hauptstädte, Grenzen eines früheren Jahres (CShapes). |
 | `references/datensaetze-entdecken.md` | Wenn unklar ist, *welcher* Dienst existiert: Katalog-/Datensatzsuche über data.europa.eu (INSPIRE-Geoportal abgeschaltet), OpenDataCat, GDI-DE, MetaVer BB, geoportal.rlp.de, QGIS-MetaSearch — plus 60-Sekunden-Bewertung und Kochrezept „vage Frage → Layer". |
 | `references/naturschutz-schutzgebiete.md` | Jede Schutzgebiets-Anfrage: BfN (bundesweit alle Kategorien), Länder-WFS (BB, RLP), EEA Natura 2000 (Europa), WDPA (global, mit Vorsicht). Plus BB-Fachdaten über Schutzgebietsflächen hinaus (Biotopkartierung/§30/LRT, Ökokonto/EKIS, Arten-MTB). |
-| `references/arten-biodiversitaet.md` | „Verbreitung von Art X": GBIF (Occurrence-Punkte + API), IUCN-Range, EU-Art.17-10-km-Raster, LCIE (Großraubtiere), Natura-2000-Arten, iNaturalist. Deckt Wildbiene (Osmia), Bär u. a. — inkl. schutzsensibler Verortung. |
+| `references/arten-biodiversitaet.md` | „Verbreitung von Art X": GBIF (Occurrence-Punkte + API), IUCN-Range, EU-Art.17-10-km-Raster, LCIE (Großraubtiere), Natura-2000-Arten, iNaturalist. Kochrezepte als Beispiele (Wildbiene Osmia, Braunbär) — inkl. schutzsensibler Verortung. |
 | `references/weitere-themen.md` | Fachthemen jenseits der Basis: Boden (BGR BÜK, LBGR Brandenburg Bodenwertzahlen/Grablöcher, SoilGrids, Humus/SOC: HUMUS1000OB, Thünen BZE-LW), Klima/Wetter (DWD Open Data/CDC/GeoServer, RADOLAN), Gewässer & Wasserwirtschaft (LfU BB Gewässernetz/ÜSG/HW, WISE, HydroRIVERS), historische Karten (LGB Messtischblätter/Schmettau, Habsburger Aufnahmen fürs Banat). |
-| `references/verkehr-bahn.md` | Schiene & ÖPNV: Bahnstrecken, Bahnhöfe/Halte, Liniennetze — OSM (Geofabrik/Overpass), GTFS-Feeds (Mobility Database/Transitland), nationale Portale (CFR/InfoFer, DB InfraGO/mobilithek), Wikidata-Bahnhöfe. Netz-Geometrie vs. Fahrplan-Zeiten trennen. |
+| `references/verkehr-bahn.md` | Schiene & ÖPNV: Bahnstrecken, Bahnhöfe/Halte, Liniennetze — OSM (Geofabrik/Overpass), GTFS-Feeds (Mobility Database/Transitland), nationale Portale (CFR/InfoFer mit offenem XML-Fahrplan, DB InfraGO/mobilithek), Wikidata-Bahnhöfe. Netz-Geometrie vs. Fahrplan-Zeiten trennen. |
 | `references/aufbereiten-export.md` | Beschaffte Daten in die gewünschte Ausgabe bringen: generalisieren/vereinfachen für einen Zielmaßstab, dissolve/merge, Attribute ausdünnen, GeoJSON für Web/d3 (4326, RFC 7946, Koordinaten-Präzision, Dateigröße) und GeoPackage fürs QGIS-Paket. Enthält das kanonische ogr2ogr-Export-Muster. |
-| `references/qgis-qfield-integration.md` | Wie es in QGIS 4.0 reinkommt und offline auf QField 4.2 „Coral Sea": Data-Source-Manager, CRS-/Encoding-Regeln, `.qlr` vs. `.gpkg`, `layer_styles`, QFieldSync, Offline-Rasterung. |
+| `references/qgis-qfield-integration.md` | Wie es in QGIS 4 reinkommt und offline auf QField 4: Data-Source-Manager, CRS-/Encoding-Regeln, `.qlr` vs. `.gpkg`, `layer_styles`, QFieldSync, Offline-Rasterung. |
 
 ## Skripte
 

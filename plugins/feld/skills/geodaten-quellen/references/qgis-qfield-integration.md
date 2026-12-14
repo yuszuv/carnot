@@ -1,22 +1,24 @@
-# QGIS 4.0 & QField „Coral Sea" — Anbindung und Offline
+# QGIS 4 & QField 4 — Anbindung und Offline
 
 Wie die beschafften Daten in QGIS reinkommen und offline aufs Feldgerät.
-Stand August 2026.
+Stand Dezember 2026.
 
 ## Versionsstand
-- **QGIS 4.0 „Norrköping"** (März 2026): Umstieg auf Qt6. Für die reine
-  Datenanbindung (Data Source Manager, WMS/WFS/OAPIF/XYZ) keine Breaking
-  Changes — Workflow wie in 3.x. Hauptrisiko sind Qt5-only-Plugins. **QGIS 3.44
-  bleibt der LTR**; erster 4.x-LTR wird 4.2 (~Okt. 2026). Für Produktivbetrieb
-  ist 3.44 LTR weiterhin die sichere Wahl, 4.0 zum Testen.
-- **QField 4.2 „Coral Sea"** (Juni 2026): QGIS-Engine, GeoPackage nativ,
+- **QGIS 4.4** (November 2026) ist der **erste 4.x-LTR** und bis zur 4.6
+  (März 2027) zugleich die aktuelle Version. Im LTR-Repo bleibt so lange
+  **3.44**. **4.2 bekommt keine Punkt-Releases mehr**: Wechsel auf 4.4
+  empfehlen. Die Anleitungen hier gelten für alle 4.x; seit 4.0 läuft QGIS auf
+  Qt6, Hauptrisiko bleiben Qt5-only-Plugins. Für die reine Datenanbindung
+  (Data Source Manager, WMS/WFS/OAPIF/XYZ) arbeitet 4.x wie 3.x.
+- **QField 4.4 „Euphrates"** (Dezember 2026): QGIS-Engine, GeoPackage nativ,
   QFieldSync, NTRIP/RTK, BLE-GNSS. Offline nur dateibasierte Layer
   (GeoPackage/GeoTIFF); Online-Dienste (WMS/WFS) müssen vorher paketiert werden.
+- **GDAL 3.13** (`ogr2ogr`, `gdal_translate`).
 
 ## Daten in QGIS anbinden (Data Source Manager)
 - **WMS/WMTS:** Tab „WMS/WMTS" → neue Verbindung → GetCapabilities-URL (ohne
   `?REQUEST=…`-Query, nur Basis-URL) → Layer wählen. CRS im Layer/Projekt setzen.
-- **WFS / OGC API Features:** in QGIS 4.0 ein gemeinsamer Tab „WFS / OGC API
+- **WFS / OGC API Features:** seit QGIS 4.0 ein gemeinsamer Tab „WFS / OGC API
   Features", selber Provider. Basis-URL eintragen, FeatureType wählen. Bei
   großen Layern „nur Ausschnitt laden" / BBox-Filter nutzen.
 - **XYZ / Vector Tiles:** Tab „XYZ Tiles" bzw. „Vector Tiles" → URL-Muster bzw.

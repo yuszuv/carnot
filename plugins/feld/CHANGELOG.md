@@ -9,6 +9,37 @@ Faustregel: Jede Änderung, die bei Nutzern ankommen soll, hebt die Version in
 
 ## [Unreleased]
 
+## [0.9.0] - 2026-12-14
+
+### Added
+- `geodaten-quellen`: neue Referenz `welt.md` für Weltkarten.
+  - Natural Earth mit Ländern aus deutscher Sicht (nur in 10m).
+  - Hauptstädte, Flaggen (Wikidata, flag-icons), Meere und Relief (GEBCO).
+  - Verwaltungsebenen weltweit aus geoBoundaries.
+  - Grenzen eines früheren Stichjahrs aus CShapes (CC BY-NC-SA, nicht kommerziell).
+- `statistik-quellen`: neue Referenz `welt.md` für Weltstatistik.
+  - Weltbank, UN WPP, FAOSTAT, Our World in Data.
+  - Kochrezept Rand-Tafel: Land, Hauptstadt, Fläche, Einwohner, Flagge.
+  - Join an Natural Earth über ISO 3166 in `join-an-geometrie.md`, mit den gemessenen Fehltreffern.
+  - Lizenzen der Weltquellen in `lizenzen.md`.
+- `geodaten-quellen`: Rheinland-Pfalz und Hessen.
+  - Einzellagen des Weinbaus als WFS der Landwirtschaftskammer RLP.
+  - DGM1 RLP als Download per Metalink, DGM1 Hessen (dl-de/zero).
+  - JSON-Suche der Geoportale RLP und Hessen.
+- `geodaten-quellen`: offener Bahnfahrplan Rumäniens als XML auf data.gov.ro.
+
+### Changed
+- `geodaten-quellen`: `SKILL.md` nennt nur noch QGIS 4 und QField 4.
+  Die genauen Versionen stehen allein in `qgis-qfield-integration.md`.
+- `geodaten-quellen`: Katalogsuche nur noch in `datensaetze-entdecken.md`, mit einem CSW-Pfad.
+- `geodaten-quellen`: Overpass nur noch in `global-offen.md`.
+  Aufruf als POST mit User-Agent, Wiederholen unter Last, Prüfung auf HTML-Fehlerseiten.
+- `geodaten-quellen`: Reste aus Projekten sind als Beispiele gekennzeichnet.
+  Der doppelte Abschnitt zu Wildbienen ist entfallen.
+
+### Removed
+- `geodaten-quellen`: Verweise auf das abgeschaltete INSPIRE-Geoportal.
+
 ## [0.8.0] - 2026-12-14
 
 ### Changed

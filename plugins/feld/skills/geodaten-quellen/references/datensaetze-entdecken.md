@@ -34,7 +34,7 @@ wer etwas hat*, dann runter auf die Landesebene für den brauchbaren Dienst.
 
 ## Deutschland — GDI-DE
 - Portal `https://www.geoportal.de` · Geodatenkatalog `https://gdk.gdi-de.org`
-- CSW (für MetaSearch/QGIS): `https://gdk.gdi-de.org/gdi-de/srv/ger/csw` (Pfad testen)
+- CSW (für MetaSearch/QGIS): `https://gdk.gdi-de.org/gdi-de/srv/ger/csw` (geprüft Dezember 2026)
 - Nischen finden: Zuständige Behörde raten und per **Organisation** filtern, statt nur
   Freitext. Beispiele: „Streuobst"→Landesumweltamt (Thema *Land use/Habitats*);
   „historische Landnutzung/Uraufnahme"→Landesvermessung (*Land cover*); „Altlasten"→
@@ -51,6 +51,16 @@ wer etwas hat*, dann runter auf die Landesebene für den brauchbaren Dienst.
   Ergebnisse nach Diensttyp gruppiert; auf externen Katalog (DE/EU) umschaltbar.
 - QGIS-Plugin **„GeoPortal.rlp Metadata Search"** (`plugins.qgis.org/plugins/gprlp_metadata_search/`).
   Naturschutz separat über LANIS. CRS 25832.
+- **JSON-Suche aus der Shell** (Mapbender, gilt auch für das Geoportal Hessen,
+  `www.geoportal.hessen.de`; geprüft Dezember 2026):
+  ```bash
+  curl -s 'https://www.geoportal.rlp.de/mapbender/php/mod_callMetadata.php?searchText=Naturschutzgebiet&outputFormat=json&resultTarget=web&searchResources=wfs' \
+    | jq -r '.wfs.md.nresults, (.wfs.srv[].title)'
+  ```
+  Je Aufruf **ein** Ressourcentyp: `searchResources=wfs`, `wms` oder `dataset`; das
+  Ergebnis liegt unter demselben Schlüssel (`.dataset.srv[]` mit `title`,
+  `license_id`, `mdLink`). Kein Treffer heißt nur: nicht in diesem Katalog (die
+  Einzellagen der LWK etwa fehlen dort, siehe `rheinland-pfalz-loreley.md`).
 
 ## Rumänien / Ausland
 - Über die EU-Ebene: in `data.europa.eu` Geospatial-Suche → Land = Romania (ohne

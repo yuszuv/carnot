@@ -29,7 +29,8 @@ naheliegende Quelle — hier zwei Wege, plus der wichtige Sonderfall Flüsse.
 ### Weg A — Overpass (präzise, saubere Attribute)
 Am besten, wenn man gezielt bestimmte Objekte mit ihren Tags will. Query in
 Overpass Turbo (`overpass-turbo.eu`) mit `{{bbox}}` oder einem `area`, als
-GeoJSON exportieren, dann ins GPKG mit Attribut-Mapping.
+GeoJSON exportieren, dann ins GPKG mit Attribut-Mapping. Aufruf aus der Shell
+(POST, User-Agent, jq nach GeoJSON): `global-offen.md`.
 
 ```sh
 # Beispiel-Query (Bahn im Ausschnitt), in Overpass Turbo -> Export GeoJSON:
@@ -82,10 +83,11 @@ kleinteilig und zerhackt. Besser **schon generalisierte, benannte Hauptflüsse**
 - **HydroRIVERS** (`weitere-themen.md`) — nach `ORD_FLOW`/`ORD_STRA` filtern für
   Haupt-/Nebenflüsse, Attribute inklusive.
 
-Donau = `rang 1`, große Nebenflüsse (Theiß, Mieresch/Mureș, Temesch/Timiș …) =
-`rang 2`. Beispiel aus Natural Earth ins GPKG:
+Hauptstrom = `rang 1`, große Nebenflüsse = `rang 2` (im Beispiel Banat: Donau;
+Theiß, Mieresch/Mureș, Temesch/Timiș …). Beispiel aus Natural Earth ins GPKG:
 
 ```sh
+# Beispiel Banat: Donau als Hauptstrom, für andere Gebiete den Namen tauschen
 ogr2ogr -f GPKG -update quelle.gpkg ne_10m_rivers_lake_centerlines.shp -nln gewaesser \
   -dialect sqlite -sql "
   SELECT geometry AS geom, name,
@@ -143,7 +145,7 @@ ogr2ogr -f GeoJSON -t_srs EPSG:4326 \
   -select "ref,klasse,status" \
   strassen.geojson quelle.gpkg strassen
 
-# Gewässer: name, rang (1=Donau, 2=Hauptflüsse)
+# Gewässer: name, rang (1=Hauptstrom, im Beispiel Donau; 2=große Nebenflüsse)
 ogr2ogr -f GeoJSON -t_srs EPSG:4326 \
   -simplify 0.004 -lco COORDINATE_PRECISION=4 \
   -select "name,rang" \
