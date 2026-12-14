@@ -6,16 +6,9 @@ amtliche Daten fehlen. **Meist EPSG:4326** (Copernicus-Paneuropa 3035).
 Verifikationsstand August 2026.
 
 ## Natural Earth — Weltbasiskarte (klein­maßstäbig)
-- Portal: `https://www.naturalearthdata.com/downloads/`
-- Zuverlässiger Mirror (Vektor): `https://github.com/nvkelso/natural-earth-vector`
-  (Komplett-GeoPackage `natural_earth_vector.gpkg` im Repo)
-- Maßstäbe: `1:10m` (detailliert), `1:50m`, `1:110m` (Weltübersicht)
-- Inhalt: Cultural (Länder, admin-1, Städte, Straßen), Physical (Küsten, Flüsse,
-  Seen, Land), Raster (Schummerung)
-- Format: Shapefile/GeoPackage (Vektor), GeoTIFF (Raster). Kein WMS/WFS.
-- CRS: 4326. **Lizenz: Public Domain** (keine Namensnennung nötig).
-- Nutzung: Übersichts- und Kontextkarten. **Nicht** für lokale Detailkarten
-  (zu grob) — dafür amtlich/OSM.
+- Länder, Städte, Küsten, Flüsse, Meerestiefen in 1:10m, 1:50m, 1:110m; CRS 4326.
+- **Lizenz: Public Domain** (keine Namensnennung nötig). Nicht für lokale Detailkarten.
+- Details, Maßstäbe, Sichten eines Staats, deutsche Namen → `welt.md`.
 
 ## OpenStreetMap
 

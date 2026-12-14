@@ -6,7 +6,8 @@ description: >-
   Für Orthophotos/DOP, Höhenmodelle, Basiskarten, Grenzen, Flurstücke/ALKIS,
   Feldblöcke, Landnutzung, OpenStreetMap, Bahn/ÖPNV (GTFS), Schutzgebiete
   (Natura 2000, NSG/LSG), Artenverbreitung (GBIF), Boden/Humus, Klima (DWD),
-  Gewässer, historische Karten, Katalogsuche (data.europa.eu, GDI-DE). Quellen u. a. BKG,
+  Gewässer, historische Karten, Weltkarten (Natural Earth, Flaggen, frühere
+  Grenzen), Katalogsuche (data.europa.eu, GDI-DE). Quellen u. a. BKG,
   Geobroker BB, LVermGeo/LANIS RLP, BfN, ANCPI, OSM, Copernicus, via
   WMS/WFS/OAPIF/XYZ, Download, API. Export GeoJSON (EPSG:4326) oder GeoPackage;
   respektiert die vorgegebene Einbindungsart. Schwerpunkte Deutschland,
@@ -143,6 +144,7 @@ Lies gezielt die zur Region und Aufgabe passende Datei — nicht alle auf einmal
 | `references/rheinland-pfalz-loreley.md` | Loreley, 56355 Diethardt, Rhein-Lahn-Kreis, ganz RLP: LVermGeo RLP (DOP, DGM, TK, ALKIS) und LANIS-Naturschutz. CRS 25832. |
 | `references/banat-rumaenien.md` | Banat und Rumänien allgemein: ANCPI-Geoportal (Orthophoto, Verwaltung), rumänischer INSPIRE-WFS, plus die paneuropäischen Copernicus-Layer, die das Banat abdecken. |
 | `references/global-offen.md` | Weltweit und als Lückenfüller: Natural Earth, OSM (Geofabrik/Overpass/QuickOSM), Wikidata SPARQL, GeoNames, Copernicus DEM, OpenTopography, CORINE, ESA WorldCover, Overture. |
+| `references/welt.md` | Welt- und Kontinentkarten: Natural Earth mit deutscher Sicht und Namen, Meerestiefen, Flaggen, Hauptstädte, Grenzen eines früheren Jahres (CShapes). |
 | `references/datensaetze-entdecken.md` | Wenn unklar ist, *welcher* Dienst existiert: Katalog-/Datensatzsuche über data.europa.eu (INSPIRE-Geoportal abgeschaltet), OpenDataCat, GDI-DE, MetaVer BB, geoportal.rlp.de, QGIS-MetaSearch — plus 60-Sekunden-Bewertung und Kochrezept „vage Frage → Layer". |
 | `references/naturschutz-schutzgebiete.md` | Jede Schutzgebiets-Anfrage: BfN (bundesweit alle Kategorien), Länder-WFS (BB, RLP), EEA Natura 2000 (Europa), WDPA (global, mit Vorsicht). Plus BB-Fachdaten über Schutzgebietsflächen hinaus (Biotopkartierung/§30/LRT, Ökokonto/EKIS, Arten-MTB). |
 | `references/arten-biodiversitaet.md` | „Verbreitung von Art X": GBIF (Occurrence-Punkte + API), IUCN-Range, EU-Art.17-10-km-Raster, LCIE (Großraubtiere), Natura-2000-Arten, iNaturalist. Deckt Wildbiene (Osmia), Bär u. a. — inkl. schutzsensibler Verortung. |
