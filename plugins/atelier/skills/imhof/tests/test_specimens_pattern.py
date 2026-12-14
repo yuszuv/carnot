@@ -65,7 +65,8 @@ class PatternSpecimenTest(unittest.TestCase):
         layer = symbol_of(fixture(), "heath")["layers"][0]
         svg = build_specimens.pattern_defs(T, layer, "p1", os.path.join(FIXTURES))
         self.assertIn('<pattern id="p1" width="2.5" height="2.5" patternUnits="userSpaceOnUse"', svg)
-        self.assertIn('width="1.2" height="1.2" viewBox="0 0 4 4"', svg)
+        self.assertIn('<symbol id="t-symbols-dot" viewBox="0 0 4 4">', svg)           # the tile, drawn once as a <symbol> …
+        self.assertIn('<use href="#t-symbols-dot" width="1.2" height="1.2"', svg)     # … and set at its size
         self.assertIn("translate(0.65 0.65)", svg)
 
     def test_pattern_angle_turns_the_cell_like_a_hatch(self):

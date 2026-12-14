@@ -38,6 +38,17 @@ The cards carry chapter prefixes, so the page lists them in the order a reader n
 | `F0_SourceReference` | with `--board` |
 | `Cover` | by hand; first on the single page |
 
+**Preview limit.** The Design System page shows a `preview.html` over **256 KB** (262 144 bytes) as an empty card, so the
+script keeps every card under it. Each card has one invisible `<svg width="0" height="0">` block with every tile and
+special drawing once as `<symbol id="t-<file slug>">`; areas and symbols refer to it with `<use>` and set the ink as
+`color`. The legend has a block of its own. A group card that is still too big comes in parts, `D01_<group>`,
+`D01_<group>-2` …: rows stay whole and in order, every part repeats the block, the subtitle says "(2/3)", and the run
+prints `! components/D01_<group>: split into n parts (256 KB preview limit)`. Areas keep their true size: a field is
+`40mm × 16mm` with a viewBox in mm, so a pattern cell and a hatch spacing are the mm of the token. A card that is over the
+limit and cannot be split (the legend) is reported as `! components/<name>: … over the 256 KB preview limit`; it would
+stay empty in the artifact, which is why the script checks. Tile and special SVG files are embedded without `<script>`,
+`<style>` and `on…` attributes, and their inner ids are prefixed with the file's slug.
+
 A re-run in a folder of the old layout (`Palette`, `LineSymbols`, `AreaSymbols`, `PointSymbols`, `Legend` …) removes the
 old cards this script wrote, and `D…` cards of groups that no longer exist. A hand-written card under an old name stays,
 with the line `= components/<name>: kept (hand-written, old name)`; rename or delete it yourself.
