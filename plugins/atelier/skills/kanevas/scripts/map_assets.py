@@ -255,13 +255,14 @@ def special_symbol(T: Tokens, symbol_id: str, symbol: dict, base_dir: str, name:
     return "\n".join(symbol_lines(name or symbol_id, "marker", tags, layer_lines(0, layer_class, options)))
 
 
-def qgis_xml(T: Tokens, symbols: list, prefix: str) -> str:
-    """QGIS style library XML for all line, area, point and special symbols.
+def qgis_xml(T: Tokens, symbols: list, prefix: str, head: str = None) -> str:
+    """QGIS style library XML for all line, area, point and special symbols; `head` (when given) is written as a comment
+    inside <qgis_style>.
 
     A `pattern` layer is a PointPatternFill over its `ground` (a SimpleFill), a `special` symbol an SvgMarker: both
     embed their SVG, read from beside tokens.json (T.base_dir). A drawing that cannot be read is left out with a warning."""
     qgis_type = {"line": "line", "area": "fill", "point": "marker"}
-    out = ['<!DOCTYPE qgis_style>', '<qgis_style version="2">', ' <symbols>']
+    out = ['<!DOCTYPE qgis_style>', '<qgis_style version="2">', *([f' <!-- {head} -->'] if head else []), ' <symbols>']
     for path, group in symbols:
         symbol = ext(group)["symbol"]
         if not isinstance(symbol, dict) or symbol.get("form") not in (*qgis_type, "special"):
@@ -490,8 +491,9 @@ def check_screen(T: Tokens) -> None:
 
 # ---------------------------------------------------------------- palette, MapLibre, Typst
 
-def palette_gpl(palette: dict, hexes: dict, name: str) -> str:
-    lines = ["GIMP Palette", f"Name: {name}", "Columns: 4", "#"]
+def palette_gpl(palette: dict, hexes: dict, name: str, head: str = None) -> str:
+    """A GIMP palette; `head` (when given) is the comment line that ends the header."""
+    lines = ["GIMP Palette", f"Name: {name}", "Columns: 4", f"# {head}" if head else "#"]
     for path, token in palette.items():
         h = hexes[path]
         red, green, blue = int(h[1:3], 16), int(h[3:5], 16), int(h[5:7], 16)
@@ -585,13 +587,23 @@ def project_variables(T: Tokens) -> dict:
     """What a QGIS project carries as variables: every role and every size, as
     {variable_name(path): {"token": path, "value": "#rrggbb" | number, "unit": "mm" | None}}.
     A role has the colour it resolves to; a size has its number, with unit "mm" for a step in mm (None for any other,
-    a pt step). Type roles have no variable."""
+    a pt step). Type roles have no variable.
+
+    Two token paths can give one name (`size.a-b` and `size.a.b` are both tok_size_a_b): that is an error in T.errors,
+    and the first path keeps the variable."""
     variables = {}
+
+    def add(path: str, value, unit) -> None:
+        name = variable_name(path)
+        if name in variables:
+            T.errors.append(f"{variables[name]['token']} and {path} are both the project variable {name}; rename one")
+            return
+        variables[name] = {"token": path, "value": value, "unit": unit}
+
     for path, token in T.of_type("role.", "color").items():
-        variables[variable_name(path)] = {"token": path, "value": T.resolve(token["$value"])[1], "unit": None}
+        add(path, T.resolve(token["$value"])[1], None)
     for path, token in T.design("number").items():
         if path.startswith("size."):
             unit = ext(token).get("unit", "mm")
-            variables[variable_name(path)] = {"token": path, "value": T.number(token["$value"], unit),
-                                              "unit": "mm" if unit == "mm" else None}
+            add(path, T.number(token["$value"], unit), "mm" if unit == "mm" else None)
     return variables

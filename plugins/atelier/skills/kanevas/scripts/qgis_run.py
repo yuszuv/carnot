@@ -373,15 +373,20 @@ def pdf_page_sizes(pdf: str) -> list:
 
 # ---------------------------------------------------------------- the commands
 
+def first_family(token: dict) -> str | None:
+    """The family QGIS draws a typography token in: the first non-generic one of its fontFamily stack, or None.
+    QGIS uses one family and has no CSS fallback, so the later ones of a stack are never looked up."""
+    value = token.get("$value")
+    families = value.get("fontFamily") if isinstance(value, dict) else None
+    stack = [families] if isinstance(families, str) else families if isinstance(families, list) else []
+    return next((f for f in stack if isinstance(f, str) and f.lower() not in CSS_GENERIC_FAMILIES), None)
+
+
 def font_families(T) -> list:
-    """The fonts the design names: the first non-generic family of every typography token's fontFamily stack, once, in
-    order. QGIS uses one family and has no CSS fallback, so the later ones of a stack are never looked up."""
+    """The fonts the design names: first_family of every typography token, once, in order."""
     found = []
     for token in T.design("typography").values():
-        value = token.get("$value")
-        families = value.get("fontFamily") if isinstance(value, dict) else None
-        stack = [families] if isinstance(families, str) else families if isinstance(families, list) else []
-        first = next((f for f in stack if isinstance(f, str) and f.lower() not in CSS_GENERIC_FAMILIES), None)
+        first = first_family(token)
         if first is not None and first not in found:
             found.append(first)
     return found

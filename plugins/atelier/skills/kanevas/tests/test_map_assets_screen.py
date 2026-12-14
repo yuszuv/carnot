@@ -170,6 +170,23 @@ class ProjectVariablesTest(unittest.TestCase):
         data["size"]["stroke"]["extra-thin"] = copy.deepcopy(data["size"]["stroke"]["hairline"])
         self.assertIn("tok_size_stroke_extra_thin", self.variables(data))
 
+    def test_two_paths_with_one_variable_name_are_an_error(self):
+        data = fixture()
+        data["size"]["stroke"]["a-b"] = copy.deepcopy(data["size"]["stroke"]["regular"])
+        data["size"]["stroke"]["a"] = {"b": copy.deepcopy(data["size"]["stroke"]["regular"])}
+        T = tokens_io.Tokens(data)
+        variables = map_assets.project_variables(T)
+        self.assertEqual(len(T.errors), 1)
+        self.assertIn("tok_size_stroke_a_b", T.errors[0])
+        self.assertIn("size.stroke.a-b", T.errors[0])
+        self.assertIn("size.stroke.a.b", T.errors[0])
+        self.assertEqual(variables["tok_size_stroke_a_b"]["token"], "size.stroke.a-b")    # the first one stays
+
+    def test_distinct_names_are_no_error(self):
+        T = tokens_io.Tokens(fixture())
+        map_assets.project_variables(T)
+        self.assertEqual(T.errors, [])
+
 
 if __name__ == "__main__":
     unittest.main()

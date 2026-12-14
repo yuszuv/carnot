@@ -2,13 +2,15 @@
 
 The tests run them under an ASCII locale, which is stricter than cp1252: `qgis_run.py env --tokens` on a font family
 with an umlaut, the warning with an em dash that map_assets writes for a special drawing it cannot read, and the
-`datasources.py --check` output (an em dash in the summary, an umlaut in an error that quotes a class name).
+`datasources.py --check` output (an em dash in the summary, an umlaut in an error that quotes a class name), and
+`build_assets.py` (the arrow of its summary, the em dash of the head in the files, an umlaut in a font family and in an error).
 Run: python3 -m unittest tests.test_windows_encoding -v   (from the skill folder)
 
 For a Ruby reader: unittest is Minitest; `self.assertIn(a, b)` is `assert_includes b, a`.
 """
 import json
 import os
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -85,6 +87,53 @@ class AsciiLocaleTest(unittest.TestCase):
             bad = run(script, path, "--tokens", tokens, "--check")
         self.assertEqual(bad.returncode, 1, bad.stderr.decode("utf-8", "replace"))
         self.assertIn("error: layer sights: content names unknown content class 'Kapellenfläche'".encode("utf-8"), bad.stdout)
+
+
+class BuildAssetsAsciiLocaleTest(unittest.TestCase):
+    SCRIPT = os.path.join(SCRIPTS, "build_assets.py")
+
+    def mini_with(self, tmp: str, edit) -> str:
+        folder = os.path.join(tmp, "project")
+        shutil.copytree(MINI, folder)
+        path = os.path.join(folder, "tokens.json")
+        with open(path, encoding="utf-8") as f:
+            data = json.load(f)
+        edit(data)
+        with open(path, "w", encoding="utf-8") as f:
+            json.dump(data, f, ensure_ascii=False)
+        return path
+
+    def test_build_keeps_its_arrow_and_the_dash_of_the_head_and_an_umlaut_in_a_font(self):
+        def umlaut_font(data):
+            data["typography"]["place"]["$value"]["fontFamily"] = ["Größe Grotesk", "sans-serif"]
+        with tempfile.TemporaryDirectory() as tmp:
+            out = os.path.join(tmp, "build")
+            result = run(self.SCRIPT, self.mini_with(tmp, umlaut_font), "--out", out)
+            self.assertEqual(result.returncode, 0, result.stderr.decode("utf-8", "replace"))
+            self.assertIn(f"→ {out}: qgis-symbols.xml".encode("utf-8"), result.stdout)
+            for name in ("qgis-symbols.xml", "palette.gpl", "tokens.typ", "fonts.md"):
+                with open(os.path.join(out, name), "rb") as f:
+                    self.assertIn("generated from tokens.json — do not edit".encode("utf-8"), f.read(), name)
+            with open(os.path.join(out, "fonts.md"), "rb") as f:
+                self.assertIn("| Größe Grotesk |".encode("utf-8"), f.read())
+
+    def test_refusals_keep_their_umlaut_and_dash(self):
+        def legacy(data):
+            del data["$extensions"]["de.sternprodukt"]["formatVersion"]
+        def umlaut_alias(data):
+            data["role"]["text"]["primary"]["$value"] = "{palette.Tinte-Größe}"
+        with tempfile.TemporaryDirectory() as tmp:
+            out = os.path.join(tmp, "build")
+            refused = run(self.SCRIPT, self.mini_with(tmp, legacy), "--out", out)
+            self.assertEqual(refused.returncode, 1, refused.stderr.decode("utf-8", "replace"))
+            self.assertIn("nothing written".encode("utf-8"), refused.stdout)
+            self.assertIn("*Migrating a project*".encode("utf-8"), refused.stdout)
+        with tempfile.TemporaryDirectory() as tmp:
+            out = os.path.join(tmp, "build")
+            bad = run(self.SCRIPT, self.mini_with(tmp, umlaut_alias), "--out", out)
+            self.assertEqual(bad.returncode, 1, bad.stderr.decode("utf-8", "replace"))
+            self.assertIn("alias does not resolve: {palette.Tinte-Größe}".encode("utf-8"), bad.stdout)
+            self.assertIn("nothing written — 1 errors".encode("utf-8"), bad.stdout)
 
 
 if __name__ == "__main__":
