@@ -107,6 +107,9 @@ Cheapest first:
 3. Scenario evals (`evals/*/`) with skill-creator after changing `SKILL.md` or a reference — each a
    prompt in your voice, files, and graders; ideally with and without the skill (a RED run
    shows what goes wrong without it, a GREEN run that the skill fixes it).
+   Cases: `synthetic-phone-photos`, `maplibre-style-source`, `vector-svg-source` (an invented SVG map read with
+   `read_vector.py`), `text-brief` (variants before the choice, all assumed), `faded-photo-restore` (references,
+   restored palette, measured / restored / stronger) and `data-first-clc`.
 4. `make bench` for the real photos; compare `runs-neuruppin.tsv` across versions.
 
 After a real run: write what you learned into `references/findings.md` (keep / avoid), and if it
