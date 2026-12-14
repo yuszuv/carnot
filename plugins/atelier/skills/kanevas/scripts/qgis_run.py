@@ -16,17 +16,28 @@ In a script that runs under QGIS's Python:
         ...
     qgis_run.tool("mutool")                  # path of an optional command-line tool, or None
 
+    qgis_run.render_map(project, extent, 105, 148, 150, "map.png")       # synchronous render of a map extent
+    qgis_run.render_layout(project, "A6", "layout.png", 150)             # a layout page as PNG
+    qgis_run.check_layers(project)           # ["layer <id>: invalid source", "layer <id>: no features"], [] when fine
+    qgis_run.export_pdf(project, "A6", "a6.pdf")     # vector PDF; refuses empty/invalid layers and excluded pages
+    qgis_run.pdf_page_sizes("a6.pdf")        # [(width, height)] in pt per page, read from /MediaBox (no QGIS needed)
+
 Which Python is QGIS's: $KANEVAS_QGIS_PYTHON; else the running one if it can import qgis; else, on Linux,
 /usr/bin/python3 if that can. On Windows set KANEVAS_QGIS_PYTHON to QGIS's python-qgis.bat. KANEVAS_NO_QGIS=1 makes
 all of this say "no QGIS" (the tests use it to try the path without QGIS).
 
 The profile is the part that matters: standalone PyQGIS writes into the user's default QGIS profile, which this
 never touches. QGIS 4 reads the profile folder from $QGIS_CUSTOM_CONFIG_PATH (the third argument of QgsApplication
-is ignored), so start() sets that before anything imports qgis.core.
+is ignored), so start() sets that before anything imports qgis.core. Every function here that needs qgis calls start()
+first and imports qgis lazily, so no code path imports qgis.core before the profile is set.
+
+Maps are rendered synchronously (QgsMapRendererCustomPainterJob.renderSynchronously): the parallel job deadlocks when a
+label filter evaluates overlay_intersects(), because its worker thread waits for the main thread, which sits in
+waitForFinished().
 
 For a Ruby reader: a `with … as got:` block is `messages { |got| … }` (a context manager is a method that yields);
 `Callable` is a lambda or method you can pass in (the parameters of find_qgis_python let a test fake the file system);
-`sys.exit(n)` is `exit n`.
+`sys.exit(n)` is `exit n`; `raise RuntimeError(...)` is `raise "..."`; `rb"..."` is a regexp over bytes (`/.../n`).
 """
 import argparse
 import atexit
@@ -34,11 +45,13 @@ import contextlib
 import glob as globbing
 import importlib.util
 import os
+import re
 import shutil
 import subprocess
 import sys
 import tempfile
-from collections.abc import Callable, Mapping
+import zlib
+from collections.abc import Callable, Iterable, Mapping
 
 NO_QGIS_EXIT = 3
 # Optional command-line tools (E5): a check that needs one skips itself with "not checked: <tool> missing".
@@ -58,7 +71,9 @@ def no_qgis(env: Mapping = os.environ) -> bool:
 def can_import_qgis(python: str) -> bool:
     """Whether `python` (a path) can `import qgis.core`: asked of a fresh process, so nothing of it stays in this one."""
     try:
-        return subprocess.run([python, "-c", "import qgis.core"], capture_output=True, timeout=60).returncode == 0
+        with tempfile.TemporaryDirectory(prefix="kanevas-probe-") as profile:      # the profile is set before qgis.core is imported, as in start()
+            env = {**os.environ, "QT_QPA_PLATFORM": "offscreen", "QGIS_CUSTOM_CONFIG_PATH": profile}
+            return subprocess.run([python, "-c", "import qgis.core"], capture_output=True, timeout=60, env=env).returncode == 0
     except (OSError, subprocess.SubprocessError):
         return False
 
@@ -160,17 +175,215 @@ def messages():
         log.messageReceived[str, str, Qgis.MessageLevel].disconnect(collect)
 
 
+# ---------------------------------------------------------------- rendering and exporting
+
+def layout_named(project, name: str):
+    """The print layout `name` of the project; RuntimeError when there is none."""
+    layout = project.layoutManager().layoutByName(name)
+    if layout is None:
+        raise RuntimeError(f"no layout {name}")
+    return layout
+
+
+def render_map(project, extent, width_mm: float, height_mm: float, dpi: int, png: str, theme: str | None = None) -> None:
+    """Render `extent` of the project to `png`, `width_mm` × `height_mm` at `dpi`, and wait for it (synchronously).
+
+    With `theme` the layers and layer styles of that map theme are drawn, else every checked layer in the layer tree.
+    The expression context has the global and the project scope, so `var('tok_…')` project variables resolve.
+    RuntimeError when the theme is unknown, the render job reports errors, or the file cannot be written."""
+    start()
+    from qgis.core import (QgsExpressionContext, QgsExpressionContextUtils, QgsMapRendererCustomPainterJob,
+                           QgsMapSettings)
+    from qgis.PyQt.QtCore import QSize
+    from qgis.PyQt.QtGui import QImage, QPainter
+    settings = QgsMapSettings()
+    if theme is None:
+        settings.setLayers(project.layerTreeRoot().checkedLayers())
+    else:
+        themes = project.mapThemeCollection()
+        if not themes.hasMapTheme(theme):
+            raise RuntimeError(f"no map theme {theme}")
+        settings.setLayers(themes.mapThemeVisibleLayers(theme))
+        settings.setLayerStyleOverrides(themes.mapThemeStyleOverrides(theme))
+    settings.setDestinationCrs(project.crs())
+    settings.setTransformContext(project.transformContext())
+    settings.setPathResolver(project.pathResolver())
+    settings.setExtent(extent)
+    settings.setOutputDpi(dpi)
+    settings.setOutputSize(QSize(round(width_mm * dpi / 25.4), round(height_mm * dpi / 25.4)))
+    context = QgsExpressionContext()
+    context.appendScope(QgsExpressionContextUtils.globalScope())
+    context.appendScope(QgsExpressionContextUtils.projectScope(project))
+    context.appendScope(QgsExpressionContextUtils.mapSettingsScope(settings))
+    settings.setExpressionContext(context)
+    image = QImage(settings.outputSize(), QImage.Format.Format_ARGB32_Premultiplied)
+    image.setDotsPerMeterX(round(dpi / 0.0254))
+    image.setDotsPerMeterY(round(dpi / 0.0254))
+    image.fill(settings.backgroundColor())
+    painter = QPainter(image)
+    painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+    # Synchronous on purpose: the parallel job deadlocks with a label filter that evaluates overlay_intersects()
+    job = QgsMapRendererCustomPainterJob(settings, painter)
+    job.renderSynchronously()
+    painter.end()
+    if job.errors():
+        raise RuntimeError("; ".join(f"{error.layerID}: {error.message}" for error in job.errors()))
+    if not image.save(png):
+        raise RuntimeError(f"cannot write {png}")
+
+
+def render_layout(project, layout_name: str, png: str, dpi: int) -> None:
+    """Render the layout `layout_name` to `png` at `dpi` (a layout of several pages gets `name_2.png`, … for the later
+    pages). RuntimeError when there is no such layout or QGIS does not report success."""
+    start()
+    from qgis.core import QgsLayoutExporter
+    exporter = QgsLayoutExporter(layout_named(project, layout_name))
+    settings = QgsLayoutExporter.ImageExportSettings()
+    settings.dpi = dpi
+    result = exporter.exportToImage(png, settings)
+    if result != QgsLayoutExporter.ExportResult.Success:
+        raise RuntimeError(f"layout {layout_name}: image export failed ({result.name})")
+
+
+def layer_id(layer) -> str:
+    """The id a message names a layer by: its `kanevas/layer` custom property when the build set one, else QGIS's own id."""
+    return layer.customProperty("kanevas/layer") or layer.id()
+
+
+def check_layers(project, may_be_empty: Iterable[str] = ()) -> list:
+    """What would leave a silent gap in a print: `layer <id>: invalid source` for a layer that did not load, and
+    `layer <id>: no features` for a vector layer without features unless its id is in `may_be_empty`. Sorted by id;
+    an empty list means good."""
+    start()
+    from qgis.core import QgsVectorLayer
+    allowed = set(may_be_empty)
+    found = []
+    for layer in project.mapLayers().values():
+        name = layer_id(layer)
+        if not layer.isValid():
+            found.append((name, "invalid source"))
+        elif isinstance(layer, QgsVectorLayer) and layer.featureCount() == 0 and name not in allowed:
+            found.append((name, "no features"))
+    return [f"layer {name}: {problem}" for name, problem in sorted(found)]
+
+
+def export_pdf(project, layout_name: str, pdf: str, may_be_empty: Iterable[str] = ()) -> None:
+    """Export the layout `layout_name` as a vector PDF (nothing rasterised, text as outlines, metadata in).
+
+    Refused with RuntimeError, before anything is written: a layer problem of check_layers (`may_be_empty` is passed on)
+    and a page with "exclude from exports" (QGIS reports success for those and writes the PDF without the page).
+    The PDF is written beside the target under a temporary name and moved into place only on success, so a failed
+    export leaves no partial file."""
+    start()
+    from qgis.core import Qgis, QgsLayoutExporter
+    layout = layout_named(project, layout_name)
+    problems = check_layers(project, may_be_empty)
+    problems += [f"page {number} is excluded from export"
+                 for number, page in enumerate(layout.pageCollection().pages(), 1) if page.excludeFromExports()]
+    if problems:
+        raise RuntimeError("; ".join(problems))
+    settings = QgsLayoutExporter.PdfExportSettings()
+    settings.forceVectorOutput = True
+    settings.rasterizeWholeImage = False
+    settings.textRenderFormat = Qgis.TextRenderFormat.AlwaysOutlines
+    settings.exportMetadata = True
+    handle, partial = tempfile.mkstemp(suffix=".pdf", prefix=".kanevas-", dir=os.path.dirname(os.path.abspath(pdf)))
+    os.close(handle)
+    try:
+        result = QgsLayoutExporter(layout).exportToPdf(partial, settings)
+        if result != QgsLayoutExporter.ExportResult.Success:
+            raise RuntimeError(f"layout {layout_name}: PDF export failed ({result.name})")
+        os.replace(partial, pdf)
+    finally:
+        if os.path.exists(partial):
+            os.remove(partial)
+
+
+# ---------------------------------------------------------------- reading a PDF's page sizes (no QGIS)
+
+PDF_OBJECT = re.compile(rb"(\d+)\s+\d+\s+obj\b(.*?)endobj", re.S)
+PDF_STREAM = re.compile(rb"stream\r?\n")
+PDF_REF = rb"(\d+)\s+\d+\s+R"
+PDF_NUMBER = rb"([-+]?[0-9]*\.?[0-9]+)"
+PDF_MEDIA_BOX = re.compile(rb"/MediaBox\s*\[\s*" + (PDF_NUMBER + rb"\s+") * 3 + PDF_NUMBER + rb"\s*\]")
+
+
+def pdf_objects(data: bytes) -> dict:
+    """{object number: the object's dictionary text} of a PDF. The data of a stream is left out, except in an object
+    stream (PDF 1.5, several objects compressed together), which is unpacked. QGIS 4.4 writes plain PDF 1.4 without
+    them; this is for PDFs that went through another tool."""
+    objects = {}
+    for match in PDF_OBJECT.finditer(data):
+        number, body = int(match.group(1)), match.group(2)
+        stream = PDF_STREAM.search(body)
+        head = body[:stream.start()] if stream else body
+        objects[number] = head
+        if stream and re.search(rb"/Type\s*/ObjStm\b", head):
+            packed = body[stream.end():]
+            raw = zlib.decompressobj().decompress(packed) if b"/FlateDecode" in head else packed
+            count, first = (int(re.search(rb"/" + key + rb"\s+(\d+)", head).group(1)) for key in (b"N", b"First"))
+            numbers = raw[:first].split()
+            offsets = [int(offset) for offset in numbers[1:2 * count:2]] + [len(raw) - first]
+            for index in range(count):
+                objects[int(numbers[2 * index])] = raw[first + offsets[index]:first + offsets[index + 1]]
+    return objects
+
+
+def pdf_page_sizes(pdf: str) -> list:
+    """The (width, height) in pt of every page, in page order, from /MediaBox (inherited from the page tree when the
+    page has none). Pure Python: QGIS is not needed. ValueError when the file is no PDF or a page has no /MediaBox.
+
+    QGIS 4.4 writes the MediaBox in whole points (A6 as 297 × 420, not 297.64 × 419.53)."""
+    with open(pdf, "rb") as f:
+        data = f.read()
+    if b"%PDF-" not in data[:1024]:
+        raise ValueError(f"{pdf}: not a PDF")
+    objects = pdf_objects(data)
+    is_page = lambda head: re.search(rb"/Type\s*/Page(?![A-Za-z])", head) is not None      # noqa: E731  (not /Pages)
+
+    def media_box(number: int, seen: tuple = ()) -> tuple:
+        head = objects.get(number, b"")
+        box = PDF_MEDIA_BOX.search(head)
+        if box:
+            x0, y0, x1, y1 = (float(value) for value in box.groups())
+            return (abs(x1 - x0), abs(y1 - y0))
+        parent = re.search(rb"/Parent\s+" + PDF_REF, head)
+        if parent and int(parent.group(1)) not in seen + (number,):
+            return media_box(int(parent.group(1)), seen + (number,))
+        raise ValueError(f"{pdf}: page object {seen[0] if seen else number} has no /MediaBox")
+
+    def pages_below(number: int, seen: tuple = ()) -> list:
+        head = objects.get(number, b"")
+        if is_page(head):
+            return [number]
+        kids = re.search(rb"/Kids\s*\[(.*?)\]", head, re.S)
+        if not kids or number in seen:
+            return []
+        return [page for kid in re.findall(PDF_REF, kids.group(1)) for page in pages_below(int(kid), seen + (number,))]
+
+    catalog = next((head for head in objects.values() if re.search(rb"/Type\s*/Catalog\b", head)), b"")
+    root = re.search(rb"/Pages\s+" + PDF_REF, catalog)
+    pages = pages_below(int(root.group(1))) if root else []
+    if not pages:                                   # no readable page tree: the pages in the order of their numbers
+        pages = sorted(number for number, head in objects.items() if is_page(head))
+    if not pages:
+        raise ValueError(f"{pdf}: no pages")
+    return [media_box(number) for number in pages]
+
+
 # ---------------------------------------------------------------- the commands
 
 def font_families(T) -> list:
-    """The fonts the design names: every non-generic family of every typography token's fontFamily, once, in order."""
+    """The fonts the design names: the first non-generic family of every typography token's fontFamily stack, once, in
+    order. QGIS uses one family and has no CSS fallback, so the later ones of a stack are never looked up."""
     found = []
     for token in T.design("typography").values():
         value = token.get("$value")
         families = value.get("fontFamily") if isinstance(value, dict) else None
-        for family in [families] if isinstance(families, str) else families if isinstance(families, list) else []:
-            if isinstance(family, str) and family.lower() not in CSS_GENERIC_FAMILIES and family not in found:
-                found.append(family)
+        stack = [families] if isinstance(families, str) else families if isinstance(families, list) else []
+        first = next((f for f in stack if isinstance(f, str) and f.lower() not in CSS_GENERIC_FAMILIES), None)
+        if first is not None and first not in found:
+            found.append(first)
     return found
 
 
@@ -196,6 +409,7 @@ def command_env(tokens_path: str | None, here: bool) -> int:
     if not here and prefix != [sys.executable]:
         return subprocess.call([*prefix, os.path.abspath(__file__), "env", "--here", *(["--tokens", tokens_path] if tokens_path else [])])
     try:
+        start()                                  # sets the profile and platform before qgis.core and osgeo are imported
         from qgis.core import Qgis
         from osgeo import gdal, ogr
     except ImportError as error:
@@ -208,7 +422,6 @@ def command_env(tokens_path: str | None, here: bool) -> int:
     for name in OPTIONAL_TOOLS:
         print(f"tool {name}: {tool(name) or 'missing'}")
     if T is not None:
-        start()
         known = installed_families()
         for family in font_families(T):
             if family.casefold() not in known:
