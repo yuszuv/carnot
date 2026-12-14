@@ -246,7 +246,7 @@ class ExtensionPathTest(unittest.TestCase):
 
 
 class ContractTest(unittest.TestCase):
-    """Products, content classes, print settings and the screen zoom rule (the contract kartengestaltung reads)."""
+    """Products, content classes, print settings and the screen zoom rule (the contract kanevas reads)."""
 
     def test_report_lists_products_one_per_line(self):
         code, out, report = build(fixture("format-1-0.json"))
@@ -291,7 +291,7 @@ class ContractTest(unittest.TestCase):
             del ext_of(data)["tailoring"]["brief"]["products"][1][key]
         code, out, _ = build(data)
         self.assertEqual(code, 0, out)
-        self.assertIn("tailoring.brief.products[Web map]: format, scale missing — kartengestaltung asks for it", out)
+        self.assertIn("tailoring.brief.products[Web map]: format, scale missing — kanevas asks for it", out)
 
     def test_content_symbol_must_exist(self):
         data = fixture("format-1-0.json"); ext_of(data)["content"]["farm-track"]["symbol"] = "{symbol.railway}"
@@ -373,7 +373,7 @@ class ContractTest(unittest.TestCase):
         self.assertIn("Products: Farm map, Web map", report)
         self.assertIn("Content classes: 3", report)
         self.assertIn("Print: paper unprinted, ground #f6f5f2, greyscale on", report)
-        self.assertIn("Screen zoom rule: present (MapLibre sizes are built by kartengestaltung)", report)
+        self.assertIn("Screen zoom rule: present (MapLibre sizes are built by kanevas)", report)
 
 
 class GreyscaleTest(unittest.TestCase):
@@ -550,7 +550,7 @@ class PatternTest(unittest.TestCase):
             with open(os.path.join(tmp, "build", "qgis-symbols.xml"), encoding="utf-8") as f:
                 xml = f.read()
         self.assertEqual(run.returncode, 0, run.stdout)
-        self.assertIn("symbol.heath: pattern layer not in qgis-symbols.xml — kartengestaltung builds it (0.10)", run.stdout)
+        self.assertIn("symbol.heath: pattern layer not in qgis-symbols.xml — kanevas builds it (0.10)", run.stdout)
         self.assertNotIn("dot.svg", xml)
         self.assertEqual(xml.count("Heath"), 1)             # the ground is still there, as a plain fill
         self.assertIn('class="SimpleFill"', xml)

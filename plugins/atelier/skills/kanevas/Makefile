@@ -1,0 +1,34 @@
+# kanevas — local workflow (run from the skill folder)
+#
+#   make test          unit tests (seconds)
+#   make package       dist/$(SKILL).skill — the zip for the Claude app
+#   make clean         remove dist/ and __pycache__
+#
+# QGIS brings its own Python, so there is no venv target and no pip install.
+# Nothing here writes into the skill folder except dist/ (make package).
+
+SKILL   ?= kanevas
+PY      ?= python3
+PLUGIN_JSON ?= ../../.claude-plugin/plugin.json
+VERSION := $(shell python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["version"])' $(PLUGIN_JSON) 2>/dev/null || echo unversioned)
+
+export PYTHONDONTWRITEBYTECODE := 1
+
+.PHONY: test package clean
+
+test:
+	$(PY) -m unittest discover -s tests
+
+package:
+	@command -v zip >/dev/null || { echo "make package: zip not found" >&2; exit 1; }
+	@rm -rf dist && mkdir -p dist/$(SKILL)
+	@find . \( -name .git -o -name dist -o -name __pycache__ \) -prune -o ! -type d \
+		! \( -name '*.pyc' -o -name .DS_Store -o -name '*~' -o -name '*.swp' \) \
+		-print0 | tar --null -T - -cf - | tar -xf - -C dist/$(SKILL)
+	@chmod -R u+w dist
+	@cd dist && zip -qr $(SKILL).skill $(SKILL) && rm -rf $(SKILL)
+	@echo "→ dist/$(SKILL).skill ($(VERSION))"
+
+clean:
+	rm -rf dist
+	find . -name __pycache__ -prune -exec rm -rf {} +

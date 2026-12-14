@@ -12,7 +12,7 @@ description: >-
   WMS/WFS/OAPIF/XYZ, Download, API. Export GeoJSON (EPSG:4326) oder GeoPackage;
   respektiert die vorgegebene Einbindungsart. Schwerpunkte Deutschland,
   Brandenburg, Loreley/Diethardt (RLP), Banat (Rumänien), global. NICHT für:
-  Kartengestaltung (kartengestaltung), Agrarantrag/NN-Prüfung
+  Kartengestaltung (kanevas), Agrarantrag/NN-Prüfung
   (agrarantrag-bb-gis), Tabellen und Kennzahlen (statistik-quellen),
   Feldaufnahme mit QField (feldbegehung), fachliche Datenbewertung.
 ---
@@ -184,7 +184,7 @@ Skripte sind Bequemlichkeit, kein Zwang.
 ## Abgrenzung zu den anderen Skills
 
 Dieser Skill hört auf, sobald die Daten *da* sind. Das **Aussehen** der Karte
-(Signaturen, Farben, Beschriftung, Druck) macht `kartengestaltung`. Der
+(Signaturen, Farben, Beschriftung, Druck) macht `kanevas`. Der
 **Agrarantrag** selbst — Nutzungsnachweis, Feldblock-Prüfung, Öko-Regelungen —
 läuft über `agrarantrag-bb-gis` (dieser Skill liefert dort höchstens die
 Referenz-Geometrien). Die **Feldbegehung** mit QField als Aufnahme-Workflow ist

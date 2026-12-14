@@ -154,7 +154,7 @@ dieser Bauart.
 Verworfen: die Pipeline als Code in den Skill holen; den Skill privat lassen.
 
 ## 2026-12-13 Plugin atelier für Gestaltung
-Entscheidung: Ein drittes Plugin `atelier` für die Gestaltung von Karten und Bildern. `imhof` und `bildlook` ziehen aus `feld` um, `kartengestaltung` entsteht dort. `geodaten-quellen` und `statistik-quellen` bleiben in `feld`. „imhof 1.0“ heißt `atelier 1.0.0`. Die Version startet bei 0.7.1 und setzt damit die Nummerierung fort, unter der `imhof` zuletzt in `feld` erschien.
+Entscheidung: Ein drittes Plugin `atelier` für die Gestaltung von Karten und Bildern. `imhof` und `bildlook` ziehen aus `feld` um, `kanevas` entsteht dort. `geodaten-quellen` und `statistik-quellen` bleiben in `feld`. „imhof 1.0“ heißt `atelier 1.0.0`. Die Version startet bei 0.7.1 und setzt damit die Nummerierung fort, unter der `imhof` zuletzt in `feld` erschien.
 Warum: Das Publikum ist ein anderes. Wer Karten und Bilder gestaltet, braucht nicht Feldbegehung, Düngeberatung und Agrarantrag, und wer Landwirtschaft macht, nicht die Stilableitung. Die Daten-Skills brauchen Gestalter nur selten, `imhof` und `bildlook` brauchen sie beim Gestalten immer.
 Verworfen: alles in `feld` lassen (das Plugin wächst mit jedem Gestaltungs-Skill weiter); `geodaten-quellen` und `statistik-quellen` mitnehmen (sie bedienen auch die Agrar-Skills).
 Ergänzt: 2026-12-05 Mehrere Plugins nach Publikum. Dort stehen `feld` und `werkbank`, jetzt kommt `atelier` dazu.

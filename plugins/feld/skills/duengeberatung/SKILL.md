@@ -12,7 +12,7 @@ description: >-
   Braugerste (braugerste-beratung), Agrarantrag (agrarantrag-bb-gis), Laborverfahren aufnehmen
   (bodenprobenverfahren-aufnehmen), Profil anlegen (betriebsprofil), Fachtexte zum Ackerbau
   (regenerativer-ackerbau), Hanf (nutzhanf), Geodaten (geodaten-quellen), Karten
-  (kartengestaltung).
+  (kanevas).
 user-invocable: true
 ---
 
@@ -315,7 +315,7 @@ Nachteil. Der Nachteil ist die wichtigste Spalte, lass sie nie leer.
 **Dokument** (PDF, DOCX, PPTX) nur auf Wunsch oder wenn der Umfang es offensichtlich
 rechtfertigt, nicht ungefragt. Dann mit: Kernaussage auf Seite 1, Datenstand und Quellen am
 Ende, offene Punkte ausdrücklich als solche markiert. Die Gestaltung folgt den Skills `bildlook`
-und `kartengestaltung`, wenn Abbildungen oder Karten dazukommen.
+und `kanevas`, wenn Abbildungen oder Karten dazukommen.
 
 ## Haltung
 

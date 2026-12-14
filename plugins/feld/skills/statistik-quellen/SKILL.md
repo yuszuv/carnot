@@ -12,7 +12,7 @@ description: >-
   „Einwohner/Betriebe/Anbaufläche je Kreis/Gemeinde", „Zeitreihe seit …", „als
   Choroplethenkarte je Kreis", „Nutzhanf-Anbau". Achtet auf Geheimhaltung,
   Gebietsstände, Schlüsselformate. NICHT für: Geometrie/Karten-Layer
-  (geodaten-quellen), Kartengestaltung (kartengestaltung), Genealogie/
+  (geodaten-quellen), Kartengestaltung (kanevas), Genealogie/
   Ortsbevölkerung mit Personenbezug (banat-recherche).
 ---
 
@@ -38,7 +38,7 @@ Arbeitsteilung mit den anderen Skills:
   schlüssel/NUTS/SIRUTA) und weiß, wie man beides verbindet.
 - **`geodaten-quellen`** liefert die *Geometrie* (VG250 für DE, GISCO-NUTS für EU,
   UAT-Grenzen für RO, Natural Earth für die Welt).
-- **`kartengestaltung`** macht das *Aussehen* (Choroplethen, Klassen, Legende).
+- **`kanevas`** macht das *Aussehen* (Choroplethen, Klassen, Legende).
 
 Der Join selbst gehört hierher (`references/join-an-geometrie.md`), weil
 Schlüsselformate und Fallstricke reine Statistik-Themen sind.
@@ -85,7 +85,7 @@ soll, statt eine Zahl zu suggerieren, die es frei nicht gibt:
 
 - **Geometrie/Karten-Layer** (Verwaltungsgrenzen, Orthophotos, WMS/WFS) →
   `geodaten-quellen`. Dieser Skill nennt VG250/GISCO nur als *Join-Ziel*.
-- **Aussehen** der Karte → `kartengestaltung`.
+- **Aussehen** der Karte → `kanevas`.
 - **Ortsbevölkerung mit Personen-/Kulturbezug, Ethnie/Konfession historisch,
   Ahnenforschung** → `banat-recherche`. Hier geht es um *aggregierte amtliche
   Kennzahlen* zur Analyse/Kartierung.

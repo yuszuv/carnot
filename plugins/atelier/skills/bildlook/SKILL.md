@@ -10,7 +10,7 @@ description: >-
   Bildentscheidung, Platzhalter mit Arbeitsauftrag oder Bildbriefing. Auch bei beiläufigen
   Sätzen wie "hier fehlt noch was Visuelles", "das ist sehr textlastig", "welches Foto passt",
   "das Bild sieht komisch aus" oder "kannst du das illustrieren". NICHT für: Kartenanmutung und
-  Kartensignaturen (kartengestaltung), einen Kartenstil aus einer Vorlage ableiten (imhof),
+  Kartensignaturen (kanevas), einen Kartenstil aus einer Vorlage ableiten (imhof),
   Layout und Typografie ohne Bildbezug, Fotografieren im Feld (feldbegehung).
 ---
 
@@ -154,7 +154,7 @@ Sechs Zeilen, mehr braucht es nicht:
   neben Bulletpoints. Bildfolien tragen keinen zusätzlichen Fließtext.
 - **Dokument/Brief:** sparsam. Ein Geschäftsbrief trägt kein Bild außer dem
   Briefkopf; eine Anlage darf eins tragen, wenn es Beleg ist.
-- **Karte:** eigene Regeln (`kartengestaltung`); Dekoration bleibt außerhalb des
+- **Karte:** eigene Regeln (`kanevas`); Dekoration bleibt außerhalb des
   Kartenfelds.
 
 ## Prüfliste

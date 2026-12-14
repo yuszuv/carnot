@@ -39,7 +39,7 @@ get a hint (references/tokens-format.md, *Greyscale check*).
 
 A `pattern` layer needs its tile (an SVG beside tokens.json) and `spacing` >= `size`; a `special` symbol needs `svg` and
 `size`. Both are drawn by build_specimens.py. qgis-symbols.xml leaves a pattern layer out with a warning (only its `ground`
-is written) and holds no special symbol: kartengestaltung builds them.
+is written) and holds no special symbol: kanevas builds them.
 
 The format version is `$extensions["de.sternprodukt"].formatVersion`: "1.0", or missing for a 0.x file. Anything
 else is an error. A requirement new in 1.0 is an error in a 1.0 file and a warning "(required from format 1.0)" in a
@@ -81,7 +81,7 @@ LAYER_KEYS = {
                "optional": ("shape", "outline", "outlineWidth", "label", "labelColor", "labelSize", "labelFont")},
     "ticks": {"required": ("interval", "tick"), "optional": ()},
     # a repeated SVG mark: `tile` relative to tokens.json, `size` of one mark and `spacing` centre to centre (mm),
-    # `density` {"1:n": spacing in mm} for other scales. The drawing is the specimens'; QGIS and MapLibre follow in kartengestaltung.
+    # `density` {"1:n": spacing in mm} for other scales. The drawing is the specimens'; QGIS and MapLibre follow in kanevas.
     "pattern": {"required": ("tile", "color", "size", "spacing"), "optional": ("ground", "angle", "density")},
 }
 TICK_KEYS = ("length", "width", "color")
@@ -540,7 +540,7 @@ def check_brief(T: Tokens) -> None:
     """tailoring.brief.products: what the style is for. Required from format 1.0.
 
     Every product needs name, medium (print or screen) and tool, an error in every format. A product without
-    format, scale or extent is a warning: kartengestaltung asks for them when it builds the map."""
+    format, scale or extent is a warning: kanevas asks for them when it builds the map."""
     tailoring = ext(T.data).get("tailoring")
     brief = tailoring.get("brief") if isinstance(tailoring, dict) else None
     products = brief.get("products") if isinstance(brief, dict) else None
@@ -564,7 +564,7 @@ def check_brief(T: Tokens) -> None:
             T.errors.append(f"{where}: tool must be a non-empty string (QGIS, MapLibre, Typst …)")
         missing = [key for key in ("format", "scale", "extent") if not non_empty(product.get(key))]
         if missing:
-            T.warnings.append(f"{where}: {', '.join(missing)} missing — kartengestaltung asks for it")
+            T.warnings.append(f"{where}: {', '.join(missing)} missing — kanevas asks for it")
 
 
 def symbol_objects(symbols: list, forms: tuple = None) -> list:
@@ -1045,7 +1045,7 @@ def qgis_layers(T: Tokens, layers: list):
 def qgis_xml(T: Tokens, symbols: list, prefix: str) -> str:
     """QGIS style library XML for all line, area and point symbols.
 
-    A `pattern` layer is left out with a warning (only its `ground` is written, as a plain fill): kartengestaltung builds it."""
+    A `pattern` layer is left out with a warning (only its `ground` is written, as a plain fill): kanevas builds it."""
     qgis_type = {"line": "line", "area": "fill", "point": "marker"}
     out = ['<!DOCTYPE qgis_style>', '<qgis_style version="2">', ' <symbols>']
     for path, group in symbols:
@@ -1055,7 +1055,7 @@ def qgis_xml(T: Tokens, symbols: list, prefix: str) -> str:
         layers = symbol.get("layers") if isinstance(symbol.get("layers"), list) else []
         for layer in layers:
             if isinstance(layer, dict) and layer.get("kind") == "pattern" and not missing_keys(layer):
-                T.warnings.append(f"{'.'.join(path)}: pattern layer not in qgis-symbols.xml — kartengestaltung builds it (0.10)")
+                T.warnings.append(f"{'.'.join(path)}: pattern layer not in qgis-symbols.xml — kanevas builds it (0.10)")
         drawn = list(qgis_layers(T, expand_casing(T, layers)))
         if not drawn:
             continue   # nothing QGIS can take (a pattern without ground, only malformed layers): no empty symbol
@@ -1235,7 +1235,7 @@ def tailoring_report(meta: dict, rows: list) -> list:
 
 
 def contract_report(meta: dict, print_: dict) -> list:
-    """The ## Contract section: what kartengestaltung reads (products, content classes, print, screen zoom rule)."""
+    """The ## Contract section: what kanevas reads (products, content classes, print, screen zoom rule)."""
     tailoring = meta.get("tailoring")
     brief = tailoring.get("brief") if isinstance(tailoring, dict) else None
     products = brief.get("products") if isinstance(brief, dict) else None
@@ -1248,7 +1248,7 @@ def contract_report(meta: dict, print_: dict) -> list:
              f"Print: paper {print_['paper']}, ground {print_['ground_hex'] or 'none'}, "
              f"greyscale {'on' if print_['greyscale'] else 'off'}"]
     if isinstance(screen, dict) and screen.get("zoom") is not None:
-        lines.append("Screen zoom rule: present (MapLibre sizes are built by kartengestaltung)")
+        lines.append("Screen zoom rule: present (MapLibre sizes are built by kanevas)")
     else:
         lines.append("Screen zoom rule: none")
     return lines + [""]

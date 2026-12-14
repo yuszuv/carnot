@@ -333,7 +333,7 @@ The specimens draw both from the files: a pattern in its group card and the lege
 of its drawing: `size` on the longer side, the other side from the SVG's viewBox (without one, its `width` and
 `height`). A missing file leaves a dashed placeholder `missing: <path>` and an error line, no abort. `qgis-symbols.xml` holds no
 pattern layer (a warning names it, only its `ground` is written as a plain fill), and no special symbol; QGIS and
-MapLibre output for both is built by kartengestaltung.
+MapLibre output for both is built by kanevas.
 
 ## Brief and products
 
@@ -352,7 +352,7 @@ list); a 0.x file gets a warning.
 
 `name`, `medium` (`print` or `screen`) and `tool` are required in every format; a missing one or another
 `medium` is an error. `format`, `scale` and `extent` are free text; a product without them gives a warning,
-because kartengestaltung asks for them when it builds the map. Fill them from the brief, or from the source's sheet
+because kanevas asks for them when it builds the map. Fill them from the brief, or from the source's sheet
 and `map.scale` where the user confirmed those; never invent a sheet format, scale or extent. A finished 1.0 run may
 keep this warning only when the user could not be asked: leave the fields out, and name them as an open question in
 the reply and in `findings.md`.
@@ -360,7 +360,7 @@ the reply and in `findings.md`.
 ## Content classes
 
 `content` in the root extension lists what the maps show, one entry per class. It is the bridge to
-kartengestaltung (0.10): that skill chooses data over these classes and draws each with its symbol. imhof
+kanevas (0.10): that skill chooses data over these classes and draws each with its symbol. imhof
 writes no data source into the file; `data` is a hint in words, nothing more.
 
 ```jsonc
@@ -446,7 +446,7 @@ for a style that need not read in grey.
 ## Screen zoom rule
 
 The optional `screen.zoom` in the root extension says how sizes grow with the zoom level on screen. imhof
-checks it and reports it; the MapLibre sizes are built by kartengestaltung.
+checks it and reports it; the MapLibre sizes are built by kanevas.
 
 ```jsonc
 "screen": {"zoom": {
@@ -494,7 +494,7 @@ catalogue and the tailoring rounds say when to fill them.
 - **status** is required on palette tones, sizes and type roles: `measured` (on the source, name the measurement file) · `derived` (concluded from measured values, name the rule) · `assumed` (set, give the reason) · `adopted` (from a foreign style or catalogue, name file/page).
 - **Colours in symbols and type roles are role aliases**, never palette names or hex — recolouring then never touches a symbol.
 - Palette `hex` must agree with the OKLCH components; `build_tokens.py --check` fails otherwise.
-- Special symbols (form `special`) and pattern tiles live as SVG next to `tokens.json` (`symbols/<id>.svg`, colours as `param(fill)`/`param(outline)`) and are named by `svg` and `tile`; the specimens and the legend draw them from there (*Pattern and special symbols*). QGIS and MapLibre output for them is built by kartengestaltung.
+- Special symbols (form `special`) and pattern tiles live as SVG next to `tokens.json` (`symbols/<id>.svg`, colours as `param(fill)`/`param(outline)`) and are named by `svg` and `tile`; the specimens and the legend draw them from there (*Pattern and special symbols*). QGIS and MapLibre output for them is built by kanevas.
 - The Design System artifact needs its own list-format `project/tokens.json`. That file is a generated view (`build_specimens.py`); the DTCG source travels as `project/tools/tokens.json`.
 
 ## Changes from 0.x

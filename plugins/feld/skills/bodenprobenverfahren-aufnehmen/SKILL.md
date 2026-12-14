@@ -11,7 +11,7 @@ description: >-
   Parametercodes und Registrierung des Verfahrens, geprüfter Export. NICHT für: Messwerte
   bewerten und Düngeempfehlung (duengeberatung), Fachtexte über Bodenanalysen
   (regenerativer-ackerbau), Boden-Geodaten beschaffen (geodaten-quellen), Karten gestalten
-  (kartengestaltung), Agrarantrag (agrarantrag-bb-gis), Betriebsprofil erheben (betriebsprofil).
+  (kanevas), Agrarantrag (agrarantrag-bb-gis), Betriebsprofil erheben (betriebsprofil).
 user-invocable: true
 ---
 
