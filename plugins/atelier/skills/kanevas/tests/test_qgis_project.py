@@ -150,7 +150,6 @@ QgsExpressionContextUtils.setProjectVariable(project, "my_own", "kept")
 qgis_project.apply_variables(project, VARIABLES)
 scope = QgsExpressionContextUtils.projectScope(project)
 print(json.dumps({"own": scope.variable("my_own"), "water": scope.variable("tok_role_map_water"),
-                  "size": scope.variable("tok_size_stroke_hairline") if "tok_size_stroke_hairline" in VARIABLES else None,
                   "numbers": {n: scope.variable(n) == v["value"] for n, v in VARIABLES.items()}}))
 ''')
         self.assertEqual(found["own"], "kept")
@@ -280,6 +279,54 @@ print(json.dumps(error))
 ''')
         self.assertIn("tok_nope", found)
 
+    def test_style_from_file_keeps_the_layer_id_property(self):
+        # a QML saved from QGIS carries the layer's custom properties (none here): loading it must not wipe kanevas/layer
+        found = self.run_snippet('''
+project, ds, layers, ground = assemble()
+other = QgsVectorLayer("Polygon?crs=EPSG:25833&field=kind:string", "other", "memory")
+saved = os.path.join(DATA, "from-qgis.qml")
+msg, ok = other.saveNamedStyle(saved)
+layer = layers["water"]
+qgis_project.style_from_file(layer, saved)
+print(json.dumps({"ok": ok, "id": layer.customProperty("kanevas/layer")}))
+''')
+        self.assertTrue(found["ok"])
+        self.assertEqual(found["id"], "water")
+
+    def test_add_ground_wants_the_variable_as_a_keyword(self):
+        found = self.run_snippet('''
+project = QgsProject()
+errors = {}
+for name, call in {"missing": lambda: qgis_project.add_ground(project, [0, 0, 10, 10], CRS, os.path.join(DATA, "g3.gpkg")),
+                   "positional": lambda: qgis_project.add_ground(project, [0, 0, 10, 10], CRS, os.path.join(DATA, "g3.gpkg"), None)}.items():
+    try:
+        call()
+        errors[name] = None
+    except TypeError as e:
+        errors[name] = str(e)
+layer = qgis_project.add_ground(project, [0, 0, 10, 10], CRS, os.path.join(DATA, "g4.gpkg"), variable=None)
+print(json.dumps({"errors": errors, "none": layer.isValid()}))
+''')
+        self.assertIsNotNone(found["errors"]["missing"])
+        self.assertIsNotNone(found["errors"]["positional"])
+        self.assertTrue(found["none"])                       # None stays a choice: tokens without a ground
+
+    def test_greyscale_theme_does_not_follow_a_changed_variable(self):
+        # E2: the greyscale styles are unbound, so a token variable that changes draws the same grey
+        found = self.run_snippet('''
+project, ds, layers, ground = assemble("printed")
+before = {"lake": pixel(project, %d, %d, "greyscale"), "meadow": pixel(project, %d, %d, "greyscale")}
+changed = json.loads(json.dumps(VARIABLES))
+changed["tok_role_map_water"]["value"] = "#ff0000"
+changed[GROUND]["value"] = "#00ff00"
+qgis_project.apply_variables(project, changed)
+after = {"lake": pixel(project, %d, %d, "greyscale"), "meadow": pixel(project, %d, %d, "greyscale")}
+default = pixel(project, %d, %d, "print")
+print(json.dumps({"before": before, "after": after, "default": default}))
+''' % (LAKE + MEADOW + LAKE + MEADOW + LAKE))
+        self.assertEqual(found["after"], found["before"])
+        self.assertEqual(found["default"], "#ff0000")        # the default style does follow, so a leak would show
+
     def test_make_themes_refuses_an_unknown_paper(self):
         found = self.run_snippet('''
 project, ds, layers, ground = assemble()
@@ -300,6 +347,19 @@ print(json.dumps({i: qgis_project.else_counts(l) for i, l in layers.items()}))
         self.assertEqual(found["landcover"], 1)          # the one bog feature has no class of its own
         self.assertEqual(found["roads"], 0)              # both road classes are mapped; the else rule is empty
         self.assertEqual(found["places"], 0)             # one class, no else rule
+
+    def test_else_counts_is_zero_when_the_else_rule_is_inactive(self):
+        found = self.run_snippet('''
+project, ds, layers, ground = assemble()
+land = layers["landcover"]
+before = qgis_project.else_counts(land)
+for rule in land.renderer().rootRule().children():
+    if rule.isElse():
+        rule.setActive(False)
+print(json.dumps({"before": before, "after": qgis_project.else_counts(land)}))
+''')
+        self.assertEqual(found["before"], 1)
+        self.assertEqual(found["after"], 0)              # an inactive else rule draws nothing: no feature is counted as drawn by it
 
     def test_else_counts_counts_a_null_value(self):
         found = self.run_snippet('''
@@ -338,6 +398,16 @@ else:
         self.assertEqual(found["pinned"], found["proj"])
         self.assertTrue(found["known"] and found["gridless"])          # one every machine has: no grid file needed
         self.assertEqual(found["again"], found["proj"])                # the same choice on every run
+
+    def test_run_qgis_keeps_the_proj_grid_noise_out_of_stderr(self):
+        status, out, err = run_qgis('''
+import qgis_run, qgis_project
+qgis_run.start()
+from qgis.core import QgsProject
+print(qgis_project.pin_datum_shift(QgsProject(), "EPSG:25833", "EPSG:31468") is not None)
+''')
+        self.assertEqual(status, 0, err)
+        self.assertNotIn("hgridshift", err)
 
     def test_pin_datum_shift_one_path_returns_none(self):
         found = self.run_snippet('''

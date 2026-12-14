@@ -33,11 +33,13 @@ def run_qgis(code: str, *args: str, env: dict | None = None, timeout: int = 120)
     """Run a Python snippet in QGIS's Python (a fresh process) → (exit code, stdout, stderr), both as text.
 
     The snippet sees the skill's scripts/ and tests/ folders on sys.path. `env` replaces the environment (default:
-    the current one)."""
+    the current one). PROJ_DEBUG=0 is set unless `env` says otherwise: PROJ would print "hgridshift: could not find required
+    grid(s)" for every transformation that wants a grid this machine lacks, and the build does not use those."""
     prefix = qgis_run.find_qgis_python()
     if prefix is None:
         raise unittest.SkipTest(SKIP_REASON)
     setup = f"import sys; sys.path[:0] = [{SCRIPTS!r}, {HERE!r}]\n"
+    env = {"PROJ_DEBUG": "0", **(os.environ if env is None else env)}
     result = subprocess.run([*prefix, "-c", setup + code, *args], capture_output=True, env=env, timeout=timeout)
     return result.returncode, result.stdout.decode("utf-8", "replace"), result.stderr.decode("utf-8", "replace")
 

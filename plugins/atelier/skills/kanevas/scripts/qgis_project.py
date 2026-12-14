@@ -81,11 +81,14 @@ def add_layers(project, ds: dict, root: str) -> dict:
 
 def style_from_file(layer, path: str):
     """The QgsMapLayerStyle of the QML at `path` as `layer` reads it. The layer is left with that style loaded.
-    RuntimeError when the file is missing or QGIS cannot read it."""
-    from qgis.core import QgsMapLayerStyle
+
+    Only symbology, labeling and rendering are read: a QML saved from QGIS also carries the layer's custom properties,
+    and reading those would wipe kanevas/layer. RuntimeError when the file is missing or QGIS cannot read it."""
+    from qgis.core import QgsMapLayer, QgsMapLayerStyle
     if not os.path.isfile(path):
         raise RuntimeError(f"layer {layer.customProperty('kanevas/layer')}: style file {path} not found")
-    message, ok = layer.loadNamedStyle(path)
+    categories = QgsMapLayer.StyleCategory.Symbology | QgsMapLayer.StyleCategory.Labeling | QgsMapLayer.StyleCategory.Rendering
+    message, ok = layer.loadNamedStyle(path, categories=categories)
     if not ok:
         raise RuntimeError(f"layer {layer.customProperty('kanevas/layer')}: cannot read style {path}: {message}")
     style = QgsMapLayerStyle()
@@ -106,13 +109,14 @@ def load_styles(layers: dict, styles_dir: str) -> None:
         manager.setCurrentStyle(DEFAULT)
 
 
-def add_ground(project, extent, crs, path: str, variable: str | None = None):
+def add_ground(project, extent, crs, path: str, *, variable: str | None):
     """Write one polygon over `extent` into the GeoPackage `path` (replaced when there) and add it as the layer `ground`, at
     the bottom of the tree. `extent` is a QgsRectangle or [xmin, ymin, xmax, ymax], `crs` an authid or a QgsCoordinateReferenceSystem.
 
     Its fill is the colour of the project variable `variable` (the token of print.ground, see ground_variable): the static
     value the variable has now, bound to var('…') so a changed variable changes the ground. The `greyscale` style is its grey
-    (Rec. 709 luma), static. Without `variable` the ground is white and bound to nothing. ValueError for a variable the
+    (Rec. 709 luma), static. `variable` is a required keyword: the caller decides, None for tokens that have no ground
+    (the ground is then white and bound to nothing). ValueError for a variable the
     project does not have (set apply_variables first)."""
     qgis_run.start()
     from qgis.core import (QgsCoordinateReferenceSystem, QgsExpressionContextUtils, QgsFeature, QgsFillSymbol, QgsGeometry,
@@ -195,14 +199,14 @@ def else_counts(layer) -> int:
     """How many features fall into the else rule of the layer's rule-based renderer: those that none of the other rules take.
 
     Counted with a feature request without geometry. A NULL in the rule's field counts as no match. 0 for a layer without an
-    else rule. ValueError when a rule's expression is not valid."""
+    else rule, and for one whose else rule is not active (it draws nothing, so nothing falls into it). ValueError when a rule's expression is not valid."""
     qgis_run.start()
     from qgis.core import Qgis, QgsExpression, QgsFeatureRequest, QgsRuleBasedRenderer
     renderer = layer.renderer()
     if not isinstance(renderer, QgsRuleBasedRenderer):
         return 0
     rules = renderer.rootRule().children()
-    if not any(rule.isElse() for rule in rules):
+    if not any(rule.isElse() and rule.active() for rule in rules):
         return 0
     others = [rule.filterExpression() or "TRUE" for rule in rules if not rule.isElse() and rule.active()]
     for text in others:
