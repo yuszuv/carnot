@@ -35,6 +35,11 @@ stop and ask me — design changes go into tokens.json, are rebuilt with
 `python3 tools/build_tokens.py design/tokens.json --out design/build --check` (Python 3 with
 numpy; whoever started this session copied the scripts (`build_tokens.py`, `colorspace.py`) into `tools/`), and nothing else.
 
+The contract is token format 1.0 ("formatVersion": "1.0" in that extension). `content` there lists
+the classes the map shows, each with its symbol, legend label and legend text: data-sources.yaml
+fills these classes, and the legend shows their labels and texts. `tailoring.brief.products`
+names each product with medium, tool, format, scale and extent; build those and no others.
+
 Data: data-sources.yaml lists every layer with source, licence, attribution, CRS, extent and the
 symbol it is drawn with. Credit line for every map built from it, verbatim:
 <attribution line from source.rights>. Fetch and prepare with the commands given there into

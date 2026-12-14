@@ -76,17 +76,56 @@ every line outside them alone. Order of the README, and who writes what:
   11. *Measurement log*: where the run log is (`colors.json`, `measurements.json`, `registration.json`, `balance.json`,
       `reference-board.json`); it travels beside the artifact, not in it. By hand.
 
+**README skeleton.** Start `project/README.md` from this, in this order; replace each italic line by your text:
+
 ````markdown
+# <name> — design system
+
 ## Source
 <!-- gen:source -->
 <!-- /gen:source -->
-Capture and processing, by hand.
+*Capture and processing: photos, scan or file; what the scripts did.*
+
+## Character
+*5–8 sentences: plate model, colour climate, what the source deliberately does not do.*
+
+## Principles
+*Short rules: "one ink carries everything", "red only as a signal".*
 
 ## Colour
 <!-- gen:palette -->
 <!-- /gen:palette -->
 <!-- gen:roles -->
 <!-- /gen:roles -->
+*Tint series as steps.*
+
+## Lines and symbols
+<!-- gen:symbols -->
+<!-- /gen:symbols -->
+
+## Type
+<!-- gen:type -->
+<!-- /gen:type -->
+*What differs from the source.*
+
+## Sheet layout
+*Fields, frame, grids, margin elements; the products from the brief.*
+
+## Tools
+*QGIS (load the library, field contract), MapLibre, Typst, `.gpl`; the files under `tools/`.*
+
+## What this system does not claim
+<!-- gen:assumptions -->
+<!-- /gen:assumptions -->
+*Disclaimer.*
+
+## Tailoring
+*The brief; which decisions are still assumptions.*
+<!-- gen:tailoring -->
+<!-- /gen:tailoring -->
+
+## Measurement log
+*Where the run log is; it travels beside the artifact, not in it.*
 ````
 
 A block is `<!-- gen:NAME -->` … `<!-- /gen:NAME -->` with NAME one of `source`, `palette`, `roles`, `symbols`, `type`,
@@ -101,7 +140,10 @@ it was and ends with exit 1. An unknown name is a warning and its block stays; a
 (HTML-escaped), before `</body>`; a re-run replaces the page and the footer with it. Without `source.rights` the run
 prints `no source.rights: no footer` and the page has none. Nothing to add by hand.
 
-Written by hand per system:
+Written by hand per system. **Minimum** for every system, also a small or migrated one: the hand sections of the
+README (at least Character, Principles, Sheet layout, Tools, a few lines each) and `E1_MapFragment`. The others need
+something the run may not have — `A0_Showcase` real data, `E2_SheetLayout` a sheet product, `Cover` and
+`design-system.json` the Design System type: without it, name each in the reply as open, with what it needs.
 
 - **E1_MapFragment**: every symbol together in reading size on invented geometry.
 - **E2_SheetLayout**: where things sit on the sheet, folds, what is absent.

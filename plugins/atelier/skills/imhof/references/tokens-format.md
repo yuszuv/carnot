@@ -288,7 +288,8 @@ Keep the two families apart (`size.stroke.*`, `size.clearance.*`) even when a va
 Every symbol has a `group` (the legend group, a non-empty string) and an `order` (a number). `order` runs
 over the whole catalogue, not within a group: groups appear in the order of their smallest `order`, and the
 symbols inside a group by their own `order`. Two symbols of one group with the same `order` give a warning.
-Required from 1.0; a 0.x file gets a warning per symbol.
+Required from 1.0; a 0.x file gets a warning per symbol. Take the groups from `catalogue.md` (*Legend groups and their
+order*) and number by the group's place there times 10 (Water 10, 11 …; Transport 50 …), so a symbol added later fits in.
 
 ## Layer kinds
 
@@ -318,8 +319,9 @@ tone under the marks is `ground`, not a `fill` layer: it is no tint with meaning
 pattern counts as a form feature that tells two touching areas apart.
 
 A symbol of `form: "special"` is one drawing that is not a stack of layers (scale bar, north arrow, a sight): `svg`
-(a path relative to `tokens.json`) and `size` (mm, the longer side), optional `color` and `outline` (role aliases
-for `param(fill)` and `param(outline)`). Required from 1.0. A 0.x file without `svg` gets a warning and uses
+(a path relative to `tokens.json`) and `size` (mm, the longer side as printed at the reference scale), optional `color`
+and `outline` (role aliases for `param(fill)` and `param(outline)`). A scale bar's `size` is a round ground distance at
+`map.scale` (1 km at 1:25 000 = 40 mm), not the SVG's viewBox. Required from 1.0. A 0.x file without `svg` gets a warning and uses
 `symbols/<id>.svg` beside `tokens.json` if that exists; an `svg` that is given and not there is an error in every format.
 
 The specimens draw both from the files: a pattern in the area card and the legend, a special symbol in the legend. A
@@ -381,7 +383,8 @@ are read by the greyscale check below; `paper` is reported in the contract secti
 ```
 
 An unknown `paper`, a `ground` that does not resolve or a `greyscale` that is not true or false is an error.
-Without `print`, the defaults hold and nothing is reported.
+Without `print`, the defaults hold, and the `Print:` line of the contract section in `report.md` shows them
+(`Print: paper unprinted, ground #…, greyscale on`).
 
 ## Greyscale check
 
@@ -442,7 +445,8 @@ checks it and reports it; the MapLibre sizes are built by kartengestaltung.
 }}
 ```
 
-A wrong type or a value out of range is an error; an unknown `minPx` key is a warning.
+Once `screen.zoom` is there, `reference`, `pxPerMm` and `perZoom` are required: a missing one, a wrong type or a value
+out of range is an error. `minPx` is optional; an unknown `minPx` key is a warning.
 
 ## Rules under $extensions
 
@@ -483,27 +487,122 @@ catalogue and the tailoring rounds say when to fill them.
 
 ## Changes from 0.x
 
-Each row is new in 1.0. A requirement is, in a 0.x file, a warning "(required from format 1.0)" and, in a 1.0 file, an error; a row marked optional gives neither.
-
 | change | 0.x | 1.0 | migrate |
 |---|---|---|---|
-| formatVersion | field missing | `"formatVersion": "1.0"` in `$extensions["de.sternprodukt"]` | add the field once `--check` shows no migration warning |
-| symbol `group` and `order` | optional, `order` unknown | every symbol has a `group` (non-empty string) and an `order` (number over the whole catalogue) | give each symbol both; number the catalogue in map-building order (*Group and order*) |
+| formatVersion | field missing | `"formatVersion": "1.0"` in `$extensions["de.sternprodukt"]` | add the field last, once `--check` shows no migration warning |
+| symbol `group` and `order` | `group` optional, `order` unknown | every symbol has a `group` (non-empty string) and an `order` (number over the whole catalogue) | give each symbol both; groups and their order from `catalogue.md`, *Legend groups and their order* (*Group and order*) |
+| layer schema (every format) | an unknown layer kind stopped the build; `form` and the required keys were not checked | `form` one of five, a known layer `kind` with its required keys: an error naming the path (`tick.length`), in 0.x as in 1.0; an unknown key a warning | fix what the error names (*Layer kinds*) |
 | `widthMeaning` | width steps carry no meaning | every step that a layer width aliases has `widthMeaning`: `stroke` or `clearance-per-side`; a casing needs the latter | tag each step; move casing widths to a `size.clearance.*` step (*What a width means*) |
 | rules under `$extensions` (optional) | a group's style, the relief and the inset rule only in the reasons of decisions; `to` reaches tokens only | `legendGroups.<Group>.style`, `relief.<sheetType>`, `inset` in the root extension; `to: "$extensions.…"` points at them | move the answer from the reason into the field when you next touch the group (*Rules under $extensions*) |
-| `brief.products` | no list of products | `tailoring.brief.products`, a non-empty list; each product has `name`, `medium`, `tool` (and should have `format`, `scale`, `extent`) | list what the style is for in tailoring round 1 (*Brief and products*) |
-| `content` (optional) | not known | a class id → `label`, `symbol`, `legend`, optional `data`; a warning while drawn symbols have no class | write one class per drawn symbol (*Content classes*) |
+| `brief.products` | no list of products | `tailoring.brief.products`, a non-empty list; each product has `name`, `medium`, `tool` (and should have `format`, `scale`, `extent`) | list what the style is for, as tailoring round 1 does (*Brief and products*) |
+| `content` (optional, with a warning) | not known | a class id → `label`, `symbol`, `legend`, optional `data`; no `content` at all while the catalogue has line, area or point symbols is a warning in 0.x and 1.0 alike, without the "(required …)" mark | write one class per drawn symbol (*Content classes*) |
 | `print` (optional) | not known | `paper`, `ground`, `greyscale`, with defaults | add it when the paper is printed or the style need not read in grey (*Print*) |
-| greyscale check | not run | tints and touching areas are checked for luma, and named pairs need a form feature (`touches`) | darken the tint, add a hatch or pattern, name touching areas in `touches`, or set `print.greyscale` to `false` (*Greyscale check*) |
+| greyscale check | not run | a tint with meaning at luma ≤ 0.88, areas named in `touches` ≥ 0.05 apart or with a form feature; lines only hinted at | darken the tint, add a hatch or pattern, name touching areas in `touches`, or set `print.greyscale` to `false` (*Greyscale check*) |
 | layer `pattern` (optional) | not known | `tile`, `color`, `size`, `spacing`; `ground`, `angle`, `density` optional; the tile must exist, `spacing` ≥ `size` | add it where an area is told apart by marks (*Pattern and special symbols*) |
 | `form: special` with `svg` and `size` | the drawing is any file the project keeps; the build does not read it | `svg` (path) and `size` (mm) on the symbol; a missing `svg` key is a warning in 0.x (it uses `symbols/<id>.svg` if that exists) and an error in 1.0; a given path that is not there is an error in both | write `svg` and `size` on each special symbol (*Pattern and special symbols*) |
-| sizes section key (optional) | the view's sizes section was keyed `printsize` | `dimensions` by default (`build_specimens.py --size-family`), so it cannot be mistaken for `printSize`, the pt size of a type role | pass `--size-family` for another key; nothing in the DTCG source changes |
-| `screen.zoom` (optional) | not known | `reference`, `pxPerMm`, `perZoom`, `minPx` | add it when a screen product needs sizes by zoom (*Screen zoom rule*) |
+| type role `group` (optional) | not known | `group` in a type role's extension, the label kind ("Places", "Water"); the type card groups by it | add it when there are more than a handful of type roles (*Shape*) |
+| screen zoom rule `screen.zoom` (optional) | not known | `reference`, `pxPerMm`, `perZoom` required inside it, `minPx` optional | add it when a screen product needs sizes by zoom (*Screen zoom rule*) |
+| specimen cards (the view, not the tokens) | cards by form: `Palette`, `LineSymbols`, `AreaSymbols`, `PointSymbols`, `TypeRoles`, `Legend`, `SourceReference` | chapter prefixes and one card per legend group: `B0_Palette`, `B1_Roles`, `C0_TypeRoles`, `D01_<group>` …, `E0_Legend`, `F0_SourceReference` | re-run `build_specimens.py`: it removes the old cards it wrote and keeps hand-written ones (`outputs.md`) |
+| preview limit (the view) | a card could grow past what the artifact shows | every `preview.html` ≤ 256 KB; a big group card comes in parts `D01_<group>-2` … | nothing to do; read the `split into` lines (`outputs.md`, *Preview limit*) |
+| sizes section key (the view, optional) | the view's sizes section was keyed `printsize` | `dimensions` by default (`build_specimens.py --size-family`), so it cannot be mistaken for `printSize`, the pt size of a type role | pass `--size-family` for another key; nothing in the DTCG source changes |
+| README tables, rights footer, raw formats (the view) | README tables and the footer by hand; `.gpl`/`.typ` refused by the viewer | `--readme` fills `<!-- gen:NAME -->` blocks; `--single-page` adds the footer from `source.rights`; a `.txt` twin beside each raw format | put the `gen` markers into the README (`outputs.md`, *README skeleton*), write the twins |
+
+A row marked neither "optional", "every format" nor "the view" is a 1.0 requirement: in a 0.x file a warning ending in
+"(required from format 1.0)", in a 1.0 file an error. An optional row is no requirement; the file is valid without it,
+and a warning it gives is named in the row. Rows marked "every format" or "the view" behave the same for 0.x and 1.0.
 
 ### Migrating a project
 
-1. Run `build_tokens.py tokens.json --out build/ --check` on the 0.x file. Every warning ending in "(required from format 1.0)" names one thing to add.
-2. Fix them one by one; each row of the table above says where.
-3. When `--check` runs without a migration warning, set `formatVersion` to `"1.0"`. From then on the same gaps are errors.
+1. Run `build_tokens.py tokens.json --out build/ --check` on the 0.x file. Every warning ending in "(required from format 1.0)" names one thing to add, and so does `content missing`; `report.md` says `**Format:** 0.x`.
+2. Fix them one by one; each row of the table above says where. What the file already decides is moved, not asked
+   again (a casing on a stroke step → its own `size.clearance.*` step). What it does not decide is a tailoring question
+   (`references/tailoring.md`): products (round 1), legend groups and order (round 3), the content classes' labels and
+   legend texts (round 6), the paper (round 5). With the user not reachable: take the recommendation and list the
+   value under `assumptions` — products from the source's sheet and `map.scale` where known, content labels from the
+   symbols' `$description`.
+3. Read `## Greyscale` in `report.md` and resolve each finding (row *greyscale check*).
+4. When `--check` runs without a migration warning, set `formatVersion` to `"1.0"` and run `--check` once more. From then on the same gaps are errors.
+5. Re-run `build_specimens.py` into the existing design-system folder, with `--readme` once the README has its `gen` markers.
 
 A project with its own copy of `build_tokens.py` stays on that copy, or sets `formatVersion` only after the new script runs `--check` without a migration warning. An old script does not know the field and ignores it.
+
+## Example: a format 1.0 file
+
+Built on `tests/fixtures/format-1-0.json`, with orders numbered by catalogue place (Land use 30 …, Transport 50 …).
+Beside the fixture's `symbols/` folder (`chapel.svg`, `dot.svg`) it passes `--check` with one warning, the pattern
+layer left out of `qgis-symbols.xml`. The source group holds one tone and one symbol, each with a decision.
+
+```json
+{
+  "$description": "Farm map style: one violet ink, two greens for land use.",
+  "$extensions": {"de.sternprodukt": {
+    "formatVersion": "1.0",
+    "name": "Kieselbach Farm Map", "prefix": "kb",
+    "source": {"title": "Kieselbach farm plan (invented)", "rights": "own work, no restrictions"},
+    "map": {"geometry": "surveyed", "scale": "1:10000"},
+    "tailoring": {
+      "brief": {"purpose": "farm map", "by": "user", "products": [
+        {"name": "Farm map", "medium": "print", "tool": "QGIS", "format": "A3 landscape", "scale": "1:10000", "extent": "the whole farm, Kieselbach to Brunnhagen"},
+        {"name": "Web map", "medium": "screen", "tool": "MapLibre", "format": "full-width page", "scale": "zoom 11 to 16", "extent": "the farm and a 2 km margin"}]},
+      "decisions": [
+        {"from": "source.palette.violet", "decision": "keep", "to": "palette.violet", "by": "user", "reason": "the one ink carries the style"},
+        {"from": "source.symbol.street", "decision": "adapt", "to": "symbol.track", "by": "user", "reason": "farm tracks instead of streets; edge as casing per side"},
+        {"decision": "add", "to": "symbol.meadow", "by": "user", "reason": "land use from the farm's data"},
+        {"decision": "add", "to": "symbol.wood", "by": "user", "reason": "land use from the farm's data"},
+        {"decision": "add", "to": "symbol.heath", "by": "user", "reason": "land use from the farm's data"},
+        {"decision": "add", "to": "symbol.chapel", "by": "user", "reason": "sights on the farm"},
+        {"decision": "add", "to": "$extensions.relief.thematic", "by": "user", "reason": "relief: none on thematic pages"}]},
+    "legendGroups": {"Land use": {"style": "pattern"}, "Sights": {"style": "pictogram"}},
+    "relief": {"thematic": {"kind": "none", "note": "a height band would share its tone with wood"}},
+    "content": {
+      "farm-track": {"label": "Farm track", "symbol": "{symbol.track}", "legend": "Track of the farm, passable by tractor", "data": "OSM highway=track, or the farm's own survey"},
+      "meadow": {"label": "Meadow", "symbol": "{symbol.meadow}", "legend": "Meadow and pasture"},
+      "wood": {"label": "Wood", "symbol": "{symbol.wood}", "legend": "Wood and copse"},
+      "heath": {"label": "Heath", "symbol": "{symbol.heath}", "legend": "Open heath with scattered shrubs"},
+      "chapel": {"label": "Chapel", "symbol": "{symbol.chapel}", "legend": "Chapel or wayside shrine"}},
+    "print": {"paper": "unprinted", "ground": "{role.surface.ground}", "greyscale": true},
+    "screen": {"zoom": {"reference": 14, "pxPerMm": 3.78, "perZoom": 1.41, "minPx": {"line": 1, "point": 6, "text": 10}}}
+  }},
+  "source": {
+    "palette": {"violet": {"$type": "color", "$value": {"colorSpace": "oklch", "components": [0.36, 0.048, 289], "hex": "#3c3955"},
+      "$extensions": {"de.sternprodukt": {"status": "measured", "evidence": "heading"}}}},
+    "symbol": {"street": {"$description": "Street", "$extensions": {"de.sternprodukt": {"symbol": {"form": "line", "group": "Transport",
+      "layers": [{"kind": "line", "width": 1.0, "color": "{source.palette.violet}"}]}}}}}
+  },
+  "palette": {
+    "paper":  {"$type": "color", "$value": {"colorSpace": "oklch", "components": [0.97, 0.004, 91.4], "hex": "#f6f5f2"},
+               "$extensions": {"de.sternprodukt": {"status": "assumed", "evidence": "offset white"}}},
+    "violet": {"$type": "color", "$value": "{source.palette.violet}", "$extensions": {"de.sternprodukt": {"status": "measured", "evidence": "kept from source"}}},
+    "meadow": {"$type": "color", "$value": {"colorSpace": "oklch", "components": [0.854, 0.063, 120.562], "hex": "#c9d6a8"},
+               "$extensions": {"de.sternprodukt": {"status": "assumed", "evidence": "light green for open land"}}},
+    "wood":   {"$type": "color", "$value": {"colorSpace": "oklch", "components": [0.773, 0.077, 127.892], "hex": "#a7bf8a"},
+               "$extensions": {"de.sternprodukt": {"status": "assumed", "evidence": "darker green for forest"}}}
+  },
+  "role": {
+    "text": {"primary": {"$type": "color", "$value": "{palette.violet}", "$extensions": {"de.sternprodukt": {"on": ["{palette.paper}"]}}}},
+    "map": {"track": {"$type": "color", "$value": "{palette.violet}"},
+            "meadow": {"$type": "color", "$value": "{palette.meadow}"},
+            "wood": {"$type": "color", "$value": "{palette.wood}"}},
+    "surface": {"ground": {"$type": "color", "$value": "{palette.paper}"}}
+  },
+  "size": {
+    "stroke":    {"regular":  {"$type": "number", "$value": 0.5,  "$extensions": {"de.sternprodukt": {"unit": "mm", "widthMeaning": "stroke", "status": "derived", "evidence": "step"}}}},
+    "clearance": {"hairline": {"$type": "number", "$value": 0.15, "$extensions": {"de.sternprodukt": {"unit": "mm", "widthMeaning": "clearance-per-side", "status": "derived", "evidence": "step from source casings"}}}},
+    "dash":      {"long":  {"$type": "number", "$value": 2, "$extensions": {"de.sternprodukt": {"unit": "mm", "status": "assumed", "evidence": "track dash"}}},
+                  "short": {"$type": "number", "$value": 1, "$extensions": {"de.sternprodukt": {"unit": "mm", "status": "assumed", "evidence": "track gap"}}}}
+  },
+  "symbol": {
+    "track": {"$description": "Farm track", "$extensions": {"de.sternprodukt": {"symbol": {"form": "line", "group": "Transport", "order": 50, "layers": [
+      {"kind": "casing", "width": "{size.clearance.hairline}", "color": "{role.map.track}"},
+      {"kind": "line", "width": "{size.stroke.regular}", "color": "{role.text.primary}", "dash": ["{size.dash.long}", "{size.dash.short}"]}]}}}},
+    "meadow": {"$description": "Meadow", "$extensions": {"de.sternprodukt": {"symbol": {"form": "area", "group": "Land use", "order": 30, "touches": ["wood"],
+      "layers": [{"kind": "fill", "color": "{role.map.meadow}"}]}}}},
+    "wood": {"$description": "Wood", "$extensions": {"de.sternprodukt": {"symbol": {"form": "area", "group": "Land use", "order": 31,
+      "layers": [{"kind": "fill", "color": "{role.map.wood}"}]}}}},
+    "heath": {"$description": "Heath", "$extensions": {"de.sternprodukt": {"symbol": {"form": "area", "group": "Land use", "order": 32, "layers": [
+      {"kind": "pattern", "tile": "symbols/dot.svg", "color": "{role.map.track}", "ground": "{role.map.meadow}", "size": 1.2, "spacing": 2.5}]}}}},
+    "chapel": {"$description": "Chapel", "$extensions": {"de.sternprodukt": {"symbol": {"form": "special", "group": "Sights", "order": 90, "layers": [],
+      "svg": "symbols/chapel.svg", "size": 4, "color": "{role.map.wood}", "outline": "{role.text.primary}"}}}}
+  }
+}
+```

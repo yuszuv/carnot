@@ -43,7 +43,9 @@ For every kind of line: purpose, colour, width (mm), pattern, stack.
   against its own first plateau after the edge, so a fill on one side does not widen the line.
 - Known limit: the edge of a stroke is where its profile falls to half of its own height. A tint band beside the line whose
   contrast to the ink is less than half (a very dark tint) never reaches that edge, so the band is not read as the
-  background and the line reads a little too wide; use `--ink` and check such lines by eye.
+  background and the line reads a little too wide; use `--ink` and check such lines by eye. Beside a dark tint band of 2 px
+  or less the line still reads about +0.05 mm too wide, even with `--ink` (a blurred 0.4 mm line on such a band reads
+  ≈ 0.45 mm); on a band of 3 px or more it reads within 0.02 mm.
 - Without `--ink`, anti-aliased sharp lines of about 2.4-3.6 px (0.2-0.3 mm at 12 px/mm) and 1 px lines may get
   `width_is_upper_bound` too, because their cross-section is as rounded as a blurred one; that is the cautious side,
   and `--ink` removes the doubt.
