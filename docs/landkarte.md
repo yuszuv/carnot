@@ -45,7 +45,7 @@ Status: `vorhanden` = liegt in carnot, `geplant` = steht auf der Liste und zieht
 | Skill / Projekt | Plugin | Status | Ergebnis-Typ und Kernquellen |
 |---|---|---|---|
 | **geodaten-quellen** | feld | vorhanden | räumliche Layer (GeoPackage/GeoJSON, QGIS/QField); BKG, LGB/Geobroker, DWD, BfN, EEA, OSM, Copernicus, GTFS/CFR, Natural Earth, Flaggen, CShapes, GEBCO … |
-| **statistik-quellen** | feld | vorhanden | Tabellen/Zeitreihen, Join an Geometrie über den Gebietsschlüssel; Regionalstatistik.de, GENESIS, Agrarstatistik, historische Jahrbücher, INS Tempo (RO) |
+| **statistik-quellen** | feld | vorhanden | Tabellen/Zeitreihen, Join an Geometrie über den Gebietsschlüssel; Regionalstatistik.de, GENESIS, Agrarstatistik, historische Jahrbücher, INS Tempo (RO), Weltbank, UN WPP, FAOSTAT |
 | **banat-recherche** | feld | geplant | Kultur-, Geschichts-, Personen- und Ortsdaten; Matricula, Ortssippenbücher, DVHH/banaterra, Staatsarchive, historische Volkszählungen |
 | **kartengestaltung** | atelier | geplant | eine Karte in einem vorhandenen Stil gestalten |
 | **imhof** | atelier | vorhanden | aus einer Kartenquelle ein eigenes Stilsystem (Design-Tokens) ableiten, getrennt von `kartengestaltung`; Quellenarten: Fotos, Scans, Vektor-SVG/-PDF, QGIS-/MapLibre-Stile, Kataloge, Textbriefing, offene Daten; verblasste Farben werden aus Referenzen im Bild restauriert; Format 1.0 mit Graustufenprüfung, Weltprojektionen für den Ausschnitt |

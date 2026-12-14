@@ -6,7 +6,8 @@ description: >-
   Land/Kreis/Gemeinde. Deutschland: destatis GENESIS (API), Regionalstatistik.de
   (Kreis/Gemeinde), Landesämter, Zensus 2022, Agrarstatistik (Anbauflächen,
   Landwirtschaftszählung, BLE-Nutzhanf), historische Jahrbücher/histat.
-  EU: Eurostat (NUTS/LAU) + GISCO. Rumänien: INS TEMPO, Zensus (SIRUTA). Join via
+  EU: Eurostat (NUTS/LAU) + GISCO. Welt: Weltbank, UN WPP, FAOSTAT über ISO-Codes
+  an Natural Earth. Rumänien: INS TEMPO, Zensus (SIRUTA). Join via
   AGS/Regionalschlüssel/NUTS/SIRUTA an VG250/GISCO (aus geodaten-quellen). Auch bei
   „Einwohner/Betriebe/Anbaufläche je Kreis/Gemeinde", „Zeitreihe seit …", „als
   Choroplethenkarte je Kreis", „Nutzhanf-Anbau". Achtet auf Geheimhaltung,
@@ -36,7 +37,7 @@ Arbeitsteilung mit den anderen Skills:
 - **Dieser Skill** liefert die *Zahl* und den *Gebietsschlüssel* (AGS/Regional-
   schlüssel/NUTS/SIRUTA) und weiß, wie man beides verbindet.
 - **`geodaten-quellen`** liefert die *Geometrie* (VG250 für DE, GISCO-NUTS für EU,
-  UAT-Grenzen für RO).
+  UAT-Grenzen für RO, Natural Earth für die Welt).
 - **`kartengestaltung`** macht das *Aussehen* (Choroplethen, Klassen, Legende).
 
 Der Join selbst gehört hierher (`references/join-an-geometrie.md`), weil
@@ -62,7 +63,7 @@ soll, statt eine Zahl zu suggerieren, die es frei nicht gibt:
 1. **Frage klären:** welche Kennzahl, welche Gebietsebene (Land/Kreis/Gemeinde/
    NUTS/localitate), welcher Zeitraum, Zeitpunkt oder Reihe?
 2. **Quelle wählen** (Region → Referenzdatei): DE → `references/deutschland.md`;
-   EU/RO/RS → `references/eu-international.md`.
+   EU/RO/RS → `references/eu-international.md`; Welt → `references/welt.md`.
 3. **Verfügbarkeit ehrlich prüfen** (Tiefe, Geheimhaltung, Zeitraum) — ggf. gleich
    sagen, wenn die gewünschte Auflösung amtlich nicht existiert.
 4. **Tabelle holen** (Web-Export CSV/Excel oder API) — Schlüsselspalte als **Text**.
@@ -76,8 +77,9 @@ soll, statt eine Zahl zu suggerieren, die es frei nicht gibt:
 |---|---|
 | `references/deutschland.md` | DE: destatis GENESIS-Online (API), Regionalstatistik.de (Kreis/Gemeinde), Landesämter (RLP, Berlin-BB), Zensus 2022, Agrarstatistik (Bodennutzung 41241, Landwirtschaftszählung, BLE-Nutzhanf), historische Statistik (histat, Jahrbücher). Inkl. Nutzhanf-Kochrezept. |
 | `references/eu-international.md` | EU: Eurostat (NUTS/LAU, REST-API, GISCO-Grenzen). Rumänien: INS TEMPO-Online, Zensus 2021, SIRUTA + RO-Geometrie. Serbien (RZS) kurz. |
-| `references/join-an-geometrie.md` | Der Join: Struktur von AGS/Regionalschlüssel(RS)/NUTS/SIRUTA, Join-Workflow in QGIS an VG250/GISCO, Fallstricke (führende Nullen, AGS↔ARS, Gebietsreformen, Geheimhaltung, Namens-Joins vermeiden), CRS. |
-| `references/lizenzen.md` | Lizenz und Quellenangabe je Quelle (dl-de/by-2-0, Eurostat, GISCO nur nicht kommerziell, histat, Rumänien, Serbien, GADM). Vor jeder Veröffentlichung. |
+| `references/welt.md` | Welt: Zahlen je Land (Weltbank-API, UN WPP, FAOSTAT, Our World in Data), Kochrezept Rand-Tafel (Land, Hauptstadt, Fläche, Einwohner, Flagge), Stichjahr. |
+| `references/join-an-geometrie.md` | Der Join: Struktur von AGS/Regionalschlüssel(RS)/NUTS/SIRUTA/ISO 3166, Join-Workflow in QGIS an VG250/GISCO, Fallstricke (führende Nullen, AGS↔ARS, Gebietsreformen, Geheimhaltung, Namens-Joins vermeiden), CRS. |
+| `references/lizenzen.md` | Lizenz und Quellenangabe je Quelle (dl-de/by-2-0, Eurostat, GISCO nur nicht kommerziell, histat, Rumänien, Serbien, GADM, Welt). Vor jeder Veröffentlichung. |
 
 ## Abgrenzung
 
