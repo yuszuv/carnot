@@ -207,6 +207,16 @@ def content_symbol(T: tokens_io.Tokens, name: str, library: dict, prefix: str):
     return found, pairs, form
 
 
+def fits_geometry(layer: dict, name: str, form: str) -> None:
+    """ValueError for a content class whose symbol cannot go on the layer's geometry: a line class may go on a polygon layer
+    (it draws the boundary), nothing else may differ. A `label` class draws no symbol and fits any layer."""
+    if form not in SYMBOL_TYPE:
+        return
+    have, want = SYMBOL_TYPE[form], LAYER_TYPE[layer["geometry"]]
+    if have != want and not (have == "line" and want == "fill"):
+        raise ValueError(f"layer {layer['id']}: class {name} is drawn as a {have}, which cannot go on a {layer['geometry']} layer")
+
+
 def symbol_for_layer(T, layer: dict, name: str, library: dict, prefix: str, variables: dict, greyscale: bool):
     """The symbol of content class `name` on `layer`: a copy of the library's, line classes on a polygon layer wrapped in
     a fill symbol (the boundary of an area), the colours and widths bound to variables (not in a greyscale style).
@@ -217,10 +227,9 @@ def symbol_for_layer(T, layer: dict, name: str, library: dict, prefix: str, vari
         return None
     have, want = SYMBOL_TYPE[form], LAYER_TYPE[layer["geometry"]]
     symbol = symbol.clone()
+    fits_geometry(layer, name, form)
     if have == "line" and want == "fill":
         symbol = QgsFillSymbol([part.clone() for part in symbol.symbolLayers()])
-    elif have != want:
-        raise ValueError(f"layer {layer['id']}: class {name} is drawn as a {have}, which cannot go on a {layer['geometry']} layer")
     if not greyscale:
         if symbol.symbolLayerCount() != len(pairs):          # the library and the tokens disagree: the colours cannot be bound
             raise ValueError(f"layer {layer['id']}: class {name}: its symbol has {symbol.symbolLayerCount()} layers in the style library "

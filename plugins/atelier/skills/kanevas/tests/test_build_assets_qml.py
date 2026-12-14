@@ -28,6 +28,7 @@ MINI = os.path.join(HERE, "fixtures", "mini")
 SCRIPT = os.path.join(SCRIPTS, "build_assets.py")
 import build_assets  # noqa: E402
 import layer_styles  # noqa: E402
+import qgis_run  # noqa: E402
 import datasources  # noqa: E402
 import make_fixture  # noqa: E402
 import colorspace  # noqa: E402
@@ -259,6 +260,7 @@ class QmlTest(StyleCase):
         lines = self.stdout.splitlines()
         self.assertIn("styles/*.qml: 5 layers, 10 files", lines)
         self.assertNotIn(build_assets.NO_QGIS_LINE, lines)
+        self.assertNotIn(build_assets.NO_QGIS_STYLES_LINE, lines)
 
     def test_rebuild_is_byte_identical(self):                   # stable_ids
         with tempfile.TemporaryDirectory() as tmp:
@@ -267,6 +269,8 @@ class QmlTest(StyleCase):
             first, second = tree(self.out), tree(again)
             self.assertEqual(sorted(first), sorted(second))
             self.assertIn("styles/landcover.qml", first)
+            for name in ("maplibre-style.json", "sprite.png", "sprite.json", "sprite@2x.png", "sprite@2x.json"):
+                self.assertIn(name, first)
             self.assertEqual({k: v for k, v in first.items() if k.endswith(".qml")},
                              {k: v for k, v in second.items() if k.endswith(".qml")})
             self.assertEqual(first, second)
@@ -538,7 +542,7 @@ class ReExecGuardTest(unittest.TestCase):
             stdout = result.stdout.decode("utf-8")
             self.assertEqual(result.returncode, 0, stdout + result.stderr.decode("utf-8"))
             lines = stdout.splitlines()
-            self.assertIn(build_assets.NO_QGIS_LINE, lines)
+            self.assertIn(build_assets.NO_QGIS_STYLES_LINE if qgis_run.tool("rsvg-convert") else build_assets.NO_QGIS_LINE, lines)
             self.assertTrue(any("cannot import qgis" in line for line in lines), lines)
             self.assertTrue(os.path.isfile(os.path.join(out, "qgis-symbols.xml")))
             self.assertFalse(os.path.exists(os.path.join(out, "styles")))

@@ -7,7 +7,10 @@ need PyQGIS (a Python that has none runs the script again with QGIS's, when QGIS
     build_assets.py tokens.json --out design/build [--data-sources data-sources.yaml]
         writes qgis-symbols.xml, palette.gpl, tokens.typ, maplibre-colors.json, maplibre-sizes.json (with a screen zoom rule),
         project-variables.json, fonts.md, and crs.wkt (when project.crs of data-sources.yaml is no EPSG code).
-        With QGIS and --data-sources it also writes styles/<layer id>.qml and styles/<layer id>.greyscale.qml.
+        With --data-sources it also writes maplibre-style.json (a MapLibre base style, checked with npx when there is one);
+        with QGIS and --data-sources styles/<layer id>.qml and styles/<layer id>.greyscale.qml.
+        With QGIS's Python, or else rsvg-convert, and any pattern or special symbol in the tokens: sprite.png, sprite.json,
+        sprite@2x.png and sprite@2x.json (web_style.py).
         Exit 0; 1 when the file is a 0.x file or has errors (nothing is written then); 2 when it cannot be read.
 
     import build_assets
@@ -16,7 +19,8 @@ need PyQGIS (a Python that has none runs the script again with QGIS's, when QGIS
 
 Everything is checked first and written after: a file in format 0.x (no formatVersion) is refused with a pointer to
 *Migrating a project* in imhof's references/tokens-format.md; so is any error of the tokens, the zoom rule, the project variables
-or the data-sources file. Without QGIS the line `not built without QGIS: styles/*.qml, sprite` says what is missing.
+or the data-sources file. Without QGIS the line `not built without QGIS: styles/*.qml, sprite` says what is missing
+(only `styles/*.qml` when rsvg-convert made the sprite).
 
 The layer styles (QML) are made by layer_styles.py; this file is the command line and the flow (check everything, then write).
 
@@ -31,17 +35,21 @@ import os
 import re
 import subprocess
 import sys
+import tempfile
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import layer_styles  # noqa: E402
 import map_assets  # noqa: E402
 import qgis_run  # noqa: E402
 import tokens_io  # noqa: E402
+import web_style  # noqa: E402
 from tokens_io import ext, groups_with  # noqa: E402
 
 SHAPE_ERRORS = layer_styles.SHAPE_ERRORS                               # what a token file of the wrong shape raises
 REEXEC = "KANEVAS_REEXEC"                                              # set in the child that runs the build again with QGIS's Python
-NO_QGIS_LINE = "not built without QGIS: styles/*.qml, sprite"
+NO_QGIS_LINE = "not built without QGIS: styles/*.qml, sprite"            # no QGIS and no rsvg-convert
+NO_QGIS_STYLES_LINE = "not built without QGIS: styles/*.qml"             # the sprite was built by rsvg-convert
+NOT_CHECKED_LINE = "not checked: npx missing"
 EPSG_CODE = re.compile(r"\s*EPSG:\d+\s*", re.IGNORECASE)
 WKT_START = re.compile(r"\s*[A-Z_]+\[")          # PROJCRS[…, GEOGCS[…, COMPD_CS[…
 
@@ -92,11 +100,26 @@ def crs_wkt(ds: dict, T: tokens_io.Tokens):
     return crs.strip() + "\n"
 
 
-def portable_texts(T: tokens_io.Tokens, ds: dict = None, source: str = "tokens.json", styles: bool = False) -> dict:
-    """{file name: text} of the portable assets, in the order they are written. Checks as it goes: whatever is wrong goes
-    into T.errors (a token, the palette, the zoom rule, a project variable, the data-sources file) and the caller decides
-    whether to write. The zoom rule is read only when it passed its check. With `styles` (and `ds`, QGIS's Python, and no
-    error so far) the layer styles are added as "styles/<id>.qml" and "styles/<id>.greyscale.qml"."""
+def web_texts(T: tokens_io.Tokens, ds, colors: dict, sizes, sprite: bool) -> dict:
+    """{"maplibre-style.json": text (with `ds`), and with `sprite` the sprite files}; the style names the sprite's images only
+    when the sprite is made. A class that cannot be drawn, or a rasteriser that fails, is an error in T.errors (and the result {})."""
+    try:
+        files = web_style.sprite_files(T) if sprite else None
+        images = json.loads(files["sprite.json"]) if files else None
+        style = {"maplibre-style.json": dumps(web_style.maplibre_style(T, ds, colors, sizes, images))} if ds is not None else {}
+    except ValueError as error:
+        T.errors.append(str(error))
+        return {}
+    return {**style, **(files or {})}
+
+
+def portable_texts(T: tokens_io.Tokens, ds: dict = None, source: str = "tokens.json", styles: bool = False,
+                   sprite: bool = False) -> dict:
+    """{file name: text or bytes} of the portable assets, in the order they are written. Checks as it goes: whatever is wrong
+    goes into T.errors (a token, the palette, the zoom rule, a project variable, the data-sources file) and the caller decides
+    whether to write. The zoom rule is read only when it passed its check. With `ds` and no error so far the MapLibre style
+    is added; with `sprite` also the sprite (web_style.rasteriser says whether this Python can make it); with `styles` (and
+    QGIS's Python) the layer styles as "styles/<id>.qml" and "styles/<id>.greyscale.qml"."""
     meta = ext(T.data)
     prefix = meta.get("qgisPrefix") or meta.get("prefix", "ds")
     name = meta.get("name", prefix)
@@ -108,11 +131,12 @@ def portable_texts(T: tokens_io.Tokens, ds: dict = None, source: str = "tokens.j
     map_assets.check_screen(T)
     screen_ok = len(T.errors) == errors_before          # maplibre-sizes.json is built only from a rule that passed
     role_hex = {path: T.resolve(token["$value"])[1] for path, token in roles.items()}
+    colors = map_assets.maplibre_colors(hexes, role_hex)
     texts = {
         "qgis-symbols.xml": map_assets.qgis_xml(T, list(groups_with(T.data, "symbol")), prefix, head),
         "palette.gpl": map_assets.palette_gpl(palette, hexes, name, head),
         "tokens.typ": map_assets.tokens_typ(T, hexes, roles, role_hex, head),
-        "maplibre-colors.json": dumps(map_assets.maplibre_colors(hexes, role_hex)),
+        "maplibre-colors.json": dumps(colors),
     }
     sizes = map_assets.maplibre_sizes(T) if screen_ok else None
     if sizes is not None:
@@ -134,26 +158,56 @@ def portable_texts(T: tokens_io.Tokens, ds: dict = None, source: str = "tokens.j
             texts["crs.wkt"] = wkt
         if styles and not T.errors:
             texts.update(layer_styles.styles_texts(T, ds, texts["qgis-symbols.xml"], variables))
+    if not T.errors:
+        texts.update(web_texts(T, ds, colors, sizes, sprite))
     return texts
 
 
-def build_portable(T: tokens_io.Tokens, out: str, ds: dict = None, source: str = "tokens.json", styles: bool = False) -> list:
-    """Write the portable assets into `out` and return their paths. With any error in T.errors nothing is written
-    (not even `out` is made) and the result is []. `ds` is a loaded data-sources.yaml, `source` the tokens file's name,
-    `styles` asks for the layer styles too (they need `ds` and QGIS's Python: see portable_texts)."""
-    texts = portable_texts(T, ds, source, styles)
+def check_style(T: tokens_io.Tokens, texts: dict) -> bool:
+    """Check the MapLibre style of `texts` with the style spec's validator (web_style.validate_style); its errors go to
+    T.errors as `maplibre-style.json: <line>`. True when the check ran, False when there is no style or no npx."""
+    if "maplibre-style.json" not in texts:
+        return False
+    with tempfile.TemporaryDirectory(prefix="kanevas-style-") as tmp:
+        path = os.path.join(tmp, "maplibre-style.json")
+        with open(path, "w", encoding="utf-8", newline="\n") as f:
+            f.write(texts["maplibre-style.json"])
+        found = web_style.validate_style(path)
+    if found is None:
+        return False
+    prefix = re.compile(re.escape(path) + r":\d+:\s*")                  # the validator writes <path>:<line>: <message>
+    T.errors += [f"maplibre-style.json: {prefix.sub('', line)}" for line in found]
+    return True
+
+
+def write_texts(T: tokens_io.Tokens, out: str, texts: dict) -> list:
+    """Write `texts` into `out` and return the paths. With any error in T.errors nothing is written (not even `out` is made)
+    and the result is []. A value that is bytes (a PNG) is written as it is, text as UTF-8 with \\n line ends."""
     T.errors = list(dict.fromkeys(T.errors))               # drop duplicates, keep order (like Array#uniq)
     if T.errors:
         return []
     os.makedirs(out, exist_ok=True)
     written = []
-    for name, text in texts.items():
+    for name, content in texts.items():
         path = os.path.join(out, *name.split("/"))
         os.makedirs(os.path.dirname(path), exist_ok=True)
-        with open(path, "w", encoding="utf-8", newline="\n") as f:
-            f.write(text)
+        if isinstance(content, bytes):
+            with open(path, "wb") as f:
+                f.write(content)
+        else:
+            with open(path, "w", encoding="utf-8", newline="\n") as f:
+                f.write(content)
         written.append(path)
     return written
+
+
+def build_portable(T: tokens_io.Tokens, out: str, ds: dict = None, source: str = "tokens.json", styles: bool = False,
+                   sprite: bool = False) -> list:
+    """Write the portable assets into `out` and return their paths. With any error in T.errors nothing is written
+    (not even `out` is made) and the result is []. `ds` is a loaded data-sources.yaml, `source` the tokens file's name,
+    `styles` asks for the layer styles too (they need `ds` and QGIS's Python: see portable_texts), `sprite` for the sprite.
+    The MapLibre style is not checked with npx here (main does)."""
+    return write_texts(T, out, portable_texts(T, ds, source, styles, sprite))
 
 
 def refuse(T: tokens_io.Tokens, tokens_path: str) -> int:
@@ -205,8 +259,11 @@ def main(argv: list = None) -> int:
             print(f"cannot read {args.data_sources}: {error}")
             return 2
     with_qgis = qgis_run.qgis_available() and not (hidden and ds is not None)    # a Python that cannot import qgis makes no styles
+    with_sprite = web_style.rasteriser() is not None                             # QGIS's QtSvg in this Python, or rsvg-convert
     try:
-        written = build_portable(T, args.out, ds, os.path.basename(args.tokens), styles=with_qgis)
+        texts = portable_texts(T, ds, os.path.basename(args.tokens), styles=with_qgis, sprite=with_sprite)
+        checked = check_style(T, texts)
+        written = write_texts(T, args.out, texts)
     except SHAPE_ERRORS as error:
         return malformed(args.tokens, error)
     for line in T.errors:
@@ -219,14 +276,24 @@ def main(argv: list = None) -> int:
     styles = [path for path in written if os.path.basename(os.path.dirname(path)) == "styles"]
     portable = [path for path in written if path not in styles]
     print(f"→ {args.out}: {', '.join(os.path.basename(path) for path in portable)} — 0 errors, {len(T.warnings)} warnings")
+    if ds is None:
+        print("maplibre-style.json: not built, give --data-sources")
+    else:
+        print("maplibre-style.json: valid (MapLibre style spec)" if checked else NOT_CHECKED_LINE)
+    sprite_files = [path for path in written if os.path.basename(path).startswith("sprite")]
+    if sprite_files:
+        print(f"sprite: {len(json.loads(texts['sprite.json']))} images at pixel ratio 1 and 2 ({', '.join(os.path.basename(path) for path in sprite_files if path.endswith('.png'))})")
+    elif with_sprite:
+        print("sprite: nothing to draw, tokens.json has no pattern and no special symbol")
     if not with_qgis:
         if hidden:
             print(f"{qgis_run.missing_message()} (the Python that was found cannot import qgis)")
-        print(NO_QGIS_LINE)
+        print(NO_QGIS_STYLES_LINE if sprite_files or with_sprite else NO_QGIS_LINE)
     else:
         print(f"styles/*.qml: {len(styles) // 2} layers, {len(styles)} files" if ds is not None
               else "styles/*.qml: not built, give --data-sources")
-        print("sprite: not part of this build yet")
+        if not with_sprite:
+            print("sprite: not built, no rasteriser (QGIS's QtSvg in this Python, or rsvg-convert)")
     return 0
 
 

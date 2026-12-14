@@ -24,12 +24,16 @@ SCRIPT = os.path.join(os.path.dirname(HERE), "scripts", "build_assets.py")
 sys.path.insert(0, os.path.dirname(SCRIPT))
 import build_assets  # noqa: E402
 import map_assets  # noqa: E402
+import qgis_run  # noqa: E402
 import tokens_io  # noqa: E402
 
 HEAD = "generated from tokens.json — do not edit"
 PORTABLE = ["qgis-symbols.xml", "palette.gpl", "tokens.typ", "maplibre-colors.json", "maplibre-sizes.json",
             "project-variables.json", "fonts.md"]
-NO_QGIS_LINE = "not built without QGIS: styles/*.qml, sprite"
+NO_QGIS_LINE = "not built without QGIS: styles/*.qml, sprite"          # no QGIS and no rsvg-convert
+NO_QGIS_STYLES_LINE = "not built without QGIS: styles/*.qml"           # the sprite was built by rsvg-convert
+SPRITE = ["sprite.png", "sprite.json", "sprite@2x.png", "sprite@2x.json"]
+SPRITE_HERE = SPRITE if qgis_run.tool("rsvg-convert") else []             # a run without QGIS makes it with rsvg-convert, when there is one
 WKT = ('PROJCRS["Invented grid",BASEGEOGCRS["ETRS89",DATUM["European Terrestrial Reference System 1989",'
        'ELLIPSOID["GRS 1980",6378137,298.257222101]]],CONVERSION["UTM zone 33N",METHOD["Transverse Mercator"]],'
        'CS[Cartesian,2],AXIS["easting",east],AXIS["northing",north],LENGTHUNIT["metre",1]]')
@@ -60,8 +64,9 @@ def rule(data: dict) -> dict:
     return data["$extensions"]["de.sternprodukt"]
 
 
-def run(tokens: str, out: str, *more: str, no_qgis: bool = True):
-    env = {**os.environ, **({"KANEVAS_NO_QGIS": "1"} if no_qgis else {})}
+def run(tokens: str, out: str, *more: str, no_qgis: bool = True, path: str = None):
+    """build_assets.py in a subprocess; `path` replaces PATH (an empty folder hides rsvg-convert and every other tool)."""
+    env = {**os.environ, **({"KANEVAS_NO_QGIS": "1"} if no_qgis else {}), **({"PATH": path} if path is not None else {})}
     result = subprocess.run([sys.executable, SCRIPT, tokens, "--out", out, *more], capture_output=True, env=env)
     return result.returncode, result.stdout.decode("utf-8"), result.stderr.decode("utf-8")
 
@@ -163,19 +168,32 @@ class RefusalTest(unittest.TestCase):
 
 
 class PortableTest(unittest.TestCase):
-    def build(self, *more: str):
+    def build(self, *more: str, path: str = None):
         self.tmp = tempfile.TemporaryDirectory()
         self.addCleanup(self.tmp.cleanup)
         self.out = os.path.join(self.tmp.name, "build")
-        return run(os.path.join(MINI, "tokens.json"), self.out, *more)
+        return run(os.path.join(MINI, "tokens.json"), self.out, *more, path=path)
 
-    def test_without_qgis_writes_portable_assets(self):
-        code, stdout, stderr = self.build()
+    def test_without_qgis_and_without_rsvg_writes_portable_assets_and_names_the_sprite(self):
+        empty = tempfile.TemporaryDirectory()
+        self.addCleanup(empty.cleanup)
+        code, stdout, stderr = self.build(path=empty.name)             # nothing on PATH: no rsvg-convert, no npx
         self.assertEqual(code, 0, stdout + stderr)
         self.assertEqual(sorted(os.listdir(self.out)), sorted(PORTABLE))
         self.assertIn(NO_QGIS_LINE, stdout.splitlines())
+        self.assertNotIn(NO_QGIS_STYLES_LINE, stdout.splitlines())
         self.assertFalse(os.path.exists(os.path.join(self.out, "styles")))
         self.assertFalse(os.path.exists(os.path.join(self.out, "sprite.json")))
+
+    @unittest.skipUnless(qgis_run.tool("rsvg-convert"), "rsvg-convert not installed")
+    def test_without_qgis_but_with_rsvg_the_sprite_is_built_and_only_the_styles_are_missing(self):
+        code, stdout, stderr = self.build()
+        self.assertEqual(code, 0, stdout + stderr)
+        self.assertEqual(sorted(os.listdir(self.out)), sorted(PORTABLE + SPRITE))
+        self.assertIn(NO_QGIS_STYLES_LINE, stdout.splitlines())
+        self.assertNotIn(NO_QGIS_LINE, stdout.splitlines())
+        self.assertIn("sprite: 2 images at pixel ratio 1 and 2 (sprite.png, sprite@2x.png)", stdout.splitlines())
+        self.assertFalse(os.path.exists(os.path.join(self.out, "styles")))
 
     def test_the_summary_names_the_files_and_counts(self):
         _, stdout, _ = self.build()
@@ -188,8 +206,8 @@ class PortableTest(unittest.TestCase):
             tokens = os.path.join(MINI, "tokens.json")
             self.assertEqual(run(tokens, first)[0], 0)
             self.assertEqual(run(tokens, second)[0], 0)
-            self.assertEqual(sorted(tree(first)), sorted(PORTABLE))
-            self.assertEqual(tree(first), tree(second))
+            self.assertEqual(sorted(tree(first)), sorted(PORTABLE + SPRITE_HERE))
+            self.assertEqual(tree(first), tree(second), "the sprite PNGs too: no timestamp in them")
 
     def test_variables_match_tokens(self):
         self.build()
@@ -275,7 +293,7 @@ class PortableTest(unittest.TestCase):
             out = os.path.join(tmp, "build")
             code, stdout, _ = run(tokens, out)
             self.assertEqual(code, 0, stdout)
-            self.assertEqual(sorted(os.listdir(out)), sorted(set(PORTABLE) - {"maplibre-sizes.json"}))
+            self.assertEqual(sorted(os.listdir(out)), sorted(set(PORTABLE) - {"maplibre-sizes.json"} | set(SPRITE_HERE)))
 
     def test_invalid_zoom_rule_is_an_error_not_a_key_error(self):
         for broken in ({"reference": 14}, {"reference": 30, "pxPerMm": 3.78, "perZoom": 1.41}, "fast"):

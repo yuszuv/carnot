@@ -4,7 +4,9 @@ The tests run them under an ASCII locale, which is stricter than cp1252: `qgis_r
 with an umlaut, the warning with an em dash that map_assets writes for a special drawing it cannot read, and the
 `datasources.py --check` output (an em dash in the summary, an umlaut in an error that quotes a class name), and
 `build_assets.py` (the arrow of its summary, the em dash of the head in the files, an umlaut in a font family and in an error,
-the style lines and a field name with an umlaut in the field contract comment of a QML).
+the style lines and a field name with an umlaut in the field contract comment of a QML, the MapLibre style and sprite lines:
+checked, not checked, nothing to draw, not built, the lines that name what a missing QGIS leaves out, an error of the
+validator, a symbol with an umlaut as an image name in sprite.json and in the style).
 Run: python3 -m unittest tests.test_windows_encoding -v   (from the skill folder)
 
 For a Ruby reader: unittest is Minitest; `self.assertIn(a, b)` is `assert_includes b, a`.
@@ -20,6 +22,7 @@ import unittest
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 from qgis_test import SCRIPTS, needs_qgis  # noqa: E402
+import qgis_run  # noqa: E402
 
 FIXTURES = os.path.join(HERE, "fixtures")
 MINI = os.path.join(FIXTURES, "mini")
@@ -27,8 +30,8 @@ ASCII_ENV = {k: v for k, v in os.environ.items() if k not in ("PYTHONIOENCODING"
 ASCII_ENV.update(LC_ALL="C", LANG="C", PYTHONUTF8="0", PYTHONCOERCECLOCALE="0")
 
 
-def run(*argv: str):
-    return subprocess.run([sys.executable, *argv], capture_output=True, env=ASCII_ENV)
+def run(*argv: str, env: dict = None):
+    return subprocess.run([sys.executable, *argv], capture_output=True, env={**ASCII_ENV, **(env or {})})
 
 
 class AsciiLocaleTest(unittest.TestCase):
@@ -151,11 +154,86 @@ class BuildAssetsAsciiLocaleTest(unittest.TestCase):
             result = run(self.SCRIPT, os.path.join(folder, "tokens.json"), "--out", out, "--data-sources", sources)
             self.assertEqual(result.returncode, 0, result.stdout.decode("utf-8", "replace") + result.stderr.decode("utf-8", "replace"))
             self.assertIn(b"\nstyles/*.qml: 5 layers, 10 files\n", result.stdout)
-            self.assertIn(b"\nsprite: not part of this build yet\n", result.stdout)
+            self.assertIn(b"\nsprite: 2 images at pixel ratio 1 and 2 (sprite.png, sprite@2x.png)\n", result.stdout)
+            self.assertIn(b"\nmaplibre-style.json: valid (MapLibre style spec)\n" if qgis_run.tool("npx") else b"\nnot checked: npx missing\n",
+                          result.stdout)
             with open(os.path.join(out, "styles", "landcover.qml"), "rb") as f:
                 self.assertIn("<!-- field contract: Größe:String -->".encode("utf-8"), f.read())
             plain = run(self.SCRIPT, os.path.join(folder, "tokens.json"), "--out", os.path.join(tmp, "plain"))
             self.assertIn(b"\nstyles/*.qml: not built, give --data-sources\n", plain.stdout)
+            self.assertIn(b"\nmaplibre-style.json: not built, give --data-sources\n", plain.stdout)
+
+    def test_the_lines_that_name_what_a_missing_qgis_or_tool_leaves_out(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            empty = os.path.join(tmp, "empty")
+            os.makedirs(empty)
+            tokens, sources = os.path.join(MINI, "tokens.json"), os.path.join(MINI, "data-sources.yaml")
+            no_qgis = {"KANEVAS_NO_QGIS": "1"}
+            bare = run(self.SCRIPT, tokens, "--out", os.path.join(tmp, "bare"), "--data-sources", sources, env={**no_qgis, "PATH": empty})
+            self.assertEqual(bare.returncode, 0, bare.stdout.decode("utf-8", "replace") + bare.stderr.decode("utf-8", "replace"))
+            self.assertIn(b"\nnot checked: npx missing\n", bare.stdout)
+            self.assertIn(b"\nnot built without QGIS: styles/*.qml, sprite\n", bare.stdout)
+            if qgis_run.tool("rsvg-convert"):
+                rsvg = run(self.SCRIPT, tokens, "--out", os.path.join(tmp, "rsvg"), env=no_qgis)
+                self.assertIn(b"\nsprite: 2 images at pixel ratio 1 and 2 (sprite.png, sprite@2x.png)\n", rsvg.stdout)
+                self.assertIn(b"\nnot built without QGIS: styles/*.qml\n", rsvg.stdout)
+                self.assertNotIn(b"sprite\n", rsvg.stdout.replace(b"(sprite.png, sprite@2x.png)\n", b""))
+                none = run(self.SCRIPT, self.mini_with(tmp, self.without_drawings), "--out", os.path.join(tmp, "none"), env=no_qgis)
+                self.assertIn(b"\nsprite: nothing to draw, tokens.json has no pattern and no special symbol\n", none.stdout)
+
+    @staticmethod
+    def without_drawings(data):
+        del data["symbol"]["heath"], data["symbol"]["chapel"]
+
+    @unittest.skipUnless(os.name == "posix", "the wrapper is a shell script")
+    def test_the_sprite_line_when_nothing_can_raster_it(self):
+        # QGIS is on the machine but not in this Python (as in test_build_assets_qml), and no rsvg-convert on PATH
+        with tempfile.TemporaryDirectory() as tmp:
+            hide, empty = os.path.join(tmp, "hide"), os.path.join(tmp, "empty")
+            os.makedirs(hide)
+            os.makedirs(empty)
+            with open(os.path.join(hide, "sitecustomize.py"), "w", encoding="utf-8") as f:
+                f.write("import sys\nsys.modules['qgis'] = None\n")
+            wrapper = os.path.join(tmp, "python-without-qgis")
+            with open(wrapper, "w", encoding="utf-8") as f:
+                f.write(f'#!/bin/sh\nPYTHONPATH={hide} exec {sys.executable} "$@"\n')
+            os.chmod(wrapper, 0o755)
+            result = run(self.SCRIPT, os.path.join(MINI, "tokens.json"), "--out", os.path.join(tmp, "build"),
+                         env={"KANEVAS_QGIS_PYTHON": wrapper, "PYTHONPATH": hide, "PATH": empty})
+            self.assertEqual(result.returncode, 0, result.stdout.decode("utf-8", "replace") + result.stderr.decode("utf-8", "replace"))
+            self.assertIn(b"\nsprite: not built, no rasteriser (QGIS's QtSvg in this Python, or rsvg-convert)\n", result.stdout)
+
+    @unittest.skipUnless(os.name == "posix", "the fake npx is a shell script")
+    def test_an_error_of_the_validator_keeps_its_umlaut(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            bin_dir = os.path.join(tmp, "bin")
+            os.makedirs(bin_dir)
+            fake = os.path.join(bin_dir, "npx")
+            with open(fake, "w", encoding="utf-8") as f:
+                f.write('#!/bin/sh\nfor last; do :; done\necho "$last:1: layers[0]: Größe — falsch"\nexit 1\n')
+            os.chmod(fake, 0o755)
+            out = os.path.join(tmp, "build")
+            result = run(self.SCRIPT, os.path.join(MINI, "tokens.json"), "--out", out, "--data-sources", os.path.join(MINI, "data-sources.yaml"),
+                         env={"PATH": bin_dir + os.pathsep + os.environ["PATH"]})
+            self.assertEqual(result.returncode, 1, result.stderr.decode("utf-8", "replace"))
+            self.assertIn("error: maplibre-style.json: layers[0]: Größe — falsch".encode("utf-8"), result.stdout.splitlines())
+            self.assertFalse(os.path.exists(out))
+
+    @needs_qgis
+    def test_an_umlaut_in_a_symbol_name_reaches_sprite_json_and_the_style(self):
+        name = "Kapellenhäuschen"
+        def rename(data):
+            data["symbol"][name] = data["symbol"].pop("chapel")
+            data["$extensions"]["de.sternprodukt"]["content"]["chapel"]["symbol"] = "{symbol.%s}" % name
+        with tempfile.TemporaryDirectory() as tmp:
+            out = os.path.join(tmp, "build")
+            tokens = self.mini_with(tmp, rename)
+            result = run(self.SCRIPT, tokens, "--out", out, "--data-sources", os.path.join(os.path.dirname(tokens), "data-sources.yaml"))
+            self.assertEqual(result.returncode, 0, result.stdout.decode("utf-8", "replace") + result.stderr.decode("utf-8", "replace"))
+            with open(os.path.join(out, "sprite.json"), "rb") as f:
+                self.assertIn(f'"{name}"'.encode("utf-8"), f.read())
+            with open(os.path.join(out, "maplibre-style.json"), "rb") as f:
+                self.assertIn(f'"icon-image": "{name}"'.encode("utf-8"), f.read())
 
     def test_malformed_tokens_give_their_error_line(self):
         with tempfile.TemporaryDirectory() as tmp:

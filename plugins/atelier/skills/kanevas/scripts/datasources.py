@@ -240,18 +240,31 @@ def literal(value, field_type: str) -> str:
     return str(value)
 
 
+def class_conditions(layer: dict) -> list:
+    """What a layer is classed by, in the order of the file, the else class last: [(content class, kind, field, value)].
+
+    kind "equals": the features whose `field` is `value` (text for a text field, else the number as YAML read it). kind "else":
+    every other feature, `value` None. kind "all": a layer with `content` has one class that draws everything, field and
+    value None. QML (class_rules) and MapLibre (web_style) both make their filters from this list."""
+    if "content" in layer:
+        return [(layer["content"], "all", None, None)]
+    classes = layer["classes"]
+    field = classes["field"]
+    field_type = (layer.get("fields") or {}).get(field, "String")
+    conditions = [(name, "equals", field, str(value) if field_type in TEXT_FIELD_TYPES else value)
+                  for value, name in classes["map"].items()]
+    return conditions + [(classes["else"], "else", field, None)]
+
+
 def class_rules(layer: dict) -> list:
     """The rules a layer is drawn by: [(content class, QGIS expression)], the else rule last as (class, "ELSE").
 
     A layer with `classes` gets one rule per mapped value, `"kind" = 'wood'`, in the order of the file. A layer with
     `content` has one rule, (class, "TRUE")."""
-    if "content" in layer:
-        return [(layer["content"], "TRUE")]
-    classes = layer["classes"]
-    field = classes["field"]
-    field_type = (layer.get("fields") or {}).get(field, "String")
-    rules = [(name, f"{quote(field)} = {literal(value, field_type)}") for value, name in classes["map"].items()]
-    return rules + [(classes["else"], "ELSE")]
+    field_type = lambda field: (layer.get("fields") or {}).get(field, "String")      # noqa: E731
+    expression = {"all": lambda *_: "TRUE", "else": lambda *_: "ELSE",
+                  "equals": lambda field, value: f"{quote(field)} = {literal(value, field_type(field))}"}
+    return [(name, expression[kind](field, value)) for name, kind, field, value in class_conditions(layer)]
 
 
 def main(argv: list = None) -> int:
