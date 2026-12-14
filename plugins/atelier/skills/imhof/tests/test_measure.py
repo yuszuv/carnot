@@ -135,6 +135,192 @@ class StrokeWidthTest(unittest.TestCase):
             self.assertLessEqual(abs(got - w), 0.05, f"sharpened {w} mm at {ppm} px/mm measured as {got} mm")
 
 
+def load_measure():
+    """The script as a module, for the functions behind the modes."""
+    spec = importlib.util.spec_from_file_location("measure", SCRIPT)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+STREET_FILL = (245, 215, 66)
+
+
+def render_streets(path, px_per_mm=12):
+    """White 600x600 image with yellow streets: 2.0 mm with a T-junction (side street 2.0 mm), 3.5 mm alone."""
+    rgb = np.full((SIZE, SIZE, 3), 255, np.uint8)
+    narrow, wide = round(2.0 * px_per_mm), round(3.5 * px_per_mm)
+    rgb[100:100 + narrow, 60:540] = STREET_FILL                       # narrow street, horizontal
+    rgb[100:300, 300:300 + narrow] = STREET_FILL                      # its side street, down from the middle
+    rgb[400:400 + wide, 60:540] = STREET_FILL                         # wide street, separate
+    Image.fromarray(rgb).save(path)
+
+
+def render_ruler(path, px_per_mm=11.8, noise=6.0, ticks=True):
+    """A 1000x300 grey photo with a 900x80 ruler strip at (50, 100): a tick per mm, longer at 5 and 10 mm."""
+    rng = np.random.RandomState(1)
+    gray = np.full((300, 1000), 200.0)
+    strip = np.full((80, 900), 230.0)
+    if ticks:
+        for i in range(75):
+            centre = 20 + i * px_per_mm
+            lo, hi = centre - 0.7, centre + 0.7                       # a 1.4 px wide tick, anti-aliased
+            columns = np.arange(900)
+            cover = np.clip(np.minimum(columns + 1, hi) - np.maximum(columns, lo), 0, 1)
+            length = 55 if i % 10 == 0 else 40 if i % 5 == 0 else 25
+            strip[:length] -= 160 * cover[None, :]
+    gray[100:180, 50:950] = strip
+    gray += rng.normal(0, noise, gray.shape)
+    Image.fromarray(np.round(np.clip(gray, 0, 255)).astype(np.uint8)).convert("RGB").save(path)
+
+
+def run_logged(image, *args):
+    """Run measure.py with --json; return (process, the logged entry or None)."""
+    with tempfile.TemporaryDirectory() as tmp:
+        log = os.path.join(tmp, "out.json")
+        result = run(image, *args, "--json", log)
+        entry = None
+        if result.returncode == 0:
+            with open(log, encoding="utf-8") as f:
+                entry = json.load(f)[-1]
+        return result, entry
+
+
+@unittest.skipUnless(HAS_CV, "needs opencv and scikit-image")
+class WidthAcrossTest(unittest.TestCase):
+    def width_of(self, width_mm, *extra, px_per_mm=12, angle_deg=0, **look):
+        a = math.radians(angle_deg)                                  # the profile runs along the line's normal through the centre
+        across = f"{300 + 30 * math.sin(a):.3f},{300 - 30 * math.cos(a):.3f},{300 - 30 * math.sin(a):.3f},{300 + 30 * math.cos(a):.3f}"
+        with tempfile.TemporaryDirectory() as tmp:
+            image = os.path.join(tmp, "line.png")
+            render_line(image, width_mm, px_per_mm=px_per_mm, angle_deg=angle_deg, **look)
+            result, entry = run_logged(image, "width", "--px-per-mm", str(px_per_mm), "--across", across, *extra)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        return entry
+
+    def test_width_across_matches_drawn_line(self):
+        for angle in (0, 17):
+            got = self.width_of(0.5, angle_deg=angle)
+            self.assertLessEqual(abs(got["width_mm"] - 0.5), 0.03, f"{angle} deg: {got}")
+            self.assertLessEqual(abs(got["fwhm_mm"] - 0.5), 0.03, f"{angle} deg: {got}")
+
+    def test_width_of_a_blurred_line_with_known_ink(self):
+        got = self.width_of(0.5, "--ink", "#3c3955", blur=1.0)
+        self.assertLessEqual(abs(got["width_mm"] - 0.5), 0.03, got)
+        self.assertFalse(got["width_is_upper_bound"])
+
+    def test_width_beside_a_fill_uses_each_sides_background(self):
+        got = self.width_of(0.5, "--ink", "#3c3955", fill=(245, 215, 66))
+        self.assertLessEqual(abs(got["width_mm"] - 0.5), 0.03, got)
+
+    def test_width_stops_before_a_neighbouring_line(self):
+        for width, gap in ((0.5, 3), (0.25, 2)):
+            got = self.width_of(width, "--ink", "#3c3955", gap_px=gap)
+            self.assertLessEqual(abs(got["width_mm"] - width), 0.03, f"{width} mm, neighbour at {gap} px: {got}")
+
+    def test_width_line_outside_the_image_is_usage_error(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            image = os.path.join(tmp, "blank.png")
+            Image.new("RGB", (20, 20), "white").save(image)
+            result = run(image, "width", "--px-per-mm", "12", "--across", "0,0,50,0")
+        self.assertEqual(result.returncode, 2, result.stderr)
+        self.assertIn("--across", result.stderr)
+
+
+@unittest.skipUnless(HAS_CV, "needs opencv and scikit-image")
+class FirstPlateauTest(unittest.TestCase):
+    def test_plateau_after_the_edge_not_the_tail(self):
+        measure = load_measure()
+        # a line (1.0) falling to a fill at 0.2, then a neighbouring line at 0.9
+        values = np.array([1.0] * 8 + [0.6, 0.35, 0.22] + [0.2] * 8 + [0.5, 0.9, 0.9, 0.5] + [0.0] * 8)
+        begin, end = measure.first_plateau(values)
+        self.assertIn(begin, (10, 11))                              # 0.22 is within the spread of 0.2
+        self.assertEqual(end, 19)                                   # the neighbouring line ends the plateau
+
+    def test_no_plateau_falls_back_to_the_last_samples(self):
+        measure = load_measure()
+        begin, end = measure.first_plateau(np.linspace(1, 0, 20))
+        self.assertEqual(end, 20)
+        self.assertGreater(begin, 10)
+
+
+@unittest.skipUnless(HAS_CV, "needs opencv and scikit-image")
+class StreetsTest(unittest.TestCase):
+    def test_streets_two_widths(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            image = os.path.join(tmp, "streets.png")
+            render_streets(image)
+            result, entry = run_logged(image, "streets", "--px-per-mm", "12", "--color", "#f5d742", "--tolerance", "0.1")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        medians = sorted(s["median_mm"] for s in entry["streets"])
+        self.assertEqual(len(medians), 2, entry["streets"])
+        self.assertLessEqual(abs(medians[0] - 2.0), 0.1, medians)
+        self.assertLessEqual(abs(medians[1] - 3.5), 0.1, medians)
+
+    def test_junction_and_ends_do_not_widen_the_street(self):
+        measure = load_measure()
+        m = np.zeros((300, 400), bool)
+        m[100:125, 20:380] = True                                   # 25 px, odd
+        m[100:280, 190:215] = True                                  # side street
+        (street,) = measure.street_widths_px(m)
+        self.assertLessEqual(abs(street["median_px"] - 25), 1.0, street)
+        self.assertLessEqual(street["p90_px"] - street["p10_px"], 1.5, street)
+        self.assertGreater(street["n"], 200)
+
+    def test_sloped_street_is_not_cut_up_by_staircase_pixels(self):
+        measure = load_measure()
+        m = np.zeros((400, 400), np.uint8)
+        cv2.line(m, (20, 40), (380, 300), 1, 17)
+        (street,) = measure.street_widths_px(m.astype(bool))
+        self.assertGreater(street["n"], 250, street)
+        self.assertLessEqual(abs(street["median_px"] - 17), 1.5, street)
+
+    def test_streets_without_pixels_fail(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            image = os.path.join(tmp, "blank.png")
+            Image.new("RGB", (40, 40), "white").save(image)
+            result = run(image, "streets", "--color", "#f5d742")
+        self.assertEqual(result.returncode, 1, result.stderr)
+
+
+@unittest.skipUnless(HAS_CV, "needs opencv and scikit-image")
+class RulerTest(unittest.TestCase):
+    def test_ruler_recovers_px_per_mm(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            image = os.path.join(tmp, "ruler.png")
+            render_ruler(image)
+            result, entry = run_logged(image, "ruler", "--area", "50,100,900,80")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertLessEqual(abs(entry["px_per_mm"] - 11.8) / 11.8, 0.005, entry)
+        self.assertGreaterEqual(entry["peak_ratio"], 2)
+
+    def test_ruler_in_a_vertical_strip_with_wider_tick_spacing(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            image = os.path.join(tmp, "ruler.png")
+            render_ruler(image)                                      # ticks 11.8 px apart
+            Image.fromarray(np.asarray(Image.open(image))[:, :, 0].T.copy()).convert("RGB").save(image)   # long side vertical
+            result, entry = run_logged(image, "ruler", "--area", "100,50,80,900", "--tick-mm", "2")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertLessEqual(abs(entry["px_per_mm"] - 5.9) / 5.9, 0.005, entry)
+
+    def test_ruler_without_ticks_fails(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            image = os.path.join(tmp, "plain.png")
+            for noise in (0.0, 6.0):
+                render_ruler(image, noise=noise, ticks=False)
+                result = run(image, "ruler", "--area", "50,100,900,80")
+                self.assertEqual(result.returncode, 1, f"noise {noise}: {result.stderr}")
+                self.assertIn("no clear tick period", result.stderr)
+
+    def test_ruler_without_area_is_usage_error(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            image = os.path.join(tmp, "blank.png")
+            Image.new("RGB", (20, 20), "white").save(image)
+            result = run(image, "ruler")
+        self.assertEqual(result.returncode, 2, result.stderr)
+        self.assertIn("--area", result.stderr)
+
+
 @unittest.skipUnless(HAS_CV, "needs opencv and scikit-image")
 class UsageErrorTest(unittest.TestCase):
     def setUp(self):
@@ -153,6 +339,16 @@ class UsageErrorTest(unittest.TestCase):
     def test_distance_without_px_per_mm_is_usage_error(self):
         result = run(self.image, "distance", "--points", "0,0 10,0")
         self.assertEqual(result.returncode, 2, result.stderr)
+
+    def test_width_without_across_is_usage_error(self):
+        result = run(self.image, "width", "--px-per-mm", "12")
+        self.assertEqual(result.returncode, 2, result.stderr)
+        self.assertIn("--across", result.stderr)
+
+    def test_width_without_px_per_mm_is_usage_error(self):
+        result = run(self.image, "width", "--across", "1,1,10,1")
+        self.assertEqual(result.returncode, 2, result.stderr)
+        self.assertIn("--px-per-mm", result.stderr)
 
     def test_bad_ink_is_usage_error(self):
         result = run(self.image, "stroke", "--ink", "#zzzzzz")

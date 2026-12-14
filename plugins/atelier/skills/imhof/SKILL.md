@@ -61,7 +61,7 @@ script, so vector and data-first sources need no OpenCV:
 | `inventory.py`, `rectify.py`, `enhance.py`, `measure.py` | numpy, Pillow, OpenCV ≥ 4.4 (no SIFT needed) |
 | `mosaic.py` | numpy, Pillow, OpenCV ≥ 4.4 **with SIFT** (feature matching; in the main package since 4.4) |
 | `colors.py` | numpy, Pillow, OpenCV ≥ 4.4, plus scikit-learn |
-| `measure.py stroke` | numpy, Pillow, OpenCV ≥ 4.4, plus scikit-image |
+| `measure.py stroke`, `width`, `streets` | numpy, Pillow, OpenCV ≥ 4.4, plus scikit-image |
 | `frame_fit.py` | numpy, pyproj |
 | `read_vector.py` | numpy; for PDF also pdfplumber (`make deps-vector`) |
 
@@ -179,12 +179,20 @@ python3 $S/colors.py 04-prepared/measure.png --out 05-colors --k 12 --area x,y,w
         --sample "water=x,y,25" --core "title=x,y,w,h:chroma" --core "type=x,y,w,h:dark"
 python3 $S/measure.py 04-prepared/measure.png stroke --px-per-mm 12 --area … --darker-than 0.5 --ink "#…" --json 06-measurements/measurements.json
 python3 $S/measure.py 04-prepared/measure.png blobs  --px-per-mm 12 --area … --darker-than 0.42 --min-mm 2 --json 06-measurements/measurements.json
+python3 $S/measure.py 04-prepared/measure.png width  --px-per-mm 12 --across x1,y1,x2,y2 --ink "#…" --json 06-measurements/measurements.json
+python3 $S/measure.py 04-prepared/measure.png streets --px-per-mm 12 --area … --color "#…" --json 06-measurements/measurements.json
+python3 $S/measure.py 04-prepared/photo.png ruler --area x,y,w,h --tick-mm 1 --json 06-measurements/measurements.json
 ```
 
 Check samples for plausibility: a “building” sample that returns paper white missed its target.
 For `stroke`, pass the line's colour from `05-colors` as `--ink`; without it, blur makes thin strokes
 read too wide and the log marks them `"width_is_upper_bound": true`. A reference lighter than the
 line's core (a centroid that took in edge pixels) reads slightly wide: 20 % towards paper ≈ +0.03 mm.
+`width` is for lines that give no clean mask, for example at an area edge: one profile across one stroke
+(`--across` in px, ending on the background on both sides), each side against its own background.
+`streets` measures streets drawn as an area between casings (mask from the street fill, one entry per street).
+`ruler` takes the scale from a ruler photographed with the sheet (ticks only, no digits in the strip) instead
+of control points on the sheet, and stops with “no clear tick period” rather than guess.
 
 **Scale and projection from control points, not from the scale bar.** A printed bar can be wrong (Landpartie: bar
 1:506 000, content 1:436 000). Measure three or more well-spread points on the rectified sheet whose coordinates you

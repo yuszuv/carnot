@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Dimensions from the rectified image: stroke widths, symbol sizes, distances — in mm.
 
-Needs: Python 3, numpy, Pillow, OpenCV ≥ 4.4 (stroke: + scikit-image).
+Needs: Python 3, numpy, Pillow, OpenCV ≥ 4.4 (stroke, width, streets: + scikit-image).
 
 You need a scale (px/mm). rectify.py gives it with --mm, or determine it here from two points of
 known distance (scale bar, frame, grid):
@@ -23,6 +23,22 @@ known distance (scale bar, frame, grid):
 
     python3 measure.py image.png distance --px-per-mm 12 --points "x1,y1 x2,y2"
         → distance in mm (dash length, gap, cap height, cell width …)
+
+    python3 measure.py image.png width --px-per-mm 12 --across x1,y1,x2,y2 [--ink "#3c3a54"]
+        → one profile across exactly one stroke, for lines that give no clean mask (a line at an
+          area edge): the integral of the ink share (width_mm) and the full width at half maximum
+          (fwhm_mm). Start and end lie on the background, a few px beyond the stroke on both sides;
+          each side is unmixed against its own first plateau after the edge. Pass --ink when known.
+
+    python3 measure.py image.png streets --area x,y,w,h --color "#f5d742" [--tolerance 0.12] [--px-per-mm 12]
+        → streets drawn as an area (fill between casings): one entry per connected street with the
+          median, 10th and 90th percentile of 2 × the distance to the edge along its centre line.
+          Junctions and street ends (and everything within their radius) are left out.
+
+    python3 measure.py image.png ruler --area x,y,w,h [--tick-mm 1.0]
+        → scale from a ruler photographed with the sheet: the strip (x,y,w,h) holds the ticks; the
+          strongest period of the profile along its long side is the tick spacing, so px/mm =
+          period ÷ --tick-mm. Fails with "no clear tick period" when no period stands out.
 
 Accuracy rule of thumb: a photo at 8–12 px/mm measures strokes from ~0.15 mm at ±0.05 mm.
 Finer lines (hairlines 0.1 mm) are 1 px wide in a photo — record 'hairline, < 0.15 mm' instead of
@@ -180,10 +196,196 @@ def stroke_width_px(m: np.ndarray, rgb: np.ndarray = None, ink=None) -> np.ndarr
     return widths[np.isfinite(widths)]
 
 
+PLATEAU_SAMPLES = 4      # a plateau is at least this many samples long (1 px at the profile step)
+PLATEAU_SPREAD = 0.05    # and varies by less than this share of the line's own height
+NEIGHBOUR_RISE = 0.15    # a profile that rises again by this share of the line's height has met a neighbouring line
+WIDTH_STEP = 0.25        # px between the samples of a width profile
+
+
+def first_plateau(values: np.ndarray, window: int = PLATEAU_SAMPLES, spread: float = PLATEAU_SPREAD):
+    """(begin, end) of the first plateau after the edge, in a profile that runs outward from a line.
+
+    values[0] is the line (the high value, like an ink share of 1); the edge is where the values
+    first fall to half of that. The plateau is the first run of at least `window` samples after the
+    edge that stays within `spread` of values[0] of its start — a side's own background: paper, a
+    fill, the shoulder before a neighbouring line. It lasts while the values stay within `spread`
+    of that start; `end` is exclusive. A neighbouring line that rises again by NEIGHBOUR_RISE before
+    any plateau ends the search: the valley's lowest sample is then the background. If the profile
+    never settles, the last `window` samples count.
+    """
+    values = np.asarray(values, dtype=np.float64)
+    n = len(values)
+    tol = spread * abs(values[0])
+    below = np.nonzero(values <= values[0] / 2)[0]
+    if not len(below):
+        return max(n - window, 0), n
+    edge = int(below[0])
+    rising = values[edge:] - np.minimum.accumulate(values[edge:]) > NEIGHBOUR_RISE * abs(values[0])
+    stop = edge + int(rising.argmax()) if rising.any() else n               # where a neighbouring line begins
+    for i in range(edge, stop - window + 1):
+        start = values[i:i + window]
+        if start.max() - start.min() > tol:
+            continue
+        off = np.nonzero(np.abs(values[i:stop] - start.mean()) > tol)[0]
+        return i, i + (int(off[0]) if len(off) else stop - i)
+    valley = edge + int(values[edge:stop].argmin())
+    return valley, valley + 1
+
+
+def across_width_px(rgb: np.ndarray, p0, p1, ink=None) -> dict:
+    """Width of the one stroke the line p0 → p1 (x, y in px) crosses: integral and full width at half maximum.
+
+    The profile is sampled every WIDTH_STEP px. Each side of the stroke is unmixed between its own
+    background — the first plateau after the edge, see first_plateau — and the ink (0–255 RGB; default:
+    the median colour of the most extreme samples). The integral adds up the ink share (capped at 1)
+    up to the end of each plateau, so a neighbouring line is not counted; the FWHM is measured on
+    the same share at half of its maximum. Raises ValueError where no stroke stands out.
+    """
+    img = rgb.astype(np.float64)
+    length = float(np.hypot(p1[0] - p0[0], p1[1] - p0[1]))
+    k = int(length / WIDTH_STEP) + 1
+    if k < 4 * PLATEAU_SAMPLES:
+        raise ValueError("the line across is too short")
+    t = np.linspace(0, length, k)
+    colours = sample(img, p0[0] + (p1[0] - p0[0]) * t / length, p0[1] + (p1[1] - p0[1]) * t / length)
+    ends = (colours[:PLATEAU_SAMPLES].mean(0), colours[-PLATEAU_SAMPLES:].mean(0))   # rough backgrounds
+
+    def position(c, bg, line):                      # 0 at bg, 1 at the line colour, along their axis
+        axis = line - bg
+        return (c - bg) @ axis / max(float(axis @ axis), 1e-9)
+    if ink is None:
+        reach = np.minimum(np.linalg.norm(colours - ends[0], axis=1), np.linalg.norm(colours - ends[1], axis=1))
+        smooth = np.convolve(reach, np.ones(PLATEAU_SAMPLES) / PLATEAU_SAMPLES, mode="same")
+        if smooth.max() < 1e-6:
+            raise ValueError("no stroke along the line")
+        ink = np.median(colours[smooth >= 0.95 * smooth.max()], axis=0)
+    ink = np.asarray(ink, dtype=np.float64)
+    rough = [position(colours, bg, ink) for bg in ends]
+    score = np.convolve(np.minimum(*rough), np.ones(PLATEAU_SAMPLES) / PLATEAU_SAMPLES, mode="same")
+    peak = int(score.argmax())
+    if score[peak] < 0.2:
+        raise ValueError("no stroke along the line")
+    share = np.zeros(k)
+    peaks = []
+    for rough_side, sl in ((rough[1], slice(peak, k)), (rough[0], slice(peak, None, -1))):
+        out = np.arange(k)[sl]                                          # sample indices, running outward from the peak
+        begin, end = first_plateau(rough_side[out] / max(rough_side[peak], 1e-9))
+        bg = colours[out[begin:end]].mean(0)
+        span = ink - bg
+        norm = float(span @ span)
+        if norm < 1e-9:
+            raise ValueError("no stroke along the line")
+        own = np.minimum((colours[out[:end]] - bg) @ span / norm, 1.0)
+        share[out[1:end]] = own[1:]
+        peaks.append(own[0])
+    share[peak] = np.mean(peaks)
+    integral = WIDTH_STEP * share.sum()
+    half = share.max() / 2
+    crossing = []
+    for sign in (1, -1):                                                # first sample below half maximum, interpolated
+        i = peak
+        while 0 <= i + sign < k and share[i + sign] >= half:
+            i += sign
+        j = i + sign
+        if not 0 <= j < k:
+            crossing.append(float(i))                                   # never falls below half: counts to the profile's end
+        else:
+            crossing.append(i + sign * (share[i] - half) / max(share[i] - share[j], 1e-9))
+    return {"integral_px": float(integral), "fwhm_px": float((crossing[0] - crossing[1]) * WIDTH_STEP),
+            "ink": [float(v) for v in ink], "length_px": length}
+
+
+def neighbours(skel: np.ndarray):
+    """For each pixel of the bool image: (number of set neighbours, number of separate neighbour groups) in the 8-ring."""
+    pad = np.pad(skel, 1).astype(np.int8)
+    h, w = skel.shape
+    ring = [pad[1 + dy:1 + dy + h, 1 + dx:1 + dx + w] for dy, dx in
+            ((-1, 0), (-1, 1), (0, 1), (1, 1), (1, 0), (1, -1), (0, -1), (-1, -1))]
+    count = sum(ring)
+    groups = sum((ring[i] == 1) & (ring[(i - 1) % 8] == 0) for i in range(8))   # 0 → 1 steps around the ring
+    return count, groups
+
+
+def street_widths_px(m: np.ndarray) -> list:
+    """Street widths in px, one dict per connected street of the bool mask m: median_px, p10_px, p90_px, n, xy.
+
+    The width at a point of the centre line (skeletonize) is 2 × its distance to the nearest non-street
+    pixel. Junctions (three or more branches meet) and ends of the centre line distort that: they and
+    every centre-line pixel within their own radius of them are left out. n counts the pixels used; a
+    street too short for any (n 0) has None for the widths. Largest streets first.
+    """
+    from skimage.morphology import skeletonize
+    m = drop_specks(m)
+    u8 = m.astype(np.uint8)
+    count_labels, lab, stats, centroids = cv2.connectedComponentsWithStats(u8, 8)
+    if count_labels < 2:
+        return []
+    skel = skeletonize(m)
+    dt = cv2.distanceTransform(u8, cv2.DIST_L2, 5)
+    count, groups = neighbours(skel)
+    special = skel & ((groups >= 3) | (count <= 1))
+    excluded = np.zeros(m.shape, np.uint8)
+    for y, x in zip(*np.nonzero(special)):
+        cv2.circle(excluded, (int(x), int(y)), int(np.ceil(dt[y, x])), 1, -1)
+    ys, xs = np.nonzero(skel & ~excluded.astype(bool))
+    widths, owner = 2 * dt[ys, xs], lab[ys, xs]
+    streets = []
+    for i in range(1, count_labels):
+        w = widths[owner == i]
+        entry = {"area": int(stats[i, cv2.CC_STAT_AREA]), "xy": [int(centroids[i][0]), int(centroids[i][1])], "n": int(len(w)),
+                 "median_px": None, "p10_px": None, "p90_px": None}
+        if len(w):
+            entry.update(zip(("p10_px", "median_px", "p90_px"), (float(v) for v in np.percentile(w, [10, 50, 90]))))
+        streets.append(entry)
+    streets.sort(key=lambda e: -e["area"])
+    for e in streets:
+        del e["area"]
+    return streets
+
+
+TICK_PERIODS_PX = (3, 200)    # the tick spacing searched, in px
+RULER_MIN_RATIO = 2.0         # main() fails below this: the peak must stand out from the strongest unrelated line
+
+
+def ruler_px_per_mm(gray: np.ndarray, tick_mm: float = 1.0) -> dict:
+    """Scale from a strip of ruler ticks: px_per_mm and peak_ratio (see below).
+
+    The profile runs along the long side of the strip (mean across the short one); a straight trend
+    is subtracted, a Hann window tapers the ends, and the FFT (zero-padded 8 × for finer bins) gives
+    the strongest period of TICK_PERIODS_PX, refined by a parabola through the peak and its two
+    neighbours. peak_ratio is that peak over the strongest other line of the spectrum, leaving out
+    the peak's own harmonics (a comb of thin ticks has strong ones): ~1 for noise, large for ticks.
+    Raises ValueError for a flat strip.
+    """
+    gray = np.asarray(gray, dtype=np.float64)
+    profile = gray.mean(axis=0 if gray.shape[1] >= gray.shape[0] else 1)
+    n = len(profile)
+    x = np.arange(n)
+    profile = profile - np.polyval(np.polyfit(x, profile, 1), x)
+    profile = profile * np.hanning(n)
+    size = 1 << (8 * n - 1).bit_length()
+    spectrum = np.abs(np.fft.rfft(profile, size))
+    freq = np.arange(len(spectrum)) / size                              # cycles per px
+    band = (freq >= 1 / TICK_PERIODS_PX[1]) & (freq <= 1 / TICK_PERIODS_PX[0])
+    if n < 2 * TICK_PERIODS_PX[0] or not band.any() or spectrum[band].max() < 1e-6:
+        raise ValueError("no clear tick period")
+    i = int(np.nonzero(band)[0][spectrum[band].argmax()])
+    a, b, c = spectrum[i - 1], spectrum[i], spectrum[i + 1]
+    shift = 0.5 * (a - c) / (a - 2 * b + c) if (a - 2 * b + c) < 0 else 0.0
+    f0 = (i + shift) / size
+    lobe = 3 * size / n                                                 # bins covered by the window's main lobe
+    other = band.copy()
+    for harmonic in range(1, int(0.5 / f0) + 1):                        # harmonics up to the Nyquist frequency
+        other &= np.abs(np.arange(len(spectrum)) - harmonic * f0 * size) > lobe
+    rest = spectrum[other].max() if other.any() else 0.0
+    return {"px_per_mm": float(1 / f0 / tick_mm), "period_px": float(1 / f0),
+            "peak_ratio": float(b / rest) if rest > 0 else float("inf")}
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("image")
-    parser.add_argument("mode", choices=["scale", "stroke", "blobs", "distance"])
+    parser.add_argument("mode", choices=["scale", "stroke", "blobs", "distance", "width", "streets", "ruler"])
     parser.add_argument("--px-per-mm", type=float)
     parser.add_argument("--points")
     parser.add_argument("--mm", type=float)
@@ -194,6 +396,8 @@ def main() -> None:
     parser.add_argument("--tolerance", type=float, default=0.12)
     parser.add_argument("--darker-than", type=float, default=0.5)
     parser.add_argument("--min-mm", type=float, default=0.5)
+    parser.add_argument("--across", help="width: the profile line across one stroke, \"x1,y1,x2,y2\" in px, ending on the background at both sides")
+    parser.add_argument("--tick-mm", type=float, default=1.0, help="ruler: distance between two ticks in mm (default 1.0)")
     parser.add_argument("--json", help="append the result to this JSON log")
     args = parser.parse_args()
     if args.mode in ("scale", "distance") and not args.points:
@@ -202,6 +406,22 @@ def main() -> None:
         parser.error("scale needs --mm (the known distance between the points)")
     if args.mode == "distance" and not args.px_per_mm:
         parser.error("distance needs --px-per-mm (from rectify.py or measure.py scale)")
+    if args.mode == "width":
+        if not args.across:
+            parser.error("width needs --across x1,y1,x2,y2 (a line in px across exactly one stroke)")
+        if not args.px_per_mm:
+            parser.error("width needs --px-per-mm (from rectify.py or measure.py scale)")
+        try:
+            across = [float(v) for v in args.across.split(",")]
+            if len(across) != 4:
+                raise ValueError("four numbers")
+        except ValueError as e:
+            parser.error(f"--across needs x1,y1,x2,y2 in px: {e}")
+    if args.mode == "ruler":
+        if not args.area:
+            parser.error("ruler needs --area x,y,w,h (the strip with the ticks)")
+        if args.tick_mm <= 0:
+            parser.error("--tick-mm must be positive")
     for option in ("color", "ink"):
         value = getattr(args, option)
         if value is None:
@@ -249,6 +469,60 @@ def main() -> None:
         if upper:
             print(f"warning: ink taken from the centre line ({res['ink']}); if the photo is blurred, this thin stroke "
                   "is narrower than measured — pass --ink with the palette colour", file=sys.stderr)
+    elif args.mode == "width":
+        height, width = rgb.shape[:2]
+        if not (0 <= across[0] < width and 0 <= across[2] < width and 0 <= across[1] < height and 0 <= across[3] < height):
+            parser.error(f"--across lies outside the image ({width}x{height} px)")
+        known = hex_to_rgb(args.ink) * 255 if args.ink else None
+        try:
+            found = across_width_px(rgb, across[:2], across[2:], known)
+        except ValueError as e:
+            raise SystemExit(f"{e} - check --across (end it on the background at both sides) and --ink")
+        upper = known is None and found["integral_px"] < THIN_PX
+        res.update({"integral_px": round(found["integral_px"], 2), "fwhm_px": round(found["fwhm_px"], 2),
+                    "ink": rgb_to_hex(np.asarray(found["ink"]) / 255), "ink_from": "--ink" if args.ink else "profile",
+                    "width_is_upper_bound": bool(upper),
+                    "width_mm": round(found["integral_px"] / args.px_per_mm, 3),
+                    "fwhm_mm": round(found["fwhm_px"] / args.px_per_mm, 3)})
+        print(f"width (integral) {res['integral_px']:.2f} px = {res['width_mm']:.3f} mm; "
+              f"FWHM {res['fwhm_px']:.2f} px = {res['fwhm_mm']:.3f} mm")
+        if upper:
+            print(f"warning: ink taken from the profile ({res['ink']}); if the photo is blurred, this thin stroke "
+                  "is narrower than measured - pass --ink with the palette colour", file=sys.stderr)
+    elif args.mode == "streets":
+        part, ox, oy = crop(rgb, args.area)
+        streets = street_widths_px(mask(part, args))
+        if not streets:
+            raise SystemExit("no street pixels - check colour/tolerance/area")
+        for street in streets:
+            street["xy"] = [street["xy"][0] + ox, street["xy"][1] + oy]
+            if args.px_per_mm:
+                for key in ("median", "p10", "p90"):
+                    value = street[f"{key}_px"]
+                    street[f"{key}_mm"] = None if value is None else round(value / args.px_per_mm, 3)
+            for key in ("median_px", "p10_px", "p90_px"):
+                street[key] = None if street[key] is None else round(street[key], 2)
+        res["streets"] = streets
+        for street in streets[:25]:
+            if street["n"] == 0:
+                print(f"@{street['xy']}  no centre line left after leaving out junctions and ends")
+                continue
+            print(f"@{street['xy']}  median {street['median_px']:.2f} px" + (f" = {street['median_mm']:.3f} mm" if args.px_per_mm else "")
+                  + f"  p10-p90 {street['p10_px']:.2f}-{street['p90_px']:.2f} px  n {street['n']}")
+    elif args.mode == "ruler":
+        part, _, _ = crop(rgb, args.area)
+        gray = part @ np.array([0.2126, 0.7152, 0.0722])
+        try:
+            found = ruler_px_per_mm(gray, args.tick_mm)
+        except ValueError as e:
+            raise SystemExit(str(e))
+        if found["peak_ratio"] < RULER_MIN_RATIO:
+            raise SystemExit(f"no clear tick period (peak_ratio {found['peak_ratio']:.2f} < {RULER_MIN_RATIO:g}) - "
+                             "check --area (the strip with the ticks only) and --tick-mm")
+        res.update({"px_per_mm": round(found["px_per_mm"], 3), "period_px": round(found["period_px"], 3),
+                    "peak_ratio": round(found["peak_ratio"], 1)})
+        print(f"tick period {found['period_px']:.3f} px = {args.tick_mm:g} mm -> {found['px_per_mm']:.3f} px/mm "
+              f"(peak ratio {found['peak_ratio']:.1f})")
     else:
         part, ox, oy = crop(rgb, args.area)
         m = mask(part, args).astype(np.uint8)

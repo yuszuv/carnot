@@ -37,6 +37,16 @@ For every kind of line: purpose, colour, width (mm), pattern, stack.
 - **Patterns** in mm (`[dash, gap]`), ladders (railway), ticks (sleepers), dotted lines (borders).
 - Write the **hierarchy as a rule**, not just values: “more powerful = wider + more saturated” (borders), “water has rank” (river/stream/brook), “a border is a band with a core”.
 - Measure with `measure.py stroke`. Below 0.15 mm the value is “hairline”, not an invented decimal.
+- Where a line gives no clean mask (a line at an area edge, a line between two fills), take one profile across it:
+  `measure.py width --px-per-mm 12 --across x1,y1,x2,y2 --ink "#…"` (start and end on the background, 3 px or more beyond
+  the stroke). `width_mm` is the integral of the ink share, `fwhm_mm` the width at half maximum; each side is unmixed
+  against its own first plateau after the edge, so a fill on one side does not widen the line.
+- Streets drawn as an area between casings: `measure.py streets --px-per-mm 12 --area … --color "#…"` (the street fill).
+  One entry per street with `median_mm`, `p10_mm`, `p90_mm`; widths are 2 × the distance to the edge along the centre line,
+  without junctions and street ends. They are whole-pixel distances: read them to ±1 px (≈ 0.08 mm at 12 px/mm).
+- A ruler photographed with the sheet gives the scale of that photo without control points on the sheet:
+  `measure.py ruler --area x,y,w,h --tick-mm 1` reads the tick spacing from the strip (ticks only, no digits) and
+  stops with “no clear tick period” rather than guess.
 
 ## 4 · Symbols (a symbol catalogue in the Diercke tradition)
 
