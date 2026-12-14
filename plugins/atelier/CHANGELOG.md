@@ -34,3 +34,6 @@ Faustregel: Jede Änderung, die bei Nutzern ankommen soll, hebt die Version in
 - imhof `mosaic.py --deglare`: Wird kein Foto registriert, sagt die Zusammenfassung jetzt
   „nothing fused: only the base“, `registration.json` nennt `fused_photos: 1`, und das Skript
   endet mit Exit-Code 3. Vorher meldete es eine Fusion, die nur aus der Vorlage bestand.
+- imhof `build_tokens.py --check`: Ein `map`-Objekt ohne `geometry` (ältere Dateien mit nur
+  `map.scale`) ist jetzt eine Warnung statt eines Fehlers; `scale` und `projection` sind als
+  Schlüssel dokumentiert. Ein unbekannter `geometry`-Wert bleibt ein Fehler.

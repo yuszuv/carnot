@@ -335,8 +335,18 @@ class MapGeometryTest(unittest.TestCase):
         self.assertEqual(code, 1)
         self.assertIn("geometry", out)
 
-    def test_map_without_geometry_fails(self):
-        code, out, _report = build(self.with_map(distortion="x"))
+    def test_map_without_geometry_is_a_warning(self):
+        # files from before 0.8 recorded map.scale (SKILL.md said so); in 0.8 geometry is not required yet
+        code, out, report = build(self.with_map(scale="1:436000", projection="EPSG:25833"))
+        self.assertEqual(code, 0, out)
+        self.assertIn("! map.geometry", out)
+        self.assertIn("map.geometry", report.split("## Problems")[1])
+
+    def test_unknown_key_in_map_stays_quiet_but_a_wrong_type_fails(self):
+        code, out, _report = build(self.with_map(geometry="surveyed", scale="1:25000"))
+        self.assertEqual(code, 0, out)
+        self.assertNotIn("map.", out)
+        code, out, _report = build(self.with_map(geometry=None))
         self.assertEqual(code, 1)
         self.assertIn("geometry", out)
 

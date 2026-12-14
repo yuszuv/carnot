@@ -255,12 +255,18 @@ def check_restored(T: Tokens) -> list:
 
 
 def check_map(T: Tokens) -> None:
-    """The optional map extension: geometry is surveyed or schematic; schematic says how it is distorted."""
+    """The optional map extension: geometry is surveyed or schematic; schematic says how it is distorted.
+
+    A map object without geometry (files before 0.8 recorded only map.scale or map.projection) is a warning,
+    not an error; a geometry with another value is an error. scale and projection are allowed keys."""
     map_ = ext(T.data).get("map")
     if map_ is None:
         return
     if not isinstance(map_, dict):
         T.errors.append("map: must be an object with 'geometry'")
+        return
+    if "geometry" not in map_:
+        T.warnings.append(f"map.geometry missing — add surveyed or schematic (one of {GEOMETRIES})")
         return
     geometry = map_.get("geometry")
     if geometry not in GEOMETRIES:

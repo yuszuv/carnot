@@ -169,7 +169,7 @@ and none overwrites another:
     "$extensions": {"de.sternprodukt": {
       "status": "derived",
       "from": "{source.palette.violet}",       // required: the measured tone it restores
-      "clipped": false,                         // true if the model left the sRGB gamut and the tone was clipped
+      "clipped": false,                         // true if a coverage was above 100 % after dividing by its factor and was clamped
       "evidence": {
         "method": "ink fade model per process ink (naive CMYK, no ICC profile), least squares from in-image references",   // required
         "references": ["heading", "railway"],
@@ -209,7 +209,9 @@ Whether the original map is true to the ground decides what may be measured on i
 "$extensions": {"de.sternprodukt": {
   "map": {
     "geometry": "schematic",                    // surveyed | schematic
-    "distortion": "Railway lines straightened to 45° and 90°; distances between stops not to scale."
+    "distortion": "Railway lines straightened to 45° and 90°; distances between stops not to scale.",
+    "scale": "1:25000",                         // optional, surveyed maps: the fitted scale (frame_fit.py)
+    "projection": "EPSG:25833"                  // optional, surveyed maps: the fitted projection
   }
 }}
 ```
@@ -217,8 +219,11 @@ Whether the original map is true to the ground decides what may be measured on i
 - `surveyed` — the geometry follows the ground (a surveyed or georeferenceable plan). Nothing else is needed.
 - `schematic` — the geometry is simplified or distorted (a network diagram, a leaflet sketch).
   `distortion` is then required and must say in a sentence what is not true to the ground.
+- `scale` and `projection` are allowed keys: the fit from control points (SKILL.md, *Scale and
+  projection*), with its evidence. A schematic map has neither.
 - The group is optional. `build_tokens.py --check` fails on a `map` with another `geometry` value or
-  a `schematic` one without a non-empty `distortion`.
+  a `schematic` one without a non-empty `distortion`. A `map` without `geometry` (a file from before
+  0.8 that recorded only `map.scale`) passes with a warning: add the geometry.
 
 ## Steps: few named sizes, referred to by alias
 

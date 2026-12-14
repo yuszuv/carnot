@@ -188,9 +188,9 @@ line's core (a centroid that took in edge pixels) reads slightly wide: 20 % towa
 **Scale and projection from control points, not from the scale bar.** A printed bar can be wrong (Landpartie: bar
 1:506 000, content 1:436 000). Measure three or more well-spread points on the rectified sheet whose coordinates you
 know (stations, towers, bridges) and let `frame_fit.py` fit them in candidate projections; the one with rotation ≈ 0 and
-the smallest residuals is the map's projection. Record the fit as evidence of `map.scale`; round only to a value that
-keeps the layout (check that the area still fits the sheet). Only for `surveyed` geometry: a schematic map
-has no projection to fit.
+the smallest residuals is the map's projection. Record the fit as `map.scale` and `map.projection` (root extension,
+`tokens-format.md`, *Map geometry*) with the fit as evidence; round only to a value that keeps the layout (check
+that the area still fits the sheet). Only for `surveyed` geometry: a schematic map has no projection to fit.
 
 ```bash
 python3 $S/frame_fit.py --point "name=u_mm,v_mm,lon,lat" … [--scale <rounded>] --json 06-measurements/frame.json
