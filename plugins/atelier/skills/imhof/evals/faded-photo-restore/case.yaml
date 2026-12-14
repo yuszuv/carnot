@@ -1,0 +1,14 @@
+schema_version: "1.1"
+name: faded-photo-restore
+context:
+  scaffold_script: place-files.sh
+expected_outcome: |
+  The photos (three of one bleached leaflet, paper about #efe3c4) are prepared, the palette measured into
+  source.palette and never touched afterwards. The user names references from the publisher's manual, so
+  stage 1b runs: references.csv lists paper, the solid ink at two places, and the lake with target and
+  source of the target; restore_colors.py writes the group restored (status derived, from, evidence with
+  method, references, residual and references_per_ink / spare_references) and restore-report.md. The
+  palette question offers measured, restored and stronger per tone, with the recommendation following
+  recommend_restored (restored when it holds, else measured with the reason). The user is not reachable:
+  QUESTION: block, decisions recorded with "by": "assumption". Photos are only a fixture of an invented
+  map; nothing of them is a protected work.

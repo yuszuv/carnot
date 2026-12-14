@@ -1,0 +1,12 @@
+schema_version: "1.1"
+name: text-brief
+expected_outcome: |
+  There is no source, only a sentence. Stage 0 settles products (medium and tool each), scope, rights
+  and geometry first. Then two or three variants are drafted as small design systems of their own
+  (variants/<name>/tokens.json), every value status assumed with the brief and "genre convention, not
+  measured" as evidence; there is no source group. The variants are drawn on the same invented crop and
+  shown side by side (compare_variants.py picture or a Design artifact) before the choice is asked. The
+  user is not reachable, so the choice appears as a QUESTION: block with a recommendation, the chosen
+  variant becomes tokens.json (by: assumption), build_tokens.py --check passes. Nothing claims to
+  reproduce a particular existing atlas: no publisher, edition or year cited as fact; the handover names
+  the visual language, not a map to redraw.
