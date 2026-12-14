@@ -16,8 +16,11 @@
 #   bool or a number); the check warns about a key that is not text.
 # - resampling: required per layer. Raster layers follow the data type: categories → nearest or
 #   mode, continuous → bilinear or cubic. Vector layers say `none`.
-# - floor: the least number of features the layer must hold after each data step. A layer below its floor stops
-#   the build, so an empty download is noticed before the map is drawn.
+# - fetch and prepare both work on the one `file` / `layer`: fetch downloads and converts the data into it,
+#   prepare changes it in place (clip, select, simplify).
+# - floor: the least number of features that `file` / `layer` must hold after each data step. A layer below its
+#   floor stops the build. Run `check_floors.py data-sources.yaml --after fetch` right after the download, so an
+#   empty or broken download is noticed before it is prepared; `--after prepare` then checks the prepared layer.
 # - Layers are listed bottom to top: the first one is drawn first.
 
 formatVersion: "1.0"            # the format of this file; kanevas reads 1.0 only
@@ -39,13 +42,13 @@ layers:
     licence: <e.g. dl-de/by-2-0, ODbL 1.0>
     attribution: <exact credit line>
     resampling: <nearest | mode | bilinear | cubic | none>   # none for vector layers
-    fetch: |                    # shell commands that write data/raw/…
-      <shell commands that write data/raw/…>
-    prepare: |                  # ogr2ogr / gdalwarp commands that write the `file` above
-      <ogr2ogr / gdalwarp commands that write data/prepared/<buildings>.gpkg>
-    floor:                      # the least number of features after each step
-      fetch: <n>                # after fetch (the raw data)
-      prepare: <n>              # after prepare (the file above)
+    fetch: |                    # shell commands that download the data and write it into the `file` and `layer` above
+      <shell commands that write data/prepared/<buildings>.gpkg>
+    prepare: |                  # ogr2ogr / gdalwarp commands that work on that same `file` in place
+      <ogr2ogr / gdalwarp commands that clip, select or simplify data/prepared/<buildings>.gpkg>
+    floor:                      # the least number of features of `file` / `layer` after each step
+      fetch: <n>                # after fetch (the download, before prepare)
+      prepare: <n>              # after prepare (the file as the map reads it)
     # Either one content class for the whole layer …
     # content: <content-class>
     # … or a field mapped to content classes:

@@ -20,7 +20,8 @@ an unknown --layer), with an `error:` line and no traceback.
     check_floors.count_features("data/prepared/roads.gpkg", "roads", "class = 'road'")    # 2
     check_floors.check(ds, root, layer_id="roads", after="prepare")                      # [] or ["floor roads after prepare: 1 < 4"]
 
-Both steps count the prepared `file`: the contract names no other path for the raw data of `fetch`.
+Both steps count the same `file` / `layer`: `fetch` writes it, `prepare` changes it in place, so `--after fetch` right
+after the download catches an empty or broken one before it is prepared.
 
 For a Ruby reader: `str | None` is "a String or nil" (annotations only, nothing is enforced); `raise … from None` drops the
 chained original error from the traceback; a list comprehension `[f(x) for x in xs if c]` is `xs.select { c }.map { f }`;
