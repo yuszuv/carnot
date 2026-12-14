@@ -3,6 +3,7 @@
 evals/faded-photo-restore/files/ holds JPGs that make synthetic and the eval scenario rely on. If FADE, PAPER or
 fade() change without the files being rewritten, the checks would run against a different fade than they name.
 This test regenerates the three photos into a temporary folder and compares them pixel by pixel (ΔE_OK).
+The map colours carry no cyan, so a change to the cyan factor cannot show here.
 
 Run: python3 -m unittest tests.test_variants_drift
 
@@ -24,7 +25,8 @@ import variants  # noqa: E402
 from colorspace import srgb_to_oklab  # noqa: E402
 
 CHECKED_IN = os.path.join(HERE, "..", "evals", "faded-photo-restore", "files")
-LIMIT = 0.01        # median ΔE_OK per photo; JPEG at quality 90 stays far below it
+LIMIT = 0.003       # median ΔE_OK per photo; the output is deterministic (drift 0.0000), this leaves room for
+                    # JPEG decoder differences and still catches a 0.15 change of the m or y factor
 
 
 def lab(path: str) -> np.ndarray:

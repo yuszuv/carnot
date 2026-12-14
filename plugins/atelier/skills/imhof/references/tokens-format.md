@@ -191,7 +191,8 @@ and none overwrites another:
         "residual_dE_ok": {"median": 0.012, "max": 0.031},
         "outliers": [], "recommend_restored": true
         // plus what the script records about the fit: factors, unconstrained, bounded, paper,
-        // references_per_ink, spare_references, recommend_reason (why not restored, or null)
+        // references_per_ink, spare_references, recommend_reason (why not restored, or null),
+        // limits ({median, max, outlier}: the thresholds the script judged by, printed in the report)
       }
     }}
   }
