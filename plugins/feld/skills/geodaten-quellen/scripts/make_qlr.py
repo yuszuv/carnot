@@ -2,7 +2,7 @@
 """make_qlr.py — .qlr-Layerdefinition für einen Online-Dienst erzeugen.
 
 Baut eine QGIS-Layerdefinitionsdatei (.qlr) für WMS, WMTS, XYZ oder WFS, die man
-in QGIS 4.0 nur noch ins Projekt zieht (Layer -> Layerdefinitionsdatei
+in QGIS 4 nur noch ins Projekt zieht (Layer -> Layerdefinitionsdatei
 hinzufügen, oder Drag&Drop). Die .qlr enthält die Verbindung, NICHT die Daten —
 ideal für Büro/Online. Für den OFFLINE-Feldeinsatz auf QField besser einen
 GeoPackage-Snapshot erzeugen (siehe wfs_to_gpkg.sh).

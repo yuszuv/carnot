@@ -1,8 +1,8 @@
 ---
 name: geodaten-quellen
 description: >-
-  Beschafft und erschließt frei zugängliche Geodaten als Layer für QGIS 4.0,
-  QField Coral Sea und Web: Quelle finden, Daten ziehen, aufbereiten, einbinden.
+  Beschafft und erschließt frei zugängliche Geodaten als Layer für QGIS 4,
+  QField 4 und Web: Quelle finden, Daten ziehen, aufbereiten, einbinden.
   Für Orthophotos/DOP, Höhenmodelle, Basiskarten, Grenzen, Flurstücke/ALKIS,
   Feldblöcke, Landnutzung, OpenStreetMap, Bahn/ÖPNV (GTFS), Schutzgebiete
   (Natura 2000, NSG/LSG), Artenverbreitung (GBIF), Boden/Humus, Klima (DWD),
@@ -23,8 +23,8 @@ description: >-
 Die meiste Zeit im GIS geht nicht ins Kartenmachen, sondern in die Frage
 *„woher kommen eigentlich die Daten?"*. Dieser Skill ist das Adressbuch und die
 Werkstatt dafür: Er weiß, welche **frei zugängliche** Quelle für einen Zweck
-und eine Region die richtige ist, wie man sie in **QGIS 4.0** anbindet und wie
-man daraus einen Layer macht, der **offline in QField „Coral Sea"** funktioniert.
+und eine Region die richtige ist, wie man sie in **QGIS 4** anbindet und wie
+man daraus einen Layer macht, der **offline in QField 4** funktioniert.
 
 Drei Betriebsarten, je nach Anfrage — der **Beschaffer ist der Default**:
 
@@ -149,7 +149,7 @@ Lies gezielt die zur Region und Aufgabe passende Datei — nicht alle auf einmal
 | `references/weitere-themen.md` | Fachthemen jenseits der Basis: Boden (BGR BÜK, LBGR Brandenburg Bodenwertzahlen/Grablöcher, SoilGrids, Humus/SOC: HUMUS1000OB, Thünen BZE-LW), Klima/Wetter (DWD Open Data/CDC/GeoServer, RADOLAN), Gewässer & Wasserwirtschaft (LfU BB Gewässernetz/ÜSG/HW, WISE, HydroRIVERS), historische Karten (LGB Messtischblätter/Schmettau, Habsburger Aufnahmen fürs Banat). |
 | `references/verkehr-bahn.md` | Schiene & ÖPNV: Bahnstrecken, Bahnhöfe/Halte, Liniennetze — OSM (Geofabrik/Overpass), GTFS-Feeds (Mobility Database/Transitland), nationale Portale (CFR/InfoFer, DB InfraGO/mobilithek), Wikidata-Bahnhöfe. Netz-Geometrie vs. Fahrplan-Zeiten trennen. |
 | `references/aufbereiten-export.md` | Beschaffte Daten in die gewünschte Ausgabe bringen: generalisieren/vereinfachen für einen Zielmaßstab, dissolve/merge, Attribute ausdünnen, GeoJSON für Web/d3 (4326, RFC 7946, Koordinaten-Präzision, Dateigröße) und GeoPackage fürs QGIS-Paket. Enthält das kanonische ogr2ogr-Export-Muster. |
-| `references/qgis-qfield-integration.md` | Wie es in QGIS 4.0 reinkommt und offline auf QField 4.2 „Coral Sea": Data-Source-Manager, CRS-/Encoding-Regeln, `.qlr` vs. `.gpkg`, `layer_styles`, QFieldSync, Offline-Rasterung. |
+| `references/qgis-qfield-integration.md` | Wie es in QGIS 4 reinkommt und offline auf QField 4: Data-Source-Manager, CRS-/Encoding-Regeln, `.qlr` vs. `.gpkg`, `layer_styles`, QFieldSync, Offline-Rasterung. |
 
 ## Skripte
 
