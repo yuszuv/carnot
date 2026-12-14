@@ -47,7 +47,7 @@ amtliches 10-km-Raster. Verifikationsstand August 2026. **Meist EPSG:4326**
 ## LCIE — Großraubtiere Europa (Bär/Wolf/Luchs, 10 km)
 - Dryad: 2017–2022/23 `doi:10.5061/dryad.3xsj3txrc` (älter: `…pc866t1p3`). Shapefile auf
   EEA-10-km-Gitter (3035), Kategorien permanent/sporadic. Meist CC0 (prüfen), Report zitieren.
-- **Für „Braunbär in Rumänien" die sauberste kontinentale Kulisse** (experten-abgestimmt).
+- **Für Großraubtiere die sauberste kontinentale Kulisse** (experten-abgestimmt).
 
 ## Natura 2000 — welche Art in welchem Gebiet
 - EEA Natura-2000-Datensatz (Gebietsgeometrien + `SPECIES`-Tabelle mit `SITECODE`).
@@ -63,11 +63,6 @@ amtliches 10-km-Raster. Verifikationsstand August 2026. **Meist EPSG:4326**
   Artnachweise sind aus Artenschutzgründen oft gesperrt oder auf MTB/Raster aggregiert.**
   Für frei ladbare Punkte bleibt GBIF die Hauptquelle.
 
-## Wildbienen speziell (Osmia)
-- GBIF ist die beste freie Quelle: Gattung Osmia `taxonKey=1337664`, `gadmGid=DEU.11_1`
-  (RLP), `hasCoordinate=true`. Kein garantiert offener RLP-Wildbienen-Kataster-WFS bekannt
-  → im Zweifel GBIF + Anfrage bei der Landesfachstelle.
-
 ## Schutzsensible Verortung — Pflicht bei Veröffentlichung
 - Sensible Arten (Greifvögel, Orchideen, Großraubtiere, seltene Wildbienen) werden von
   Lieferanten **generalisiert** — erkennbar an GBIF-Feldern `coordinateUncertaintyInMeters`
@@ -76,7 +71,14 @@ amtliches 10-km-Raster. Verifikationsstand August 2026. **Meist EPSG:4326**
   Koordinaten nie in offene Web-Karten (d3/Leaflet) übernehmen** — auf 1–10-km-Zelle
   oder Gebietsebene aggregieren. Amtliche Sperren sind Absicht, keine Datenlücke.
 
-## Kochrezepte
-**Osmia in RLP:** genusKey 1337664 → `search?taxonKey=1337664&gadmGid=DEU.11_1&hasCoordinate=true&hasGeospatialIssue=false` → Download (DOI) → CSV in QGIS (4326) → `coordinateUncertaintyInMeters<1000` filtern.
+## Kochrezepte (Beispiele)
+**Osmia in RLP:** genusKey 1337664
+→ `search?taxonKey=1337664&gadmGid=DEU.11_1&hasCoordinate=true&hasGeospatialIssue=false`
+→ Download (DOI) → CSV in QGIS (4326) → `coordinateUncertaintyInMeters<1000` filtern.
+Einen offenen Wildbienen-Kataster-WFS für RLP gibt es nicht bekannt;
+im Zweifel GBIF plus Anfrage bei der Landesfachstelle.
 
-**Ursus arctos in Rumänien:** Kulisse = LCIE-Raster (Dryad) + Art.17-Distribution RO (EEA, 3035); grob = IUCN-Polygon. Aktuelle Punkte = GBIF `taxonKey=2433433&gadmGid=ROU&hasCoordinate=true`. Stapel in QGIS (3035): IUCN/LCIE-Fläche → Art.17-Raster → GBIF-Punkte. Generalisierte Punkte nicht als exakte Wechsel-/Bauorte deuten.
+**Ursus arctos in Rumänien:** Kulisse = LCIE-Raster (Dryad) + Art.17-Distribution RO (EEA, 3035);
+grob = IUCN-Polygon. Aktuelle Punkte = GBIF `taxonKey=2433433&gadmGid=ROU&hasCoordinate=true`.
+Stapel in QGIS (3035): IUCN/LCIE-Fläche → Art.17-Raster → GBIF-Punkte.
+Generalisierte Punkte nicht als exakte Wechsel-/Bauorte deuten.
