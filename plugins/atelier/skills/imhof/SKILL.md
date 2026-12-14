@@ -186,7 +186,8 @@ python3 $S/measure.py 04-prepared/photo.png ruler --area x,y,w,h --tick-mm 1 --j
 
 Check samples for plausibility: a “building” sample that returns paper white missed its target.
 For `stroke`, pass the line's colour from `05-colors` as `--ink`; without it, blur makes thin strokes
-read too wide and the log marks them `"width_is_upper_bound": true`. A reference lighter than the
+read too wide, and the log marks them `"width_is_upper_bound": true` when the line's core is weaker than
+90 % of the darkest ink in the area (keep a thick stroke of the same colour in `--area` for that comparison). A reference lighter than the
 line's core (a centroid that took in edge pixels) reads slightly wide: 20 % towards paper ≈ +0.03 mm.
 `width` is for lines that give no clean mask, for example at an area edge: one profile across one stroke
 (`--across` in px, ending on the background on both sides), each side against its own background.
@@ -237,7 +238,8 @@ A match is a hypothesis for the tailoring round, not a replacement of the measur
 a few named steps, shows which value falls where, and offers three systems for them — rounded, whole
 multiples of one module, a modular scale — with how much each changes and merges; it picks the
 coherent one when it stays within ~12 %. It also recognises casings (a street's edge: width per
-side, layer kind `casing`) and tones that are tint steps of one ink. Lengths and formats in mm (sheet size,
+side, layer kind `casing`, its own `clearance` family) and tones that are tint steps of one ink. Values
+too small for the family's precision (0.004 mm) are listed under “rounds to 0”, not turned into steps. Lengths and formats in mm (sheet size,
 scale-bar length, spacings) get no steps; `steps.md` lists them under “not a step family”.
 Outside grids (ISO pens, a pt scale) only with `--grid`, when the user asks for one.
 `reference-board.jpg` shows where each measurement was taken. Without `--check` here: the coverage check would fail until stage 5

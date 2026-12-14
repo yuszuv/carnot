@@ -12,9 +12,10 @@ known distance (scale bar, frame, grid):
     python3 measure.py image.png stroke --px-per-mm 12 --area x,y,w,h --darker-than 0.5 --ink "#3c3a54"
         → stroke width: median of the ink cross-sections along the centre line of the colour mask
           (anti-aliased edge pixels count with their ink share; each side against its own paper or
-          area fill, stopping before a neighbouring line). For dark lines use --darker-than 0.5
-          (OKLab L) instead of --color. The ink reference is --ink, else --color, else the colour on
-          the centre line — which blur lightens on thin strokes: then the JSON says
+          area fill or tint band, stopping before a neighbouring line). For dark lines use
+          --darker-than 0.5 (OKLab L) instead of --color. The ink reference is --ink, else --color,
+          else the colour on the centre line — which blur lightens on thin strokes: when that colour
+          is weaker than 90 % of the area's darkest ink (95th percentile of the mask), the JSON says
           "width_is_upper_bound": true. Pass the palette colour as --ink whenever it is known.
 
     python3 measure.py image.png blobs --px-per-mm 12 --area x,y,w,h --darker-than 0.45 [--min-mm 0.8]
@@ -28,7 +29,9 @@ known distance (scale bar, frame, grid):
         → one profile across exactly one stroke, for lines that give no clean mask (a line at an
           area edge): the integral of the ink share (width_mm) and the full width at half maximum
           (fwhm_mm). Start and end lie on the background, a few px beyond the stroke on both sides;
-          each side is unmixed against its own first plateau after the edge. Pass --ink when known.
+          each side is unmixed against its own first plateau after the edge. Pass --ink when known;
+          without it the result carries "width_is_upper_bound": true (one profile has no thicker
+          stroke of the same ink to compare with).
 
     python3 measure.py image.png streets --area x,y,w,h --color "#f5d742" [--tolerance 0.12] [--px-per-mm 12]
         → streets drawn as an area (fill between casings): one entry per connected street with the
@@ -74,9 +77,7 @@ def crop(rgb: np.ndarray, area: str):
 
 MIN_SPECK_PX = 4     # smaller mask components are noise, not strokes
 FRINGE_PX = 3        # how far anti-aliasing / blur reaches beyond the mask edge
-NEIGHBOUR_DROP = 0.15  # a profile that turns back towards the ink by this share of paper–ink has hit a neighbour
-PLATEAU = 0.03       # samples within this share of a side's rise (centre → lightest point) form its background
-THIN_PX = 6          # below this, a centre line lightened by blur makes the width noticeably too large
+UPPER_BOUND_SHARE = 0.9   # a centre line weaker than this share of the area's darkest ink is lightened by blur
 CHUNK, CHUNK_STEPS = 2048, 200_000   # profiles and samples per batch (bounds memory for thick areas)
 
 
@@ -92,6 +93,25 @@ def centre_ink(rgb: np.ndarray, m: np.ndarray) -> np.ndarray:
     """Median colour on the centre line of the mask: the ink, unless blur has lightened thin lines."""
     from skimage.morphology import skeletonize
     return np.median(rgb.reshape(*m.shape, -1)[skeletonize(m)].astype(np.float64), axis=0)
+
+
+def upper_bound(centre_contrast: float, ref_contrast: float) -> bool:
+    """True where the centre line is weaker than UPPER_BOUND_SHARE of the area's darkest ink.
+
+    Blur lightens the centre line of a thin stroke; measured against that lightened colour the stroke
+    reads too wide. centre_contrast: the median distance of the centre line's colour from the
+    background; ref_contrast: the 95th percentile of that distance over the mask (thicker strokes of the
+    same ink reach full contrast, a thin blurred one does not).
+    """
+    return bool(centre_contrast < UPPER_BOUND_SHARE * ref_contrast)
+
+
+def mask_contrasts(rgb: np.ndarray, m: np.ndarray):
+    """(centre_contrast, ref_contrast) of the mask m, for upper_bound: distances from the paper in RGB."""
+    from skimage.morphology import skeletonize
+    img = rgb.reshape(*m.shape, -1).astype(np.float64)
+    distance = np.linalg.norm(img - paper_around(img, m), axis=-1)
+    return float(np.median(distance[skeletonize(m)])), float(np.percentile(distance[m], 95))
 
 
 def paper_around(img: np.ndarray, m: np.ndarray) -> np.ndarray:
@@ -113,31 +133,87 @@ def sample(img: np.ndarray, x: np.ndarray, y: np.ndarray) -> np.ndarray:
             + (pad[y0 + 1, x0] * (1 - fx) + pad[y0 + 1, x0 + 1] * fx) * fy)
 
 
+PLATEAU_SAMPLES = 4      # a plateau is at least this many samples long (1 px at the profile step)
+PLATEAU_SPREAD = 0.05    # and varies by less than this share of the line's own height
+NEIGHBOUR_RISE = 0.15    # a profile that rises again by this share of the line's height has met a neighbouring line
+WIDTH_STEP = 0.25        # px between the samples of a width profile
+BAND_SAMPLES = 2         # stroke profiles: a tint band 2 px wide has one pure pixel, so a plateau may be two samples (0.5 px) long
+
+
+def first_plateaus(values: np.ndarray, lengths=None, window: int = PLATEAU_SAMPLES, spread: float = PLATEAU_SPREAD):
+    """(begin, end) per row: the first plateau after the edge, in profiles that run outward from a line.
+
+    values (n, K): each row starts on the line (the high value, like an ink share of 1) and runs outward;
+    only its first lengths[i] samples count (default: all K). The edge is where the values first fall to
+    half of values[:, 0]. The plateau is the first run of at least `window` samples after the edge that
+    stays within `spread` of values[:, 0] of its start — a side's own background: paper, a fill, the
+    shoulder before a neighbouring line. It lasts while the values stay within `spread` of that start;
+    `end` is exclusive. A neighbouring line that rises again by NEIGHBOUR_RISE before any plateau ends
+    the search: the lowest sample of the valley is then the background (one sample). A row that falls
+    to half but never settles and never rises again is a valley too, at its lowest sample. A row that
+    never falls to half has no edge: its last `window` samples count.
+    For a Ruby reader: every step is a whole-array operation over all rows at once; `& | ~` combine
+    boolean arrays like `&&` `||` `!` do for single values.
+    """
+    values = np.asarray(values, dtype=np.float64)
+    n, k = values.shape
+    if k < window:                                                     # too short for any window: pad with the last value
+        values = np.concatenate([values, np.repeat(values[:, -1:], window - k, axis=1)], axis=1)
+        k = window
+    lengths = np.full(n, k) if lengths is None else np.minimum(np.asarray(lengths), k)
+    steps = np.arange(k)[None, :]
+    inside = steps < lengths[:, None]
+    top = values[:, :1]
+    tol = spread * np.abs(top)
+    below = inside & (values <= top / 2)
+    has_edge = below.any(axis=1)
+    edge = below.argmax(axis=1)
+    after = steps >= edge[:, None]
+    low = np.minimum.accumulate(np.where(after, values, np.inf), axis=1)    # running minimum from the edge on
+    rising = after & inside & (values - low > NEIGHBOUR_RISE * np.abs(top))
+    stop = np.where(rising.any(axis=1), rising.argmax(axis=1), lengths)    # where a neighbouring line begins
+    windows = np.lib.stride_tricks.sliding_window_view(values, window, axis=1)       # (n, k - window + 1, window)
+    first = np.arange(windows.shape[1])[None, :]
+    flat = (windows.max(-1) - windows.min(-1) <= tol) & (first >= edge[:, None]) & (first + window <= stop[:, None])
+    settles = flat.any(axis=1)
+    begin = flat.argmax(axis=1)
+    level = windows[np.arange(n), begin].mean(-1)
+    off = (np.abs(values - level[:, None]) > tol) & (steps >= begin[:, None]) & (steps < stop[:, None])
+    end = np.where(off.any(axis=1), off.argmax(axis=1), stop)
+    valley = np.where(after & (steps < stop[:, None]), values, np.inf).argmin(axis=1)
+    begin = np.where(settles, begin, valley)
+    end = np.where(settles, end, valley + 1)
+    return (np.where(has_edge, begin, np.maximum(lengths - window, 0)),
+            np.where(has_edge, end, lengths))
+
+
+def first_plateau(values: np.ndarray, window: int = PLATEAU_SAMPLES, spread: float = PLATEAU_SPREAD):
+    """(begin, end) of the first plateau after the edge in one profile; see first_plateaus."""
+    begin, end = first_plateaus(np.asarray(values, dtype=np.float64)[None, :], None, window, spread)
+    return int(begin[0]), int(end[0])
+
+
 def half_profile(colours: np.ndarray, ink: np.ndarray, paper: np.ndarray, valid: np.ndarray) -> np.ndarray:
     """Ink share along one half of the cross-sections, from the centre line outwards.
 
-    colours (n, K, C) are the samples, valid (n, K) the steps within reach. Progress outwards is the
-    signed position on the ink→paper axis (0 = ink, 1 = paper): it rises through the stroke edge even
-    where the core is darker than the ink reference (sharpening, a light palette centroid). Where it
-    falls back by NEIGHBOUR_DROP, a neighbouring line begins. The background of this side is the mean
-    colour of its plateau before that point — paper, or the area fill the line borders. Each step up
-    to the plateau's end is unmixed between that background and the ink, capped at 1.
+    colours (n, K, C) are the samples, valid (n, K) the steps within reach (a prefix of each row).
+    Progress outwards is the signed position on the ink→paper axis (0 = ink, 1 = paper): it rises
+    through the stroke edge even where the core is darker than the ink reference (sharpening, a light
+    palette centroid). The background of this side is the mean colour of the first plateau after the
+    edge — paper, or the area fill or tint band the line borders, see first_plateaus; a neighbouring
+    line ends the search. Each step before the plateau's end is unmixed between that background and
+    the ink, capped at 1.
     """
     axis = paper - ink
     pos = np.einsum("nkc,c->nk", colours - ink, axis) / max(float(axis @ axis), 1e-9)
-    pos = np.where(valid, pos, -np.inf)
-    turned = (pos < np.maximum.accumulate(pos, axis=1) - NEIGHBOUR_DROP) | ~valid
-    stop = np.where(turned.any(axis=1), turned.argmax(axis=1), pos.shape[1])
+    begin, end = first_plateaus(np.where(valid, 1.0 - pos, 0.0), valid.sum(axis=1), BAND_SAMPLES)
     steps = np.arange(pos.shape[1])[None, :]
-    before = steps < stop[:, None]
-    top = np.where(before, pos, -np.inf).max(axis=1)
-    plateau = before & (pos >= top[:, None] - PLATEAU * (top - pos[:, 0])[:, None])
-    end = pos.shape[1] - 1 - plateau[:, ::-1].argmax(axis=1)            # last plateau step
+    plateau = (steps >= begin[:, None]) & (steps < end[:, None])
     bg = (colours * plateau[..., None]).sum(1) / plateau.sum(1)[:, None]
     span = ink - bg
     norm = (span * span).sum(-1)
     share = np.einsum("nkc,nc->nk", colours - bg[:, None], span) / np.maximum(norm, 1e-9)[:, None]
-    share = np.where(steps <= end[:, None], np.minimum(share, 1.0), 0.0)
+    share = np.where(steps < end[:, None], np.minimum(share, 1.0), 0.0)
     return np.where(norm[:, None] > 1e-9, share, np.nan)
 
 
@@ -194,42 +270,6 @@ def stroke_width_px(m: np.ndarray, rgb: np.ndarray = None, ink=None) -> np.ndarr
         # trapezoid over both halves; the centre sample is shared, its two unmixings averaged
         widths[idx] = step * (plus[:, 1:].sum(1) + minus[:, 1:].sum(1) + (plus[:, 0] + minus[:, 0]) / 2)
     return widths[np.isfinite(widths)]
-
-
-PLATEAU_SAMPLES = 4      # a plateau is at least this many samples long (1 px at the profile step)
-PLATEAU_SPREAD = 0.05    # and varies by less than this share of the line's own height
-NEIGHBOUR_RISE = 0.15    # a profile that rises again by this share of the line's height has met a neighbouring line
-WIDTH_STEP = 0.25        # px between the samples of a width profile
-
-
-def first_plateau(values: np.ndarray, window: int = PLATEAU_SAMPLES, spread: float = PLATEAU_SPREAD):
-    """(begin, end) of the first plateau after the edge, in a profile that runs outward from a line.
-
-    values[0] is the line (the high value, like an ink share of 1); the edge is where the values
-    first fall to half of that. The plateau is the first run of at least `window` samples after the
-    edge that stays within `spread` of values[0] of its start — a side's own background: paper, a
-    fill, the shoulder before a neighbouring line. It lasts while the values stay within `spread`
-    of that start; `end` is exclusive. A neighbouring line that rises again by NEIGHBOUR_RISE before
-    any plateau ends the search: the valley's lowest sample is then the background. If the profile
-    never settles, the last `window` samples count.
-    """
-    values = np.asarray(values, dtype=np.float64)
-    n = len(values)
-    tol = spread * abs(values[0])
-    below = np.nonzero(values <= values[0] / 2)[0]
-    if not len(below):
-        return max(n - window, 0), n
-    edge = int(below[0])
-    rising = values[edge:] - np.minimum.accumulate(values[edge:]) > NEIGHBOUR_RISE * abs(values[0])
-    stop = edge + int(rising.argmax()) if rising.any() else n               # where a neighbouring line begins
-    for i in range(edge, stop - window + 1):
-        start = values[i:i + window]
-        if start.max() - start.min() > tol:
-            continue
-        off = np.nonzero(np.abs(values[i:stop] - start.mean()) > tol)[0]
-        return i, i + (int(off[0]) if len(off) else stop - i)
-    valley = edge + int(values[edge:stop].argmin())
-    return valley, valley + 1
 
 
 def across_width_px(rgb: np.ndarray, p0, p1, ink=None) -> dict:
@@ -458,7 +498,7 @@ def main() -> None:
         if len(w) == 0:
             raise SystemExit("no stroke pixels — check colour/tolerance/area")
         q = np.percentile(w, [25, 50, 75])
-        upper = not known and q[1] < THIN_PX
+        upper = not args.ink and not args.color and upper_bound(*mask_contrasts(part, m))
         res.update({"width_px_q25_50_75": [round(float(v), 2) for v in q], "skeleton_px": int(len(w)),
                     "ink": rgb_to_hex(ink / 255), "ink_from": "--ink" if args.ink else "--color" if args.color else "centre line",
                     "width_is_upper_bound": bool(upper)})
@@ -467,8 +507,9 @@ def main() -> None:
             res["width_mm_q25_75"] = [round(float(q[0] / args.px_per_mm), 3), round(float(q[2] / args.px_per_mm), 3)]
         print(f"stroke width median {q[1]:.2f} px" + (f" = {q[1]/args.px_per_mm:.3f} mm (IQR {q[0]/args.px_per_mm:.3f}–{q[2]/args.px_per_mm:.3f})" if args.px_per_mm else ""))
         if upper:
-            print(f"warning: ink taken from the centre line ({res['ink']}); if the photo is blurred, this thin stroke "
-                  "is narrower than measured — pass --ink with the palette colour", file=sys.stderr)
+            print(f"warning: ink taken from the centre line ({res['ink']}), which is weaker than the darkest ink in the "
+                  "area: blur has lightened this thin stroke, so it is narrower than measured — pass --ink with the palette colour",
+                  file=sys.stderr)
     elif args.mode == "width":
         height, width = rgb.shape[:2]
         if not (0 <= across[0] < width and 0 <= across[2] < width and 0 <= across[1] < height and 0 <= across[3] < height):
@@ -478,7 +519,7 @@ def main() -> None:
             found = across_width_px(rgb, across[:2], across[2:], known)
         except ValueError as e:
             raise SystemExit(f"{e} - check --across (end it on the background at both sides) and --ink")
-        upper = known is None and found["integral_px"] < THIN_PX
+        upper = known is None       # one profile has no thicker stroke of the same ink to compare with
         res.update({"integral_px": round(found["integral_px"], 2), "fwhm_px": round(found["fwhm_px"], 2),
                     "ink": rgb_to_hex(np.asarray(found["ink"]) / 255), "ink_from": "--ink" if args.ink else "profile",
                     "width_is_upper_bound": bool(upper),

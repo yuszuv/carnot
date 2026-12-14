@@ -26,13 +26,16 @@ INK = np.array([0x3C, 0x39, 0x55], dtype=np.float64)
 PAPER = np.array([255, 255, 255], dtype=np.float64)
 
 
-def render_line(path, width_mm, px_per_mm=12, angle_deg=0, aa=True, fill=None, gap_px=None, blur=0.0, sharpen=0.0):
+def render_line(path, width_mm, px_per_mm=12, angle_deg=0, aa=True, fill=None, gap_px=None, blur=0.0, sharpen=0.0,
+                tint=None, bar=False):
     """White 600x600 image with a dark line (#3c3955), 40 mm long, through the centre.
 
     fill: RGB of an area that borders the line on one side; gap_px: a second line of the same
     width, parallel at this gap; blur: Gaussian sigma in px over the whole image (a soft photo);
     sharpen: unsharp-mask amount (sigma 1 px) after the blur, as phone cameras do — it darkens
-    the core below the ink.
+    the core below the ink; tint: (RGB, px) a tint band on one side that ends px behind the
+    line's edge, paper beyond; bar: a 12 px thick bar of the same ink, away from the line (the
+    darkest ink of the area, which a blurred thin line does not reach).
     """
     if aa:
         k = 8                                                  # supersampling factor
@@ -50,6 +53,9 @@ def render_line(path, width_mm, px_per_mm=12, angle_deg=0, aa=True, fill=None, g
         if gap_px is not None:
             coverage = np.clip(coverage + band(w / 2 + gap_px, 3 * w / 2 + gap_px), 0, 1)
         side = band(w / 2, np.inf, bounded=False) if fill is not None else np.zeros((SIZE, SIZE))
+        if tint is not None:
+            side = band(w / 2, w / 2 + tint[1], bounded=False)
+            fill = tint[0]
     else:
         assert angle_deg == 0 and fill is None and gap_px is None, "sharp lines are single and horizontal"
         width = round(width_mm * px_per_mm)
@@ -57,6 +63,8 @@ def render_line(path, width_mm, px_per_mm=12, angle_deg=0, aa=True, fill=None, g
         top, half = SIZE // 2 - width // 2, round(40 * px_per_mm / 2)
         coverage[top:top + width, SIZE // 2 - half:SIZE // 2 + half] = 1.0
     ground = PAPER * (1 - side[..., None]) + np.asarray(fill if fill is not None else PAPER, float) * side[..., None]
+    if bar:
+        coverage[100:112, 100:200] = 1.0
     rgb = ground * (1 - coverage[..., None]) + INK * coverage[..., None]
     if blur:
         rgb = cv2.GaussianBlur(rgb, (0, 0), blur)
@@ -117,9 +125,29 @@ class StrokeWidthTest(unittest.TestCase):
         known = measure_stroke(0.25, options=("--darker-than", "0.8", "--ink", "#3c3955"), **soft)
         self.assertLessEqual(abs(known["width_mm"] - 0.25), 0.05, f"blurred 0.25 mm with --ink measured as {known['width_mm']} mm")
         self.assertFalse(known["width_is_upper_bound"])
-        guessed = measure_stroke(0.25, options=("--darker-than", "0.8"), **soft)
+        guessed = measure_stroke(0.25, options=("--darker-than", "0.8"), bar=True, **soft)
         self.assertTrue(guessed["width_is_upper_bound"], "ink from the centre line on a thin stroke is only an upper bound")
         self.assertGreaterEqual(guessed["width_mm"], 0.25 - 0.01)
+
+    def test_line_on_narrow_tint_band(self):
+        # a 0.4 mm line with a tint band that ends 2 px behind its edge, paper beyond: the band is the
+        # side's first plateau, not the paper
+        for angle in (0, 17):
+            for colour, behind in (((150, 190, 230), 3), ((140, 175, 225), 2)):
+                got = measure_stroke(0.4, angle_deg=angle, tint=(colour, behind))["width_mm"]
+                self.assertLessEqual(abs(got - 0.4), 0.05, f"0.4 mm at {angle} deg, band {colour} {behind} px wide: {got} mm")
+
+    def test_sharp_thin_line_is_not_an_upper_bound(self):
+        for bar in (False, True):
+            got = measure_stroke(3 / 12, aa=False, bar=bar)
+            self.assertFalse(got["width_is_upper_bound"], f"a sharp 3 px line is as dark as its ink (bar {bar})")
+
+    def test_blurred_thin_line_is_an_upper_bound(self):
+        soft = dict(blur=1.2, bar=True)                          # 3 px, sigma 1.2 px; the bar shows the true ink
+        got = measure_stroke(3 / 12, options=("--darker-than", "0.8"), **soft)
+        self.assertTrue(got["width_is_upper_bound"], "the line's core is lighter than the darkest ink of the area")
+        known = measure_stroke(3 / 12, options=("--darker-than", "0.8", "--ink", "#3c3955"), **soft)
+        self.assertFalse(known["width_is_upper_bound"], "with --ink the flag never applies")
 
     def test_ink_reference_lighter_than_the_core(self):
         # a palette centroid that took in anti-aliased pixels: 20 % of the way from ink to paper
@@ -227,6 +255,14 @@ class WidthAcrossTest(unittest.TestCase):
         self.assertIn("--across", result.stderr)
 
 
+class UpperBoundTest(unittest.TestCase):
+    def test_upper_bound_below_nine_tenths_of_the_reference(self):
+        measure = load_measure()
+        self.assertTrue(measure.upper_bound(0.7, 1.0))
+        self.assertFalse(measure.upper_bound(0.9, 1.0))
+        self.assertFalse(measure.upper_bound(1.0, 1.0))
+
+
 @unittest.skipUnless(HAS_CV, "needs opencv and scikit-image")
 class FirstPlateauTest(unittest.TestCase):
     def test_plateau_after_the_edge_not_the_tail(self):
@@ -236,6 +272,23 @@ class FirstPlateauTest(unittest.TestCase):
         begin, end = measure.first_plateau(values)
         self.assertIn(begin, (10, 11))                              # 0.22 is within the spread of 0.2
         self.assertEqual(end, 19)                                   # the neighbouring line ends the plateau
+
+    def test_rows_with_their_own_lengths_match_single_profiles(self):
+        measure = load_measure()
+        rows = np.array([[1.0] * 6 + [0.3] * 10 + [0.0] * 4,
+                         [1.0] * 4 + [0.5, 0.2] + [0.2] * 6 + [0.7, 0.9, 0.9] + [0.0] * 5,
+                         [1.0] * 20])
+        lengths = np.array([20, 20, 20])
+        begin, end = measure.first_plateaus(rows, lengths)
+        for i, row in enumerate(rows):
+            self.assertEqual((int(begin[i]), int(end[i])), measure.first_plateau(row))
+        short_begin, short_end = measure.first_plateaus(rows[:1], [12])      # only the first 12 samples count
+        self.assertEqual((int(short_begin[0]), int(short_end[0])), (6, 12))
+
+    def test_a_valley_before_a_neighbouring_line_is_the_background(self):
+        measure = load_measure()
+        values = np.array([1.0] * 4 + [0.5, 0.3, 0.2, 0.3, 0.6, 0.9, 0.9, 0.6, 0.0])
+        self.assertEqual(measure.first_plateau(values), (6, 7))
 
     def test_no_plateau_falls_back_to_the_last_samples(self):
         measure = load_measure()
