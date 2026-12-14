@@ -414,11 +414,18 @@ def read_drawing(path: str, colours: dict):
     or None for a file that is missing, does not parse, declares entities or is no <svg>."""
     try:
         with open(path, "rb") as f:
-            data = f.read()
+            return read_drawing_bytes(f.read(), colours)
+    except OSError:
+        return None
+
+
+def read_drawing_bytes(data: bytes, colours: dict):
+    """What read_drawing makes of a file, for the bytes of an SVG already in hand (one embedded in a symbol library)."""
+    try:
         if b"<!ENTITY" in data:
             return None
         node = drawing_node(ET.fromstring(data), colours)
-    except (OSError, ET.ParseError):
+    except ET.ParseError:
         return None
     return node if node and node[0] == "svg" else None
 

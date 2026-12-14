@@ -17,7 +17,9 @@ stage 4 line without an inset, the errors of a legend, a map and a credit line t
 with --atlas the stage 4 line with its overview and sheets, the export lines of the pages and PNGs, the errors of an overlap
 and of a page number that do not fit), and the test sheet of its stage 5 (the export lines and testsheet.md with a product with
 an umlaut, the not-checked lines of the tools that are missing, the error of a check page that does not fit; the command testsheet.py with a layout and paths with an umlaut: its
-lines, the not-checked lines and the refusals).
+lines, the not-checked lines and the refusals), and `check_symbols.py` (the import and wrote lines, a problem line and symbol-check.md
+with a symbol name with an umlaut, an output folder with an umlaut, the error line of a library that is no XML) and `greyscale_report.py` (its
+merge line with a class name with an umlaut and the suggestion for imhof, the wrote line, the error lines).
 Run: python3 -m unittest tests.test_windows_encoding -v   (from the skill folder)
 
 For a Ruby reader: unittest is Minitest; `self.assertIn(a, b)` is `assert_includes b, a`.
@@ -35,6 +37,8 @@ sys.path.insert(0, HERE)
 from qgis_test import SCRIPTS, needs_qgis  # noqa: E402
 import make_fixture  # noqa: E402
 import qgis_run  # noqa: E402
+import test_check_symbols  # noqa: E402
+import test_greyscale_report  # noqa: E402
 
 FIXTURES = os.path.join(HERE, "fixtures")
 MINI = os.path.join(FIXTURES, "mini")
@@ -887,6 +891,67 @@ class BuildAssetsAsciiLocaleTest(unittest.TestCase):
             self.assertEqual(result.returncode, 1, result.stderr.decode("utf-8", "replace"))
             self.assertIn(f"error: {path} is malformed: ".encode("utf-8"), result.stdout)
             self.assertIn(b"nothing written", result.stdout)
+
+
+class CheckSymbolsAsciiLocaleTest(unittest.TestCase):
+    SCRIPT = os.path.join(SCRIPTS, "check_symbols.py")
+
+    @needs_qgis
+    def test_lines_and_report_keep_a_symbol_name_and_a_folder_with_an_umlaut(self):
+        def rename(data):
+            data["symbol"]["chapel"]["$description"] = "Kapellenh\u00e4uschen"
+
+        with tempfile.TemporaryDirectory() as tmp:
+            library, tokens = test_check_symbols.build_library(tmp, edit_tokens=rename)
+            out = os.path.join(tmp, "Ausgabe-\u00fc")
+            result = run(self.SCRIPT, library, "--tokens", tokens, "--out", out, env=UTF8_ARGS_ENV)
+            self.assertEqual(result.returncode, 0, result.stdout.decode("utf-8", "replace") + result.stderr.decode("utf-8", "replace"))
+            self.assertIn(b"imported 6 of 6 symbols\n", result.stdout)
+            self.assertIn(f"wrote {out}{os.sep}symbol-check.md (6 symbols, 1 problems)\n".encode("utf-8"), result.stdout)
+            self.assertIn("symbol: ink 3.5 mm against 4 mm in the token: the drawing does not fill its frame: mini \u00b7 Kapellenh\u00e4uschen\n"
+                          .encode("utf-8"), result.stdout)
+            self.assertIn(f"wrote {out}{os.sep}symbol-sheet.pdf (1 page)\n".encode("utf-8"), result.stdout)
+            with open(os.path.join(out, "symbol-check.md"), encoding="utf-8") as f:
+                self.assertIn("| mini \u00b7 Kapellenh\u00e4uschen |", f.read())
+
+    @needs_qgis
+    def test_the_error_line_of_a_library_that_cannot_be_read_keeps_its_path(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            library = os.path.join(tmp, "Bibliothek-\u00e4.xml")
+            with open(library, "w", encoding="utf-8") as f:
+                f.write("<qgis_style><symbols>")
+            result = run(self.SCRIPT, library, "--tokens", os.path.join(MINI, "tokens.json"), "--out", os.path.join(tmp, "out"), env=UTF8_ARGS_ENV)
+            self.assertEqual(result.returncode, 1, result.stderr.decode("utf-8", "replace"))
+            self.assertIn("error: cannot read ".encode("utf-8"), result.stdout)
+            self.assertIn("Bibliothek-\u00e4.xml".encode("utf-8"), result.stdout)
+            self.assertNotIn(b"Traceback", result.stderr)
+
+
+class GreyscaleReportAsciiLocaleTest(unittest.TestCase):
+    SCRIPT = os.path.join(SCRIPTS, "greyscale_report.py")
+
+    @unittest.skipUnless(make_fixture.OSGEO, "osgeo not installed")
+    def test_the_merge_line_the_suggestion_and_the_wrote_line_keep_a_class_name_with_an_umlaut(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            sources, tokens = test_greyscale_report.write_project(tmp, test_greyscale_report.marsh_symbol(), name="M\u00e4rsch")
+            out = os.path.join(tmp, "Bericht-\u00fc.md")
+            result = run(self.SCRIPT, "--data-sources", sources, "--tokens", tokens, "--out", out, env=UTF8_ARGS_ENV)
+            self.assertEqual(result.returncode, 0, result.stdout.decode("utf-8", "replace") + result.stderr.decode("utf-8", "replace"))
+            self.assertIn(f"wrote {out} (2 touching pairs, 1 merge in grey)\n".encode("utf-8"), result.stdout)
+            self.assertIn('greyscale: water and M\u00e4rsch merge (luma gap 0.00); suggestion for imhof: add "touches": ["M\u00e4rsch"] to symbol.water\n'
+                          .encode("utf-8"), result.stdout)
+            with open(out, encoding="utf-8") as f:
+                self.assertIn('add "touches": ["M\u00e4rsch"]', f.read())
+
+    @unittest.skipUnless(make_fixture.OSGEO, "osgeo not installed")
+    def test_the_error_lines_keep_a_path_with_an_umlaut(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            absent = os.path.join(tmp, "fehlt-\u00e4.yaml")
+            result = run(self.SCRIPT, "--data-sources", absent, "--tokens", os.path.join(MINI, "tokens.json"), "--out", os.path.join(tmp, "r.md"), env=UTF8_ARGS_ENV)
+            self.assertEqual(result.returncode, 1, result.stderr.decode("utf-8", "replace"))
+            self.assertIn("error: cannot read ".encode("utf-8"), result.stdout)
+            self.assertIn("fehlt-\u00e4.yaml".encode("utf-8"), result.stdout)
+            self.assertNotIn(b"Traceback", result.stderr)
 
 
 if __name__ == "__main__":
