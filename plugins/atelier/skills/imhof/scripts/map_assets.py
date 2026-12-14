@@ -9,9 +9,10 @@ Needs: Python 3, numpy (through colorspace.py and tokens_io.py next to it).
     T = tokens_io.load("tokens.json")
     xml = map_assets.qgis_xml(T, symbols, "ds")      # symbols: list(tokens_io.groups_with(T.data, "symbol"))
 
-Every function takes the already checked Tokens and returns text (or a dict); none of them writes a file or checks a
-token. A layer QGIS cannot take is left out: the checks that report it are build_tokens.py in imhof. This module is
-shared by imhof and kanevas; kanevas is where it is maintained.
+Every function takes the Tokens and returns text (or a dict); none of them writes a file. Two checks live here because
+what is written depends on them: check_palette (the hex of every tone) and check_screen (the zoom rule that
+maplibre_sizes reads). A layer QGIS cannot take is left out: the checks that report it are build_tokens.py in imhof. This
+module is shared by imhof and kanevas; kanevas is where it is maintained.
 
 The library holds line, area and point symbols, a `pattern` layer as a point-pattern fill over its ground, and a `special`
 symbol as an SVG marker. The SVGs are embedded as `base64:` in the symbol, cleaned by `clean_svg` first.
@@ -28,8 +29,11 @@ import re
 import xml.etree.ElementTree as ET
 from xml.sax.saxutils import quoteattr
 
-from colorspace import normalise_hex
-from tokens_io import Tokens, colour_of, ext, is_number, layer_alpha, missing_keys, special_file, variable_name
+from colorspace import delta_e_ok, hex_to_oklch, normalise_hex, oklch_to_oklab
+from tokens_io import ALIAS, Tokens, colour_hex, colour_of, ext, is_number, layer_alpha, missing_keys, special_file, variable_name
+
+STATUS = ("measured", "derived", "assumed", "adopted")
+ZOOM_MIN_KEYS = ("line", "point", "text")
 
 
 # ---------------------------------------------------------------- QGIS
@@ -418,6 +422,70 @@ def clean_svg(path: str):
     reads them. None for a file that is missing or unreadable."""
     node = read_drawing(path, QGIS_PARAMS)
     return drawing_svg(node) if node else None
+
+
+# ---------------------------------------------------------------- checks the outputs rely on
+
+def check_palette(T: Tokens, palette: dict, where: str) -> dict:
+    """Status and hex/OKLCH agreement of palette tones. Returns {path: hex}."""
+    hexes = {}
+    for path, token in palette.items():
+        status = ext(token).get("status")
+        if status not in STATUS:
+            T.errors.append(f"{path}: status missing or unknown ({status}); one of {STATUS}")
+        value = token["$value"]
+        if isinstance(value, str) and ALIAS.match(value):   # a tone kept from the source: {source.palette.x}
+            hexes[path] = T.resolve(value)[1]
+            continue
+        try:
+            hexes[path] = colour_hex(value)
+        except ValueError as e:
+            T.errors.append(f"{where}{path}: {e}")
+            hexes[path] = "#ff00ff"
+            continue
+        if isinstance(value, dict) and value.get("hex") and value.get("colorSpace") == "oklch":
+            from_components = oklch_to_oklab(value["components"])
+            from_hex = oklch_to_oklab(hex_to_oklch(hexes[path]))
+            distance = delta_e_ok(from_components, from_hex)
+            if distance > 0.01:
+                T.errors.append(f"{where}{path}: hex {value['hex']} disagrees with its OKLCH components (ΔE_OK {distance:.3f})")
+    return hexes
+
+
+def check_screen(T: Tokens) -> None:
+    """The optional screen zoom rule, screen.zoom: how sizes grow with the zoom level.
+
+    {reference: zoom 0–24 at which the print sizes hold, pxPerMm: px per mm there, perZoom: factor per zoom step,
+    minPx: {line, point, text: the least size in px}}. A wrong type is an error. maplibre_sizes() builds the sizes."""
+    screen = ext(T.data).get("screen")
+    if screen is None:
+        return
+    zoom = screen.get("zoom") if isinstance(screen, dict) else None
+    if not isinstance(screen, dict):
+        T.errors.append("screen: must be an object with zoom")
+        return
+    if zoom is None:
+        return
+    if not isinstance(zoom, dict):
+        T.errors.append("screen.zoom: must be an object with reference, pxPerMm, perZoom and minPx")
+        return
+    reference = zoom.get("reference")
+    if not (is_number(reference) and 0 <= reference <= 24):
+        T.errors.append(f"screen.zoom.reference: {reference!r} must be a zoom level from 0 to 24")
+    for key in ("pxPerMm", "perZoom"):
+        if not (is_number(zoom.get(key)) and zoom[key] > 0):
+            T.errors.append(f"screen.zoom.{key}: {zoom.get(key)!r} must be a number above 0")
+    min_px = zoom.get("minPx")
+    if min_px is None:
+        return
+    if not isinstance(min_px, dict):
+        T.errors.append(f"screen.zoom.minPx: must be an object with {', '.join(ZOOM_MIN_KEYS)}")
+        return
+    for key, value in min_px.items():
+        if key not in ZOOM_MIN_KEYS:
+            T.warnings.append(f"screen.zoom.minPx: unknown key {key} (one of {ZOOM_MIN_KEYS})")
+        if not (is_number(value) and value > 0):
+            T.errors.append(f"screen.zoom.minPx.{key}: {value!r} must be a number above 0")
 
 
 # ---------------------------------------------------------------- palette, MapLibre, Typst

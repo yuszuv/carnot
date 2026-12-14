@@ -63,9 +63,9 @@ from tokens_io import (EXT, ALIAS, SOURCE, RESTORED, FORMAT_VERSIONS, LEGACY, EX
                        Tokens, ext, walk, groups_with, colour_hex, css_name, format_version, require, is_number,
                        missing_keys, colour_of, layer_alpha, load, special_file)
 from map_assets import (rgba, opt, expand_casing, qgis_layer, font_marker, qgis_layers, qgis_xml,  # noqa: E402,F401
-                        palette_gpl, tokens_typ, maplibre_colors, maplibre_sizes)
+                        palette_gpl, tokens_typ, maplibre_colors, maplibre_sizes, STATUS, ZOOM_MIN_KEYS,
+                        check_palette, check_screen)
 
-STATUS = ("measured", "derived", "assumed", "adopted")
 DECISIONS = ("keep", "adapt", "drop", "add")
 DECIDED_BY = ("user", "assumption")
 GEOMETRIES = ("surveyed", "schematic")
@@ -77,7 +77,6 @@ WIDTH_SLOTS = {"line": ("width",), "casing": ("width",), "hatch": ("width",), "f
 GROUP_STYLES = ("geometric", "pictogram", "code-in-shape", "source-language", "pattern")
 MEDIA = ("print", "screen")
 PAPERS = ("unprinted", "printed")
-ZOOM_MIN_KEYS = ("line", "point", "text")
 RELIEF_KINDS = ("hillshade", "contours", "hachures", "tints", "none")
 DRAWN_FORMS = ("line", "area", "point")   # the forms a QGIS style is generated for
 LUMA_TINT_MAX = 0.88    # a tint that carries meaning must not be lighter (office print drops it)
@@ -86,32 +85,6 @@ FORM_FEATURES = ("hatch", "pattern")   # layer kinds that tell an area apart by 
 
 
 # ---------------------------------------------------------------- checks
-
-def check_palette(T: Tokens, palette: dict, where: str) -> dict:
-    """Status and hex/OKLCH agreement of palette tones. Returns {path: hex}."""
-    hexes = {}
-    for path, token in palette.items():
-        status = ext(token).get("status")
-        if status not in STATUS:
-            T.errors.append(f"{path}: status missing or unknown ({status}); one of {STATUS}")
-        value = token["$value"]
-        if isinstance(value, str) and ALIAS.match(value):   # a tone kept from the source: {source.palette.x}
-            hexes[path] = T.resolve(value)[1]
-            continue
-        try:
-            hexes[path] = colour_hex(value)
-        except ValueError as e:
-            T.errors.append(f"{where}{path}: {e}")
-            hexes[path] = "#ff00ff"
-            continue
-        if isinstance(value, dict) and value.get("hex") and value.get("colorSpace") == "oklch":
-            from_components = oklch_to_oklab(value["components"])
-            from_hex = oklch_to_oklab(hex_to_oklch(hexes[path]))
-            distance = delta_e_ok(from_components, from_hex)
-            if distance > 0.01:
-                T.errors.append(f"{where}{path}: hex {value['hex']} disagrees with its OKLCH components (ΔE_OK {distance:.3f})")
-    return hexes
-
 
 def check_restored(T: Tokens) -> list:
     """Check restored.palette.*; returns rows (source path, measured hex, restored hex) for the report.
@@ -419,42 +392,6 @@ def print_settings(T: Tokens) -> dict:
         T.errors.append(f"print.greyscale: {greyscale!r} must be true or false")
         greyscale = True
     return {"paper": paper, "ground_hex": ground_hex, "greyscale": greyscale}
-
-
-def check_screen(T: Tokens) -> None:
-    """The optional screen zoom rule, screen.zoom: how sizes grow with the zoom level.
-
-    {reference: zoom 0–24 at which the print sizes hold, pxPerMm: px per mm there, perZoom: factor per zoom step,
-    minPx: {line, point, text: the least size in px}}. A wrong type is an error. maplibre_sizes() builds the sizes."""
-    screen = ext(T.data).get("screen")
-    if screen is None:
-        return
-    zoom = screen.get("zoom") if isinstance(screen, dict) else None
-    if not isinstance(screen, dict):
-        T.errors.append("screen: must be an object with zoom")
-        return
-    if zoom is None:
-        return
-    if not isinstance(zoom, dict):
-        T.errors.append("screen.zoom: must be an object with reference, pxPerMm, perZoom and minPx")
-        return
-    reference = zoom.get("reference")
-    if not (is_number(reference) and 0 <= reference <= 24):
-        T.errors.append(f"screen.zoom.reference: {reference!r} must be a zoom level from 0 to 24")
-    for key in ("pxPerMm", "perZoom"):
-        if not (is_number(zoom.get(key)) and zoom[key] > 0):
-            T.errors.append(f"screen.zoom.{key}: {zoom.get(key)!r} must be a number above 0")
-    min_px = zoom.get("minPx")
-    if min_px is None:
-        return
-    if not isinstance(min_px, dict):
-        T.errors.append(f"screen.zoom.minPx: must be an object with {', '.join(ZOOM_MIN_KEYS)}")
-        return
-    for key, value in min_px.items():
-        if key not in ZOOM_MIN_KEYS:
-            T.warnings.append(f"screen.zoom.minPx: unknown key {key} (one of {ZOOM_MIN_KEYS})")
-        if not (is_number(value) and value > 0):
-            T.errors.append(f"screen.zoom.minPx.{key}: {value!r} must be a number above 0")
 
 
 # ---------------------------------------------------------------- greyscale check
