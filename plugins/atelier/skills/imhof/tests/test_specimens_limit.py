@@ -223,6 +223,30 @@ class TileMarkupTest(unittest.TestCase):
         self.assertEqual(markup.count("<use"), 2)
         self.assertIn('stroke="url(#ok)"', markup)                           # a reference into the file stays
 
+    def test_css_escaped_url_does_not_get_through(self):
+        for name, value in (("lower", r"u\72l(https://evil.example/x.svg#a)"), ("upper", r"UR\4c(https://evil.example/x.svg#a)"),
+                            ("escaped hash", r"url(\23 a)"), ("other function", "image(https://evil.example/x.png)"),
+                            ("image-set", "image-set(https://evil.example/x.png 1x)"), ("url first, call after", "url(#a) image(x)")):
+            with self.subTest(name):
+                markup, errors, _defs = self.draw({"a.svg": f'<svg viewBox="0 0 8 8"><rect width="2" height="2" stroke="red" fill="{value}"/></svg>'})
+                self.assertEqual(errors, [])
+                self.assertNotIn("evil", markup)
+                self.assertNotIn("image", markup)
+                self.assertNotIn("\\", markup)
+                self.assertNotIn("fill=", markup)                               # the attribute is gone, the rest stays
+                self.assertIn('stroke="red"', markup)
+
+    def test_plain_colour_functions_transforms_and_local_urls_stay(self):
+        markup, _errors, _defs = self.draw({"a.svg": (
+            '<svg viewBox="0 0 8 8"><rect id="r" width="2" height="2" fill="rgb(10, 20, 30)" stroke="HSLA(10,20%,30%,.5)" transform="translate(1 1) rotate(45)"/>'
+            '<circle r="1" fill="URL(#r)" stroke="param(outline) #000000"/><circle r="1" transform="rotate(45) evil(1)"/></svg>')})
+        self.assertIn('fill="rgb(10, 20, 30)"', markup)
+        self.assertIn('stroke="HSLA(10,20%,30%,.5)"', markup)
+        self.assertIn('transform="translate(1 1) rotate(45)"', markup)
+        self.assertIn('fill="url(#a-r)"', markup)       # case-insensitive, rewritten to the prefixed id
+        self.assertIn('stroke="var(--sym-outline, currentColor)"', markup)
+        self.assertNotIn("evil", markup)
+
     def test_unparseable_file_gives_placeholder_and_error_not_a_crash(self):
         data = fixture()
         data["symbol"]["chapel"]["$extensions"][EXT]["symbol"]["svg"] = "symbols/broken.svg"

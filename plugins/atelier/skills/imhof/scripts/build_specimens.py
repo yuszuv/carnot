@@ -244,9 +244,9 @@ def point_svg(T: Tokens, layers: list, factor: float) -> str:
 
 
 SVG_PARAM = re.compile(r"param\((fill|outline)\)(?:\s+#[0-9a-fA-F]{3,8})?")   # QGIS: param(fill) or param(fill) #default
-URL_CALL = re.compile(r"url\(([^)]*)\)", re.IGNORECASE)
 URL_REFERENCE = re.compile(r"""url\(\s*(["']?)#([^)"'\s]+)\1\s*\)""", re.IGNORECASE)
-LOCAL_URL = re.compile(r"""\s*["']?#[^"')\s]+["']?\s*""")
+SAFE_CALL = re.compile(r"""url\(\s*["']?#[^"')\s]+["']?\s*\)|(?:rgb|rgba|hsl|hsla)\([\d\s.,%/-]*\)""", re.IGNORECASE)
+TRANSFORM = re.compile(r"(?:\s*(?:translate|rotate|scale|skewX|skewY|matrix)\([\d\s.,eE+-]*\)[\s,]*)+")
 VIEW_BOX = re.compile(r"[\d\s.,eE+-]+")
 SVG_NS = "{http://www.w3.org/2000/svg}"
 XLINK_HREF = "{http://www.w3.org/1999/xlink}href"
@@ -278,12 +278,21 @@ class Defs:
         return f'<svg width="0" height="0" style="position:absolute"><defs>{self.markup()}</defs></svg>\n'
 
 
+def safe_value(key: str, value: str) -> bool:
+    """May this attribute value go onto the page? A browser reads it as CSS, where `u\\72l(` is a `url(`, so no backslash at all,
+    and no function call but url(#…) into the file and plain colours (rgb, hsl); a transform is only its own functions."""
+    if "\\" in value:
+        return False
+    if key == "transform":
+        return bool(TRANSFORM.fullmatch(value))
+    return "(" not in SAFE_CALL.sub("", SVG_PARAM.sub("", value))
+
+
 def drawing_node(element, colours: dict):
     """(name, attributes, children) of an element and what is allowed below it, or None for an element that is not drawing.
 
-    A dropped element takes its whole subtree with it. An attribute stays when it is on the list, a url(…) in its value
-    points into the file (#…), and an href is local (#…) too; xlink:href becomes href. param(fill) and param(outline)
-    are replaced by `colours` here, in the values."""
+    A dropped element takes its whole subtree with it. An attribute stays when it is on the list, its value is `safe_value`,
+    and an href is local (#…); xlink:href becomes href. param(fill) and param(outline) are replaced by `colours` here, in the values."""
     tag = element.tag
     name = tag[len(SVG_NS):] if isinstance(tag, str) and tag.startswith(SVG_NS) else tag
     if not isinstance(name, str) or name not in DRAWING_ELEMENTS:        # also an element of another namespace: "{…}script"
@@ -291,15 +300,14 @@ def drawing_node(element, colours: dict):
     attributes = {}
     for key, value in element.attrib.items():
         key = "href" if key == XLINK_HREF else key
-        value = SVG_PARAM.sub(lambda m: colours[m.group(1)], value)
         if key not in DRAWING_ATTRIBUTES:
             continue
         if key == "href":
-            if not value.startswith("#"):
+            if not value.startswith("#") or "\\" in value:
                 continue
-        elif value.lower().count("url(") != len(URL_CALL.findall(value)) or not all(LOCAL_URL.fullmatch(u) for u in URL_CALL.findall(value)):
+        elif not safe_value(key, value):
             continue
-        attributes[key] = value
+        attributes[key] = SVG_PARAM.sub(lambda m: colours[m.group(1)], value)
     children = [node for node in (drawing_node(child, colours) for child in element) if node]
     return name, attributes, children
 
