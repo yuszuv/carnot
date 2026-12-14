@@ -7,7 +7,9 @@ with an umlaut, the warning with an em dash that map_assets writes for a special
 the style lines and a field name with an umlaut in the field contract comment of a QML, the MapLibre style and sprite lines:
 checked, not checked, nothing to draw, not built, the lines that name what a missing QGIS leaves out, an error of the
 validator, a symbol with an umlaut as an image name in sprite.json and in the style), and `frame_gate.py` (the line of a
-frame that passes, the refusal that names a control point with an umlaut, its frame.rejected.json, an error line).
+frame that passes, the refusal that names a control point with an umlaut, its frame.rejected.json, an error line), and
+`check_floors.py` (the `floor ok` line with its \u2265, the broken-floor line and the not-checked line with a layer id with an
+umlaut, the error lines).
 Run: python3 -m unittest tests.test_windows_encoding -v   (from the skill folder)
 
 For a Ruby reader: unittest is Minitest; `self.assertIn(a, b)` is `assert_includes b, a`.
@@ -23,6 +25,7 @@ import unittest
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 from qgis_test import SCRIPTS, needs_qgis  # noqa: E402
+import make_fixture  # noqa: E402
 import qgis_run  # noqa: E402
 
 FIXTURES = os.path.join(HERE, "fixtures")
@@ -132,6 +135,42 @@ class AsciiLocaleTest(unittest.TestCase):
             limit = run(script, *argv, "--max-rotation-deg", "nan")
             self.assertEqual(limit.returncode, 2)
             self.assertIn(b"--max-rotation-deg: 'nan' is not a finite number, 0 or more", limit.stderr)
+
+
+class CheckFloorsAsciiLocaleTest(unittest.TestCase):
+    SCRIPT = os.path.join(SCRIPTS, "check_floors.py")
+
+    @unittest.skipUnless(make_fixture.OSGEO, "osgeo not installed")
+    def test_floor_lines_keep_their_greater_equal_sign_and_an_umlaut_in_the_id(self):
+        import yaml
+        with tempfile.TemporaryDirectory() as tmp:
+            make_fixture.make(tmp)
+            with open(os.path.join(MINI, "data-sources.yaml"), encoding="utf-8") as f:
+                ds = yaml.safe_load(f)
+            water = next(entry for entry in ds["layers"] if entry["id"] == "water")
+            water["id"] = "Gew\u00e4sser"
+            roads = next(entry for entry in ds["layers"] if entry["id"] == "roads")
+            roads["floor"]["prepare"] = 9
+            del next(entry for entry in ds["layers"] if entry["id"] == "places")["floor"]
+            path = os.path.join(tmp, "data-sources.yaml")
+            with open(path, "w", encoding="utf-8") as f:
+                yaml.safe_dump(ds, f, allow_unicode=True)
+            result = run(self.SCRIPT, path)
+            self.assertEqual(result.returncode, 4, result.stderr.decode("utf-8", "replace"))
+            self.assertIn("floor ok: Gew\u00e4sser 2 \u2265 2\n".encode("utf-8"), result.stdout)
+            self.assertIn(b"floor roads after prepare: 4 < 9\n", result.stdout)
+            self.assertIn(b"floor not checked: places has no floor\n", result.stdout)
+            water["file"] = "gone-\u00fc.gpkg"
+            with open(path, "w", encoding="utf-8") as f:
+                yaml.safe_dump(ds, f, allow_unicode=True)
+            bad = run(self.SCRIPT, path)
+            self.assertEqual(bad.returncode, 1, bad.stderr.decode("utf-8", "replace"))
+            self.assertIn("error: layer Gew\u00e4sser: cannot open ".encode("utf-8"), bad.stdout)
+            self.assertIn("gone-\u00fc.gpkg\n".encode("utf-8"), bad.stdout)
+            self.assertNotIn(b"Traceback", bad.stderr)
+            absent = run(self.SCRIPT, os.path.join(tmp, "absent.yaml"))
+            self.assertEqual(absent.returncode, 1, absent.stderr.decode("utf-8", "replace"))
+            self.assertIn("error: cannot read ".encode("utf-8"), absent.stdout)
 
 
 class BuildAssetsAsciiLocaleTest(unittest.TestCase):
