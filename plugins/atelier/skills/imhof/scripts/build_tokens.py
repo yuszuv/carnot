@@ -31,6 +31,10 @@ generated from it, and it needs no tailoring decision. A design tone may alias i
          source.palette.*) or without evidence.method, or a malformed `map` (geometry surveyed|schematic,
          schematic needs a distortion text). Both `restored` and `map` are optional.
 
+The format version is `$extensions["de.sternprodukt"].formatVersion`: "1.0", or missing for a 0.x file. Anything
+else is an error. A requirement new in 1.0 is an error in a 1.0 file and a warning "(required from format 1.0)" in a
+0.x file, so an old file still passes --check (see references/tokens-format.md, *Changes from 0.x*).
+
 For a Ruby reader: a dict is a Hash, a list an Array, `for x in xs:` is `xs.each do |x|`, an
 f-string f"{x}" is "#{x}", and `def f(x: str) -> int:` only annotates types (nothing is enforced).
 """
@@ -52,6 +56,8 @@ ALIAS = re.compile(r"^\{([^{}]+)\}$")
 SOURCE = "source"
 RESTORED = "restored"
 GEOMETRIES = ("surveyed", "schematic")
+FORMAT_VERSIONS = ("1.0",)
+LEGACY = "0.x"     # a file without formatVersion
 
 
 # ---------------------------------------------------------------- reading the token tree
@@ -60,6 +66,28 @@ def ext(node: dict) -> dict:
     """The de.sternprodukt extension of a node, or an empty dict."""
     extensions = node.get("$extensions") or {}
     return extensions.get(EXT, {})
+
+
+def format_version(T: "Tokens") -> str:
+    """The file's format: "1.0", or LEGACY when formatVersion is missing. An unknown value is an error (and LEGACY)."""
+    version = ext(T.data).get("formatVersion")
+    if version is None:
+        return LEGACY
+    if version in FORMAT_VERSIONS:
+        return version
+    T.errors.append(f"formatVersion '{version}' is unknown; this build knows {', '.join(FORMAT_VERSIONS)} "
+                    "(or none for a 0.x file)")
+    return LEGACY
+
+
+def require(T: "Tokens", ok: bool, message: str) -> None:
+    """A requirement new in format 1.0: an error in a 1.0 file, a migration warning in a 0.x file."""
+    if ok:
+        return
+    if T.strict:
+        T.errors.append(message)
+    else:
+        T.warnings.append(f"{message} (required from format 1.0)")
 
 
 def walk(node: dict, path: tuple = ()):
@@ -115,6 +143,7 @@ class Tokens:
             self.flat[".".join(path)] = token
         self.errors = []
         self.warnings = []
+        self.strict = False   # True from format 1.0 on: a missing 1.0 requirement is an error, not a warning
 
     def of_type(self, prefix: str, token_type: str) -> dict:
         """All tokens under `prefix` (e.g. "palette.") with the given $type."""
@@ -611,6 +640,8 @@ def main() -> None:
     with open(args.tokens, encoding="utf-8") as f:
         data = json.load(f)
     T = Tokens(data)
+    version = format_version(T)
+    T.strict = version != LEGACY
     meta = ext(data)
     prefix = meta.get("qgisPrefix") or meta.get("prefix", "ds")
     name = meta.get("name", prefix)
@@ -649,6 +680,8 @@ def main() -> None:
 
     # report.md
     report = [f"# Report — {name}", "", f"_{head}_", ""]
+    report += [f"**Format:** {version}" if T.strict else
+               f"**Format:** {version} — see tokens-format.md, *Changes from 0.x*", ""]
     tally = {}
     for token in palette.values():
         status = ext(token).get("status")

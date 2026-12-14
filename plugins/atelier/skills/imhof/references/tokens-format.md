@@ -6,6 +6,18 @@ Everything DTCG has no type for (provenance, print units, symbols, the source, a
 existing project the project's own `tokens.json` is the source — extend it, do not open a second
 one. `build_tokens.py` and `build_specimens.py` only read it.
 
+## Format version
+
+`$extensions["de.sternprodukt"].formatVersion` names the format the file follows. Known: `"1.0"`.
+
+- **Missing:** the file counts as a 0.x file. Every requirement that is new in 1.0 is then only a warning, marked
+  "(required from format 1.0)", and `--check` still exits 0. Errors that 0.8 already knew stay errors.
+- **`"1.0"`:** the 1.0 requirements are errors.
+- **Anything else** (`"2.0"`, `"1"`, a number): an error, `formatVersion '<v>' is unknown`. The build treats the file
+  as 0.x for the rest of the run.
+
+`report.md` states the format under its heading: `**Format:** 1.0`, or `**Format:** 0.x` with a pointer to *Changes from 0.x*.
+
 ## Shape
 
 ```jsonc
@@ -267,3 +279,19 @@ source.
 - Palette `hex` must agree with the OKLCH components; `build_tokens.py --check` fails otherwise.
 - Special symbols (form `special`) live as SVG next to `tokens.json` (`symbols/<id>.svg`, colours as `param(fill)`/`param(outline)` for QGIS) and are linked from the README; the generator does not embed them yet.
 - The Design System artifact needs its own list-format `project/tokens.json`. That file is a generated view (`build_specimens.py`); the DTCG source travels as `project/tools/tokens.json`.
+
+## Changes from 0.x
+
+Each row is a requirement that is new in 1.0. In a 0.x file it is a warning "(required from format 1.0)", in a 1.0 file an error.
+
+| change | 0.x | 1.0 | migrate |
+|---|---|---|---|
+| formatVersion | field missing | `"formatVersion": "1.0"` in `$extensions["de.sternprodukt"]` | add the field once `--check` shows no migration warning |
+
+### Migrating a project
+
+1. Run `build_tokens.py tokens.json --out build/ --check` on the 0.x file. Every warning ending in "(required from format 1.0)" names one thing to add.
+2. Fix them one by one; each row of the table above says where.
+3. When `--check` runs without a migration warning, set `formatVersion` to `"1.0"`. From then on the same gaps are errors.
+
+A project with its own copy of `build_tokens.py` stays on that copy, or sets `formatVersion` only after the new script runs `--check` without a migration warning. An old script does not know the field and ignores it.
