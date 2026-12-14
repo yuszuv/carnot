@@ -64,7 +64,10 @@ from tokens_io import (EXT, ALIAS, SOURCE, RESTORED, FORMAT_VERSIONS, LEGACY, EX
                        missing_keys, colour_of, layer_alpha, load, special_file)
 from map_assets import (rgba, opt, expand_casing, qgis_layer, font_marker, qgis_layers, qgis_xml,  # noqa: E402,F401
                         palette_gpl, tokens_typ, maplibre_colors, maplibre_sizes, STATUS, ZOOM_MIN_KEYS,
-                        check_palette, check_screen)
+                        check_palette, check_screen,
+                        # the greyscale rule is shared with kanevas (map_assets.py); the names stay importable from here
+                        LUMA_TINT_MAX, LUMA_STEP_MIN, FORM_FEATURES, mix_hex, usable_layers, area_facts, tells_apart,
+                        too_light, areas_distinguishable, declared_pairs, PAPERS, print_settings)
 
 DECISIONS = ("keep", "adapt", "drop", "add")
 DECIDED_BY = ("user", "assumption")
@@ -76,12 +79,8 @@ WIDTH_SLOTS = {"line": ("width",), "casing": ("width",), "hatch": ("width",), "f
                "marker": ("outlineWidth",), "ticks": ("tick.width",), "pattern": ()}
 GROUP_STYLES = ("geometric", "pictogram", "code-in-shape", "source-language", "pattern")
 MEDIA = ("print", "screen")
-PAPERS = ("unprinted", "printed")
 RELIEF_KINDS = ("hillshade", "contours", "hachures", "tints", "none")
 DRAWN_FORMS = ("line", "area", "point")   # the forms a QGIS style is generated for
-LUMA_TINT_MAX = 0.88    # a tint that carries meaning must not be lighter (office print drops it)
-LUMA_STEP_MIN = 0.05    # two touching areas must differ by at least this much in luma
-FORM_FEATURES = ("hatch", "pattern")   # layer kinds that tell an area apart by form, not by tone
 
 
 # ---------------------------------------------------------------- checks
@@ -361,76 +360,7 @@ def check_content(T: Tokens, symbols: list) -> None:
             T.errors.append(f"{where}: data must be a non-empty string (a hint in words, not a source)")
 
 
-def print_settings(T: Tokens) -> dict:
-    """The optional print object, with its defaults: {"paper", "ground_hex", "greyscale"}.
-
-    paper: unprinted (the paper is the ground) or printed (the ground is an ink tone). ground: a colour alias,
-    default {role.surface.ground} if that role exists, else None. greyscale: whether the style must read in grey
-    (default True). An unknown paper, a ground that does not resolve or a greyscale that is no bool is an error."""
-    given = ext(T.data).get("print")
-    if given is None:
-        given = {}
-    if not isinstance(given, dict):
-        T.errors.append("print: must be an object with paper, ground and greyscale")
-        given = {}
-    paper = given.get("paper", "unprinted")
-    if paper not in PAPERS:
-        T.errors.append(f"print.paper: {paper!r} is not one of {PAPERS}")
-        paper = "unprinted"
-    ground = given.get("ground")
-    if ground is None and "role.surface.ground" in T.flat:
-        ground = "{role.surface.ground}"
-    ground_hex = None
-    if ground is not None:
-        if isinstance(ground, str) and ALIAS.match(ground):
-            path, found = T.resolve(ground)
-            ground_hex = found if path else None
-        else:
-            T.errors.append(f"print.ground: {ground!r} is not a colour alias such as {{role.surface.ground}}")
-    greyscale = given.get("greyscale", True)
-    if not isinstance(greyscale, bool):
-        T.errors.append(f"print.greyscale: {greyscale!r} must be true or false")
-        greyscale = True
-    return {"paper": paper, "ground_hex": ground_hex, "greyscale": greyscale}
-
-
 # ---------------------------------------------------------------- greyscale check
-
-def mix_hex(top: str, ground: str, alpha: float) -> str:
-    """`top` laid over `ground` at opacity `alpha`, mixed on the gamma-coded values the way QGIS blends."""
-    return rgb_to_hex(alpha * hex_to_rgb(top) + (1 - alpha) * hex_to_rgb(ground))
-
-
-def usable_layers(symbol: dict) -> list:
-    """The layers of a symbol that are dicts of a known kind with every required key; [] if `layers` is no list."""
-    layers = symbol.get("layers")
-    if not isinstance(layers, list):
-        return []
-    return [layer for layer in layers
-            if isinstance(layer, dict) and layer.get("kind", "line") in LAYER_KEYS and not missing_keys(layer)]
-
-
-def area_facts(T: Tokens, symbol: dict, ground: str) -> dict:
-    """What the greyscale check needs of an area symbol.
-
-    fills: [(fill hex, that fill mixed with the ground by its opacity)] · tone: the mix of the top fill, or None ·
-    outlines: the luma of each outline colour · form: a hatch or pattern layer, also of a kind this build does not
-    know yet (a `pattern` layer counts by its name)."""
-    fills, outlines = [], []
-    for layer in usable_layers(symbol):
-        if layer.get("kind") != "fill":
-            continue
-        colour = colour_of(T, layer.get("color"))
-        if colour is None:
-            continue
-        fills.append((colour, mix_hex(colour, ground, layer_alpha(layer))))
-        outline = colour_of(T, layer.get("outline"))
-        if outline is not None:
-            outlines.append(luma(outline))
-    raw = symbol.get("layers") if isinstance(symbol.get("layers"), list) else []
-    form = any(isinstance(layer, dict) and layer.get("kind") in FORM_FEATURES for layer in raw)
-    return {"fills": fills, "tone": fills[-1][1] if fills else None, "outlines": outlines, "form": form}
-
 
 def line_facts(T: Tokens, symbol: dict, ground: str):
     """What the greyscale check needs of a line symbol, or None without a drawable line layer.
@@ -449,47 +379,12 @@ def line_facts(T: Tokens, symbol: dict, ground: str):
             "width": max(T.number(layer["width"]) for layer in lines)}
 
 
-def tells_apart(area: dict, tones: tuple) -> bool:
-    """True if the area has a form feature: a hatch or pattern, or an outline that differs from every tone in luma."""
-    return area["form"] or any(all(abs(outline - luma(tone)) >= LUMA_STEP_MIN - 1e-9 for tone in tones)
-                               for outline in area["outlines"])
-
-
 def look_alike_lines(first: dict, second: dict) -> bool:
     """True if two lines differ neither in tone, nor in dash, nor in build, nor in width by a factor of 1.5."""
     narrow, wide = sorted((first["width"], second["width"]))
     return (abs(luma(first["colour"]) - luma(second["colour"])) < LUMA_STEP_MIN - 1e-9
             and first["dash"] == second["dash"] and first["extras"] == second["extras"]
             and not (narrow > 0 and wide / narrow >= 1.5))
-
-
-def declared_pairs(T: Tokens, areas: dict, known: set) -> set:
-    """The pairs named in `touches`, as frozensets of two symbol ids. A malformed entry is an error in every format.
-
-    `touches` lists symbol ids written "meadow", "symbol.meadow" or "{symbol.meadow}"; `areas` is {id: symbol
-    object} of the area symbols, `known` every symbol id."""
-    pairs = set()
-    for where, symbol in areas.items():
-        touches = symbol.get("touches")
-        if touches is None:
-            continue
-        if not isinstance(touches, list):
-            T.errors.append(f"{where}: touches must be a list of symbol ids")
-            continue
-        for ref in touches:
-            if not isinstance(ref, str):
-                T.errors.append(f"{where}: touches entries must be symbol ids (strings), not {ref!r}")
-                continue
-            other = ref.strip("{}")
-            other = other if other.startswith("symbol.") else f"symbol.{other}"
-            if other in areas:
-                if other != where:
-                    pairs.add(frozenset((where, other)))
-            elif other in known:
-                T.errors.append(f"{where}: touches {ref!r} is not an area symbol")
-            else:
-                T.errors.append(f"{where}: touches {ref!r} points at no symbol")
-    return pairs
 
 
 def check_greyscale(T: Tokens, symbols: list, settings: dict) -> list:
@@ -517,7 +412,7 @@ def check_greyscale(T: Tokens, symbols: list, settings: dict) -> list:
     facts = {where: area_facts(T, symbol, ground) for where, symbol in areas.items()}
     for where, area in facts.items():
         for colour, mixed in area["fills"]:
-            if colour != ground and luma(mixed) > LUMA_TINT_MAX + 1e-9:
+            if too_light(colour, mixed, ground):
                 found(where, mixed, luma(mixed), f"{where}: luma {luma(mixed):.2f} > {LUMA_TINT_MAX} — "
                       "a tint with meaning vanishes in greyscale print", True)
     declared = declared_pairs(T, areas, {where for where, _symbol in symbol_objects(symbols)})
@@ -528,10 +423,10 @@ def check_greyscale(T: Tokens, symbols: list, settings: dict) -> list:
         same_group = isinstance(group, str) and group == areas[second].get("group")
         if a["tone"] is None or b["tone"] is None or not (is_declared or same_group):
             continue
-        tones = (a["tone"], b["tone"])
-        gap = abs(luma(tones[0]) - luma(tones[1]))
-        if gap >= LUMA_STEP_MIN - 1e-9 or tells_apart(a, tones) or tells_apart(b, tones):
+        distinct, gap = areas_distinguishable(a, b)
+        if distinct:
             continue
+        tones = (a["tone"], b["tone"])
         numbers = f"luma {luma(tones[0]):.2f} and {luma(tones[1]):.2f}, {gap:.2f} apart < {LUMA_STEP_MIN}"
         if is_declared:
             found(first, tones[0], luma(tones[0]), f"{first} and {second} touch ({numbers}) and neither has a hatch, "
