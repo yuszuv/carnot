@@ -8,7 +8,6 @@ paths:
   - "design/**"
   - "qgis/**"
 ---
-<!-- shared with imhof/kanevas — maintained in kanevas; tests/test_shared_copies.py keeps the copies equal -->
 
 # Map style
 
