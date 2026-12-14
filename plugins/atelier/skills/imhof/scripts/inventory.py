@@ -10,10 +10,12 @@ decide before any processing which image is good for what.
 
 Figures (rules of thumb, normalised to a 1600 px long edge):
   sharpness     variance of the Laplacian. < 60 blurred, 60–200 usable, > 200 sharp.
-  glare_share   share of near-white, unsaturated, clipped pixels (reflections, flash).
+  glare_share   share of near-white, unsaturated, clipped pixels (reflections, flash; or the paper of a scan).
   sheen_share   share of pixels that show sheen (glare.py): brighter than the paper level and nearly
-                colourless, or clipped. Catches the soft reflections glare_share misses.
-  glare_advice  from sheen_share + glare_share ≥ 0.5 %: what to do about it; otherwise null.
+                colourless, or clipped in a compact region. Catches the soft reflections glare_share misses.
+                Clipped pixels spread like paper (a scan, a bright photo) are the paper, not sheen.
+  glare_advice  from sheen_share + glare_share ≥ 0.5 %: what to do about it; otherwise null. glare_share
+                does not count when its pixels are spread like paper (glare.clipped_paper).
   cast_ab       mean OKLab (a, b) of the brightest pixels (≈ paper).
                 b > 0.015 = warm/yellow (tungsten), b < -0.015 = blue, |a| > 0.01 = green/magenta.
   paper_hex     their mean — the photographed paper tone, not the true one.
@@ -28,7 +30,7 @@ from PIL import Image, ImageOps, ImageDraw, ImageFont
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from colorspace import srgb_to_oklab, oklab_to_hex  # noqa: E402
-from glare import sheen_mask  # noqa: E402
+from glare import clipped_paper, sheen_mask  # noqa: E402
 
 
 GLARE_ADVICE_FROM = 0.005
@@ -48,6 +50,7 @@ def figures(rgb: np.ndarray) -> dict:
     hsv = cv2.cvtColor(small, cv2.COLOR_RGB2HSV)
     glare = (hsv[..., 2] > 250) & (hsv[..., 1] < 12)
     glare_share = float(glare.mean())
+    counted = 0.0 if clipped_paper(glare) else glare_share      # clipped paper of a scan is not glare
     sheen_share = float(sheen_mask(small).mean())
     lab = srgb_to_oklab(small.reshape(-1, 3) / 255.0)
     # brightest pixels ≈ paper. Do NOT pick by low chroma: under a strong cast the paper is the
@@ -61,7 +64,7 @@ def figures(rgb: np.ndarray) -> dict:
         "sharpness_verdict": "blurred" if sharpness < 60 else ("usable" if sharpness < 200 else "sharp"),
         "glare_share": round(glare_share, 4),
         "sheen_share": round(sheen_share, 4),
-        "glare_advice": GLARE_ADVICE if sheen_share + glare_share >= GLARE_ADVICE_FROM else None,
+        "glare_advice": GLARE_ADVICE if sheen_share + counted >= GLARE_ADVICE_FROM else None,
         "cast_ab": [round(float(pap[1]), 4), round(float(pap[2]), 4)],
         "cast_verdict": cast_text(pap[1], pap[2]),
         "paper_hex": oklab_to_hex(pap),

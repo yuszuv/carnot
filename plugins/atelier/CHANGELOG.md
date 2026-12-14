@@ -24,3 +24,7 @@ Faustregel: Jede Änderung, die bei Nutzern ankommen soll, hebt die Version in
 - imhof `read_vector.py`: `opacity`, `fill-opacity` und `stroke-opacity` stehen jetzt als `opacity`
   im Eintrag (eine 30-%-Fläche ist ein eigener Eintrag mit Notiz). Transparenz in einem PDF
   (ExtGState `ca`/`CA`) wird als Notiz gemeldet.
+- imhof `glare.py`/`inventory.py`: Ausgefressenes Papier eines Scans oder hellen Fotos (248–255)
+  gilt nicht mehr als Glanz, wenn es wie Papier über das Blatt verteilt ist; nur eine kompakte
+  ausgefressene Fläche ist Glanz. Vorher riet `inventory.py` bei jedem solchen Scan zu Fotos aus
+  anderen Winkeln, und `mosaic.py --deglare` erklärte den Großteil des Blatts für unzuverlässig.

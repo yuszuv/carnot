@@ -6,7 +6,8 @@ A library for inventory.py and mosaic.py (no command line). The same folder as c
 same way.
 
   sheen_mask(rgb)                      True where a pixel shows sheen: brighter than the paper level and
-                                       nearly colourless (a reflection of the lamp), or blown out to white.
+                                       nearly colourless (a reflection of the lamp), or blown out to white
+                                       in a compact region (clipped paper spread over the sheet is paper).
   fuse_without_glare(stack, valid)     one image from several registered photos of the same sheet. Every
                                        sample that shows sheen is left out of the mean. Where all photos show
                                        sheen, the darkest sample is used and the pixel is marked in the second
@@ -32,6 +33,7 @@ from colorspace import srgb_to_oklab  # noqa: E402
 BRIGHTER_THAN_SURROUND = 0.08   # OKLab L above the paper level
 COLOURLESS_BELOW = 0.04         # OKLab chroma
 CLIPPED_V, CLIPPED_S = 245, 15  # HSV (0…255): blown out and unsaturated
+CLIPPED_EVERYWHERE = 0.98       # of the photo: clipped this nearly everywhere, the photo shows no map, only glare
 INK_KERNEL = 0.01               # of the long edge: closing kernel, just wider than ink lines and type
 PLATEAU_BIN = 0.01              # histogram bin of the paper-level search
 PLATEAU_SHARE = 0.05            # of the photo: the least a bright plateau must hold to count as paper
@@ -61,6 +63,21 @@ def odd(n: float, at_least: int = 1) -> int:
     return n if n % 2 else n + 1
 
 
+def spread_like_paper(mask: np.ndarray) -> bool:
+    """True when the mask is present in at least 9 of the 16 cells of a 4 x 4 grid (at least 5 % of a cell each):
+    paper runs everywhere between ink and fills, a reflection is one compact region."""
+    cells = cv2.resize(mask.astype(np.float32), (SPREAD_GRID, SPREAD_GRID), interpolation=cv2.INTER_AREA)
+    return int((cells >= SPREAD_CELL_SHARE).sum()) >= SPREAD_CELLS
+
+
+def clipped_paper(clipped: np.ndarray) -> bool:
+    """Whether the clipped pixels are the paper itself (a scan, a bright photo: paper at 248-255).
+
+    They are when they are spread like paper (spread_like_paper) and do not cover nearly the whole photo (at
+    least 98 % clipped shows no map at all, only glare). A compact clipped region is sheen."""
+    return clipped.mean() < CLIPPED_EVERYWHERE and spread_like_paper(clipped)
+
+
 def paper_level(lightness: np.ndarray, chroma: np.ndarray, clipped: np.ndarray) -> float:
     """The paper's OKLab L on this photo: what the sheet would show without a reflection.
 
@@ -68,22 +85,26 @@ def paper_level(lightness: np.ndarray, chroma: np.ndarray, clipped: np.ndarray) 
        type (1 % of the long edge, at least 3 px). It fills dark ink with the paper around it.
     2. Candidates: the envelope where the photo is nearly colourless (chroma < 0.04) and not clipped. Paper is
        such a pixel; colour fills, a coloured desk and blown-out sheen are not (clipped sheen is caught by its
-       own rule).
+       own rule). `clipped` is all False when the clipped pixels are the paper (clipped_paper).
     3. Plateaus: peaks in the histogram of the candidates' L (bins of 0.01, three bins smoothed) that hold at
        least 5 % of the photo. Paper is a sharp peak; a soft reflection is spread over many L values and fills
        no such peak.
     4. Spread: a plateau counts as paper only if it is present in at least 9 of the 16 cells of a 4 x 4 grid
-       (at least 5 % of a cell) among the candidates within 0.08 L of the plateau, so a gentle lighting gradient keeps the paper together. Paper runs everywhere between ink and fills; a reflection, even a flat-topped
-       one (window, softbox) that forms a plateau of its own, is one compact region and covers at most a few
-       cells (8 for a reflection over 30 % of the photo; a sheet on a desk at 30 % of the frame still has 9). The level is the top of the highest plateau that is spread, the mean L within 1.5 bins of it.
-       Lower plateaus (a grey fill, a dark desk) lose to the paper because they are lower, which is why a map
-       with more than half of its area in colour still finds its white paper.
+       (at least 5 % of a cell) among the candidates within 0.08 L of the plateau, so a gentle lighting
+       gradient keeps the paper together. Paper runs everywhere between ink and fills; a reflection, even a
+       flat-topped one (window, softbox) that forms a plateau of its own, is one compact region and covers at
+       most a few cells (8 for a reflection over 30 % of the photo; a sheet on a desk at 30 % of the frame
+       still has 9). The level is the top of the highest plateau that is spread, the mean L within 1.5 bins
+       of it. Lower plateaus (a grey fill, a dark desk) lose to the paper because they are lower, which is why
+       a map with more than half of its area in colour still finds its white paper.
        If no plateau qualifies (a map printed edge to edge, no paper in view) the median of the envelope is
-       used. Limits: a flat reflection over about 35 % of the photo or more is spread enough to pass for the paper
-       and is not found; a sheet that fills less than about 30 % of the frame on a colourless desk leaves
-       the paper in too few cells and the desk is taken for the paper; a lighting gradient of more than
-       about +-0.08 L across the sheet reads as sheen at the bright end. Measured on the synthetic sheets: soft
-       reflections (sigma 10-15 %) and flat ones (2-30 % of the photo) are found at 77-96 % of their core.
+       used.
+
+    Limits: a flat reflection over about 35 % of the photo or more is spread enough to pass for the paper and
+    is not found; a sheet that fills less than about 30 % of the frame on a colourless desk leaves the paper in
+    too few cells and the desk is taken for the paper; a lighting gradient of more than about +-0.08 L across
+    the sheet reads as sheen at the bright end. Measured on the synthetic sheets: soft reflections (sigma
+    10-15 %) and flat ones (2-30 % of the photo) are found at 77-96 % of their core.
 
     Done on a copy with a 400 px long edge: the result is a single number."""
     f = min(1.0, ENVELOPE_PX / max(lightness.shape))
@@ -108,8 +129,7 @@ def paper_level(lightness: np.ndarray, chroma: np.ndarray, clipped: np.ndarray) 
         # peak. A flat reflection more than 0.08 above the paper has no paper in that range and stays compact; a
         # gentle lighting gradient across the paper stays inside it.
         same_level = candidate & (np.abs(envelope - centre) <= BRIGHTER_THAN_SURROUND)
-        cells = cv2.resize(same_level.astype(np.float32), (SPREAD_GRID, SPREAD_GRID), interpolation=cv2.INTER_AREA)
-        if (cells >= SPREAD_CELL_SHARE).sum() >= SPREAD_CELLS:
+        if spread_like_paper(same_level):
             return float(envelope[candidate & (np.abs(envelope - centre) <= 1.5 * PLATEAU_BIN)].mean())
     return float(np.median(envelope))
 
@@ -118,11 +138,16 @@ def sheen_mask(rgb: np.ndarray) -> np.ndarray:
     """Boolean (h, w): True where the pixel is glare.
 
     Sheen is (a) clearly brighter than the paper level and nearly colourless, or (b) clipped
-    (HSV V > 245 and S < 15). Spots smaller than 0.05 % of the image are removed by an opening."""
+    (HSV V > 245 and S < 15) in a compact region. Clipped pixels spread like paper are the paper of a scan or
+    a bright photo (clipped_paper): they take part in the paper level and are not sheen. Spots smaller than
+    0.05 % of the image are removed by an opening."""
     lightness, chroma = lightness_and_chroma(rgb)
     hsv = cv2.cvtColor(rgb, cv2.COLOR_RGB2HSV)
     clipped = (hsv[..., 2] > CLIPPED_V) & (hsv[..., 1] < CLIPPED_S)
-    bright = (lightness - paper_level(lightness, chroma, clipped) > BRIGHTER_THAN_SURROUND) & (chroma < COLOURLESS_BELOW)
+    if clipped_paper(clipped):
+        clipped = np.zeros_like(clipped)
+    level = paper_level(lightness, chroma, clipped)
+    bright = (lightness - level > BRIGHTER_THAN_SURROUND) & (chroma < COLOURLESS_BELOW)
     mask = (bright | clipped).astype(np.uint8)
     side = max(1, round(np.sqrt(MIN_BLOB_AREA * mask.size)))
     mask = cv2.morphologyEx(mask, cv2.MORPH_OPEN, cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (side, side)))

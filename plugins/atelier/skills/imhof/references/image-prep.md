@@ -110,6 +110,10 @@ Check, and report:
   the paper), when the sheet fills less than about 30 % of the frame on a colourless desk (the desk is
   taken for the paper), when the map is printed edge to edge (no paper in view), and with a lighting
   gradient over about ±0.08 L. Shoot the sheet filling the frame, in even light.
+- **Clipped paper is paper.** A scan or a bright photo puts the paper at 248–255, which is clipped.
+  Clipped pixels spread over 9 of the 16 cells count as paper and give no `glare_advice`; only a
+  compact blown-out region is sheen. On such paper nothing brighter can be seen, so sheen there is
+  not detectable either.
 
 ## 4 · Prepare: `enhance.py`
 

@@ -40,9 +40,9 @@ def colour_fields() -> np.ndarray:
 PAPER = (194, 189, 176)     # a photographed, slightly tinted paper (L about 0.8, chroma below 0.04)
 
 
-def paper_with_ink() -> np.ndarray:
+def paper_with_ink(paper=PAPER) -> np.ndarray:
     """A calm laminated map: tinted paper, a few pale fields, type, a ruled line and a dark solid. No sheen."""
-    img = np.full((H, W, 3), PAPER, np.uint8)
+    img = np.full((H, W, 3), paper, np.uint8)
     rng = np.random.default_rng(4)
     for i in range(8):
         x, y = int(rng.integers(0, 250)), int(rng.integers(0, 160))
@@ -160,6 +160,20 @@ class SheenMaskTest(unittest.TestCase):
         cv2.rectangle(paper, (20, 120), (100, 180), (60, 60, 70), -1)
         self.assertLess(glare.sheen_mask(paper).mean(), 0.002)
 
+    def test_clipped_paper_of_a_scan_is_not_sheen(self):
+        # a scanner or a bright phone photo puts the paper at 248-255: clipped, but spread like paper
+        for level in (247, 250, 255):
+            with self.subTest(paper=level):
+                sheet = paper_with_ink(paper=(level, level, level))
+                self.assertLess(glare.sheen_mask(sheet).mean(), 0.002)
+
+    def test_a_compact_blown_out_spot_on_bright_paper_is_sheen(self):
+        sheet = paper_with_ink(paper=(238, 238, 236))
+        sheet[60:110, 100:170] = 255                                      # 6 % of the photo, one compact region
+        mask = glare.sheen_mask(sheet)
+        self.assertGreaterEqual(mask[62:108, 102:168].mean(), 0.95)
+        self.assertLess(mask[:, 200:].mean(), 0.002)
+
     def test_clipped_white_counts_even_without_a_bright_surround(self):
         img = colour_fields()
         img[:] = 255                                  # the whole photo is blown out: no local contrast at all
@@ -180,6 +194,15 @@ class InventoryFiguresTest(unittest.TestCase):
         figures = inventory.figures(shiny)
         self.assertGreater(figures["sheen_share"], 0.01)
         self.assertIn("polariser", figures["glare_advice"])
+
+
+    def test_a_scan_with_clipped_paper_gets_no_glare_advice(self):
+        import inventory  # noqa: E402
+        for level in (250, 255):
+            with self.subTest(paper=level):
+                figures = inventory.figures(paper_with_ink(paper=(level, level, level)))
+                self.assertLess(figures["sheen_share"], 0.002)
+                self.assertIsNone(figures["glare_advice"])
 
 
 @unittest.skipUnless(HAS_CV, "needs opencv")
