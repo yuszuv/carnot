@@ -29,7 +29,7 @@ def symbol_of(data: dict, name: str) -> dict:
 
 
 def specimens(data: dict):
-    """Run build_specimens on data (with symbols/ beside it); return (process, {card name: preview.html})."""
+    """Run build_specimens on data (with symbols/ beside it); return (process, {AreaSymbols: the land-use card, Special: the sights card, Legend: the legend})."""
     with tempfile.TemporaryDirectory() as tmp:
         path = os.path.join(tmp, "tokens.json")
         with open(path, "w", encoding="utf-8") as f:
@@ -38,12 +38,12 @@ def specimens(data: dict):
         out = os.path.join(tmp, "ds")
         run = subprocess.run([sys.executable, SCRIPT, path, "--out", out], capture_output=True, encoding="utf-8")
         cards = {}
-        for name in ("AreaSymbols", "Legend"):
+        for name, key in (("D03_land-use", "AreaSymbols"), ("D04_sights", "Special"), ("E0_Legend", "Legend")):
             try:
                 with open(os.path.join(out, "components", name, "preview.html"), encoding="utf-8") as f:
-                    cards[name] = f.read()
+                    cards[key] = f.read()
             except FileNotFoundError:
-                cards[name] = ""
+                cards[key] = ""
         return run, cards
 
 
@@ -52,6 +52,8 @@ class PatternSpecimenTest(unittest.TestCase):
         run, cards = specimens(fixture())
         self.assertNotIn("Traceback", run.stderr)
         for name, html in cards.items():
+            if name == "Special":
+                continue
             self.assertIn('<pattern', html, name)
             self.assertIn('width="2.5"', html, name)             # the cell is the spacing
             self.assertIn("var(--role-map-track, #3c3955)", html, name)   # the ink
@@ -91,6 +93,7 @@ class SpecialSpecimenTest(unittest.TestCase):
         self.assertIn("var(--role-text-primary, #3c3955)", cards["Legend"])   # param(outline) takes `outline`
         self.assertNotIn("param(", cards["Legend"])
         self.assertIn("Chapel", cards["Legend"])
+        self.assertIn("M1 7 V3 L4 1 L7 3 V7 Z", cards["Special"])         # the group card draws it too
 
     def test_special_size_scales_with_the_factor(self):
         T = Tokens(fixture())

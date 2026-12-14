@@ -37,20 +37,20 @@ class GuardTest(unittest.TestCase):
 
     def test_keeps_foreign_card_and_replaces_own(self):
         with tempfile.TemporaryDirectory() as out:
-            folder = os.path.join(out, "components", "AreaSymbols")
+            folder = os.path.join(out, "components", "D01_water")
             os.makedirs(folder)
             mine = '<!-- @dsCard group="Map" height=700 -->\n<style>.sk{}</style>\n<div class="sk">hand-made</div>\n'
             with open(os.path.join(folder, "preview.html"), "w", encoding="utf-8") as f:
                 f.write(mine)
             with redirect_stdout(io.StringIO()) as log:
-                build_specimens.write(out, "AreaSymbols", CARD, "x")
+                build_specimens.write(out, "D01_water", CARD, "x")
             self.assertIn("kept", log.getvalue())
             with open(os.path.join(folder, "preview.html"), encoding="utf-8") as f:
                 self.assertEqual(f.read(), mine)
             old = '<!-- @dsCard group="Map" height=1 -->\n<div class="sp">\nold generated\n'
             with open(os.path.join(folder, "preview.html"), "w", encoding="utf-8") as f:
                 f.write(old)
-            build_specimens.write(out, "AreaSymbols", CARD, "x")
+            build_specimens.write(out, "D01_water", CARD, "x")
             with open(os.path.join(folder, "preview.html"), encoding="utf-8") as f:
                 text = f.read()
             self.assertIn("new", text)
@@ -58,13 +58,13 @@ class GuardTest(unittest.TestCase):
 
     def test_force_replaces_a_foreign_card(self):
         with tempfile.TemporaryDirectory() as out:
-            folder = os.path.join(out, "components", "AreaSymbols")
+            folder = os.path.join(out, "components", "D01_water")
             os.makedirs(folder)
             with open(os.path.join(folder, "preview.html"), "w", encoding="utf-8") as f:
                 f.write('<!-- @dsCard group="Map" -->\n<div class="sk">hand-made</div>\n')
             build_specimens.FORCE = True
             try:
-                build_specimens.write(out, "AreaSymbols", CARD, "x")
+                build_specimens.write(out, "D01_water", CARD, "x")
             finally:
                 build_specimens.FORCE = False
             with open(os.path.join(folder, "preview.html"), encoding="utf-8") as f:

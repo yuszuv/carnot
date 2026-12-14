@@ -75,6 +75,7 @@ one. `build_tokens.py` and `build_specimens.py` only read it.
         "status": "derived", "sample": "Karl-Marx-Str.",
         "textTransform": "uppercase",          // optional
         "letterSpacingEm": 0.28,               // optional, print tracking
+        "group": "Places",                     // optional, the label kind: the type card groups roles by it
         "color": "{role.text.signal}",         // optional
         "background": "{role.map.poi}"         // optional (number on a disc)
       }}
@@ -114,7 +115,7 @@ a screen size is a decision of its own (`references/outputs.md`, MapLibre).
 | hatch and label angles | **°** | |
 | map scale, reference scale | **1 : n** | every mm above holds at this scale |
 | screen: MapLibre widths, text, UI | **px** (CSS px) per zoom | its own scale, set once (small symbols larger), not mm × 3.78 |
-| DTCG `typography.$value.fontSize`, `letterSpacing` | **px** (DTCG allows only px and rem) | this is the screen size in whole px; the print size lives in `printSize` (pt) |
+| DTCG `typography.$value.fontSize`, `letterSpacing` | **px** (DTCG allows only px and rem) | this is the screen size in whole px; the print size lives in `printSize` (pt), a different thing from the sizes section of the Design System view (`--size-family`, default `dimensions`) |
 | measurements in images | **px** + `px_per_mm` | the conversion is part of the measurement log |
 
 DTCG's `dimension` type knows only px and rem, so print sizes are `$type: "number"` with the unit in
@@ -495,6 +496,7 @@ Each row is new in 1.0. A requirement is, in a 0.x file, a warning "(required fr
 | greyscale check | not run | tints and touching areas are checked for luma, and named pairs need a form feature (`touches`) | darken the tint, add a hatch or pattern, name touching areas in `touches`, or set `print.greyscale` to `false` (*Greyscale check*) |
 | layer `pattern` (optional) | not known | `tile`, `color`, `size`, `spacing`; `ground`, `angle`, `density` optional; the tile must exist, `spacing` ≥ `size` | add it where an area is told apart by marks (*Pattern and special symbols*) |
 | `form: special` with `svg` and `size` | the drawing is any file the project keeps; the build does not read it | `svg` (path) and `size` (mm) on the symbol; a missing `svg` key is a warning in 0.x (it uses `symbols/<id>.svg` if that exists) and an error in 1.0; a given path that is not there is an error in both | write `svg` and `size` on each special symbol (*Pattern and special symbols*) |
+| sizes section key (optional) | the view's sizes section was keyed `printsize` | `dimensions` by default (`build_specimens.py --size-family`), so it cannot be mistaken for `printSize`, the pt size of a type role | pass `--size-family` for another key; nothing in the DTCG source changes |
 | `screen.zoom` (optional) | not known | `reference`, `pxPerMm`, `perZoom`, `minPx` | add it when a screen product needs sizes by zoom (*Screen zoom rule*) |
 
 ### Migrating a project

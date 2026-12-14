@@ -22,13 +22,29 @@ type's instructions). The standard part is generated:
 
 ```bash
 python3 build_specimens.py tokens.json --out <dir>/project [--board assets/reference-board.jpg]
-# → project/tokens.json (the type's list format, a VIEW of the design system) + Palette, Roles,
-#   LineSymbols, AreaSymbols, PointSymbols, TypeRoles, Legend (+ SourceReference) as preview.html
+# → project/tokens.json (the type's list format, a VIEW of the design system) + the cards below as preview.html
 ```
+
+The cards carry chapter prefixes, so the page lists them in the order a reader needs them:
+
+| card | content |
+|---|---|
+| `A0_Showcase` | by hand: the whole sheet from the tokens on real data |
+| `B0_Palette`, `B1_Roles` | palette with status and evidence; role → tone |
+| `C0_TypeRoles` | type roles at print size, grouped by label kind (the optional `group` of a role: "Places", "Water"; none → "Other") |
+| `D01_<group>`, `D02_<group>` … | one card per legend group, named by the group (`Gewässer` → `D01_gewasser`) and ranked by the group's smallest `order`; its symbols in `order`, each drawn by form (line, area, point, special) |
+| `E0_Legend` | the map key: groups by rank, entries by `order` |
+| `E1_MapFragment`, `E2_SheetLayout` | by hand |
+| `F0_SourceReference` | with `--board` |
+| `Cover` | by hand; first on the single page |
+
+A re-run in a folder of the old layout (`Palette`, `LineSymbols`, `AreaSymbols`, `PointSymbols`, `Legend` …) removes the
+old cards this script wrote, and `D…` cards of groups that no longer exist. A hand-written card under an old name stays,
+with the line `= components/<name>: kept (hand-written, old name)`; rename or delete it yourself.
 
 The page reads type only from that view and drops sizes in pt, so the view has one family and one
 group per typeface, the screen size (`fontSize`, px) per style and the print size in pt in its usage
-note. The TypeRoles preview shows the roles at print size.
+note. The `C0_TypeRoles` preview shows the roles at print size. The sizes section of that file is keyed `dimensions` (`--size-family`; name it in the page's language), so it never reads like `printSize`, the pt size of a type role.
 
 Written by hand per system:
 
@@ -45,14 +61,14 @@ Written by hand per system:
   10. *Tailoring*: the brief and the decision table from `report.md` — what was kept, adapted, dropped, added, and which decisions are still assumptions
   11. *Measurement log*: where the run log is (`colors.json`, `measurements.json`, `registration.json`, `balance.json`, `reference-board.json`); it travels beside the artifact, not in it
 - **preview.html footer**: `build_specimens.py --single-page` has no footer option, so after the last `--single-page` run add a footer with the rights line (licence and attribution, verbatim from `source.rights`) before `</body>`; a re-run replaces the page and the footer with it.
-- **MapFragment**: every symbol together in reading size on invented geometry.
-- **SheetLayout**: where things sit on the sheet, folds, what is absent.
-- **Cover** (last; the type's `cover.md`), `components/bundle.css` (web-font import), `design-system.json` (written last of all).
+- **E1_MapFragment**: every symbol together in reading size on invented geometry.
+- **E2_SheetLayout**: where things sit on the sheet, folds, what is absent.
+- **A0_Showcase** (first), **Cover** (last; the type's `cover.md`), `components/bundle.css` (web-font import), `design-system.json` (written last of all).
 - **tools/**: the DTCG source `tokens.json`, the generated tool files, `steps.md`, `steps-design.md` / `steps-design.json` (stage 5: raw numbers left in the design system) and the handover files (`handover/`: data and text, no code from the run).
 - **Not in the artifact**: the run log — measurements, colour samples, scripts written for this run. A Neuruppin run carried 47 such files (19 measurements, 14 scripts, 14 duplicate SVGs) among 88; they belong in the work folder, handed over beside the artifact.
 - **assets/**: `reference-board.jpg` if the tailoring allowed it.
 
-- **SourceReference** (`build_specimens.py --board assets/reference-board.jpg`): the reference board
+- **F0_SourceReference** (`build_specimens.py --board assets/reference-board.jpg`): the reference board
   from `reference_board.py` — the prepared source with every measurement located. Whether it goes in
   is the rights question of the tailoring round: public-domain scans always (with work, page, scale,
   source, licence); protected sources only if the user said so, the artifact stays private, and the

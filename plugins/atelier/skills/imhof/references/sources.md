@@ -127,7 +127,7 @@ Only words (“like a 1970s school atlas”, “a calm map for hikers”):
    - `typography`: at least a label role and a title role, free fonts;
    - `symbol`: one per content class the crop shows — the classes the products need most.
 4. **Draw them comparably.** The same crop for every variant: invented geometry (one SVG template
-   with the token values filled in, like the MapFragment of stage 6), the same content, rendered to
+   with the token values filled in, like the E1_MapFragment of stage 6), the same content, rendered to
    PNG at the same size. Renderer: `rsvg-convert -w 1600 in.svg -o out.png` (librsvg), else
    `cairosvg` (pip) or the Inkscape CLI (`inkscape in.svg --export-type=png --export-width=1600`);
    the skill ships none. Without any of them, draw the template with Pillow in a run script (shapes

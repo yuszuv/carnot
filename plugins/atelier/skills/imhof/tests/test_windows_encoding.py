@@ -10,6 +10,7 @@ Run: python3 -m unittest discover -s tests   (or python3 -m unittest tests.test_
 import importlib.util
 import json
 import os
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -23,7 +24,10 @@ if HAS_CV:
     sys.path.insert(0, HERE)     # test_mosaic lives next to this file, however the tests are started
     from test_mosaic import run_deglare, shifted_copies_with_sheen  # noqa: E402
 SCRIPTS = os.path.join(HERE, "..", "scripts")
+sys.path.insert(0, SCRIPTS)
+import build_specimens  # noqa: E402  (its MARK, the line that makes a card ours)
 FIXTURE = os.path.join(HERE, "fixtures", "tailored.json")
+FIXTURE_1_0 = os.path.join(HERE, "fixtures", "format-1-0.json")     # a pattern area and a special symbol, tiles in fixtures/symbols/
 
 ASCII_ENV = {k: v for k, v in os.environ.items() if k not in ("PYTHONIOENCODING", "PYTHONUTF8")}
 ASCII_ENV.update(LC_ALL="C", LANG="C", PYTHONUTF8="0", PYTHONCOERCECLOCALE="0")
@@ -55,6 +59,33 @@ class AsciiLocaleTest(unittest.TestCase):
                     self.assertEqual(result.returncode, 0, result.stderr.decode("utf-8", "replace"))
             with open(os.path.join(tmp, "project", "tokens.json"), encoding="utf-8") as f:
                 self.assertIn("Gut Bösel", f.read())
+
+    def test_specimens_print_card_and_drawing_messages(self):
+        # a pattern area, a special symbol, a tile that is missing ("✗ missing:") and cards of the old layout
+        with open(FIXTURE_1_0, encoding="utf-8") as f:
+            data = json.load(f)
+        data["symbol"]["heath"]["$extensions"]["de.sternprodukt"]["symbol"]["layers"][0]["tile"] = "symbols/none.svg"
+        data["$extensions"]["de.sternprodukt"]["name"] = "Gut Bösel"
+        with tempfile.TemporaryDirectory() as tmp:
+            path = os.path.join(tmp, "tokens.json")
+            with open(path, "w", encoding="utf-8") as f:
+                json.dump(data, f, ensure_ascii=False)
+            shutil.copytree(os.path.join(HERE, "fixtures", "symbols"), os.path.join(tmp, "symbols"))
+            out = os.path.join(tmp, "project")
+            for name, first_line in (("LineSymbols", build_specimens.MARK), ("Legend", "<div>mine</div>")):
+                os.makedirs(os.path.join(out, "components", name))
+                with open(os.path.join(out, "components", name, "preview.html"), "w", encoding="utf-8") as f:
+                    f.write(f'<!-- @dsCard group="Map" -->\n{first_line}\n')
+            result = run("build_specimens.py", path, "--out", out)
+            self.assertEqual(result.returncode, 0, result.stderr.decode("utf-8", "replace"))
+            for text in ("✗ missing: symbols/none.svg", "= components/Legend: kept (hand-written, old name)",
+                         "- components/LineSymbols: removed (old layout)", "→"):
+                self.assertIn(text.encode("utf-8"), result.stdout, text)
+            self.assertTrue(os.path.isfile(os.path.join(out, "components", "D04_sights", "preview.html")))
+            check = run("build_tokens.py", path, "--out", os.path.join(tmp, "build"), "--check")
+            self.assertEqual(check.returncode, 1, check.stderr.decode("utf-8", "replace"))   # the missing tile is an error
+            for text in ("✗ symbol.heath: pattern tile not found", "! symbol.heath: pattern layer not in qgis-symbols.xml", " — "):
+                self.assertIn(text.encode("utf-8"), check.stdout, text)
 
     def test_restore_colors_keeps_a_reference_name_with_umlaut(self):
         with open(FIXTURE, encoding="utf-8") as f:

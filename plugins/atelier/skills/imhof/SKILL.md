@@ -282,8 +282,10 @@ python3 $S/build_specimens.py tokens.json --out <dir>/project [--board assets/re
 # after the hand-written components exist, once more with:  --single-page <dir>/project/preview.html
 ```
 
-The page titles the sizes section from its key: name it in the page's language (`--size-family`, a–z only, no
-umlauts). `build_specimens.py` keeps cards it did not write (`--force` replaces them), so a hand-made card survives a
+The script writes the cards `B0_Palette`, `B1_Roles`, `C0_TypeRoles`, one `D01_<group>` per legend group (symbols in
+`order`, each drawn by form) and `E0_Legend`, plus `F0_SourceReference` with `--board`; the chapter prefixes sort
+them. The page titles the sizes section from its key: name it in the page's language (`--size-family`, default
+`dimensions`, a–z only, no umlauts). `build_specimens.py` keeps cards it did not write (`--force` replaces them), so a hand-made card survives a
 re-run.
 
 - **Showcase first:** a component `A0_Showcase` (the prefix sorts it first) draws the whole sheet from the tokens on
@@ -295,8 +297,8 @@ re-run.
   Tiles of real geometry did not read (Landpartie).
 - **Readable furniture:** at 1:1 on screen a legend or info panel is illegible — show it ×2–2.5 beside the 1:1.
 
-By hand: `README.md` (with the tailoring section), **MapFragment** (every symbol together on invented
-geometry, reading size), **SheetLayout**, **Cover**, `components/bundle.css`, `design-system.json`
+By hand: `README.md` (with the tailoring section), **E1_MapFragment** (every symbol together on invented
+geometry, reading size), **E2_SheetLayout**, **Cover**, `components/bundle.css`, `design-system.json`
 (last). `project/tools/`: the DTCG `tokens.json`, the build outputs, `steps.md`, the handover files.
 `project/assets/`: the reference board if the tailoring allowed it. The run log (measurements, colour
 samples, scripts written for this run) stays in the work folder, never in the artifact; hand it over
