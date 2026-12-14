@@ -15,7 +15,8 @@ Clusters   k-means in OKLab on CALM pixels only (small local gradient) — area 
 Samples    median in OKLab inside a circle (x,y,r) — for one particular symbol. This is the
            measurement that goes into the palette as 'measured: <source>, <object>'.
 Cores      core colour of thin symbols and type: median of the most chromatic (default) or the
-           darkest 8 % of the pixels inside a rectangle.
+           darkest 8 % of the pixels inside a rectangle. A rectangle that reaches over the edge of the
+           image is cut to it; one entirely outside ends the script with exit 2.
 
 Tint series: if several clusters lie on the mixing line paper → solid of one hue, they are tints of
 ONE ink. colors.py reports such families ('tint_series') with an estimated tint share. In the
@@ -84,6 +85,21 @@ def tint_series(cl: list, paper: np.ndarray) -> list:
     return [f for f in fam if len(f["steps"]) > 1]
 
 
+def clip_core(spec: str, width: int, height: int) -> tuple:
+    """`name=x,y,w,h[:chroma|:dark]` as (name, mode, (x, y, w, h)), the rectangle cut to the image.
+    Exit 2 with `core '<name>' lies outside the image` when nothing of it is left."""
+    name, rest = spec.split("=")
+    mode = "chroma"
+    if ":" in rest:
+        rest, mode = rest.split(":")
+    x, y, w, h = (int(v) for v in rest.split(","))
+    left, top, right, bottom = max(x, 0), max(y, 0), min(x + w, width), min(y + h, height)
+    if right <= left or bottom <= top:
+        print(f"colors.py: core '{name}' lies outside the image", file=sys.stderr)
+        sys.exit(2)
+    return name, mode, (left, top, right - left, bottom - top)
+
+
 def lch_list(lab) -> list:
     lch = oklab_to_oklch(lab)
     return [round(float(lch[0]), 3), round(float(lch[1]), 3), round(float(lch[2]), 1)]
@@ -104,6 +120,7 @@ def main() -> None:
     os.makedirs(args.out, exist_ok=True)
     rgb = np.asarray(Image.open(args.image).convert("RGB"))
     H, W = rgb.shape[:2]
+    cores = [clip_core(p, W, H) for p in args.core]          # before the clustering: a bad core stops early
     m = calm(rgb, quantile=args.quantile)
     if args.area:
         b = np.zeros_like(m)
@@ -142,12 +159,7 @@ def main() -> None:
         med = np.median(px, axis=0)
         samples.append({"name": name, "kind": "sample", "xy_r": [x, y, r], "hex": oklab_to_hex(med), "oklch": lch_list(med),
                         "spread": round(float(np.linalg.norm(px.std(axis=0))), 4), "n": int(len(px))})
-    for p in args.core:
-        name, rest = p.split("=")
-        mode = "chroma"
-        if ":" in rest:
-            rest, mode = rest.split(":")
-        x, y, w, h = (int(v) for v in rest.split(","))
+    for name, mode, (x, y, w, h) in cores:
         px = srgb_to_oklab(rgb[y:y + h, x:x + w].reshape(-1, 3) / 255.0)
         key = np.hypot(px[:, 1], px[:, 2]) if mode == "chroma" else -px[:, 0]
         px = px[key >= np.quantile(key, 0.92)]

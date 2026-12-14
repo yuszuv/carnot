@@ -14,7 +14,7 @@ import tempfile
 import unittest
 
 import numpy as np
-from PIL import Image
+from PIL import Image, ImageFont
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 SCRIPT = os.path.join(HERE, "..", "scripts", "compare_variants.py")
@@ -59,6 +59,23 @@ class ParseBoxTest(unittest.TestCase):
         for text in ("70,0,30,20", "0,0,0,10", "10,10,5", "a,b,c,d", "0.9,0,0.2,0.5"):
             with self.subTest(text=text), self.assertRaises(ValueError):
                 compare_variants.parse_box(text, (80, 60))
+
+
+class LabelFontTest(unittest.TestCase):
+    def test_label_font_scales_with_tile(self):
+        self.assertEqual(compare_variants.label_size(100), 14)          # small tiles: the minimum
+        self.assertEqual(compare_variants.label_size(560), 14)
+        self.assertEqual(compare_variants.label_size(2000), 50)         # 2.5 % of the tile height
+        self.assertEqual(compare_variants.label_size(4000), 100)
+
+    def test_label_head_grows_with_tile(self):
+        if not isinstance(compare_variants.font(20), ImageFont.FreeTypeFont):
+            self.skipTest("no TrueType font found")
+        def head(tile_h):
+            tile = Image.new("RGB", (400, tile_h), "white")
+            sheet = compare_variants.build_sheet([("Plain", tile), ("Halo", tile)], 2)
+            return sheet.height - tile_h - 2 * compare_variants.PAD      # one row: what is not tile or padding
+        self.assertGreater(head(2000), 2 * head(200))
 
 
 class DiffMaskTest(unittest.TestCase):
