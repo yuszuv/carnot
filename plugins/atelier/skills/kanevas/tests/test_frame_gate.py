@@ -91,6 +91,15 @@ class FitTest(unittest.TestCase):
                          ["rotation -0.310 deg is more than 0.2 deg"], "a turn to the left counts as much")
 
 
+class NonFiniteTest(unittest.TestCase):
+    def test_gate_fails_closed_on_a_nan_fit(self):
+        nan = float("nan")
+        bad = frame_gate.Fit(25000.0, nan, np.array([nan, 0.0]))
+        self.assertEqual(len(frame_gate.gate(bad, 4.0, 0.2)), 2)
+        self.assertEqual(len(frame_gate.gate(frame_gate.Fit(25000.0, 0.0, np.array([0.0, nan])), 4.0, 0.2)), 1)
+        self.assertEqual(len(frame_gate.gate(frame_gate.Fit(25000.0, 0.0, np.array([0.0, 1.0])), nan, nan)), 2)
+
+
 class FrameTest(unittest.TestCase):
     def test_frame_centred_at_target_scale(self):
         # the sheet was drawn at 1:10000 and turned; the frame still takes the scale of the token and no rotation
@@ -198,6 +207,33 @@ class CliTest(unittest.TestCase):
         result = self.call()
         self.assertEqual(result.returncode, 1)
         self.assertIn("is more than 4.0 mm (worst point: Quellsee Ost)", result.stdout)
+
+    def test_a_non_finite_control_point_is_an_error_line_and_writes_nothing(self):
+        for bad in ("nan", "inf", "-inf"):
+            for field, expect in (("x_mm", "x_mm and y_mm"), ("X", "X and Y")):
+                ctrl, world = synthetic()
+                write_points(self.points, ctrl, world)
+                with open(self.points, encoding="utf-8") as f:
+                    lines = f.read().splitlines()
+                cells = lines[2].split(",")
+                cells[{"x_mm": 1, "X": 3}[field]] = bad
+                lines[2] = ",".join(cells)
+                with open(self.points, "w", encoding="utf-8") as f:
+                    f.write("\n".join(lines) + "\n")
+                result = self.call()
+                self.assertEqual(result.returncode, 1, (bad, field, result.stdout))
+                self.assertIn(f"line 3: {expect} must be finite numbers", result.stdout)
+                self.assertEqual(os.listdir(self.tmp.name), ["points.csv"])
+
+    def test_thresholds_must_be_finite_and_not_negative(self):
+        write_points(self.points, *synthetic())
+        for flag in ("--max-residual-mm", "--max-rotation-deg"):
+            for bad in ("nan", "inf", "-1"):
+                result = self.call(flag, bad)
+                self.assertEqual(result.returncode, 2, (flag, bad))
+                self.assertIn(f"argument {flag}: ", result.stderr)
+                self.assertIn("finite number, 0 or more", result.stderr)
+        self.assertEqual(os.listdir(self.tmp.name), ["points.csv"])
 
     def test_bad_input_is_an_error_line_and_writes_nothing(self):
         write_points(self.points, *synthetic())

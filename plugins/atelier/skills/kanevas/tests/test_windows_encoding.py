@@ -124,6 +124,14 @@ class AsciiLocaleTest(unittest.TestCase):
             wrong = run(script, "--points", points, "--scale", "25000", "--sheet", "297x210", "--out", out)
             self.assertEqual(wrong.returncode, 1)
             self.assertIn(b"error: --scale: '25000' is not a scale like 1:25000\n", wrong.stdout)
+            with open(points, "w", encoding="utf-8") as f:
+                f.write("id,x_mm,y_mm,X,Y\nF\u00fcrt,1,2,3,nan\n")
+            nonfinite = run(script, *argv)
+            self.assertEqual(nonfinite.returncode, 1)
+            self.assertIn(f"error: {points}, line 2: X and Y must be finite numbers\n".encode("utf-8"), nonfinite.stdout)
+            limit = run(script, *argv, "--max-rotation-deg", "nan")
+            self.assertEqual(limit.returncode, 2)
+            self.assertIn(b"--max-rotation-deg: 'nan' is not a finite number, 0 or more", limit.stderr)
 
 
 class BuildAssetsAsciiLocaleTest(unittest.TestCase):

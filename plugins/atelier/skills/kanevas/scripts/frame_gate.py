@@ -33,6 +33,7 @@ scale and rotation together; `main(argv)` returns the exit code.
 import argparse
 import csv
 import json
+import math
 import os
 import re
 import sys
@@ -83,12 +84,13 @@ def complex_of(points: np.ndarray) -> np.ndarray:
 
 
 def gate(result: Fit, max_residual_mm: float, max_rotation_deg: float) -> list:
-    """The reasons to refuse the fit, one sentence each; empty means it passes. A value at the threshold passes."""
+    """The reasons to refuse the fit, one sentence each; empty means it passes. A value at the threshold passes.
+    The tests are written "not within", so a NaN (a fit or a threshold) is refused: NaN > x is False, NaN <= x too."""
     reasons = []
-    worst = float(result.residuals_mm.max())
-    if worst > max_residual_mm:
+    worst = float(np.max(result.residuals_mm))
+    if not worst <= max_residual_mm:
         reasons.append(f"largest residual {worst:.3f} mm is more than {max_residual_mm} mm")
-    if abs(result.rotation_deg) > max_rotation_deg:
+    if not abs(result.rotation_deg) <= max_rotation_deg:
         reasons.append(f"rotation {result.rotation_deg:.3f} deg is more than {max_rotation_deg} deg")
     return reasons
 
@@ -133,6 +135,17 @@ def parse_sheet(text: str) -> tuple:
     return float(match[1]), float(match[2])
 
 
+def finite_pair(row: dict, first: str, second: str, where: str) -> list:
+    """Two numbers of a CSV row; float() also reads nan and inf, which no fit can use."""
+    try:
+        pair = [float(row[first]), float(row[second])]
+    except (TypeError, ValueError):
+        raise ValueError(f"{where}: {first} and {second} must be finite numbers") from None
+    if not all(math.isfinite(value) for value in pair):
+        raise ValueError(f"{where}: {first} and {second} must be finite numbers")
+    return pair
+
+
 def read_points(path: str) -> tuple:
     """(ids, ctrl_mm, world) from the CSV; ValueError with a line number for what cannot be read."""
     with open(path, encoding="utf-8-sig", newline="") as f:
@@ -142,14 +155,8 @@ def read_points(path: str) -> tuple:
         ids, ctrl, world = [], [], []
         for row in reader:
             where = f"{path}, line {reader.line_num}"
-            try:
-                sheet = [float(row["x_mm"]), float(row["y_mm"])]
-            except (TypeError, ValueError):
-                raise ValueError(f"{where}: x_mm and y_mm must be numbers") from None
-            try:
-                earth = [float(row["X"]), float(row["Y"])]
-            except (TypeError, ValueError):
-                raise ValueError(f"{where}: X and Y must be numbers") from None
+            sheet = finite_pair(row, "x_mm", "y_mm", where)
+            earth = finite_pair(row, "X", "Y", where)
             ids.append((row["id"] or "").strip() or f"line {reader.line_num}")
             ctrl.append(sheet)
             world.append(earth)
@@ -166,10 +173,11 @@ def with_flag(flag: str, parse, text: str):
 
 
 def write_json(path: str, data: dict) -> None:
+    """allow_nan=False: a NaN would be written as the bare word NaN, which is not JSON; better a stop than a bad frame.json."""
+    text = json.dumps(data, ensure_ascii=False, indent=2, allow_nan=False)
     os.makedirs(os.path.dirname(os.path.abspath(path)), exist_ok=True)
     with open(path, "w", encoding="utf-8") as f:
-        json.dump(data, f, ensure_ascii=False, indent=2)
-        f.write("\n")
+        f.write(text + "\n")
 
 
 def remove(path: str) -> None:
@@ -177,13 +185,24 @@ def remove(path: str) -> None:
         os.remove(path)
 
 
+def threshold(text: str) -> float:
+    """argparse type: a finite number, 0 or more (NaN would let every fit pass, a negative value none)."""
+    try:
+        value = float(text)
+    except ValueError:
+        value = math.nan
+    if not (math.isfinite(value) and value >= 0):
+        raise argparse.ArgumentTypeError(f"{text!r} is not a finite number, 0 or more")
+    return value
+
+
 def main(argv: list = None) -> int:
     parser = argparse.ArgumentParser(description="Fit a map frame from control points; refuse it when the fit is poor.")
     parser.add_argument("--points", required=True, help="points.csv: id,x_mm,y_mm,X,Y (X, Y in the project CRS)")
     parser.add_argument("--scale", required=True, help="the scale of the map, like 1:25000 (project.scale)")
     parser.add_argument("--sheet", required=True, help="the sheet in millimetres, like 297x210")
-    parser.add_argument("--max-residual-mm", type=float, default=MAX_RESIDUAL_MM, help=f"default {MAX_RESIDUAL_MM}")
-    parser.add_argument("--max-rotation-deg", type=float, default=MAX_ROTATION_DEG, help=f"default {MAX_ROTATION_DEG}")
+    parser.add_argument("--max-residual-mm", type=threshold, default=MAX_RESIDUAL_MM, help=f"default {MAX_RESIDUAL_MM}")
+    parser.add_argument("--max-rotation-deg", type=threshold, default=MAX_ROTATION_DEG, help=f"default {MAX_ROTATION_DEG}")
     parser.add_argument("--out", required=True, help="frame.json; a refusal writes frame.rejected.json beside it instead")
     args = parser.parse_args(argv)
     rejected_path = os.path.splitext(args.out)[0] + ".rejected.json"
