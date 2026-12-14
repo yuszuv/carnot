@@ -1,6 +1,7 @@
 # kanevas — local workflow (run from the skill folder)
 #
 #   make test          unit tests (seconds)
+#   make env           what this machine has: QGIS, GDAL, optional tools; TOKENS=design/tokens.json also checks fonts
 #   make package       dist/$(SKILL).skill — the zip for the Claude app
 #   make clean         remove dist/ and __pycache__
 #
@@ -14,11 +15,14 @@ VERSION := $(shell python3 -c 'import json,sys; print(json.load(open(sys.argv[1]
 
 export PYTHONDONTWRITEBYTECODE := 1
 
-.PHONY: test package clean
+.PHONY: test env package clean
 
 test:
 	$(PY) -m unittest discover -s tests
 	if [ -f ../../../../tests/test_shared_copies.py ]; then $(PY) ../../../../tests/test_shared_copies.py; fi
+
+env:
+	$(PY) scripts/qgis_run.py env $(if $(TOKENS),--tokens $(TOKENS))
 
 package:
 	@command -v zip >/dev/null || { echo "make package: zip not found" >&2; exit 1; }

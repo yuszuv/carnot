@@ -1,0 +1,73 @@
+"""The scripts run where Python's default encoding is not UTF-8, as on Windows before Python 3.15.
+
+The tests run them under an ASCII locale, which is stricter than cp1252: `qgis_run.py env --tokens` on a font family
+with an umlaut, and the warning with an em dash that map_assets writes for a special drawing it cannot read.
+Run: python3 -m unittest tests.test_windows_encoding -v   (from the skill folder)
+
+For a Ruby reader: unittest is Minitest; `self.assertIn(a, b)` is `assert_includes b, a`.
+"""
+import json
+import os
+import subprocess
+import sys
+import tempfile
+import unittest
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, HERE)
+from qgis_test import SCRIPTS, needs_qgis  # noqa: E402
+
+FIXTURES = os.path.join(HERE, "fixtures")
+ASCII_ENV = {k: v for k, v in os.environ.items() if k not in ("PYTHONIOENCODING", "PYTHONUTF8")}
+ASCII_ENV.update(LC_ALL="C", LANG="C", PYTHONUTF8="0", PYTHONCOERCECLOCALE="0")
+
+
+def run(*argv: str):
+    return subprocess.run([sys.executable, *argv], capture_output=True, env=ASCII_ENV)
+
+
+class AsciiLocaleTest(unittest.TestCase):
+    @needs_qgis
+    def test_env_reports_a_missing_font_with_an_umlaut(self):
+        family = "Nofont Grotesk Ä"
+        with tempfile.TemporaryDirectory() as tmp:
+            path = os.path.join(tmp, "tokens.json")
+            with open(path, "w", encoding="utf-8") as f:
+                json.dump({"typography": {"label": {"$type": "typography", "$value": {"fontFamily": [family, "sans-serif"]}}}},
+                          f, ensure_ascii=False)
+            result = run(os.path.join(SCRIPTS, "qgis_run.py"), "env", "--tokens", path)
+        self.assertEqual(result.returncode, 0, result.stderr.decode("utf-8", "replace"))
+        self.assertIn(f"missing font: {family}".encode("utf-8"), result.stdout)
+
+    def test_special_drawing_warning_keeps_its_dash(self):
+        # no QGIS needed: map_assets.qgis_xml only writes XML. The chapel drawing is broken, the scale bar's has an umlaut.
+        snippet = (
+            "import sys\n"
+            "sys.path.insert(0, sys.argv[1])\n"
+            "import map_assets, tokens_io\n"
+            "sys.stdout.reconfigure(encoding='utf-8')\n"
+            "T = tokens_io.load(sys.argv[2])\n"
+            "xml = map_assets.qgis_xml(T, list(tokens_io.groups_with(T.data, 'symbol')), 'ds')\n"
+            "print('scale bar written:', 'Scale bar' in xml)\n"
+            "print(*T.warnings, sep='\\n')\n")
+        with open(os.path.join(FIXTURES, "format-1-0.json"), encoding="utf-8") as f:
+            data = json.load(f)
+        with tempfile.TemporaryDirectory() as tmp:
+            os.makedirs(os.path.join(tmp, "symbols"))
+            with open(os.path.join(tmp, "symbols", "chapel.svg"), "w", encoding="utf-8") as f:
+                f.write("<svg><path")
+            with open(os.path.join(tmp, "symbols", "scale-bar.svg"), "w", encoding="utf-8") as f:
+                f.write('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 2 1"><title>Größe — Maßstab</title>'
+                        '<rect width="2" height="1"/></svg>')
+            path = os.path.join(tmp, "tokens.json")
+            with open(path, "w", encoding="utf-8") as f:
+                json.dump(data, f, ensure_ascii=False)
+            result = run("-c", snippet, SCRIPTS, path)
+        self.assertEqual(result.returncode, 0, result.stderr.decode("utf-8", "replace"))
+        self.assertIn(b"scale bar written: True", result.stdout)
+        self.assertIn("symbol.chapel: special drawing symbols/chapel.svg not readable — not in qgis-symbols.xml".encode("utf-8"),
+                      result.stdout)
+
+
+if __name__ == "__main__":
+    unittest.main()
