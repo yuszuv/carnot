@@ -1,0 +1,145 @@
+"""The scripts run where Python's default encoding is not UTF-8, as on Windows before Python 3.15.
+
+Windows (Dec 2026): the scripts printed "→" and "—" to a pipe in cp1252 and stopped with UnicodeEncodeError, and
+they read and wrote tokens.json in the locale encoding. The tests run them under an ASCII locale, which is stricter
+than cp1252: the token scripts on tokens with umlauts, restore_colors.py with an umlaut in a reference name,
+mosaic.py --deglare into a folder with umlauts, read_vector.py on an SVG with umlauts in ids and type,
+compare_variants.py printing its arrow.
+Run: python3 -m unittest discover -s tests   (or python3 -m unittest tests.test_windows_encoding)
+"""
+import importlib.util
+import json
+import os
+import subprocess
+import sys
+import tempfile
+import unittest
+
+from PIL import Image
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+HAS_CV = importlib.util.find_spec("cv2") is not None
+if HAS_CV:
+    sys.path.insert(0, HERE)     # test_mosaic lives next to this file, however the tests are started
+    from test_mosaic import run_deglare, shifted_copies_with_sheen  # noqa: E402
+SCRIPTS = os.path.join(HERE, "..", "scripts")
+FIXTURE = os.path.join(HERE, "fixtures", "tailored.json")
+
+ASCII_ENV = {k: v for k, v in os.environ.items() if k not in ("PYTHONIOENCODING", "PYTHONUTF8")}
+ASCII_ENV.update(LC_ALL="C", LANG="C", PYTHONUTF8="0", PYTHONCOERCECLOCALE="0")
+
+
+def run(script: str, *args):
+    return subprocess.run([sys.executable, os.path.join(SCRIPTS, script), *args],
+                          capture_output=True, env=ASCII_ENV)
+
+
+class AsciiLocaleTest(unittest.TestCase):
+    def test_token_scripts_keep_umlauts(self):
+        with open(FIXTURE, encoding="utf-8") as f:
+            data = json.load(f)
+        data["$description"] = "Feldkarte für Grünland — Größe A3"
+        data["$extensions"]["de.sternprodukt"]["name"] = "Gut Bösel"
+        with tempfile.TemporaryDirectory() as tmp:
+            path = os.path.join(tmp, "tokens.json")
+            with open(path, "w", encoding="utf-8") as f:
+                json.dump(data, f, ensure_ascii=False)
+            for script, *args in (
+                ("build_tokens.py", path, "--out", os.path.join(tmp, "build"), "--check"),
+                ("steps.py", path, "--out", os.path.join(tmp, "build"), "--source"),
+                ("match_colors.py", path, "--out", os.path.join(tmp, "build")),
+                ("build_specimens.py", path, "--out", os.path.join(tmp, "project")),
+            ):
+                with self.subTest(script=script):
+                    result = run(script, *args)
+                    self.assertEqual(result.returncode, 0, result.stderr.decode("utf-8", "replace"))
+            with open(os.path.join(tmp, "project", "tokens.json"), encoding="utf-8") as f:
+                self.assertIn("Gut Bösel", f.read())
+
+    def test_restore_colors_keeps_a_reference_name_with_umlaut(self):
+        with open(FIXTURE, encoding="utf-8") as f:
+            data = json.load(f)
+        with tempfile.TemporaryDirectory() as tmp:
+            tokens = os.path.join(tmp, "tokens.json")
+            with open(tokens, "w", encoding="utf-8") as f:
+                json.dump(data, f, ensure_ascii=False)
+            references = os.path.join(tmp, "references.csv")
+            with open(references, "w", encoding="utf-8", newline="") as f:
+                f.write("name,target_cmyk,target_hex,target_source,measured_hex,x,y,r\n"
+                        "paper,,,,#f2e8cf,,,\n"
+                        "Flaggenrot-Ä,0 1 1 0,,Flaggenspezifikation für Größe A3,#a8503f,,,\n")
+            out = os.path.join(tmp, "restored")     # an ASCII path: see the deglare test on non-ASCII argv
+            result = run("restore_colors.py", "--references", references, "--tokens", tokens, "--out", out,
+                         "--into", tokens)
+            self.assertEqual(result.returncode, 0, result.stderr.decode("utf-8", "replace"))
+            self.assertIn("→".encode("utf-8"), result.stdout)
+            with open(os.path.join(out, "restore-report.md"), encoding="utf-8") as f:
+                report = f.read()
+            self.assertIn("Flaggenrot-Ä", report)
+            self.assertIn("Flaggenspezifikation für Größe A3", report)
+            with open(tokens, encoding="utf-8") as f:
+                self.assertIn("Flaggenrot-Ä", f.read())
+
+
+class AsciiLocaleVectorTest(unittest.TestCase):
+    def test_read_vector_keeps_non_ascii_ids_classes_and_text(self):
+        svg = ('<svg xmlns="http://www.w3.org/2000/svg" width="100mm" height="100mm" viewBox="0 0 100 100">'
+               '<style>.Gewässer{fill:#aad3df}</style>'
+               '<rect id="Größe-1" class="Gewässer" width="5" height="5"/>'
+               '<text id="Beschriftung-ä" style="font-family:Straße Sans;font-size:5px">Müggelsee</text></svg>')
+        with tempfile.TemporaryDirectory() as tmp:
+            path = os.path.join(tmp, "map.svg")
+            with open(path, "w", encoding="utf-8") as f:
+                f.write(svg)
+            out = os.path.join(tmp, "vector")
+            result = run("read_vector.py", path, "--out", out)
+            self.assertEqual(result.returncode, 0, result.stderr.decode("utf-8", "replace"))
+            self.assertIn("→".encode("utf-8"), result.stdout)
+            for name in ("vector.json", "vector.md"):
+                with open(os.path.join(out, name), encoding="utf-8") as f:
+                    text = f.read()
+                self.assertIn("Größe-1", text)
+                self.assertIn("Straße Sans", text)
+
+
+class AsciiLocaleVariantsTest(unittest.TestCase):
+    def test_variants_prints_its_arrow_to_a_pipe(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            result = subprocess.run([sys.executable, os.path.join(HERE, "variants.py"), "--write-faded", tmp],
+                                    capture_output=True, env=ASCII_ENV)
+            self.assertEqual(result.returncode, 0, result.stderr.decode("utf-8", "replace"))
+            self.assertIn("→".encode("utf-8"), result.stdout)
+            self.assertEqual(sorted(os.listdir(tmp)), ["close-northwest.jpg", "close-southeast.jpg", "overall.jpg"])
+
+
+class AsciiLocaleCompareTest(unittest.TestCase):
+    def test_compare_variants_prints_its_arrow_to_a_pipe(self):
+        # the output path stays ASCII: under the C locale Linux decodes a non-ASCII argv entry with surrogates
+        with tempfile.TemporaryDirectory() as tmp:
+            path = os.path.join(tmp, "sheet.png")
+            Image.new("RGB", (20, 10), "white").save(path)
+            out = os.path.join(tmp, "compare.png")
+            result = run("compare_variants.py", f"A={path}", f"B={path}", "--box", "0,0,1,1", "--mark", "--out", out)
+            self.assertEqual(result.returncode, 0, result.stderr.decode("utf-8", "replace"))
+            self.assertIn("→".encode("utf-8"), result.stdout)
+            self.assertTrue(os.path.isfile(out))
+
+
+@unittest.skipUnless(HAS_CV, "needs opencv")
+class AsciiLocaleImageScriptsTest(unittest.TestCase):
+    def test_deglare_mosaic_writes_into_a_folder_with_umlauts(self):
+        # only the folder has umlauts: under the C locale Linux decodes a non-ASCII argv entry with
+        # surrogates, which no print can encode (Windows hands Python proper Unicode argv)
+        base, moved = shifted_copies_with_sheen()
+        with tempfile.TemporaryDirectory() as tmp:
+            folder = os.path.join(tmp, "Größe")
+            os.makedirs(folder)
+            result, out = run_deglare(base, moved, folder, env=ASCII_ENV)
+            self.assertEqual(result.returncode, 0, result.stderr.decode("utf-8", "replace"))
+            self.assertIn("→".encode("utf-8"), result.stdout)
+            with open(os.path.join(out, "registration.json"), encoding="utf-8") as f:
+                self.assertEqual(json.load(f)["mode"], "deglare")
+
+
+if __name__ == "__main__":
+    unittest.main()

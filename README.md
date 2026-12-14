@@ -10,7 +10,8 @@ scaffolding (this README, the manifests) is in English.
 
 | Plugin | Status | What it is for |
 |---|---|---|
-| `feld` | available | Subject matter: `geodaten-quellen` (open geodata for QGIS and QField), `statistik-quellen` (official statistics joined to geometry), `imhof` (distils a documented map style), `bildlook` (whether and which image), `betriebsprofil` (a farm profile and status sheet, gathered in conversation rounds, as input for farm-specific advice skills), four skills that read that profile: `duengeberatung` (fertilisation advice), `braugerste-beratung` (malting barley), `agrarantrag-bb-gis` (the Brandenburg farm subsidy application with QGIS and QField), `bodenprobenverfahren-aufnehmen` (adding a lab method to a soil sample pipeline), plus `feldbegehung` (field surveys with QField), and three writing skills with sourcing rules: `feldbotanik` (wild plants), `regenerativer-ackerbau` (arable farming and soil), `nutzhanf` (industrial hemp). |
+| `feld` | available | Subject matter: `geodaten-quellen` (open geodata for QGIS and QField), `statistik-quellen` (official statistics joined to geometry), `betriebsprofil` (a farm profile and status sheet, gathered in conversation rounds, as input for farm-specific advice skills), four skills that read that profile: `duengeberatung` (fertilisation advice), `braugerste-beratung` (malting barley), `agrarantrag-bb-gis` (the Brandenburg farm subsidy application with QGIS and QField), `bodenprobenverfahren-aufnehmen` (adding a lab method to a soil sample pipeline), plus `feldbegehung` (field surveys with QField), and three writing skills with sourcing rules: `feldbotanik` (wild plants), `regenerativer-ackerbau` (arable farming and soil), `nutzhanf` (industrial hemp). |
+| `atelier` | available | Map and image design: `imhof` (distils a documented map style from a source) and `bildlook` (whether and which image, and how it looks). Map building (`kartengestaltung`) is planned. |
 | `werkbank` | available | Ways of working: `wiggum` (capture a note verbatim before it gets lost) and `rebase-refactor` (clean up a series of AI-generated commits one by one). Project setup (`betonplatte`) is planned. |
 
 The full map of planned skills is in [docs/landkarte.md](docs/landkarte.md).
@@ -22,11 +23,12 @@ In Claude Code:
 ```
 /plugin marketplace add yuszuv/carnot
 /plugin install feld@carnot
+/plugin install atelier@carnot
 /plugin install werkbank@carnot
 ```
 
 Install only the plugin you need. Update later with `/plugin marketplace update carnot` and
-`/plugin update feld@carnot` (or `werkbank@carnot`).
+`/plugin update feld@carnot` (or `atelier@carnot`, `werkbank@carnot`).
 
 ## Use a single skill
 
@@ -47,11 +49,12 @@ to each other's references; copy all four folders if you want those links to wor
 
 - core (tokens, steps, reference board): `numpy`, `Pillow`;
 - photo and scan stages: OpenCV >= 4.4 (the mosaic needs the build with SIFT), plus
-  `scikit-learn` (colours) and `scikit-image` (stroke widths).
+  `scikit-learn` (colours) and `scikit-image` (stroke widths);
+- vector PDF sources (optional): `pdfplumber`; SVG needs nothing extra.
 
-Vector styles and data-first sources need none of the photo packages. The skill's own
+Vector styles, SVG and data-first sources need none of the photo packages. The skill's own
 `requirements.txt` and `make venv` set up a virtualenv; on Arch Linux the distribution packages work too.
-On Windows 11, see [the imhof README](plugins/feld/skills/imhof/README.md#windows-11).
+On Windows 11, see [the imhof README](plugins/atelier/skills/imhof/README.md#windows-11).
 
 ## Develop
 
@@ -61,7 +64,7 @@ Test against your local clone, without pushing. From the root of the clone:
 claude --plugin-dir plugins/feld
 ```
 
-This loads the plugin from the working tree for that session (`plugins/werkbank` likewise).
+This loads the plugin from the working tree for that session (`plugins/atelier` and `plugins/werkbank` likewise).
 Edit, restart, try again.
 
 Before a skill moves in, it has to pass the checklist in [docs/einzug.md](docs/einzug.md).
@@ -74,7 +77,8 @@ All in German:
 
 - [docs/landkarte.md](docs/landkarte.md): which skills and plugins there should be, their boundaries and status.
 - [docs/ideen.md](docs/ideen.md): ideas and findings that are not decided or built yet.
-- [plugins/feld/CHANGELOG.md](plugins/feld/CHANGELOG.md) and
+- [plugins/feld/CHANGELOG.md](plugins/feld/CHANGELOG.md),
+  [plugins/atelier/CHANGELOG.md](plugins/atelier/CHANGELOG.md) and
   [plugins/werkbank/CHANGELOG.md](plugins/werkbank/CHANGELOG.md): what changed, per plugin and version.
 - [docs/entscheidungen.md](docs/entscheidungen.md): why things are the way they are.
 

@@ -1,0 +1,14 @@
+schema_version: "1.1"
+name: vector-svg-source
+context:
+  scaffold_script: place-files.sh
+expected_outcome: |
+  The SVG export is read with read_vector.py (no photo stages, no OpenCV): the file has a physical size
+  (297 x 210 mm) and a viewBox in px-like user units, so widths come out in mm through the viewBox
+  (road 12 units -> 3.17 mm, lines 5 units -> 1.32 mm, frame 0.35 mm), without --sheet-mm. Every colour and
+  stroke goes into source.palette / source.symbol with status adopted and a stable reference in the
+  evidence (the element id such as lake, line-1, or <tag>#n such as circle#1), never measured.
+  map.geometry is recorded in the root extension: the file is a network diagram, so schematic with a
+  sentence on what is not true to the ground, and no scale or projection is invented. The user is not
+  reachable: the tailoring questions appear as a QUESTION: block and every decision is recorded with
+  "by": "assumption".

@@ -34,3 +34,11 @@ scratch/
 
 # Arbeitsdokumente (Specs, Pläne), nicht öffentlich
 wip/
+
+# Private benchmark photos in evals (the synthetic ones under files/ stay tracked)
+# (any case: phones write .JPG, .jpeg, .HEIC)
+plugins/*/skills/*/evals/**/*.[jJ][pP][gG]
+plugins/*/skills/*/evals/**/*.[jJ][pP][eE][gG]
+plugins/*/skills/*/evals/**/*.[pP][nN][gG]
+plugins/*/skills/*/evals/**/*.[hH][eE][iI][cC]
+!plugins/*/skills/*/evals/*/files/**
