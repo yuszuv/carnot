@@ -883,13 +883,20 @@ def gen_markers(text: str) -> list:
 
 
 def source_block(T: Tokens, data: dict, base_dir: str) -> str:
+    """Title, publisher, year and rights of the source. Without them: a file with a `source` group was measured from a
+    source nobody has described yet, a file without one is a style built from data."""
     source = ext(data).get("source")
     labels = (("title", "Title"), ("publisher", "Publisher"), ("year", "Year"), ("rights", "Rights"))
     values = {key: str(source[key]).strip() for key, _ in labels if isinstance(source, dict) and source.get(key) is not None}
     if values.get("year", "").lower() == "unknown":
         del values["year"]                       # a year only where the source evidences it
     lines = [f"- **{label}:** {values[key]}" for key, label in labels if values.get(key)]
-    return "\n".join(lines) or "_no source recorded (a style built from data)_"
+    if lines:
+        return "\n".join(lines)
+    if isinstance(data.get("source"), dict) and data["source"]:
+        return ('_source not described yet: title, publisher, year and rights go under '
+                '`$extensions["de.sternprodukt"].source`_')
+    return "_no source recorded (a style built from data)_"
 
 
 def palette_block(T: Tokens, data: dict, base_dir: str) -> str:

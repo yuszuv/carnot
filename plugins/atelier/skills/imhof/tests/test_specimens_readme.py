@@ -282,6 +282,16 @@ class ReadmeBlocksTest(unittest.TestCase):
         for name in ("source", "assumptions", "tailoring"):
             block = text.split(f"<!-- gen:{name} -->\n")[1].split(f"\n<!-- /gen:{name} -->")[0]
             self.assertTrue(block.strip().startswith("_"), (name, block))
+        self.assertIn("a style built from data", text)                 # no source group: the style was built from data
+
+    def test_source_group_without_metadata_is_not_called_built_from_data(self):
+        data = copy.deepcopy(DATA)
+        del data["$extensions"][EXT]["source"]                          # a measured source group, nothing said about it
+        T = Tokens(data)
+        block = build_specimens.render_block("source", T, data)
+        self.assertNotIn("built from data", block)
+        self.assertIn("source not described yet", block)
+        self.assertIn('$extensions["de.sternprodukt"].source', block)
 
     def test_malformed_group_and_type_group_do_not_crash(self):
         data = copy.deepcopy(DATA)
