@@ -15,8 +15,10 @@ known distance (scale bar, frame, grid):
           area fill or tint band, stopping before a neighbouring line). For dark lines use
           --darker-than 0.5 (OKLab L) instead of --color. The ink reference is --ink, else --color,
           else the colour on the centre line — which blur lightens on thin strokes: when that colour
-          is weaker than 90 % of the area's darkest ink (95th percentile of the mask), the JSON says
-          "width_is_upper_bound": true. Pass the palette colour as --ink whenever it is known.
+          is weaker than 90 % of the area's darkest ink (95th percentile of the mask, if the mask holds a
+          stroke clearly thicker than the measured one), or else when the cross-section is rounded
+          instead of flat-topped, the JSON says "width_is_upper_bound": true. Pass the palette colour
+          as --ink whenever it is known.
 
     python3 measure.py image.png blobs --px-per-mm 12 --area x,y,w,h --darker-than 0.45 [--min-mm 0.8]
         → point symbols: equivalent diameter, bounding box, roundness and position per blob.
@@ -30,8 +32,8 @@ known distance (scale bar, frame, grid):
           area edge): the integral of the ink share (width_mm) and the full width at half maximum
           (fwhm_mm). Start and end lie on the background, a few px beyond the stroke on both sides;
           each side is unmixed against its own first plateau after the edge. Pass --ink when known;
-          without it the result carries "width_is_upper_bound": true (one profile has no thicker
-          stroke of the same ink to compare with).
+          without it the result carries "width_is_upper_bound": true when the profile is rounded
+          instead of flat-topped (a blurred thin line).
 
     python3 measure.py image.png streets --area x,y,w,h --color "#f5d742" [--tolerance 0.12] [--px-per-mm 12]
         → streets drawn as an area (fill between casings): one entry per connected street with the
@@ -77,6 +79,9 @@ def crop(rgb: np.ndarray, area: str):
 
 MIN_SPECK_PX = 4     # smaller mask components are noise, not strokes
 FRINGE_PX = 3        # how far anti-aliasing / blur reaches beyond the mask edge
+FLAT_TOP = 0.95           # samples this close to the peak contrast lie on a stroke's flat top
+FLAT_SHARE_MIN = 0.5      # a stroke whose core is flatter than this is sharp: tuned on synthetic lines, sharp 2-6 px 0.56-0.84, blurred 3 px (sigma 1-1.6) 0.2-0.4
+REFERENCE_RATIO = 1.5     # a stroke this much thicker than the measured one is an independent ink reference
 UPPER_BOUND_SHARE = 0.9   # a centre line weaker than this share of the area's darkest ink is lightened by blur
 CHUNK, CHUNK_STEPS = 2048, 200_000   # profiles and samples per batch (bounds memory for thick areas)
 
@@ -106,12 +111,60 @@ def upper_bound(centre_contrast: float, ref_contrast: float) -> bool:
     return bool(centre_contrast < UPPER_BOUND_SHARE * ref_contrast)
 
 
+def flat_top_share(contrast: np.ndarray, centre: int) -> float:
+    """Share of a stroke's core that lies on its flat top: 0-1, high for a sharp line, low for a blurred one.
+
+    contrast: the distance from the background along a profile across one stroke (0.25 px steps);
+    centre: the sample where the stroke is expected (its peak is searched within +-1 px of it). The core
+    is the run of samples around the peak that stay above half the peak; the flat top is the part of it
+    within FLAT_TOP of the peak. A sharp line of w px keeps about (w - 1) px flat of its w px core, a
+    blurred one is rounded (about a third of the core), a 1 px line has no flat top at all.
+    """
+    contrast = np.asarray(contrast, dtype=np.float64)
+    lo, hi = max(centre - 4, 0), min(centre + 5, len(contrast))
+    peak_at = lo + int(contrast[lo:hi].argmax())
+    peak = contrast[peak_at]
+    if peak <= 0:
+        return 0.0
+    begin = end = peak_at
+    while begin > 0 and contrast[begin - 1] >= peak / 2:
+        begin -= 1
+    while end + 1 < len(contrast) and contrast[end + 1] >= peak / 2:
+        end += 1
+    return float((contrast[begin:end + 1] >= FLAT_TOP * peak).mean())
+
+
+def stroke_flat_share(rgb: np.ndarray, m: np.ndarray) -> float:
+    """Median flat_top_share of profiles across the stroke, along the normals of up to 300 centre-line pixels."""
+    from skimage.morphology import skeletonize
+    img = rgb.reshape(*m.shape, -1).astype(np.float64)
+    paper = paper_around(img, m)
+    ys, xs = np.nonzero(skeletonize(m))
+    keep = np.linspace(0, len(ys) - 1, min(len(ys), 300)).astype(int)
+    ys, xs = ys[keep], xs[keep]
+    half = cv2.distanceTransform(m.astype(np.uint8), cv2.DIST_L2, 5)[ys, xs]
+    nx, ny = centre_normals(m, ys, xs, half)
+    reach = float(np.median(half)) + FRINGE_PX + 1.5
+    t = np.arange(-reach, reach + WIDTH_STEP, WIDTH_STEP)
+    colours = sample(img, xs[:, None] + t[None, :] * nx[:, None], ys[:, None] + t[None, :] * ny[:, None])
+    contrast = np.linalg.norm(colours - paper, axis=-1)
+    centre = int(np.argmin(np.abs(t)))
+    return float(np.median([flat_top_share(row, centre) for row in contrast]))
+
+
 def mask_contrasts(rgb: np.ndarray, m: np.ndarray):
-    """(centre_contrast, ref_contrast) of the mask m, for upper_bound: distances from the paper in RGB."""
+    """(centre_contrast, ref_contrast, independent) of the mask m, for upper_bound.
+
+    Distances from the paper in RGB. independent: the mask holds a stroke clearly thicker than the
+    measured one (the 95th percentile of the distance to the edge is REFERENCE_RATIO times the median
+    on the centre line), so ref_contrast does not come from the measured line's own centre."""
     from skimage.morphology import skeletonize
     img = rgb.reshape(*m.shape, -1).astype(np.float64)
     distance = np.linalg.norm(img - paper_around(img, m), axis=-1)
-    return float(np.median(distance[skeletonize(m)])), float(np.percentile(distance[m], 95))
+    skel = skeletonize(m)
+    edge_distance = cv2.distanceTransform(m.astype(np.uint8), cv2.DIST_L2, 5)
+    independent = np.percentile(edge_distance[m], 95) >= REFERENCE_RATIO * np.median(edge_distance[skel])
+    return float(np.median(distance[skel])), float(np.percentile(distance[m], 95)), bool(independent)
 
 
 def paper_around(img: np.ndarray, m: np.ndarray) -> np.ndarray:
@@ -217,6 +270,18 @@ def half_profile(colours: np.ndarray, ink: np.ndarray, paper: np.ndarray, valid:
     return np.where(norm[:, None] > 1e-9, share, np.nan)
 
 
+def centre_normals(m: np.ndarray, ys: np.ndarray, xs: np.ndarray, half: np.ndarray):
+    """Unit normal (nx, ny) of the stroke at the centre-line pixels (ys, xs); half: their distance to the edge.
+
+    The normal is the main axis of the structure tensor of the mask (gradients of both edges, smoothed)."""
+    a = m.astype(np.float32)
+    gx, gy = cv2.Sobel(a, cv2.CV_32F, 1, 0), cv2.Sobel(a, cv2.CV_32F, 0, 1)
+    sigma = max(1.5, float(np.median(half)))
+    jxx, jxy, jyy = (cv2.GaussianBlur(g, (0, 0), sigma) for g in (gx * gx, gx * gy, gy * gy))
+    phi = 0.5 * np.arctan2(2 * jxy[ys, xs], jxx[ys, xs] - jyy[ys, xs])
+    return np.cos(phi), np.sin(phi)
+
+
 def stroke_width_px(m: np.ndarray, rgb: np.ndarray = None, ink=None) -> np.ndarray:
     """Stroke widths in px, one per centre-line pixel of the bool mask m.
 
@@ -241,13 +306,7 @@ def stroke_width_px(m: np.ndarray, rgb: np.ndarray = None, ink=None) -> np.ndarr
     dt = cv2.distanceTransform(m.astype(np.uint8), cv2.DIST_L2, 5)
     ys, xs = np.nonzero(skel)
     half = dt[ys, xs]
-    # local normal: main axis of the structure tensor of the mask (gradients of both edges, smoothed)
-    a = m.astype(np.float32)
-    gx, gy = cv2.Sobel(a, cv2.CV_32F, 1, 0), cv2.Sobel(a, cv2.CV_32F, 0, 1)
-    sigma = max(1.5, float(np.median(half)))
-    jxx, jxy, jyy = (cv2.GaussianBlur(g, (0, 0), sigma) for g in (gx * gx, gx * gy, gy * gy))
-    phi = 0.5 * np.arctan2(2 * jxy[ys, xs], jxx[ys, xs] - jyy[ys, xs])
-    nx, ny = np.cos(phi), np.sin(phi)
+    nx, ny = centre_normals(m, ys, xs, half)
     # profiles across the stroke, reaching beyond the fringe; batched by length to bound memory
     step = 0.25
     reach = half + FRINGE_PX + 1.5
@@ -331,8 +390,9 @@ def across_width_px(rgb: np.ndarray, p0, p1, ink=None) -> dict:
             crossing.append(float(i))                                   # never falls below half: counts to the profile's end
         else:
             crossing.append(i + sign * (share[i] - half) / max(share[i] - share[j], 1e-9))
+    contrast = np.minimum(np.linalg.norm(colours - ends[0], axis=1), np.linalg.norm(colours - ends[1], axis=1))
     return {"integral_px": float(integral), "fwhm_px": float((crossing[0] - crossing[1]) * WIDTH_STEP),
-            "ink": [float(v) for v in ink], "length_px": length}
+            "ink": [float(v) for v in ink], "length_px": length, "flat_share": flat_top_share(contrast, peak)}
 
 
 def neighbours(skel: np.ndarray):
@@ -498,7 +558,10 @@ def main() -> None:
         if len(w) == 0:
             raise SystemExit("no stroke pixels — check colour/tolerance/area")
         q = np.percentile(w, [25, 50, 75])
-        upper = not args.ink and not args.color and upper_bound(*mask_contrasts(part, m))
+        upper = False
+        if not args.ink and not args.color:
+            centre, ref, independent = mask_contrasts(part, m)
+            upper = upper_bound(centre, ref) if independent else stroke_flat_share(part, m) < FLAT_SHARE_MIN
         res.update({"width_px_q25_50_75": [round(float(v), 2) for v in q], "skeleton_px": int(len(w)),
                     "ink": rgb_to_hex(ink / 255), "ink_from": "--ink" if args.ink else "--color" if args.color else "centre line",
                     "width_is_upper_bound": bool(upper)})
@@ -507,9 +570,8 @@ def main() -> None:
             res["width_mm_q25_75"] = [round(float(q[0] / args.px_per_mm), 3), round(float(q[2] / args.px_per_mm), 3)]
         print(f"stroke width median {q[1]:.2f} px" + (f" = {q[1]/args.px_per_mm:.3f} mm (IQR {q[0]/args.px_per_mm:.3f}–{q[2]/args.px_per_mm:.3f})" if args.px_per_mm else ""))
         if upper:
-            print(f"warning: ink taken from the centre line ({res['ink']}), which is weaker than the darkest ink in the "
-                  "area: blur has lightened this thin stroke, so it is narrower than measured — pass --ink with the palette colour",
-                  file=sys.stderr)
+            print(f"warning: ink taken from the centre line ({res['ink']}), which blur has lightened on this thin stroke: "
+                  "it is narrower than measured - pass --ink with the palette colour", file=sys.stderr)
     elif args.mode == "width":
         height, width = rgb.shape[:2]
         if not (0 <= across[0] < width and 0 <= across[2] < width and 0 <= across[1] < height and 0 <= across[3] < height):
@@ -519,7 +581,7 @@ def main() -> None:
             found = across_width_px(rgb, across[:2], across[2:], known)
         except ValueError as e:
             raise SystemExit(f"{e} - check --across (end it on the background at both sides) and --ink")
-        upper = known is None       # one profile has no thicker stroke of the same ink to compare with
+        upper = known is None and found["flat_share"] < FLAT_SHARE_MIN     # one profile has no ink reference: judge its shape
         res.update({"integral_px": round(found["integral_px"], 2), "fwhm_px": round(found["fwhm_px"], 2),
                     "ink": rgb_to_hex(np.asarray(found["ink"]) / 255), "ink_from": "--ink" if args.ink else "profile",
                     "width_is_upper_bound": bool(upper),

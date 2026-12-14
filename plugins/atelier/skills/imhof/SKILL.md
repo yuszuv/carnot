@@ -187,7 +187,8 @@ python3 $S/measure.py 04-prepared/photo.png ruler --area x,y,w,h --tick-mm 1 --j
 Check samples for plausibility: a “building” sample that returns paper white missed its target.
 For `stroke`, pass the line's colour from `05-colors` as `--ink`; without it, blur makes thin strokes
 read too wide, and the log marks them `"width_is_upper_bound": true` when the line's core is weaker than
-90 % of the darkest ink in the area (keep a thick stroke of the same colour in `--area` for that comparison). A reference lighter than the
+90 % of a clearly thicker stroke of the same ink in the area, or, when there is none (and for `width`), when its
+cross-section is rounded instead of flat-topped. A reference lighter than the
 line's core (a centroid that took in edge pixels) reads slightly wide: 20 % towards paper ≈ +0.03 mm.
 `width` is for lines that give no clean mask, for example at an area edge: one profile across one stroke
 (`--across` in px, ending on the background on both sides), each side against its own background.

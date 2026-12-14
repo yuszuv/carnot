@@ -149,6 +149,19 @@ class StrokeWidthTest(unittest.TestCase):
         known = measure_stroke(3 / 12, options=("--darker-than", "0.8", "--ink", "#3c3955"), **soft)
         self.assertFalse(known["width_is_upper_bound"], "with --ink the flag never applies")
 
+    def test_isolated_lines_are_judged_by_their_cross_section(self):
+        # no thicker stroke of the same ink in the area: a flat top is sharp, a rounded one is blurred
+        sharp = measure_stroke(3 / 12, aa=False)
+        self.assertFalse(sharp["width_is_upper_bound"], "an isolated sharp 3 px line")
+        blurred = measure_stroke(3 / 12, options=("--darker-than", "0.8"), blur=1.2)
+        self.assertTrue(blurred["width_is_upper_bound"], "an isolated blurred 3 px line")
+        known = measure_stroke(3 / 12, options=("--darker-than", "0.8", "--ink", "#3c3955"), blur=1.2)
+        self.assertFalse(known["width_is_upper_bound"], "with --ink the flag never applies")
+
+    def test_a_thick_blurred_line_is_not_an_upper_bound(self):
+        got = measure_stroke(1.0, options=("--darker-than", "0.8"), blur=1.0)
+        self.assertFalse(got["width_is_upper_bound"], "a 12 px line keeps its flat top under blur")
+
     def test_ink_reference_lighter_than_the_core(self):
         # a palette centroid that took in anti-aliased pixels: 20 % of the way from ink to paper
         ink = "#" + "".join(f"{round(v):02x}" for v in INK + 0.2 * (PAPER - INK))
@@ -236,6 +249,14 @@ class WidthAcrossTest(unittest.TestCase):
         got = self.width_of(0.5, "--ink", "#3c3955", blur=1.0)
         self.assertLessEqual(abs(got["width_mm"] - 0.5), 0.03, got)
         self.assertFalse(got["width_is_upper_bound"])
+
+    def test_width_flag_follows_the_profile_shape(self):
+        sharp = self.width_of(3 / 12, aa=False)
+        self.assertFalse(sharp["width_is_upper_bound"], "a sharp 3 px line has a flat top")
+        blurred = self.width_of(3 / 12, blur=1.2)
+        self.assertTrue(blurred["width_is_upper_bound"], "a blurred 3 px line has a rounded top")
+        known = self.width_of(3 / 12, "--ink", "#3c3955", blur=1.2)
+        self.assertFalse(known["width_is_upper_bound"], "with --ink the flag never applies")
 
     def test_width_beside_a_fill_uses_each_sides_background(self):
         got = self.width_of(0.5, "--ink", "#3c3955", fill=(245, 215, 66))

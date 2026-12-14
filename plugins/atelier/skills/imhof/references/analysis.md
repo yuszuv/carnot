@@ -41,6 +41,9 @@ For every kind of line: purpose, colour, width (mm), pattern, stack.
   `measure.py width --px-per-mm 12 --across x1,y1,x2,y2 --ink "#…"` (start and end on the background, 3 px or more beyond
   the stroke). `width_mm` is the integral of the ink share, `fwhm_mm` the width at half maximum; each side is unmixed
   against its own first plateau after the edge, so a fill on one side does not widen the line.
+- Known limit: the edge of a stroke is where its profile falls to half of its own height. A tint band beside the line whose
+  contrast to the ink is less than half (a very dark tint) never reaches that edge, so the band is not read as the
+  background and the line reads a little too wide; use `--ink` and check such lines by eye.
 - Streets drawn as an area between casings: `measure.py streets --px-per-mm 12 --area … --color "#…"` (the street fill).
   One entry per street with `median_mm`, `p10_mm`, `p90_mm`; widths are 2 × the distance to the edge along the centre line,
   without junctions and street ends. They are whole-pixel distances: read them to ±1 px (≈ 0.08 mm at 12 px/mm).
