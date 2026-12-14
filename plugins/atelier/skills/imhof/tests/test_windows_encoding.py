@@ -4,7 +4,8 @@ Windows (Dec 2026): the scripts printed "→" and "—" to a pipe in cp1252 and 
 they read and wrote tokens.json in the locale encoding. The tests run them under an ASCII locale, which is stricter
 than cp1252: the token scripts on tokens with umlauts, restore_colors.py with an umlaut in a reference name,
 mosaic.py --deglare into a folder with umlauts, read_vector.py on an SVG with umlauts in ids and type,
-compare_variants.py printing its arrow, frame_fit.py reading a control-point CSV with umlauts, build_specimens.py writing a README between gen markers and a rights footer.
+compare_variants.py printing its arrow, frame_fit.py reading a control-point CSV with umlauts, build_specimens.py writing a README between gen markers and a rights footer,
+build_tokens.py writing the arrow of the zoom-rule report line and maplibre-sizes.json.
 Run: python3 -m unittest discover -s tests   (or python3 -m unittest tests.test_windows_encoding)
 """
 import importlib.util
@@ -59,6 +60,16 @@ class AsciiLocaleTest(unittest.TestCase):
                     self.assertEqual(result.returncode, 0, result.stderr.decode("utf-8", "replace"))
             with open(os.path.join(tmp, "project", "tokens.json"), encoding="utf-8") as f:
                 self.assertIn("Gut Bösel", f.read())
+
+    def test_report_writes_the_zoom_rule_arrow_and_the_sizes_file(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            out = os.path.join(tmp, "build")
+            result = run("build_tokens.py", FIXTURE_1_0, "--out", out, "--check")
+            self.assertEqual(result.returncode, 0, result.stderr.decode("utf-8", "replace"))
+            with open(os.path.join(out, "report.md"), encoding="utf-8") as f:
+                self.assertIn("Screen zoom rule: present → maplibre-sizes.json", f.read())
+            with open(os.path.join(out, "maplibre-sizes.json"), encoding="utf-8") as f:
+                self.assertIn("{size.stroke.regular}", json.load(f))
 
     def test_specimens_print_card_and_drawing_messages(self):
         # a pattern area, a special symbol, a tile that is missing ("✗ missing:") and cards of the old layout

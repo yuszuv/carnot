@@ -1,6 +1,7 @@
 # shared with imhof/kanevas — maintained in kanevas; tests/test_shared_copies.py keeps the copies equal
 """Writing what a map tool takes from a token file: the QGIS style library, a GIMP palette, MapLibre colours, Typst tokens.
-Also the allowlist that cleans an SVG (a pattern tile, a special symbol) before it is embedded in a library or a page.
+Also the allowlist that cleans an SVG (a pattern tile, a special symbol) before it is embedded in a library or a page,
+the MapLibre sizes from the screen zoom rule, and the token project variables.
 
 Needs: Python 3, numpy (through colorspace.py and tokens_io.py next to it).
 
@@ -21,13 +22,14 @@ types (nothing is enforced).
 """
 import base64
 import html
+import math
 import os
 import re
 import xml.etree.ElementTree as ET
 from xml.sax.saxutils import quoteattr
 
 from colorspace import normalise_hex
-from tokens_io import Tokens, colour_of, ext, is_number, layer_alpha, missing_keys, special_file
+from tokens_io import Tokens, colour_of, ext, is_number, layer_alpha, missing_keys, special_file, variable_name
 
 
 # ---------------------------------------------------------------- QGIS
@@ -450,3 +452,78 @@ def tokens_typ(T: Tokens, hexes: dict, roles: dict, role_hex: dict, head: str) -
             lines.append(f'  "{path.removeprefix("role.")}": rgb("{role_hex[path]}"),')
     lines.append(")")
     return "\n".join(lines) + "\n"
+
+
+# ---------------------------------------------------------------- sizes by zoom, project variables
+
+MM_PER_PT = 25.4 / 72
+ZOOM_SPAN = 6                 # stops run this many zoom levels each way of the reference
+PT_SIZE = re.compile(r"^\s*([\d.]+)\s*pt\s*$")
+
+
+def zoom_kind(path: str, unit: str) -> str:
+    """The floor a size is held to by the zoom rule's minPx: 'line', 'point', 'text', or None (no floor)."""
+    if path.startswith(("size.stroke.", "size.clearance.")):
+        return "line"
+    if path.startswith("size.symbol."):
+        return "point"
+    return "text" if unit == "pt" else None
+
+
+def size_stops(mm: float, zoom: dict, kind: str) -> list:
+    """The interpolation stops [z, px, z, px, …] of a size in mm: mm × pxPerMm × perZoom ** (z − reference), never
+    below minPx[kind], rounded to 0.01; from reference − 6 to reference + 6, kept inside 0 … 24."""
+    reference, per_zoom = zoom["reference"], zoom["perZoom"]
+    floor = (zoom.get("minPx") or {}).get(kind)
+    first = math.ceil(max(0, reference - ZOOM_SPAN))
+    last = math.floor(min(24, reference + ZOOM_SPAN))
+    stops = []
+    for z in range(first, last + 1):
+        px = mm * zoom["pxPerMm"] * per_zoom ** (z - reference)
+        stops += [z, round(max(px, floor) if floor else px, 2)]
+    return stops
+
+
+def maplibre_sizes(T: Tokens):
+    """The MapLibre sizes of the screen zoom rule: {"{size.stroke.thin}": ["interpolate", ["exponential", perZoom],
+    ["zoom"], z, px, …]}, one per size token (size.*, in mm, or in pt as text) and one per type role with a printSize
+    ({typography.label}); None without screen.zoom.
+
+    A type role is sized by its printSize (pt), the print size the zoom rule scales; its fontSize is already a screen
+    size in px. A role without a printSize in pt is left out."""
+    screen = ext(T.data).get("screen")
+    zoom = screen.get("zoom") if isinstance(screen, dict) else None
+    if not isinstance(zoom, dict):
+        return None
+    sizes = {}
+    for path, token in T.design("number").items():
+        if not path.startswith("size."):
+            continue
+        unit = ext(token).get("unit", "mm")
+        value = T.number(token["$value"], unit)
+        if unit in ("mm", "pt"):
+            mm = value if unit == "mm" else value * MM_PER_PT
+            sizes["{" + path + "}"] = ["interpolate", ["exponential", zoom["perZoom"]], ["zoom"],
+                                       *size_stops(mm, zoom, zoom_kind(path, unit))]
+    for path, token in T.design("typography").items():
+        match = PT_SIZE.match(T.print_size(ext(token).get("printSize")))
+        if match:
+            sizes["{" + path + "}"] = ["interpolate", ["exponential", zoom["perZoom"]], ["zoom"],
+                                       *size_stops(float(match.group(1)) * MM_PER_PT, zoom, "text")]
+    return sizes
+
+
+def project_variables(T: Tokens) -> dict:
+    """What a QGIS project carries as variables: every role and every size, as
+    {variable_name(path): {"token": path, "value": "#rrggbb" | number, "unit": "mm" | None}}.
+    A role has the colour it resolves to; a size has its number, with unit "mm" for a step in mm (None for any other,
+    a pt step). Type roles have no variable."""
+    variables = {}
+    for path, token in T.of_type("role.", "color").items():
+        variables[variable_name(path)] = {"token": path, "value": T.resolve(token["$value"])[1], "unit": None}
+    for path, token in T.design("number").items():
+        if path.startswith("size."):
+            unit = ext(token).get("unit", "mm")
+            variables[variable_name(path)] = {"token": path, "value": T.number(token["$value"], unit),
+                                              "unit": "mm" if unit == "mm" else None}
+    return variables

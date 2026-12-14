@@ -8,6 +8,7 @@
 | `palette.gpl` | GIMP, Inkscape, QGIS colour palette | name = token + status |
 | `qgis-symbols.xml` | QGIS Style Manager | `<qgis_style version="2">`, `<Option>` format, unit MM; line, area and point symbols, pattern areas (ground and point-pattern fill) and special symbols (SVG marker), their SVGs embedded as `base64:` |
 | `maplibre-colors.json` | MapLibre/Mapbox style templates | table `"{role.map.water}": "#aba7af"` replaces placeholders in the template (a pattern from earlier projects) |
+| `maplibre-sizes.json` | MapLibre/Mapbox style templates | only with `screen.zoom` (`tokens-format.md`, *Screen zoom rule*): `"{size.stroke.thin}"` → an `interpolate` expression by zoom, one per size step and per type role with a `printSize`; without the rule no file |
 | `tokens.typ` | Typst print templates | `palette` and `role` dictionaries |
 | `report.md` | acceptance | WCAG contrast of text roles on their grounds, provenance tally, assumptions, problems |
 
@@ -181,8 +182,10 @@ back to 16 user units (= 16 mm in an mm viewBox).
 ## MapLibre
 
 Style as a template with placeholders (`"fill-color": "{role.map.water}"`), replaced at build time
-with `maplibre-colors.json`. Widths in px per zoom: translating mm → px needs a screen step that is
-not mechanically ×3.78 (small symbols larger). Build glyphs yourself (no runtime dependency on a
+with `maplibre-colors.json`. Widths and sizes in px per zoom: translating mm → px needs a screen step that is
+not mechanically ×3.78 (small symbols larger). That step is the `screen.zoom` rule; with it `build_tokens.py` writes
+`maplibre-sizes.json`, a placeholder `"{size.stroke.thin}"` → an `interpolate` expression by zoom (the least size per
+kind held by `minPx`). Build glyphs yourself (no runtime dependency on a
 foreign glyph server); mind the OFL naming rule (a modified font may not keep the reserved name).
 
 ## Acceptance (before “done”)

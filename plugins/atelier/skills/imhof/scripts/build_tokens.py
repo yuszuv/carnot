@@ -14,6 +14,7 @@ never writes to it. It writes:
   qgis-symbols.xml      QGIS style library (<qgis_style version="2">, <Option> format, MM units),
                         one symbol per entry under "symbol"
   maplibre-colors.json  flat table "{role.map.water}" → hex for style templates with placeholders
+  maplibre-sizes.json   only with screen.zoom: "{size.stroke.thin}" → a MapLibre interpolate expression by zoom
   tokens.typ            Typst dictionaries `palette` and `role`
   report.md             contrast of every text role, unused palette tones, provenance tally,
                         tailoring decisions (source → design system), the contract (products, content, print),
@@ -62,7 +63,7 @@ from tokens_io import (EXT, ALIAS, SOURCE, RESTORED, FORMAT_VERSIONS, LEGACY, EX
                        Tokens, ext, walk, groups_with, colour_hex, css_name, format_version, require, is_number,
                        missing_keys, colour_of, layer_alpha, load, special_file)
 from map_assets import (rgba, opt, expand_casing, qgis_layer, font_marker, qgis_layers, qgis_xml,  # noqa: E402,F401
-                        palette_gpl, tokens_typ, maplibre_colors)
+                        palette_gpl, tokens_typ, maplibre_colors, maplibre_sizes)
 
 STATUS = ("measured", "derived", "assumed", "adopted")
 DECISIONS = ("keep", "adapt", "drop", "add")
@@ -424,7 +425,7 @@ def check_screen(T: Tokens) -> None:
     """The optional screen zoom rule, screen.zoom: how sizes grow with the zoom level.
 
     {reference: zoom 0–24 at which the print sizes hold, pxPerMm: px per mm there, perZoom: factor per zoom step,
-    minPx: {line, point, text: the least size in px}}. A wrong type is an error. MapLibre sizes are built later."""
+    minPx: {line, point, text: the least size in px}}. A wrong type is an error. maplibre_sizes() builds the sizes."""
     screen = ext(T.data).get("screen")
     if screen is None:
         return
@@ -822,7 +823,7 @@ def contract_report(meta: dict, print_: dict) -> list:
              f"Print: paper {print_['paper']}, ground {print_['ground_hex'] or 'none'}, "
              f"greyscale {'on' if print_['greyscale'] else 'off'}"]
     if isinstance(screen, dict) and screen.get("zoom") is not None:
-        lines.append("Screen zoom rule: present (MapLibre sizes are built by kanevas)")
+        lines.append("Screen zoom rule: present → maplibre-sizes.json")
     else:
         lines.append("Screen zoom rule: none")
     return lines + [""]
@@ -857,7 +858,9 @@ def main() -> None:
     check_brief(T)
     check_content(T, symbols)
     print_ = print_settings(T)
+    errors_before = len(T.errors)
     check_screen(T)
+    screen_ok = len(T.errors) == errors_before     # maplibre-sizes.json is built only from a rule that passed
     grey_rows = check_greyscale(T, symbols, print_)
     role_hex = {}
     for path, token in roles.items():
@@ -877,6 +880,9 @@ def main() -> None:
     write(args.out, "qgis-symbols.xml", qgis_xml(T, symbols, prefix))
     write(args.out, "maplibre-colors.json", json.dumps(maplibre_colors(hexes, role_hex), indent=2, ensure_ascii=False) + "\n")
     write(args.out, "tokens.typ", tokens_typ(T, hexes, roles, role_hex, head))
+    sizes = maplibre_sizes(T) if screen_ok else None
+    if sizes is not None:
+        write(args.out, "maplibre-sizes.json", json.dumps(sizes, indent=2, ensure_ascii=False) + "\n")
 
     # report.md
     report = [f"# Report — {name}", "", f"_{head}_", ""]

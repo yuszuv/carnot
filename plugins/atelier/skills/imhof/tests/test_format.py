@@ -358,6 +358,7 @@ class ContractTest(unittest.TestCase):
         code, out, _ = build(data)
         self.assertEqual(code, 1, out)
         self.assertIn("screen.zoom.pxPerMm: 0 must be a number above 0", out)
+        self.assertEqual(build(data, "maplibre-sizes.json")[2], "")      # a rule that failed its check builds no sizes
 
     def test_screen_zoom_rejects_bad_types(self):
         data = fixture("format-1-0.json")
@@ -374,7 +375,22 @@ class ContractTest(unittest.TestCase):
         self.assertIn("Products: Farm map, Web map", report)
         self.assertIn("Content classes: 3", report)
         self.assertIn("Print: paper unprinted, ground #f6f5f2, greyscale on", report)
-        self.assertIn("Screen zoom rule: present (MapLibre sizes are built by kanevas)", report)
+        self.assertIn("Screen zoom rule: present → maplibre-sizes.json", report)
+
+    def test_zoom_rule_writes_maplibre_sizes(self):
+        code, out, text = build(fixture("format-1-0.json"), "maplibre-sizes.json")
+        self.assertEqual(code, 0, out)
+        sizes = json.loads(text)
+        self.assertEqual(sizes["{size.stroke.regular}"][:3], ["interpolate", ["exponential", 1.41], ["zoom"]])
+
+    def test_no_zoom_rule_no_file(self):
+        data = fixture("format-1-0.json")
+        del ext_of(data)["screen"]
+        code, out, text = build(data, "maplibre-sizes.json")
+        self.assertEqual(code, 0, out)
+        self.assertEqual(text, "")                      # run_build gives "" for a file that was not written
+        _code, _out, report = build(data)
+        self.assertIn("Screen zoom rule: none", report)
 
 
 class GreyscaleTest(unittest.TestCase):

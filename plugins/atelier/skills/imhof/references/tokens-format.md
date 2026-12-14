@@ -451,7 +451,7 @@ for a style that need not read in grey.
 ## Screen zoom rule
 
 The optional `screen.zoom` in the root extension says how sizes grow with the zoom level on screen. imhof
-checks it and reports it; the MapLibre sizes are built by kanevas.
+checks it and builds `maplibre-sizes.json` from it; without the rule there is no such file.
 
 ```jsonc
 "screen": {"zoom": {
@@ -464,6 +464,20 @@ checks it and reports it; the MapLibre sizes are built by kanevas.
 
 Once `screen.zoom` is there, `reference`, `pxPerMm` and `perZoom` are required: a missing one, a wrong type or a value
 out of range is an error. `minPx` is optional; an unknown `minPx` key is a warning.
+
+**What is built from it.** Every size step (`size.*`) and every type role with a `printSize` in pt gets one
+MapLibre expression under its alias, `"{size.stroke.thin}"` or `"{typography.label}"`:
+`["interpolate", ["exponential", perZoom], ["zoom"], z, px, …]`. The stops are whole zoom levels from
+`reference − 6` to `reference + 6`, kept inside 0 to 24, and
+
+```
+px(z) = max(minPx[kind], mm × pxPerMm × perZoom ** (z − reference))      rounded to 0.01
+```
+
+A step in pt (a type size) is taken as mm × 25.4 / 72 first. `kind` is `line` for `size.stroke.*` and
+`size.clearance.*`, `point` for `size.symbol.*` and `text` for a size in pt and for a type role; any other step has
+no floor, and so has a kind without a `minPx` entry. A type role is sized by its `printSize`, the print size the rule
+scales; its `fontSize` is already a screen size in px and is not used.
 
 ## Rules under $extensions
 
