@@ -15,7 +15,8 @@ with its arrow, the floor line of a layer id with an umlaut; the stage 4 line wi
 export.log with an attribution with a copyright sign, the refusals of a legend without its text and of an empty layer; the
 stage 4 line without an inset, the errors of a legend, a map and a credit line that do not fit, a rule without its content class;
 with --atlas the stage 4 line with its overview and sheets, the export lines of the pages and PNGs, the errors of an overlap
-and of a page number that do not fit).
+and of a page number that do not fit), and the test sheet of its stage 5 (the export lines and testsheet.md with a product with
+an umlaut, the not-checked lines of the tools that are missing, the error of a check page that does not fit).
 Run: python3 -m unittest tests.test_windows_encoding -v   (from the skill folder)
 
 For a Ruby reader: unittest is Minitest; `self.assertIn(a, b)` is `assert_includes b, a`.
@@ -316,8 +317,12 @@ print(len(QgsDatumTransform.operations(QgsCoordinateReferenceSystem("EPSG:25833"
             self.assertEqual(five.returncode, 0, five.stdout.decode("utf-8", "replace") + five.stderr.decode("utf-8", "replace"))
             lines = five.stdout.decode("utf-8").splitlines()
             self.assertIn(f"stage 4: layout {self.UMLAUT_PRODUCT} (A4 landscape, 297 x 210 mm), 7 legend entries, inset 1:200000", lines)
-            self.assertEqual(lines[-5:], ["wrote export/blatt.pdf", "wrote export/blatt.png (150 dpi)", "wrote export/export.log",
-                                          "wrote stages/5.png", "wrote blatt.qgz"])
+            first = lines.index("wrote export/blatt.pdf")
+            self.assertEqual(lines[first:first + 3], ["wrote export/blatt.pdf", "wrote export/blatt.png (150 dpi)", "wrote export/testsheet.pdf (3 pages)"])
+            self.assertRegex(lines[first + 3], r"^wrote export/testsheet\.md \(\d+ checked, 0 failed, \d+ not checked\)$")
+            self.assertEqual(lines[-3:], ["wrote export/export.log", "wrote stages/5.png", "wrote blatt.qgz"])
+            with open(os.path.join(out, "export", "testsheet.md"), "rb") as f:                # the note names the product, umlauts and all
+                self.assertIn(f"# Test sheet: {self.UMLAUT_PRODUCT}\n\n- product: {self.UMLAUT_PRODUCT}\n".encode("utf-8"), f.read())
             with open(os.path.join(out, "export", "export.log"), "rb") as f:
                 self.assertIn(f"layer sights\n  licence: CC0-1.0\n  attribution: {credit}\n".encode("utf-8"), f.read())
             # an empty layer stops the export with its id (ids are ASCII: the styles are files of that name)
@@ -394,6 +399,39 @@ print(len(QgsDatumTransform.operations(QgsCoordinateReferenceSystem("EPSG:25833"
 
     @needs_qgis
     @unittest.skipUnless(make_fixture.OSGEO, "osgeo not installed")
+    def test_the_test_sheet_lines_name_the_tools_that_are_missing_and_what_does_not_fit(self):
+        import test_scaffold
+        with tempfile.TemporaryDirectory() as tmp, tempfile.TemporaryDirectory() as empty:
+            out = test_scaffold.prepare_mini(tmp)
+            script = os.path.join(out, "build_project.py")
+            bare = run(script, "--stage", "5", env={**UTF8_ARGS_ENV, "PATH": empty})              # no mutool, gs, pdftoppm, pdffonts, git
+            self.assertEqual(bare.returncode, 0, bare.stdout.decode("utf-8", "replace") + bare.stderr.decode("utf-8", "replace"))
+            lines = bare.stdout.decode("utf-8").splitlines()
+            first = lines.index("wrote export/testsheet.pdf (3 pages)")
+            self.assertEqual(lines[first:first + 6], [
+                "wrote export/testsheet.pdf (3 pages)", "wrote export/testsheet.md (1 checked, 0 failed, 4 not checked)",
+                "testsheet: not checked: control bar and line widths in the PDF (mutool missing)",
+                "testsheet: not checked: no embedded font on the product page (pdffonts missing)",
+                "testsheet: not checked: printer greys (gs missing)", "testsheet: not checked: printer greys (pdftoppm missing)"])
+            with open(os.path.join(out, "export", "testsheet.md"), "rb") as f:
+                self.assertIn(b"- not checked: printer greys (gs missing)\n", f.read())
+            # a palette that does not fit the check page: the error quotes the page height, the names with umlauts are in the file
+            path = os.path.join(out, "design", "tokens.json")
+            with open(path, encoding="utf-8") as f:
+                data = json.load(f)
+            for number in range(90):
+                data["palette"][f"Wiese-Gr\u00fcn-{number}"] = data["palette"]["water"]
+            with open(path, "w", encoding="utf-8") as f:
+                json.dump(data, f, ensure_ascii=False)
+            crowded = run(script, "--stage", "5", env=UTF8_ARGS_ENV)
+            self.assertEqual(crowded.returncode, 1, crowded.stdout.decode("utf-8", "replace") + crowded.stderr.decode("utf-8", "replace"))
+            self.assertTrue(any(line.startswith("error: the test sheet does not fit the page: the check page needs ")
+                                and line.endswith(" mm of 210 mm") for line in crowded.stdout.decode("utf-8").splitlines()), crowded.stdout)
+            self.assertNotIn(b"Traceback", crowded.stderr)
+            self.assertFalse(os.path.exists(os.path.join(out, "export", "testsheet.md")))        # no report beside a refusal
+
+    @needs_qgis
+    @unittest.skipUnless(make_fixture.OSGEO, "osgeo not installed")
     def test_the_atlas_lines_and_refusals_keep_a_product_with_an_umlaut(self):
         import test_scaffold
 
@@ -414,8 +452,10 @@ print(len(QgsDatumTransform.operations(QgsCoordinateReferenceSystem("EPSG:25833"
         self.assertEqual(code, 0, lines)
         self.assertIn(f"stage 4: layout {self.UMLAUT_PRODUCT} (A4 landscape, 297 x 210 mm), 7 legend entries, overview 1:250000, "
                       "atlas of 9 sheets (3 x 3, overlap 10 mm)", lines)
-        self.assertEqual(lines[-5:], ["wrote export/mini-sheet.pdf (9 pages)", "wrote export/mini-sheet.png to mini-sheet_9.png (150 dpi)",
-                                      "wrote export/export.log", "wrote stages/5.png to 5_9.png", "wrote mini-sheet.qgz"])
+        first = lines.index("wrote export/mini-sheet.pdf (9 pages)")
+        self.assertEqual(lines[first:first + 3], ["wrote export/mini-sheet.pdf (9 pages)", "wrote export/mini-sheet.png to mini-sheet_9.png (150 dpi)",
+                                                  "wrote export/testsheet.pdf (3 pages)"])
+        self.assertEqual(lines[-3:], ["wrote export/export.log", "wrote stages/5.png to 5_9.png", "wrote mini-sheet.qgz"])
 
         def no_inset(out):
             path = os.path.join(out, "design", "tokens.json")

@@ -17,7 +17,9 @@ Each stage builds on the ones before it, from the data, every time, and writes s
     4  the layout "{{product}}" ({{format}}): the main map (theme print), the inset when the tokens have an inset rule
        ($extensions inset), the scale bar, the legend of what the map draws, the credit line from the attributions
     5  the export: export/{{name}}.pdf (vector; refused while a layer is missing or empty, see MAY_BE_EMPTY), export/{{name}}.png
-       at 150 dpi and export/export.log (this build's log and the licence, attribution and fetch of every layer)
+       at 150 dpi, export/testsheet.pdf and export/testsheet.md (the test sheet: the layout with a check page and a greyscale page,
+       measured in its PDF; a check that needs a tool you do not have is named `not checked`) and export/export.log (this build's
+       log and the licence, attribution and fetch of every layer)
 
 With --atlas stage 4 lays out a series of sheets instead of one: the map of the layout is one sheet at the scale of the map, a grid
 of sheets (stages/sheets.gpkg, overlapping by OVERLAP_MM) covers the extent, every page of the PDF is one sheet with its number "n / total"
@@ -361,20 +363,27 @@ def source_lines(ds: dict) -> list:
 
 def stage5(b) -> None:
     """The export: the PDF through qgis_run.export_pdf (vector, text as outlines; no PDF while a layer is missing or empty,
-    MAY_BE_EMPTY names the ones that may be), the PNG at EXPORT_DPI, and export.log: this build's log and the data sources."""
+    MAY_BE_EMPTY names the ones that may be), the PNG at EXPORT_DPI, the test sheet (testsheet.pdf and testsheet.md: what it
+    found, a FAIL or a check it could not make, is a line of the build, not a stop), and export.log: this build's log and the
+    data sources."""
+    import testsheet
     folder = os.path.join(ROOT, "export")
     os.makedirs(folder, exist_ok=True)
     pdf, png = (os.path.join(folder, f"{NAME}.{suffix}") for suffix in ("pdf", "png"))
     for name in os.listdir(folder):                    # what an earlier build left (also the sheets of a longer atlas): none beside a refusal
-        if name in (f"{NAME}.pdf", f"{NAME}.png", "export.log") or re.fullmatch(re.escape(NAME) + r"_\d+\.png", name):
+        if name in (f"{NAME}.pdf", f"{NAME}.png", "testsheet.pdf", "testsheet.md", "export.log") or re.fullmatch(re.escape(NAME) + r"_\d+\.png", name):
             os.remove(os.path.join(folder, name))
     try:
         qgis_run.export_pdf(b.project, PRODUCT, pdf, may_be_empty=MAY_BE_EMPTY)
         count = qgis_run.render_layout(b.project, PRODUCT, png, EXPORT_DPI, background=b.background)
+        report = testsheet.build(b.project, PRODUCT, b.T, os.path.join(folder, "testsheet.pdf"), commit=testsheet.git_commit(ROOT),
+                                 may_be_empty=MAY_BE_EMPTY)
     except RuntimeError as error:
         raise Stop(1, f"error: {error}") from None
     pages = f" ({b.sheets} pages)" if b.atlas else ""
-    b.log += [f"wrote export/{NAME}.pdf{pages}", f"wrote export/{png_range(NAME, count)} ({EXPORT_DPI} dpi)", "wrote export/export.log"]
+    summary = testsheet.summary(report)
+    b.log += [f"wrote export/{NAME}.pdf{pages}", f"wrote export/{png_range(NAME, count)} ({EXPORT_DPI} dpi)", "wrote export/testsheet.pdf (3 pages)",
+              f"wrote export/testsheet.md ({summary[0]})", *summary[1:], "wrote export/export.log"]
     with open(os.path.join(folder, "export.log"), "w", encoding="utf-8") as f:
         f.write("\n".join([*b.log, "", "data sources:", *source_lines(b.ds)]) + "\n")
 

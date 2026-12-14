@@ -37,6 +37,7 @@ import web_style  # noqa: E402
 NAME = test_scaffold.NAME
 GENERATED = ("design/build/", "stages/", "export/", f"{NAME}.qgz")      # what the build may write
 A4_LANDSCAPE_PT = (841.89, 595.28)
+TESTSHEET_LINE = re.compile(r"wrote export/testsheet\.md \((\d+) checked, (\d+) failed, (\d+) not checked\)")
 E2E = os.environ.get("KANEVAS_E2E", "") not in ("", "0")
 needs_e2e = unittest.skipUnless(E2E, "end to end: run make e2e (or set KANEVAS_E2E=1)")
 
@@ -148,8 +149,32 @@ class EndToEndTest(unittest.TestCase):
         for layer in ("landcover", "water", "roads", "sights", "places"):
             self.assertIn(f"layer {layer}\n  licence: CC0-1.0\n  attribution: Synthetic test data from the carnot repository\n"
                           f"  fetch: echo placeholder, never run - tests/make_fixture.py writes mini.gpkg\n", log)
-        self.assertEqual(self.lines[-5:], [f"wrote export/{NAME}.pdf", f"wrote export/{NAME}.png (150 dpi)", "wrote export/export.log",
-                                           "wrote stages/5.png", f"wrote {NAME}.qgz"])
+        first = self.lines.index(f"wrote export/{NAME}.pdf")
+        self.assertEqual(self.lines[first:first + 3], [f"wrote export/{NAME}.pdf", f"wrote export/{NAME}.png (150 dpi)",
+                                                       "wrote export/testsheet.pdf (3 pages)"])
+        self.assertEqual(self.lines[-3:], ["wrote export/export.log", "wrote stages/5.png", f"wrote {NAME}.qgz"])
+
+    def test_e2e_writes_a_test_sheet_that_finds_nothing_off(self):
+        pdf, report = (os.path.join(self.export, f"testsheet.{suffix}") for suffix in ("pdf", "md"))
+        sizes = qgis_run.pdf_page_sizes(pdf)
+        self.assertEqual(len(sizes), 3)
+        for width, height in sizes:
+            self.assertAlmostEqual(width, A4_LANDSCAPE_PT[0], delta=1)
+            self.assertAlmostEqual(height, A4_LANDSCAPE_PT[1], delta=1)
+        with open(pdf, "rb") as f:
+            data = f.read()
+        info = next(head for head in qgis_run.pdf_objects(data).values() if b"/Producer" in head)
+        self.assertNotIn(getpass.getuser().encode("utf-8"), info)
+        with open(report, encoding="utf-8") as f:
+            text = f.read()
+        self.assertIn("- product: Sheet\n", text)
+        self.assertIn("ok: page sizes: 3 pages of ", text)
+        self.assertNotIn("- commit:", text)                                        # the temp folder is no git repository
+        self.assertNotIn("FAIL", text)
+        found = next(TESTSHEET_LINE.fullmatch(line) for line in self.lines if TESTSHEET_LINE.fullmatch(line))
+        self.assertEqual(found.group(2), "0")
+        self.assertEqual(text.count("- not checked:"), int(found.group(3)))        # what a missing tool leaves out is in the report
+        self.assertEqual(sum(line.startswith("testsheet: not checked:") for line in self.lines), int(found.group(3)))
 
 
 # Reads the atlas of a built project → one JSON line. argv[1] is the .qgz
@@ -218,8 +243,14 @@ class AtlasEndToEndTest(unittest.TestCase):
     def test_the_lines_name_the_sheets(self):
         self.assertIn("stage 4: layout Sheet (A4 landscape, 297 x 210 mm), 7 legend entries, overview 1:250000, "
                       "atlas of 9 sheets (3 x 3, overlap 10 mm)", self.lines)
-        self.assertEqual(self.lines[-5:], [f"wrote export/{NAME}.pdf (9 pages)", f"wrote export/{NAME}.png to {NAME}_9.png (150 dpi)",
-                                           "wrote export/export.log", "wrote stages/5.png to 5_9.png", f"wrote {NAME}.qgz"])
+        first = self.lines.index(f"wrote export/{NAME}.pdf (9 pages)")
+        self.assertEqual(self.lines[first:first + 3], [f"wrote export/{NAME}.pdf (9 pages)", f"wrote export/{NAME}.png to {NAME}_9.png (150 dpi)",
+                                                       "wrote export/testsheet.pdf (3 pages)"])
+        self.assertEqual(self.lines[-3:], ["wrote export/export.log", "wrote stages/5.png to 5_9.png", f"wrote {NAME}.qgz"])
+
+    def test_the_test_sheet_is_of_the_sheet_not_the_series(self):
+        self.assertEqual(len(qgis_run.pdf_page_sizes(os.path.join(self.export, "testsheet.pdf"))), 3)     # the product page, the checks, the greys
+        self.assertTrue(os.path.isfile(os.path.join(self.export, "testsheet.md")))
 
     def test_there_is_a_png_per_sheet(self):
         names = sorted(name for name in os.listdir(self.export) if name.endswith(".png"))
@@ -258,7 +289,8 @@ class EmptyLayerTest(unittest.TestCase):
         with tempfile.TemporaryDirectory(prefix="kanevas-e2e-") as tmp:
             out = test_scaffold.prepare_mini(tmp, add_empty)
             os.makedirs(os.path.join(out, "export"))
-            stale = [os.path.join(out, "export", name) for name in (f"{NAME}.pdf", f"{NAME}.png", f"{NAME}_3.png", "export.log")]
+            stale = [os.path.join(out, "export", name) for name in (f"{NAME}.pdf", f"{NAME}.png", f"{NAME}_3.png", "testsheet.pdf", "testsheet.md",
+                                                                     "export.log")]
             for path in stale:                                                  # what an earlier good build left
                 with open(path, "wb") as f:
                     f.write(b"from an earlier build")
