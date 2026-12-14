@@ -4,7 +4,7 @@ Windows (Dec 2026): the scripts printed "→" and "—" to a pipe in cp1252 and 
 they read and wrote tokens.json in the locale encoding. The tests run them under an ASCII locale, which is stricter
 than cp1252: the token scripts on tokens with umlauts, restore_colors.py with an umlaut in a reference name,
 mosaic.py --deglare into a folder with umlauts, read_vector.py on an SVG with umlauts in ids and type,
-compare_variants.py printing its arrow, build_specimens.py writing a README between gen markers and a rights footer.
+compare_variants.py printing its arrow, frame_fit.py reading a control-point CSV with umlauts, build_specimens.py writing a README between gen markers and a rights footer.
 Run: python3 -m unittest discover -s tests   (or python3 -m unittest tests.test_windows_encoding)
 """
 import importlib.util
@@ -206,6 +206,24 @@ class AsciiLocaleCompareTest(unittest.TestCase):
             self.assertEqual(result.returncode, 0, result.stderr.decode("utf-8", "replace"))
             self.assertIn("→".encode("utf-8"), result.stdout)
             self.assertTrue(os.path.isfile(out))
+
+
+@unittest.skipUnless(importlib.util.find_spec("pyproj"), "pyproj not installed")
+class AsciiLocaleFrameFitTest(unittest.TestCase):
+    def test_frame_fit_reads_a_points_csv_with_umlauts_and_prints_its_arrow(self):
+        # the paths stay ASCII (see above); the names inside the CSV and the JSON carry the umlauts
+        rows = [("Kap Güllenhagen", 100, 40, -20, 60), ("Mündung Quellsee", 150, 90, 30, 10), ("Landenge Brunnhagen", 60, 120, -60, -20),
+                ("Kieselbach", 200, 60, 80, 45)]
+        with tempfile.TemporaryDirectory() as tmp:
+            path, out = os.path.join(tmp, "points.csv"), os.path.join(tmp, "fit.json")
+            with open(path, "w", encoding="utf-8") as f:
+                f.write("name,u_mm,v_mm,lon,lat\n" + "".join(",".join(map(str, r)) + "\n" for r in rows))
+            result = run("frame_fit.py", "--world", "--world-meridians=0:0:10", "--points", path, "--scale", "30000000", "--json", out)
+            self.assertEqual(result.returncode, 0, result.stderr.decode("utf-8", "replace"))
+            self.assertIn("→".encode("utf-8"), result.stdout)
+            self.assertIn("Kap Güllenhagen".encode("utf-8"), result.stdout)
+            with open(out, encoding="utf-8") as f:
+                self.assertEqual(json.load(f)["points"][0]["name"], "Kap Güllenhagen")
 
 
 @unittest.skipUnless(HAS_CV, "needs opencv")

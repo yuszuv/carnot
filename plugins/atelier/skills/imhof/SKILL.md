@@ -193,8 +193,17 @@ the smallest residuals is the map's projection. Record the fit as `map.scale` an
 `tokens-format.md`, *Map geometry*) with the fit as evidence; round only to a value that keeps the layout (check
 that the area still fits the sheet). Only for `surveyed` geometry: a schematic map has no projection to fit.
 
+**World maps:** `--world` scans Robinson, Winkel Tripel, Eckert IV, Mollweide, Miller, Plate Carrée and Natural Earth
+over central meridians (`--world-meridians`, default `-180:180:10`) instead of Transverse Mercator. A map centred on
+the Pacific shows in the winner's `lon_0`. Where the edges have no graticule intersections, take coastal points (capes,
+river mouths, isthmuses): at least six, spread over all four quadrants, collected in one CSV with the header
+`name,u_mm,v_mm,lon,lat` (`--points FILE`, combinable with `--point`). Cylindrical projections cannot tell `lon_0` apart
+(it only shifts the map); of equal fits the script takes the `lon_0` nearest the middle of the points. A projection
+without an inverse (Winkel Tripel in older PROJ) gives `centre_lonlat: null` and the centre in `centre_projected_m`.
+
 ```bash
 python3 $S/frame_fit.py --point "name=u_mm,v_mm,lon,lat" … [--scale <rounded>] --json 06-measurements/frame.json
+python3 $S/frame_fit.py --world --points 06-measurements/points.csv [--scale <rounded>] --json 06-measurements/frame.json
 ```
 
 ### 3 · Write the source into tokens.json and prepare the questions
