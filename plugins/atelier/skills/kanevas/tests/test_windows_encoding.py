@@ -9,7 +9,9 @@ checked, not checked, nothing to draw, not built, the lines that name what a mis
 validator, a symbol with an umlaut as an image name in sprite.json and in the style), and `frame_gate.py` (the line of a
 frame that passes, the refusal that names a control point with an umlaut, its frame.rejected.json, an error line), and
 `check_floors.py` (the `floor ok` line with its \u2265, the broken-floor line and the not-checked line with a layer id with an
-umlaut, the error lines).
+umlaut, the error lines), and `scaffold.py` (the product list of a refusal, the files it writes) and `build_project.py` of the
+template sheet-inset (the refusal of a meine-* output, the stage line with a project name with an umlaut, the line of build_assets
+with its arrow, the floor line of a layer id with an umlaut).
 Run: python3 -m unittest tests.test_windows_encoding -v   (from the skill folder)
 
 For a Ruby reader: unittest is Minitest; `self.assertIn(a, b)` is `assert_includes b, a`.
@@ -135,6 +137,79 @@ class AsciiLocaleTest(unittest.TestCase):
             limit = run(script, *argv, "--max-rotation-deg", "nan")
             self.assertEqual(limit.returncode, 2)
             self.assertIn(b"--max-rotation-deg: 'nan' is not a finite number, 0 or more", limit.stderr)
+
+
+class ScaffoldAsciiLocaleTest(unittest.TestCase):
+    """scaffold.py and the build script it creates. The umlauts come from files (tokens, data-sources), as a path or an argument
+    with one cannot be decoded under an ASCII locale on Linux the way Windows decodes it."""
+    SCRIPT = os.path.join(SCRIPTS, "scaffold.py")
+
+    def tokens_with(self, tmp: str, product: str, content_class: str) -> str:
+        with open(os.path.join(MINI, "tokens.json"), encoding="utf-8") as f:
+            data = json.load(f)
+        meta = data["$extensions"]["de.sternprodukt"]
+        meta["tailoring"]["brief"]["products"][0]["name"] = product
+        meta["content"][content_class] = meta["content"].pop("chapel")
+        path = os.path.join(tmp, "tokens.json")
+        with open(path, "w", encoding="utf-8") as f:
+            json.dump(data, f, ensure_ascii=False)
+        return path
+
+    def test_scaffold_lines_and_files_keep_an_umlaut_from_the_tokens(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            tokens = self.tokens_with(tmp, "Gr\u00f6\u00dfenblatt", "Kapellenfl\u00e4che")
+            out = os.path.join(tmp, "project")
+            args = ("--template", "sheet-inset", "--tokens", tokens, "--name", "blatt", "--out", out)
+            lost = run(self.SCRIPT, *args, "--product", "Poster")
+            self.assertEqual(lost.returncode, 1, lost.stderr.decode("utf-8", "replace"))
+            self.assertIn("  the products there: 'Gr\u00f6\u00dfenblatt', 'Web'\n".encode("utf-8"), lost.stdout)
+            self.assertFalse(os.path.exists(out))
+            tokens = self.tokens_with(tmp, "Blatt", "Kapellenfl\u00e4che")
+            ok = run(self.SCRIPT, "--template", "sheet-inset", "--tokens", tokens, "--product", "Blatt", "--name", "blatt", "--out", out)
+            self.assertEqual(ok.returncode, 0, ok.stdout.decode("utf-8", "replace") + ok.stderr.decode("utf-8", "replace"))
+            self.assertIn(b"wrote data-sources.yaml\n", ok.stdout)
+            with open(os.path.join(out, "data-sources.yaml"), "rb") as f:
+                self.assertIn('content: "Kapellenfl\u00e4che"'.encode("utf-8"), f.read())
+            with open(os.path.join(out, "README.md"), "rb") as f:
+                self.assertIn(b"# blatt: ", f.read())
+            again = run(self.SCRIPT, "--template", "sheet-inset", "--tokens", tokens, "--product", "Blatt", "--name", "blatt", "--out", out)
+            self.assertEqual(again.returncode, 1)
+            self.assertIn(b"error: 5 file(s) exist already, nothing written (scaffold never overwrites):\n", again.stdout)
+
+    @needs_qgis
+    @unittest.skipUnless(make_fixture.OSGEO, "osgeo not installed")
+    def test_the_stage_lines_keep_a_project_name_and_a_layer_id_with_an_umlaut(self):
+        import test_scaffold
+        with tempfile.TemporaryDirectory() as tmp:
+            def umlauts(out):
+                path = os.path.join(out, "data-sources.yaml")
+                with open(path, encoding="utf-8") as f:
+                    text = f.read()
+                with open(path, "w", encoding="utf-8") as f:
+                    f.write(text.replace("name: Mini", "name: Gr\u00f6\u00dfenblatt"))
+            out = test_scaffold.prepare_mini(tmp, umlauts)
+            script = os.path.join(out, "build_project.py")
+            two = run(script, "--stage", "2")
+            self.assertEqual(two.returncode, 0, two.stdout.decode("utf-8", "replace") + two.stderr.decode("utf-8", "replace"))
+            self.assertIn("\nGr\u00f6\u00dfenblatt: stage 1, 5 layers, floors hold, crs EPSG:25833, extent from data-sources.yaml\n"
+                          .encode("utf-8"), b"\n" + two.stdout)
+            self.assertIn("\u2192 ".encode("utf-8"), two.stdout)                      # the arrow of build_assets, passed through
+            self.assertIn(b"\nelse: 1 feature(s) in landcover\n", two.stdout)
+            self.assertIn(b"\nwrote stages/2.png\nwrote mini-sheet.qgz\n", two.stdout)
+            path = os.path.join(out, "data-sources.yaml")
+            with open(path, encoding="utf-8") as f:
+                text = f.read()
+            with open(path, "w", encoding="utf-8") as f:
+                f.write(text.replace("id: roads", "id: Stra\u00dfen").replace("prepare: 4\n", "prepare: 9\n"))
+            broken = run(script, "--stage", "1")
+            self.assertEqual(broken.returncode, 4, broken.stdout.decode("utf-8", "replace"))
+            self.assertIn("floor Stra\u00dfen after prepare: 4 < 9\n".encode("utf-8"), broken.stdout)
+            mine = run(script, "--stage", "1", "--out", "meine-x.qgz")
+            self.assertEqual(mine.returncode, 1)
+            self.assertIn(b"error: --out meine-x.qgz: meine-* is your own hand-made project, this build never writes to it\n", mine.stdout)
+            late = run(script, "--stage", "4")
+            self.assertEqual(late.returncode, 1)
+            self.assertIn(b"error: stage 4 is not in this template yet", late.stdout)
 
 
 class CheckFloorsAsciiLocaleTest(unittest.TestCase):
