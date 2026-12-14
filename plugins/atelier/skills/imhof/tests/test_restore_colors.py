@@ -25,12 +25,14 @@ FIXTURE = os.path.join(HERE, "fixtures", "tailored.json")
 sys.path.insert(0, os.path.join(HERE, "..", "scripts"))
 
 from colorspace import hex_to_rgb, rgb_to_hex, srgb_to_oklab, delta_e_ok  # noqa: E402
-from restore_colors import cmyk_to_rgb, fade, fit, restore, recommend_restored, spare_references, why_not_restored  # noqa: E402
+from restore_colors import (cmyk_to_rgb, fade, fit, restore, recommend_restored, spare_references,  # noqa: E402
+                            target_hex_of, why_not_restored)
 
 FACTORS = {"c": 0.85, "m": 0.6, "y": 0.4, "k": 0.95}
 PAPER = "#f2e8cf"
 TARGETS = ["#0055a4", "#ef4135", "#ffce00", "#009739", "#000000"]
 NAMES = ["Flaggenblau", "Flaggenrot", "Flaggengelb", "Flaggengruen", "Flaggenschwarz"]
+THREE_INK = [(0.6, 0.5, 0.4, 0), (0.7, 0.6, 0.5, 0), (0.2, 0.6, 0.8, 0), (0.8, 0.3, 0.6, 0), (0.3, 0.4, 0.5, 0.6)]
 
 
 def faded(target: str) -> str:
@@ -133,6 +135,25 @@ class ModelTest(unittest.TestCase):
         model = fit(measured, cmyk_targets, paper_measured=PAPER)
         for ink, f in FACTORS.items():
             self.assertAlmostEqual(model["factors"][ink], f, delta=0.05)
+
+    def test_three_ink_cmyk_targets_unfaded(self):
+        # browns, olives, Pantone→CMYK builds use C, M and Y at once: the naive conversion of what is seen moves
+        # their grey share into K, so the target must take the same round trip or an unfaded print looks faded
+        paper = "#ffffff"
+        measured = [rgb_to_hex(cmyk_to_rgb(np.array(t))) for t in THREE_INK]
+        model = fit(measured, THREE_INK, paper_measured=paper)
+        for ink in "cmyk":
+            self.assertAlmostEqual(model["factors"][ink], 1.0, delta=0.02, msg=ink)
+        for m, t in zip(measured, THREE_INK):
+            restored, _ = restore(m, model)
+            self.assertLessEqual(distance(restored, target_hex_of(t, paper)), 0.01)
+
+    def test_three_ink_cmyk_targets_with_a_known_fade(self):
+        measured = [rgb_to_hex(fade(cmyk_to_rgb(np.array(t)), FACTORS, PAPER)) for t in THREE_INK]
+        model = fit(measured, THREE_INK, paper_measured=PAPER)
+        self.assertEqual(model["unconstrained"], [])
+        for ink, f in FACTORS.items():
+            self.assertAlmostEqual(model["factors"][ink], f, delta=0.05, msg=ink)
 
     def test_recommendation_follows_the_thresholds(self):
         two = {"m": 2, "y": 2}                                         # every fitted ink checked twice
@@ -285,6 +306,21 @@ class CliTest(unittest.TestCase):
             outlier_section = report.split("## Outliers")[1]
             self.assertIn("Flaggenblau", outlier_section.split("\n- ")[1])      # listed first
             self.assertIn("most likely wrongly assigned", outlier_section)
+
+    def test_unfaded_three_ink_print_has_no_outliers(self):
+        rows = [{"name": "paper", "measured_hex": PAPER}]
+        for i, t in enumerate(THREE_INK):
+            rows.append({"name": f"Ton{i}", "target_cmyk": " ".join(map(str, t)), "target_source": "manual",
+                         "measured_hex": rgb_to_hex(cmyk_to_rgb(np.array(t)) * hex_to_rgb(PAPER))})
+        with tempfile.TemporaryDirectory() as tmp:
+            result, out, _ = run_cli(tmp, rows, self.PALETTE)
+            self.assertEqual(result.returncode, 0, result.stderr)
+            evidence = read_json(os.path.join(out, "restored.json"))["restored"]["palette"]["water"][
+                "$extensions"]["de.sternprodukt"]["evidence"]
+            self.assertEqual(evidence["outliers"], [])
+            self.assertLessEqual(evidence["residual_dE_ok"]["max"], 0.01)
+            for ink, f in evidence["factors"].items():
+                self.assertAlmostEqual(f, 1.0, delta=0.02, msg=ink)
 
     def test_paper_only_is_assumed(self):
         with tempfile.TemporaryDirectory() as tmp:

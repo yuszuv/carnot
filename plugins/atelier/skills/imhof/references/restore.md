@@ -59,8 +59,10 @@ copy (another print of the same edition, a library or publisher scan). Do not pr
    the flag with four inks. The official colour is a hint for “stronger” (below). List every
    reference with its location, target and the source of the target in `references.csv`.
 2. **Fade model per ink.** Measured values and targets become CMYK coverage (naive conversion, no ICC
-   profile); per ink a factor says how much of it is left. Paper yellowing is handled apart, as the
-   white point. The model is then applied to the whole palette, and the residual per reference
+   profile); per ink a factor says how much of it is left. A `target_cmyk` takes the same round trip
+   (CMYK → RGB → CMYK), so both sides are in one space: a three-ink build such as a brown C30 M50 Y70
+   is compared with its grey share moved into K, as the naive conversion of the photo sees it. Paper
+   yellowing is handled apart, as the white point. The model is then applied to the whole palette, and the residual per reference
    (ΔE_OK between restored and target) is reported.
 3. **Without references in the image:** colour standards and the publisher's manual
    (`colour-standards.md`) as targets. Without those either, there is nothing to fit

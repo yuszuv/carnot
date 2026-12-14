@@ -38,8 +38,10 @@ reference is an outlier and is named with its residual (a wrongly assigned refer
 silently); outliers are listed largest first, as the largest is the most likely wrongly assigned one. A factor
 estimate outside 0…1 (beyond a 0.02 tolerance) is clamped and recorded under "bounded" with its raw value.
 
-A target_cmyk with C, M and Y all above 0 is compared in naive (GCR) space: the conversion moves the grey share
-of such a coverage into K (K = 1 − max), so the fit sees the K the naive conversion gives, not the K as printed.
+A target_cmyk goes through the same naive round trip as the measured colours (CMYK → RGB → CMYK) before the fit,
+so both sides are in the same space. That changes nothing when C, M or Y is 0; with all three above 0 the round
+trip moves their common (grey) share into K (K = 1 − max), so the fit sees the K the naive conversion gives, not the
+K as printed. The strong-reference counts below are taken after this round trip too.
 
 The tailoring recommends "restored" when the median residual is ≤ 0.03, the maximum ≤ 0.06, and every fitted ink
 has a spare reference: at least two references whose target coverage of that ink is strong (≥ 0.5). An ink seen in
@@ -109,6 +111,12 @@ def fade(rgb, factors: dict, paper_hex: str) -> np.ndarray:
     return cmyk_to_rgb(faded) * hex_to_rgb(paper_hex)
 
 
+def naive(cmyk) -> np.ndarray:
+    """A printed coverage as the naive conversion sees it: CMYK → RGB → CMYK. The identity whenever C, M or Y is 0;
+    with all three above 0 their common (grey) share moves into K."""
+    return rgb_to_cmyk(cmyk_to_rgb(np.asarray(cmyk, dtype=np.float64)))
+
+
 def _unpapered(rgb, paper_rgb) -> np.ndarray:
     return np.clip(np.asarray(rgb, dtype=np.float64) / np.maximum(paper_rgb, 1e-6), 0, 1)
 
@@ -117,13 +125,14 @@ def fit(measured: list, target: list, paper_measured: str, paper_target: str = "
     """Least squares per ink: f = Σ(m·t) / Σ(t²) over the references where that ink has t > 0.1.
 
     measured: hex colours seen in the image. target: per reference a hex (converted naively to CMYK) or a CMYK
-    tuple (the coverage as printed). Both are divided by their paper first. An ink without a reference gets
+    tuple (the coverage as printed, put through `naive` so both sides are in the same space). Both are divided by
+    their paper first. An ink without a reference gets
     f = 1 and is listed under "unconstrained". An estimate outside 0…1 is clamped; if it is beyond the tolerance
     the ink is listed under "bounded" with its raw estimate, as {"ink", "estimate"}.
     """
     paper_m, paper_t = hex_to_rgb(paper_measured), hex_to_rgb(paper_target)
     m = np.array([rgb_to_cmyk(_unpapered(hex_to_rgb(h), paper_m)) for h in measured]).reshape(-1, 4)
-    t = np.array([np.asarray(x, dtype=np.float64) if not isinstance(x, str)
+    t = np.array([naive(x) if not isinstance(x, str)
                   else rgb_to_cmyk(_unpapered(hex_to_rgb(x), paper_t)) for x in target]).reshape(-1, 4)
     factors, unconstrained, bounded, per_ink = {}, [], [], {}
     for i, ink in enumerate(INKS):

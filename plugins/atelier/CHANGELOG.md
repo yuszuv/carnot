@@ -13,3 +13,8 @@ Faustregel: Jede Änderung, die bei Nutzern ankommen soll, hebt die Version in
 - Das Plugin `atelier` für die Gestaltung von Karten und Bildern. `imhof` und `bildlook` sind aus
   `feld` hierher umgezogen, unverändert bis auf die Installationshinweise im imhof-README. Die
   Version setzt die Nummerierung fort, unter der `imhof` zuletzt in `feld` erschien (0.7.1).
+
+### Fixed
+- imhof `restore_colors.py`: CMYK-Ziele mit C, M und Y zugleich (Braun, Oliv, Pantone-Umrechnungen)
+  laufen jetzt durch dieselbe naive Umrechnung wie die gemessenen Farben. Vorher sah ein
+  ungebleichter Druck gebleicht aus und jede richtige Referenz galt als Ausreißer.
