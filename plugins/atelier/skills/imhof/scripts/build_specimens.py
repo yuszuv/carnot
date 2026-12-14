@@ -789,7 +789,8 @@ def legend_card(T: Tokens, symbols: list, group: str, base_dir: str = "") -> str
 
 GEN_BLOCKS = ("source", "palette", "roles", "symbols", "type", "assumptions", "tailoring")
 UNCHANGED = "file left unchanged"
-GEN_MARKER = re.compile(r"<!-- (/?)gen:(\S+?) -->")
+GEN_MARKER = re.compile(r"^ {0,3}<!-- (/?)gen:(\S+?) -->(?=[ \t\r]*$)", re.MULTILINE)   # a marker stands alone on its line
+FENCE = re.compile(r"^ {0,3}(`{3,}|~{3,})(.*)$")
 WEIGHTS = {100: "Thin", 200: "ExtraLight", 300: "Light", 400: "Regular", 500: "Medium", 600: "Semibold",
            700: "Bold", 800: "ExtraBold", 900: "Black"}
 
@@ -816,6 +817,25 @@ def table(header: list, rows: list) -> str:
 def plain(markup: str) -> str:
     """layer_text's HTML as plain text: tags gone, entities back."""
     return html.unescape(re.sub(r"<[^>]+>", "", markup))
+
+
+def gen_markers(text: str) -> list:
+    """The gen markers of a README that are real: alone on their line and outside a fenced code block.
+
+    A marker quoted in a fence or in running text (a sample, an explanation) is the user's text, not a block."""
+    fenced, fence, at = [], None, 0       # fenced: [(start, end)] of the lines inside fences, fences included
+    for line in text.split("\n"):
+        bare = line.rstrip("\r")
+        found = FENCE.match(bare)
+        if fence is None and found and not ("`" in found.group(2) and found.group(1)[0] == "`"):
+            fence = (found.group(1)[0], len(found.group(1)), at)
+        elif fence and found and found.group(1)[0] == fence[0] and len(found.group(1)) >= fence[1] and not found.group(2).strip():
+            fenced.append((fence[2], at + len(line)))
+            fence = None
+        at += len(line) + 1
+    if fence:
+        fenced.append((fence[2], len(text)))      # an unclosed fence runs to the end of the file
+    return [m for m in GEN_MARKER.finditer(text) if not any(a <= m.start() < b for a, b in fenced)]
 
 
 def source_block(T: Tokens, data: dict, base_dir: str) -> str:
@@ -905,7 +925,7 @@ def fill_readme(path: str, T: Tokens, data: dict, base_dir: str = "") -> list:
             text = f.read()
     except (OSError, ValueError) as error:
         return [f"README: cannot read {path} ({error}); {UNCHANGED}"]
-    marks = list(GEN_MARKER.finditer(text))
+    marks = gen_markers(text)
     if not marks:
         return ["README: no gen markers (see outputs.md)"]
     regions, open_mark = [], None

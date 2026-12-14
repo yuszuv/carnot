@@ -200,6 +200,52 @@ class ReadmeBlocksTest(unittest.TestCase):
             self.assertEqual(run.returncode, 1, run.stdout)
             self.assertEqual(read_bytes(path), broken.encode("utf-8"))
 
+    def test_fenced_pair_stays_untouched(self):
+        for fence in ("```", "~~~~", "```markdown"):
+            with self.subTest(fence=fence), tempfile.TemporaryDirectory() as tmp:
+                readme = (f"# Mine\n\n{fence}\n<!-- gen:roles -->\nexample text\n<!-- /gen:roles -->\n{fence.removesuffix("markdown")}\n\n"
+                          "<!-- gen:roles -->\n<!-- /gen:roles -->\n")
+                run, path, _ = run_script(DATA, tmp, readme)
+                self.assertEqual(run.returncode, 0, run.stdout)
+                text = read_bytes(path).decode("utf-8")
+                self.assertIn(f"{fence}\n<!-- gen:roles -->\nexample text\n<!-- /gen:roles -->\n", text)
+                self.assertEqual(text.count("`role.map.water`"), 1)       # only the real block is filled
+
+    def test_inline_mention_stays_untouched(self):
+        readme = ("Put `<!-- gen:roles -->` to start and `<!-- /gen:roles -->` to end, my own words between.\n\n"
+                  "<!-- gen:palette -->\n<!-- /gen:palette -->\n")
+        with tempfile.TemporaryDirectory() as tmp:
+            run, path, _ = run_script(DATA, tmp, readme)
+            self.assertEqual(run.returncode, 0, run.stdout)
+            text = read_bytes(path).decode("utf-8")
+        self.assertTrue(text.startswith(readme.split("\n\n")[0] + "\n\n"))
+        self.assertIn("`palette.blue`", text)
+
+    def test_fenced_unclosed_marker_does_not_block_a_real_block(self):
+        readme = "```\n<!-- gen:palette -->\n```\n\n<!-- gen:roles -->\n<!-- /gen:roles -->\n"
+        with tempfile.TemporaryDirectory() as tmp:
+            run, path, _ = run_script(DATA, tmp, readme)
+            self.assertEqual(run.returncode, 0, run.stdout)
+            text = read_bytes(path).decode("utf-8")
+        self.assertTrue(text.startswith("```\n<!-- gen:palette -->\n```\n"))
+        self.assertIn("`role.map.water`", text)
+
+    def test_marker_followed_by_text_on_its_line_is_not_a_marker(self):
+        readme = "<!-- gen:palette --> and then words\n<!-- /gen:palette -->\n"
+        with tempfile.TemporaryDirectory() as tmp:
+            run, path, _ = run_script(DATA, tmp, readme)
+            self.assertEqual(read_bytes(path), readme.encode("utf-8"))
+            self.assertIn("README: <!-- /gen:palette --> has no <!-- gen:palette -->", run.stdout)
+
+    def test_markers_in_a_crlf_file_with_a_fenced_sample(self):
+        readme = "```\n<!-- gen:roles -->\nx\n<!-- /gen:roles -->\n```\n\n<!-- gen:roles -->\n<!-- /gen:roles -->\n"
+        with tempfile.TemporaryDirectory() as tmp:
+            run, path, _ = run_script(DATA, tmp, readme, newline="\r\n")
+            self.assertEqual(run.returncode, 0, run.stdout)
+            data = read_bytes(path)
+        self.assertIn(b"```\r\n<!-- gen:roles -->\r\nx\r\n<!-- /gen:roles -->\r\n```", data)
+        self.assertNotIn(b"\n", data.replace(b"\r\n", b""))
+
     def test_unknown_block_warns_and_stays(self):
         readme = "# Mine\n<!-- gen:colours -->\nkeep me\n<!-- /gen:colours -->\n<!-- gen:roles -->\n<!-- /gen:roles -->\n"
         with tempfile.TemporaryDirectory() as tmp:

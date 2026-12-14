@@ -90,8 +90,9 @@ Capture and processing, by hand.
 ````
 
 A block is `<!-- gen:NAME -->` … `<!-- /gen:NAME -->` with NAME one of `source`, `palette`, `roles`, `symbols`, `type`,
-`assumptions`, `tailoring`; write the empty pair where the table belongs, a re-run replaces what lies between. Never put
-hand-written text inside a pair. The run writes the file only when every marker is closed: with a missing end marker it
+`assumptions`, `tailoring`; write the empty pair where the table belongs, a re-run replaces what lies between. A marker stands alone on its line
+(up to three spaces of indent); one in a fenced code block or inside a sentence is your own text and is ignored, so a sample like the one above
+is safe. Never put hand-written text inside a pair. The run writes the file only when every marker is closed: with a missing end marker it
 prints `README: <!-- gen:palette --> has no <!-- /gen:palette -->; file left unchanged`, leaves the file byte for byte as
 it was and ends with exit 1. An unknown name is a warning and its block stays; a file without markers gets
 `README: no gen markers (see outputs.md)`. A second run changes nothing, and the file keeps its line endings.
