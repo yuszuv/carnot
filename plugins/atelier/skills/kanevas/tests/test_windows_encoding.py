@@ -181,6 +181,7 @@ class BuildAssetsAsciiLocaleTest(unittest.TestCase):
                 none = run(self.SCRIPT, self.mini_with(tmp, self.without_drawings), "--out", os.path.join(tmp, "none"), env=no_qgis)
                 self.assertIn(b"\nsprite: nothing to draw, tokens.json has no pattern and no special symbol\n", none.stdout)
 
+    @unittest.skipUnless(qgis_run.tool("rsvg-convert"), "without a rasteriser the dash and pattern-angle warnings are not printed")
     def test_the_warnings_of_the_web_style_and_sprite_keep_their_dash(self):
         # a special drawing that is missing, no screen zoom rule, and the symbol features the web does not draw
         def awkward(data):
