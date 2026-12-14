@@ -64,6 +64,12 @@ class FormatVersionTest(unittest.TestCase):
         self.assertEqual(code, 1)
         self.assertIn("formatVersion '2.0' is unknown", out)
 
+    def test_numeric_version_asks_for_the_string(self):
+        data = fixture("format-1-0.json"); ext_of(data)["formatVersion"] = 1.0
+        code, out, _ = build(data)
+        self.assertEqual(code, 1)
+        self.assertIn('formatVersion 1.0 is unknown; write the string "1.0"', out)
+
     def test_legacy_file_passes_with_migration_warnings(self):   # Review Focus 1
         data = fixture("tailored.json"); ext_of(data)["map"] = {"scale": "1:25000"}
         add_area(data, "pale", "#e8e8e8")   # a tint with meaning at luma 0.91
@@ -76,7 +82,11 @@ class FormatVersionTest(unittest.TestCase):
         self.assertIn("products", out)
         self.assertIn("luma 0.9", out)
         self.assertIn("special symbol needs svg", out)
-        # Task 7 on adds one assertIn each for their "(required from format 1.0)" warning
+        self.assertIn("format 0.x: see tokens-format.md, Changes from 0.x", out)   # the pointer, where --check is read
+
+    def test_format_1_0_file_has_no_pointer_to_the_changes(self):
+        code, out, _ = build(fixture("format-1-0.json"))
+        self.assertNotIn("Changes from 0.x", out)
 
     def test_require_warns_in_legacy_and_fails_in_1_0(self):
         T = Tokens({}); T.strict = False; require(T, False, "x needed")
@@ -237,6 +247,17 @@ class ExtensionPathTest(unittest.TestCase):
 
 class ContractTest(unittest.TestCase):
     """Products, content classes, print settings and the screen zoom rule (the contract kartengestaltung reads)."""
+
+    def test_report_lists_products_one_per_line(self):
+        code, out, report = build(fixture("format-1-0.json"))
+        self.assertNotIn("[{", report)                                    # no Python list in the report
+        self.assertIn("  - Farm map — print, QGIS, A3 landscape, 1:10000, the whole farm, Kieselbach to Brunnhagen", report)
+
+    def test_brief_that_is_no_object_does_not_crash_the_report(self):
+        data = fixture("tailored.json"); ext_of(data)["tailoring"]["brief"] = "farm map"
+        run, report = run_build(data)
+        self.assertNotIn("Traceback", run.stderr)
+        self.assertIn("## Tailoring", report)
 
     def test_products_missing_in_1_0_fails(self):
         data = fixture("format-1-0.json"); del ext_of(data)["tailoring"]["brief"]["products"]

@@ -116,8 +116,11 @@ def format_version(T: "Tokens") -> str:
         return LEGACY
     if version in FORMAT_VERSIONS:
         return version
-    T.errors.append(f"formatVersion '{version}' is unknown; this build knows {', '.join(FORMAT_VERSIONS)} "
-                    "(or none for a 0.x file)")
+    if is_number(version) and str(version) in FORMAT_VERSIONS:
+        hint = f'write the string "{version}"'                 # "formatVersion": 1.0, the likeliest slip
+    else:
+        hint = f"this build knows {', '.join(FORMAT_VERSIONS)} (or none for a 0.x file)"
+    T.errors.append(f"formatVersion {version!r} is unknown; {hint}")
     return LEGACY
 
 
@@ -1196,14 +1199,27 @@ def restored_report(T: Tokens, rows: list) -> list:
     return lines + [""]
 
 
+def product_line(product) -> str:
+    """One product of the brief as a line: `name — medium, tool, format, scale, extent` (what is given)."""
+    if not isinstance(product, dict):
+        return str(product)
+    details = [str(product[key]) for key in ("medium", "tool", "format", "scale", "extent")
+               if non_empty(product.get(key)) or is_number(product.get(key))]
+    return f"{product.get('name', '(no name)')} — {', '.join(details)}" if details else str(product.get("name", "(no name)"))
+
+
 def tailoring_report(meta: dict, rows: list) -> list:
     tailoring = meta.get("tailoring")
     if not tailoring:
         return ["## Tailoring", "", "no source group and no decisions — the style was not tailored from a source", ""]
     lines = ["## Tailoring", ""]
-    brief = tailoring.get("brief", {})
-    for key, value in brief.items():
-        lines.append(f"- **{key}:** {value}")
+    brief = tailoring.get("brief", {}) if isinstance(tailoring, dict) else {}
+    for key, value in (brief.items() if isinstance(brief, dict) else ()):   # a brief that is no object: check_brief says so
+        if key == "products" and isinstance(value, list):
+            lines.append("- **products:**")
+            lines += [f"  - {product_line(product)}" for product in value]
+        else:
+            lines.append(f"- **{key}:** {value}")
     lines += ["", "| from | decision | to | by | reason |", "|---|---|---|---|---|"]
     for d in rows:
         lines.append(f"| {d.get('from', '—')} | {d.get('decision')} | {d.get('to', '—')} | {d.get('by')} | {d.get('reason', '')} |")
@@ -1339,6 +1355,8 @@ def main() -> None:
         print("  ✗", e)
     for w in T.warnings:
         print("  !", w)
+    if version == LEGACY and any(w.endswith("(required from format 1.0)") for w in T.warnings):
+        print("  format 0.x: see tokens-format.md, Changes from 0.x")
     if args.check and T.errors:
         sys.exit(1)
 
