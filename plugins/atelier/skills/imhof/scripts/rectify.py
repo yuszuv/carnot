@@ -105,7 +105,9 @@ def plausible_quad(q: np.ndarray, mm: tuple[float, float] | None) -> str | None:
 
     Implausible: opposite edges differ by more than a factor of 1.6 (a sheet in perspective stays
     well below that), or, given --mm, the aspect ratio (mean width / mean height) is off the
-    wanted W/H by more than 15 %. Same orientation as --mm: width = top/bottom edge.
+    wanted W/H by more than 15 %. Same orientation as --mm: width = top/bottom edge. When the aspect
+    matches H/W instead (the sheet lies the other way round), the reason says to swap --mm or use --rotate 90:
+    the manual --corners path does not check the aspect and would stretch the sheet.
     """
     tl, tr, br, bl = q
     for label, a, b in (("top/bottom", np.linalg.norm(tr - tl), np.linalg.norm(br - bl)),
@@ -116,7 +118,11 @@ def plausible_quad(q: np.ndarray, mm: tuple[float, float] | None) -> str | None:
         qw, qh = edge_lengths(q)
         got, want = qw / qh, mm[0] / mm[1]
         if abs(got - want) / want > 0.15:
-            return f"aspect ratio {got:.2f} is more than 15 % off the {want:.2f} of --mm {mm[0]:g}x{mm[1]:g}"
+            reason = f"aspect ratio {got:.2f} is more than 15 % off the {want:.2f} of --mm {mm[0]:g}x{mm[1]:g}"
+            if abs(got * want - 1) <= 0.15:          # got ≈ 1/want: the sheet lies the other way round
+                reason += (f"; it matches the sheet turned by 90°: swap to --mm {mm[1]:g}x{mm[0]:g} (HxW) "
+                           "or use --rotate 90")
+            return reason
     return None
 
 

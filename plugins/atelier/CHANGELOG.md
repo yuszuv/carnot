@@ -28,3 +28,6 @@ Faustregel: Jede Änderung, die bei Nutzern ankommen soll, hebt die Version in
   gilt nicht mehr als Glanz, wenn es wie Papier über das Blatt verteilt ist; nur eine kompakte
   ausgefressene Fläche ist Glanz. Vorher riet `inventory.py` bei jedem solchen Scan zu Fotos aus
   anderen Winkeln, und `mosaic.py --deglare` erklärte den Großteil des Blatts für unzuverlässig.
+- imhof `rectify.py`: Liegt das Blatt quer zu `--mm` (Seitenverhältnis ≈ H/B), sagt die
+  Meldung jetzt, `--mm` auf HxB zu tauschen oder `--rotate 90` zu nehmen; der Weg über
+  `--corners` hätte das Blatt sonst stumm um etwa das Doppelte verzerrt.

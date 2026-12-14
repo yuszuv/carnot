@@ -119,6 +119,14 @@ class PlausibleQuadTest(unittest.TestCase):
         self.assertIn("aspect", rectify.plausible_quad(q, (100, 100)))
 
 
+    def test_swapped_orientation_suggests_hxw_or_rotate(self):
+        q = np.array([[0, 0], [210, 0], [210, 297], [0, 297]], dtype=np.float32)    # portrait sheet, --mm landscape
+        reason = rectify.plausible_quad(q, (297, 210))
+        self.assertIn("--mm 210x297", reason)
+        self.assertIn("--rotate 90", reason)
+        q = np.array([[0, 0], [200, 0], [200, 100], [0, 100]], dtype=np.float32)    # just wrong, not swapped
+        self.assertNotIn("--rotate", rectify.plausible_quad(q, (100, 100)))
+
 @unittest.skipUnless(HAS_CV, "needs opencv")
 class IsFrameTest(unittest.TestCase):
     def test_frame_and_near_frame_are_frames_a_margin_is_not(self):
