@@ -178,6 +178,54 @@ class ContractValueTest(unittest.TestCase):
         layer(ds, "roads")["labels"] = {"field": "class", "typography": "typography.place"}
         self.assertEqual(datasources.validate(ds, tokens())[0], [])                      # the labels show the unmapped values
 
+    def test_a_label_class_in_the_map_needs_labels_on_the_layer(self):
+        ds = mini()
+        layer(ds, "roads")["classes"]["map"]["track"] = "place"
+        errors, _ = datasources.validate(ds, tokens())
+        self.assertIn("layer roads: classes.map 'track' is a label class and the layer has no labels: "
+                      "its features would vanish from the map", errors)
+        layer(ds, "roads")["labels"] = {"field": "class", "typography": "typography.place"}
+        self.assertEqual(datasources.validate(ds, tokens())[0], [])
+
+    def test_floor_is_a_mapping_of_whole_numbers_for_fetch_and_prepare(self):
+        for broken in ({}, None, [], "5", 5):
+            with self.subTest(floor=broken):
+                ds = mini()
+                layer(ds, "water")["floor"] = broken
+                errors, _ = datasources.validate(ds, tokens())
+                if broken in ({}, ):
+                    self.assertIn("layer water: floor.fetch must be a whole number, 0 or more", errors)
+                    self.assertIn("layer water: floor.prepare must be a whole number, 0 or more", errors)
+                else:
+                    self.assertIn("layer water: floor must be a mapping with fetch and prepare", errors)
+        for step, broken in (("fetch", 1.5), ("prepare", -1), ("fetch", "3"), ("prepare", True), ("fetch", None), ("prepare", float("nan"))):
+            with self.subTest(step=step, value=broken):
+                ds = mini()
+                layer(ds, "water")["floor"][step] = broken
+                errors, _ = datasources.validate(ds, tokens())
+                self.assertIn(f"layer water: floor.{step} must be a whole number, 0 or more", errors)
+        ds = mini()
+        del layer(ds, "water")["floor"]["prepare"]
+        self.assertIn("layer water: floor.prepare must be a whole number, 0 or more", datasources.validate(ds, tokens())[0])
+        ds = mini()
+        layer(ds, "water")["floor"] = {"fetch": 0, "prepare": 0}
+        self.assertEqual(datasources.validate(ds, tokens())[0], [])                         # zero is a floor that anything passes
+
+    def test_fetch_and_prepare_are_required_for_every_layer(self):
+        ds = mini()
+        del layer(ds, "water")["fetch"]
+        layer(ds, "places")["prepare"] = "  "
+        errors, _ = datasources.validate(ds, tokens())
+        self.assertIn("layer water: fetch is required", errors)
+        self.assertIn("layer places: prepare is required", errors)
+
+    def test_the_mini_fetch_and_prepare_are_marked_as_placeholders_that_are_never_run(self):
+        # `file:` is resolved against the folder of the YAML; a command that depends on the working directory would only
+        # work from the right folder. The mini project's data is written by tests/make_fixture.py instead.
+        for entry in mini()["layers"]:
+            for step in ("fetch", "prepare"):
+                self.assertTrue(entry[step].startswith("echo placeholder, never run"), f"{entry['id']}.{step}")
+
     def test_a_map_key_that_yaml_turned_into_a_bool_or_number_is_warned_about(self):
         import yaml
         ds = yaml.safe_load("""
@@ -193,6 +241,8 @@ layers:
     licence: CC0-1.0
     attribution: x
     resampling: none
+    fetch: "true"
+    prepare: "true"
     floor: {fetch: 1, prepare: 1}
     classes:
       field: kind

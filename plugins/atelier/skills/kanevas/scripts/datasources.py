@@ -12,7 +12,8 @@ Needs: Python 3, PyYAML (QGIS's Python brings it), tokens_io.py next to this fil
     datasources.class_rules(layer)     # [("wood", "\"kind\" = 'wood'"), …, ("heath", "ELSE")]
 
 The field contract is in assets/templates/data-sources.yaml (one comment per field). In short: a layer has `id`, `file`,
-`layer`, `geometry`, `fields`, `crs`, `licence`, `attribution`, `resampling`, and either `content` (one content class
+`layer`, `geometry`, `fields`, `crs`, `licence`, `attribution`, `resampling`, `fetch`, `prepare`, `floor` (the least number of
+features after each of the two steps), and either `content` (one content class
 of tokens.json) or `classes` (`field`, `map` value → content class, `else` → the visible class for any other value).
 
 For a Ruby reader: `yaml.safe_load` is `YAML.safe_load`; a tuple (a, b) is a frozen two-element Array; `str | None`
@@ -34,7 +35,8 @@ except ImportError:   # a Python without PyYAML: say what to run instead of a tr
 
 FORMAT = "1.0"
 PROJECT_KEYS = ("name", "crs", "extent", "scale")
-LAYER_KEYS = ("id", "file", "layer", "geometry", "fields", "crs", "licence", "attribution", "resampling")
+LAYER_KEYS = ("id", "file", "layer", "geometry", "fields", "crs", "licence", "attribution", "resampling", "fetch", "prepare")
+STEPS = ("fetch", "prepare")        # the data steps; a layer's `floor` has a number for each
 FIELD_TYPES = {"String": "QString", "Integer": "Int", "Real": "Double"}   # type → the QMetaType.Type member QGIS knows it by
 TEXT_FIELD_TYPES = ("String",)      # the field types whose values are quoted in a QGIS expression; others stay bare
 GEOMETRIES = {"polygon": "Polygon", "line": "LineString", "point": "Point"}   # geometry → the type of a QGIS memory layer
@@ -54,6 +56,11 @@ def load(path: str) -> dict:
 def blank(value) -> bool:
     """True for a missing, non-string or whitespace-only value."""
     return not (isinstance(value, str) and value.strip())
+
+
+def is_count(value) -> bool:
+    """True for a whole number of 0 or more (a feature count, a floor); False for a bool, a float, text or None."""
+    return isinstance(value, int) and not isinstance(value, bool) and value >= 0
 
 
 def content_classes(T: tokens_io.Tokens) -> dict:
@@ -90,7 +97,9 @@ def validate(ds: dict, T: tokens_io.Tokens) -> tuple:
     without the class field or the label field; `fields` that is no mapping; an id that is no file name or is used twice; a field type other than String, Integer, Real; a geometry or resampling
     that is not one of the known words; `labels` without a typography token of tokens.json; a `label` class (it draws no
     symbol) as `content` or as `classes.else` of a layer without `labels`: its features, or the values no class knows,
-    would vanish from the map; a content class whose `symbol` names no symbol group of tokens.json.
+    would vanish from the map; a content class whose `symbol` names no symbol group of tokens.json; a missing `fetch` or `prepare`;
+    a `floor` that is no mapping or whose `fetch` or `prepare` is not a whole number of 0 or more; a `classes.map` value
+    that is a label class on a layer without `labels`.
     Warnings: a layer without `floor`; a content class no layer draws; a `classes.map` key that YAML read as a bool or
     number (no, yes, 007) where the field holds text."""
     errors, warnings = [], []
@@ -144,8 +153,14 @@ def check_layer(layer: dict, where: str, known: dict, used: set, errors: list, w
         value = layer.get(key)
         if value is None or (isinstance(value, str) and not value.strip()):
             errors.append(f"{where}: {key} is required")
-    if not isinstance(layer.get("floor"), dict):
+    if "floor" not in layer:
         warnings.append(f"{where}: floor missing (an empty result would pass unnoticed)")
+    elif not isinstance(layer["floor"], dict):
+        errors.append(f"{where}: floor must be a mapping with fetch and prepare")
+    else:                                                   # check_floors.py compares counts with these numbers
+        for step in STEPS:
+            if not is_count(layer["floor"].get(step)):
+                errors.append(f"{where}: floor.{step} must be a whole number, 0 or more")
 
     classes = layer.get("classes")
     if "content" in layer and classes is not None:
@@ -173,6 +188,9 @@ def check_layer(layer: dict, where: str, known: dict, used: set, errors: list, w
     else:
         for value, name in values.items():
             check_class(name, f"{where}: classes.map '{value}'", known, used, errors)
+            if unlabelled and isinstance(name, str) and name in labels_only:
+                errors.append(f"{where}: classes.map '{value}' is a label class and the layer has no labels: "
+                              "its features would vanish from the map")
             if not isinstance(value, str) and (isinstance(value, bool) or fields.get(field) in (None, *TEXT_FIELD_TYPES)):
                 warnings.append(f"{where}: classes.map key {value} is not text; YAML turns no, yes and 007 into other types: "
                                 f'write "{value}" in quotes')

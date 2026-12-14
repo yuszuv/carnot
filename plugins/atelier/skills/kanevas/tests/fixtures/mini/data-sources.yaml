@@ -1,6 +1,8 @@
 # The synthetic mini project: invented places (Kieselbach, Brunnhagen, Quellsee), invented coordinates.
 # tests/make_fixture.py writes mini.gpkg next to this file; the layers below are bottom to top.
 # The `empty` layer of the GeoPackage is not listed: the floor tests add it to a copy of this file.
+# `fetch` and `prepare` are placeholders that are never run: the commands of a real project run in the folder of this
+# file (where `file:` is resolved), and the geodata of this one is written by tests/make_fixture.py instead.
 
 formatVersion: "1.0"
 
@@ -21,8 +23,8 @@ layers:
     licence: CC0-1.0
     attribution: Synthetic test data from the carnot repository
     resampling: none
-    fetch: python3 tests/make_fixture.py .
-    prepare: echo nothing to prepare, the synthetic data is written ready
+    fetch: echo placeholder, never run - tests/make_fixture.py writes mini.gpkg
+    prepare: echo placeholder, never run - the synthetic data is written ready
     floor:
       fetch: 5
       prepare: 5
@@ -43,8 +45,8 @@ layers:
     licence: CC0-1.0
     attribution: Synthetic test data from the carnot repository
     resampling: none
-    fetch: python3 tests/make_fixture.py .
-    prepare: echo nothing to prepare, the synthetic data is written ready
+    fetch: echo placeholder, never run - tests/make_fixture.py writes mini.gpkg
+    prepare: echo placeholder, never run - the synthetic data is written ready
     floor:
       fetch: 2
       prepare: 2
@@ -60,8 +62,8 @@ layers:
     licence: CC0-1.0
     attribution: Synthetic test data from the carnot repository
     resampling: none
-    fetch: python3 tests/make_fixture.py .
-    prepare: echo nothing to prepare, the synthetic data is written ready
+    fetch: echo placeholder, never run - tests/make_fixture.py writes mini.gpkg
+    prepare: echo placeholder, never run - the synthetic data is written ready
     floor:
       fetch: 4
       prepare: 4
@@ -82,8 +84,8 @@ layers:
     licence: CC0-1.0
     attribution: Synthetic test data from the carnot repository
     resampling: none
-    fetch: python3 tests/make_fixture.py .
-    prepare: echo nothing to prepare, the synthetic data is written ready
+    fetch: echo placeholder, never run - tests/make_fixture.py writes mini.gpkg
+    prepare: echo placeholder, never run - the synthetic data is written ready
     floor:
       fetch: 1
       prepare: 1
@@ -99,8 +101,8 @@ layers:
     licence: CC0-1.0
     attribution: Synthetic test data from the carnot repository
     resampling: none
-    fetch: python3 tests/make_fixture.py .
-    prepare: echo nothing to prepare, the synthetic data is written ready
+    fetch: echo placeholder, never run - tests/make_fixture.py writes mini.gpkg
+    prepare: echo placeholder, never run - the synthetic data is written ready
     floor:
       fetch: 2
       prepare: 2

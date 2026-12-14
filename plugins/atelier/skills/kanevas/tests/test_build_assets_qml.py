@@ -498,8 +498,8 @@ class StyleErrorTest(unittest.TestCase):
             with open(os.path.join(MINI, "data-sources.yaml"), encoding="utf-8") as f:
                 text = f.read()
             with open(sources, "w", encoding="utf-8") as f:
-                f.write(text.replace("    fields:\n      name: String\n    crs: EPSG:25833\n    licence: CC0-1.0\n    attribution: Synthetic test data from the carnot repository\n    resampling: none\n    fetch: python3 tests/make_fixture.py .\n    prepare: echo nothing to prepare, the synthetic data is written ready\n    floor:\n      fetch: 2\n      prepare: 2\n    content: water",
-                                     "    fields: [name]\n    crs: EPSG:25833\n    licence: CC0-1.0\n    attribution: Synthetic test data from the carnot repository\n    resampling: none\n    fetch: python3 tests/make_fixture.py .\n    prepare: echo nothing to prepare, the synthetic data is written ready\n    floor:\n      fetch: 2\n      prepare: 2\n    content: water"))
+                f.write(text.replace("    layer: water\n    geometry: polygon\n    fields:\n      name: String\n",
+                                     "    layer: water\n    geometry: polygon\n    fields: [name]\n"))
             out = os.path.join(tmp, "build")
             result = subprocess.run([sys.executable, SCRIPT, os.path.join(MINI, "tokens.json"), "--out", out, "--data-sources", sources],
                                     capture_output=True, env={**os.environ, "KANEVAS_NO_QGIS": "1"})
