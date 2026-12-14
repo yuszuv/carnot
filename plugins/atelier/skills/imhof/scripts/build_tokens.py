@@ -37,6 +37,10 @@ meaning must have Rec. 709 luma <= 0.88, and two areas named in a symbol's `touc
 a pattern or a contrasting outline (a requirement from 1.0, a warning before). Lines alike in tone, dash and width only
 get a hint (references/tokens-format.md, *Greyscale check*).
 
+A `pattern` layer needs its tile (an SVG beside tokens.json) and `spacing` >= `size`; a `special` symbol needs `svg` and
+`size`. Both are drawn by build_specimens.py. qgis-symbols.xml leaves a pattern layer out with a warning (only its `ground`
+is written) and holds no special symbol: kartengestaltung builds them.
+
 The format version is `$extensions["de.sternprodukt"].formatVersion`: "1.0", or missing for a 0.x file. Anything
 else is an error. A requirement new in 1.0 is an error in a 1.0 file and a warning "(required from format 1.0)" in a
 0.x file, so an old file still passes --check (see references/tokens-format.md, *Changes from 0.x*).
@@ -76,12 +80,15 @@ LAYER_KEYS = {
     "marker": {"required": ("size", "color"),
                "optional": ("shape", "outline", "outlineWidth", "label", "labelColor", "labelSize", "labelFont")},
     "ticks": {"required": ("interval", "tick"), "optional": ()},
+    # a repeated SVG mark: `tile` relative to tokens.json, `size` of one mark and `spacing` centre to centre (mm),
+    # `density` {"1:n": spacing in mm} for other scales. The drawing is the specimens'; QGIS and MapLibre follow in kartengestaltung.
+    "pattern": {"required": ("tile", "color", "size", "spacing"), "optional": ("ground", "angle", "density")},
 }
 TICK_KEYS = ("length", "width", "color")
 # What a width step measures: the stroke itself, or the clearance on each side of a line (a casing).
 WIDTH_MEANINGS = ("stroke", "clearance-per-side")
 WIDTH_SLOTS = {"line": ("width",), "casing": ("width",), "hatch": ("width",), "fill": ("outlineWidth",),
-               "marker": ("outlineWidth",), "ticks": ("tick.width",)}
+               "marker": ("outlineWidth",), "ticks": ("tick.width",), "pattern": ()}
 GROUP_STYLES = ("geometric", "pictogram", "code-in-shape", "source-language", "pattern")
 MEDIA = ("print", "screen")
 PAPERS = ("unprinted", "printed")
@@ -178,6 +185,7 @@ class Tokens:
         self.errors = []
         self.warnings = []
         self.strict = False   # True from format 1.0 on: a missing 1.0 requirement is an error, not a warning
+        self.base_dir = ""    # the folder of tokens.json: the tile and svg paths of symbols are relative to it
 
     def of_type(self, prefix: str, token_type: str) -> dict:
         """All tokens under `prefix` (e.g. "palette.") with the given $type."""
@@ -397,6 +405,8 @@ def check_symbols(T: Tokens, symbols: list) -> None:
             continue
         if symbol.get("form") not in FORMS:
             T.errors.append(f"{where}: form {symbol.get('form')!r} is not one of {FORMS}")
+        if symbol.get("form") == "special":
+            check_special(T, where, path[-1], symbol)
         name, order = symbol.get("group"), symbol.get("order")
         good_group = isinstance(name, str) and name.strip() != ""
         good_order = isinstance(order, (int, float)) and not isinstance(order, bool)
@@ -423,6 +433,73 @@ def check_symbols(T: Tokens, symbols: list) -> None:
                     T.warnings.append(f"{where}: {kind} layer has unknown key {key}")
             for slot in WIDTH_SLOTS[kind]:
                 check_width_meaning(T, where, kind, slot, slot_value(layer, slot))
+            if kind == "pattern":
+                check_pattern(T, where, layer)
+
+
+def special_file(symbol: dict, symbol_id: str, base_dir: str):
+    """The SVG a `special` symbol is drawn from, as written in the file, or None.
+
+    Its `svg`; without one (a 0.x file) `symbols/<id>.svg` beside tokens.json, if that exists."""
+    svg = symbol.get("svg")
+    if svg is not None:
+        return svg if isinstance(svg, str) and svg.strip() else None
+    fallback = f"symbols/{symbol_id}.svg"
+    return fallback if os.path.isfile(os.path.join(base_dir, fallback)) else None
+
+
+def check_special(T: Tokens, where: str, symbol_id: str, symbol: dict) -> None:
+    """A `special` symbol (scale bar, north arrow, a mark drawn once): its svg and its size in mm.
+
+    svg and size are required from format 1.0; an svg that is given but not there is an error in every format."""
+    svg = symbol.get("svg")
+    if svg is None:
+        require(T, False, f"{where}: special symbol needs svg (a path relative to tokens.json; symbols/{symbol_id}.svg "
+                          "is used while it exists)")
+    elif not non_empty(svg):
+        T.errors.append(f"{where}: svg must be a path relative to tokens.json")
+    elif not os.path.isfile(os.path.join(T.base_dir, svg)):
+        T.errors.append(f"{where}: svg not found: {svg}")
+    size = symbol.get("size")
+    require(T, is_number(size) or isinstance(size, str) and bool(ALIAS.match(size)),
+            f"{where}: special symbol needs size (mm, a number or a size step)")
+    if size is not None:
+        T.number(size)
+    for key in ("color", "outline"):
+        if isinstance(symbol.get(key), str):
+            T.resolve(symbol[key])
+
+
+def check_pattern(T: Tokens, where: str, layer: dict) -> None:
+    """A `pattern` layer: its tile must exist, its colours resolve, and its marks must not overlap.
+
+    Marks overlap when `spacing` (centre to centre) is smaller than `size`; the same holds for every `density` entry."""
+    tile = layer.get("tile")
+    if "tile" in layer and not non_empty(tile):
+        T.errors.append(f"{where}: pattern tile must be a path relative to tokens.json")
+    elif "tile" in layer and not os.path.isfile(os.path.join(T.base_dir, tile)):
+        T.errors.append(f"{where}: pattern tile not found: {tile}")
+    for key in ("color", "ground"):
+        if isinstance(layer.get(key), str):
+            T.resolve(layer[key])
+    if "size" not in layer:
+        return
+    size = T.number(layer["size"])
+    if "spacing" in layer:
+        spacing = T.number(layer["spacing"])
+        if spacing < size:
+            T.errors.append(f"{where}: pattern marks overlap (spacing {spacing:g} mm < size {size:g} mm)")
+    density = layer.get("density")
+    if density is None:
+        return
+    if not isinstance(density, dict):
+        T.errors.append(f"{where}: pattern density must be an object, \"1:n\" → spacing in mm")
+        return
+    for scale, spacing in density.items():
+        if not (re.fullmatch(r"1:\d+", str(scale)) and is_number(spacing)):
+            T.errors.append(f"{where}: pattern density entry {scale!r}: {spacing!r} must be \"1:n\" → spacing in mm")
+        elif spacing < size:
+            T.errors.append(f"{where}: pattern marks overlap at {scale} (spacing {spacing:g} mm < size {size:g} mm)")
 
 
 def check_extension_rules(T: Tokens, symbols: list) -> None:
@@ -857,11 +934,13 @@ def expand_casing(T: Tokens, layers: list) -> list:
     per side (usually a hairline step) instead of as a total that has to be kept in sync by hand."""
     concrete = []
     for index, layer in enumerate(layers):
+        if not isinstance(layer, dict):
+            continue   # check_symbols reports it
         if layer.get("kind") != "casing":
             concrete.append(layer)
             continue
         above = layers[index + 1] if index + 1 < len(layers) else None
-        if not above or above.get("kind", "line") != "line":
+        if not isinstance(above, dict) or above.get("kind", "line") != "line":
             T.errors.append("a casing layer must lie directly under a line layer")
             continue
         if "width" not in above or "width" not in layer:
@@ -877,16 +956,29 @@ def expand_casing(T: Tokens, layers: list) -> list:
 
 
 def qgis_layer(T: Tokens, layer: dict):
-    """One symbol layer → (QGIS layer class, list of <Option> lines), or None for an unknown kind (check_symbols reports it)."""
+    """One symbol layer → (QGIS layer class, list of <Option> lines), or None.
+
+    None for a layer QGIS cannot take: an unknown kind, a colour that is no alias, a ticks layer without a tick colour,
+    a pattern without a ground (check_symbols has reported what is wrong). A pattern comes out as its ground only."""
     kind = layer.get("kind", "line")
-    colour = T.resolve(layer["color"])[1] if layer.get("color") else None
+    colour = colour_of(T, layer.get("color"))
     n = T.number   # widths and sizes may be numbers or aliases to size steps
-    alpha = layer.get("opacity", 1.0)
+    alpha = layer_alpha(layer)
+    if kind == "pattern":
+        ground = colour_of(T, layer.get("ground"))
+        if ground is None:
+            return None
+        return "SimpleFill", [opt("color", rgba(ground)), opt("style", "solid"), opt("outline_style", "no")]
+    if kind == "ticks":
+        if not isinstance(layer.get("tick"), dict) or colour_of(T, layer["tick"].get("color")) is None:
+            return None
+    elif colour is None:
+        return None
     if kind == "line":
         options = [opt("line_color", rgba(colour, alpha)), opt("line_width", n(layer["width"])),
                    opt("line_width_unit", "MM"), opt("capstyle", layer.get("cap", "flat")),
                    opt("joinstyle", layer.get("join", "miter"))]
-        if layer.get("dash"):
+        if isinstance(layer.get("dash"), list) and layer["dash"]:
             dash = ";".join(str(n(v)) for v in layer["dash"])
             options += [opt("use_custom_dash", 1), opt("customdash", dash), opt("customdash_unit", "MM")]
         if layer.get("offset"):
@@ -894,8 +986,8 @@ def qgis_layer(T: Tokens, layer: dict):
         return "SimpleLine", options
     if kind == "fill":
         options = [opt("color", rgba(colour, alpha)), opt("style", "solid")]
-        if layer.get("outline"):
-            outline = T.resolve(layer["outline"])[1]
+        outline = colour_of(T, layer.get("outline"))
+        if outline is not None:
             options += [opt("outline_color", rgba(outline)), opt("outline_width", n(layer.get("outlineWidth", 0.15))),
                         opt("outline_width_unit", "MM"), opt("outline_style", "solid"), opt("joinstyle", "miter")]
         else:
@@ -909,8 +1001,8 @@ def qgis_layer(T: Tokens, layer: dict):
     if kind == "marker":
         options = [opt("name", layer.get("shape", "circle")), opt("color", rgba(colour, alpha)),
                    opt("size", n(layer["size"])), opt("size_unit", "MM")]
-        if layer.get("outline"):
-            outline = T.resolve(layer["outline"])[1]
+        outline = colour_of(T, layer.get("outline"))
+        if outline is not None:
             options += [opt("outline_color", rgba(outline)), opt("outline_width", n(layer.get("outlineWidth", 0.2))),
                         opt("outline_width_unit", "MM"), opt("outline_style", "solid")]
         else:
@@ -926,7 +1018,7 @@ def qgis_layer(T: Tokens, layer: dict):
 def font_marker(T: Tokens, layer: dict) -> tuple:
     """The content of a marker (a digit, "i", "P") as a QGIS FontMarker layer on top of it."""
     size = T.number(layer["labelSize"]) if layer.get("labelSize") else round(0.7 * T.number(layer["size"]), 3)
-    colour = T.resolve(layer["labelColor"])[1] if layer.get("labelColor") else "#ffffff"
+    colour = colour_of(T, layer.get("labelColor")) or "#ffffff"
     return "FontMarker", [opt("chr", layer["label"]), opt("font", layer.get("labelFont", "Sans Serif")),
                           opt("font_style", "Bold"), opt("size", size), opt("size_unit", "MM"),
                           opt("color", rgba(colour)), opt("outline_width", 0)]
@@ -937,7 +1029,7 @@ def qgis_layers(T: Tokens, layers: list):
 
     A layer of an unknown kind or without its required keys is skipped: check_symbols has reported it."""
     for layer in layers:
-        if missing_keys(layer):
+        if not isinstance(layer, dict) or missing_keys(layer):
             continue
         qgis = qgis_layer(T, layer)
         if qgis is None:
@@ -948,19 +1040,28 @@ def qgis_layers(T: Tokens, layers: list):
 
 
 def qgis_xml(T: Tokens, symbols: list, prefix: str) -> str:
-    """QGIS style library XML for all line, area and point symbols."""
+    """QGIS style library XML for all line, area and point symbols.
+
+    A `pattern` layer is left out with a warning (only its `ground` is written, as a plain fill): kartengestaltung builds it."""
     qgis_type = {"line": "line", "area": "fill", "point": "marker"}
     out = ['<!DOCTYPE qgis_style>', '<qgis_style version="2">', ' <symbols>']
     for path, group in symbols:
         symbol = ext(group)["symbol"]
         if not isinstance(symbol, dict) or symbol.get("form") not in qgis_type:
             continue
+        layers = symbol.get("layers") if isinstance(symbol.get("layers"), list) else []
+        for layer in layers:
+            if isinstance(layer, dict) and layer.get("kind") == "pattern" and not missing_keys(layer):
+                T.warnings.append(f"{'.'.join(path)}: pattern layer not in qgis-symbols.xml — kartengestaltung builds it (0.10)")
+        drawn = list(qgis_layers(T, expand_casing(T, layers)))
+        if not drawn:
+            continue   # nothing QGIS can take (a pattern without ground, only malformed layers): no empty symbol
         name = group.get("$description") or path[-1]
         legend_group = symbol.get("group")   # a malformed group is reported by check_symbols; leave it out of the tags
         tags = ",".join(x for x in (prefix, legend_group if isinstance(legend_group, str) else "") if x)
         out.append(f'  <symbol name={quoteattr(prefix + " · " + name)} type="{qgis_type[symbol["form"]]}" alpha="1" '
                    f'clip_to_extent="1" force_rhr="0" tags={quoteattr(tags)}>')
-        for index, (layer, (layer_class, options)) in enumerate(qgis_layers(T, expand_casing(T, symbol.get("layers", [])))):
+        for index, (layer, (layer_class, options)) in enumerate(drawn):
             out.append(f'   <layer class="{layer_class}" enabled="1" locked="0" pass="{index}">')
             out.append('    <Option type="Map">')
             out += options
@@ -1141,6 +1242,7 @@ def main() -> None:
     with open(args.tokens, encoding="utf-8") as f:
         data = json.load(f)
     T = Tokens(data)
+    T.base_dir = os.path.dirname(os.path.abspath(args.tokens))
     version = format_version(T)
     T.strict = version != LEGACY
     meta = ext(data)

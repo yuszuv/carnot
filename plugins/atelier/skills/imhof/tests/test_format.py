@@ -6,6 +6,7 @@ For a Ruby reader: unittest is Minitest; `self.assertEqual(a, b)` is `assert_equ
 """
 import json
 import os
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -18,13 +19,14 @@ from build_tokens import Tokens, require, print_settings, check_greyscale, group
 
 
 def run_build(data: dict, name: str = "report.md"):
-    """Write data to a temp tokens.json, run build_tokens --check, return (the finished process, the file `name`).
+    """Write data to a temp tokens.json (with the fixtures' symbols/ beside it), run build_tokens --check, return (the finished process, the file `name`).
 
     The file is "" when the run wrote none (a crash). The process holds returncode, stdout and stderr."""
     with tempfile.TemporaryDirectory() as tmp:
         path = os.path.join(tmp, "tokens.json")
         with open(path, "w", encoding="utf-8") as f:
             json.dump(data, f)
+        shutil.copytree(os.path.join(HERE, "fixtures", "symbols"), os.path.join(tmp, "symbols"))   # tiles and symbol drawings, beside the tokens
         out = os.path.join(tmp, "build")
         run = subprocess.run([sys.executable, SCRIPT, path, "--out", out, "--check"], capture_output=True, encoding="utf-8")
         try:
@@ -73,7 +75,8 @@ class FormatVersionTest(unittest.TestCase):
         self.assertIn("needs a widthMeaning", out)
         self.assertIn("products", out)
         self.assertIn("luma 0.9", out)
-        # Task 6 on adds one assertIn each for their "(required from format 1.0)" warning
+        self.assertIn("special symbol needs svg", out)
+        # Task 7 on adds one assertIn each for their "(required from format 1.0)" warning
 
     def test_require_warns_in_legacy_and_fails_in_1_0(self):
         T = Tokens({}); T.strict = False; require(T, False, "x needed")
@@ -347,7 +350,7 @@ class ContractTest(unittest.TestCase):
         code, out, report = build(fixture("format-1-0.json"))
         self.assertEqual(code, 0, out)
         self.assertIn("Products: Farm map, Web map", report)
-        self.assertIn("Content classes: 1", report)
+        self.assertIn("Content classes: 3", report)
         self.assertIn("Print: paper unprinted, ground #f6f5f2, greyscale on", report)
         self.assertIn("Screen zoom rule: present (MapLibre sizes are built by kartengestaltung)", report)
 
@@ -510,6 +513,106 @@ class GreyscaleTest(unittest.TestCase):
         rows = check_greyscale(T, list(groups_with(data, "symbol")), print_settings(T))
         self.assertIsInstance(rows, list)
         self.assertIn("symbol.b: touches must be a list of symbol ids", T.errors)
+
+
+class PatternTest(unittest.TestCase):
+    """Layer kind `pattern`, symbols of form `special`, and the QGIS writer's way with layers it cannot draw."""
+
+    def test_pattern_layer_passes_check_and_is_left_out_of_qgis_with_warning(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = os.path.join(tmp, "tokens.json")
+            with open(path, "w", encoding="utf-8") as f:
+                json.dump(fixture("format-1-0.json"), f)
+            shutil.copytree(os.path.join(HERE, "fixtures", "symbols"), os.path.join(tmp, "symbols"))
+            run = subprocess.run([sys.executable, SCRIPT, path, "--out", os.path.join(tmp, "build"), "--check"],
+                                 capture_output=True, encoding="utf-8")
+            with open(os.path.join(tmp, "build", "qgis-symbols.xml"), encoding="utf-8") as f:
+                xml = f.read()
+        self.assertEqual(run.returncode, 0, run.stdout)
+        self.assertIn("symbol.heath: pattern layer not in qgis-symbols.xml — kartengestaltung builds it (0.10)", run.stdout)
+        self.assertNotIn("dot.svg", xml)
+        self.assertEqual(xml.count("Heath"), 1)             # the ground is still there, as a plain fill
+        self.assertIn('class="SimpleFill"', xml)
+        self.assertNotIn("Chapel", xml)                     # a special symbol is not a QGIS symbol either
+
+    def test_pattern_without_ground_leaves_no_empty_symbol(self):
+        data = fixture("format-1-0.json"); del symbol_of(data, "heath")["layers"][0]["ground"]
+        run, xml = run_build(data, "qgis-symbols.xml")
+        self.assertEqual(run.returncode, 0, run.stdout)
+        self.assertIn("symbol.heath: pattern layer not in qgis-symbols.xml", run.stdout)
+        self.assertNotIn("Heath", xml)
+
+    def test_missing_tile_is_an_error_naming_the_path(self):
+        data = fixture("format-1-0.json"); symbol_of(data, "heath")["layers"][0]["tile"] = "symbols/none.svg"
+        code, out, _ = build(data)
+        self.assertEqual(code, 1, out)
+        self.assertIn("symbol.heath: pattern tile not found: symbols/none.svg", out)
+
+    def test_missing_tile_is_an_error_in_a_0_x_file_too(self):
+        data = fixture("format-1-0.json"); del ext_of(data)["formatVersion"]
+        symbol_of(data, "heath")["layers"][0]["tile"] = "symbols/none.svg"
+        self.assertEqual(build(data)[0], 1)
+
+    def test_pattern_marks_overlap_fails(self):
+        data = fixture("format-1-0.json"); symbol_of(data, "heath")["layers"][0]["spacing"] = 1.0   # size is 1.2
+        code, out, _ = build(data)
+        self.assertEqual(code, 1, out)
+        self.assertIn("symbol.heath: pattern marks overlap", out)
+
+    def test_pattern_needs_its_keys_and_knows_its_colours(self):
+        data = fixture("format-1-0.json"); layer = symbol_of(data, "heath")["layers"][0]
+        del layer["size"]; layer["color"] = "{role.map.nowhere}"
+        code, out, _ = build(data)
+        self.assertEqual(code, 1, out)
+        self.assertIn("symbol.heath: pattern layer needs size", out)
+        self.assertIn("alias does not resolve: {role.map.nowhere}", out)
+
+    def test_density_spacing_must_not_overlap_either(self):
+        data = fixture("format-1-0.json"); symbol_of(data, "heath")["layers"][0]["density"] = {"1:5000": 2.0, "1:25000": 1.0}
+        code, out, _ = build(data)
+        self.assertEqual(code, 1, out)
+        self.assertIn("symbol.heath: pattern marks overlap at 1:25000", out)
+
+    def test_special_without_svg_is_an_error_in_1_0(self):
+        data = fixture("format-1-0.json"); del symbol_of(data, "chapel")["svg"]
+        code, out, _ = build(data)
+        self.assertEqual(code, 1, out)
+        self.assertIn("symbol.chapel: special symbol needs svg", out)
+
+    def test_special_without_svg_uses_the_file_named_after_its_id_in_0_x(self):
+        data = fixture("format-1-0.json"); del ext_of(data)["formatVersion"]
+        del symbol_of(data, "chapel")["svg"]
+        code, out, _ = build(data)
+        self.assertEqual(code, 0, out)
+        self.assertIn("symbol.chapel: special symbol needs svg", out)
+        self.assertIn("(required from format 1.0)", out)
+
+    def test_special_with_a_missing_svg_is_an_error_in_both_versions(self):
+        for legacy in (False, True):
+            data = fixture("format-1-0.json"); symbol_of(data, "chapel")["svg"] = "symbols/none.svg"
+            if legacy:
+                del ext_of(data)["formatVersion"]
+            code, out, _ = build(data)
+            self.assertEqual(code, 1, out)
+            self.assertIn("symbol.chapel: svg not found: symbols/none.svg", out)
+
+    def test_special_needs_a_size(self):
+        data = fixture("format-1-0.json"); del symbol_of(data, "chapel")["size"]
+        code, out, _ = build(data)
+        self.assertEqual(code, 1, out)
+        self.assertIn("symbol.chapel: special symbol needs size", out)
+
+    def test_malformed_layers_do_not_crash_the_qgis_writer(self):
+        data = fixture("format-1-0.json")
+        add_area(data, "a", "#a0a0a0", layers=["x", None, {"kind": "fill", "color": 7}, {"kind": "line", "width": 1, "color": ["x"]},
+                                               {"kind": "fill", "color": "{role.map.a}", "opacity": "half", "outline": 3}])
+        add_area(data, "b", "#a0a0a0", layers="none")
+        add_line(data, "c", "#a0a0a0"); symbol_of(data, "c")["layers"] = ["x", {"kind": "casing", "width": 0.1, "color": 5}, 3,
+                                                                          {"kind": "line", "width": 0.5, "color": "{role.map.c}", "dash": 4}]
+        add_area(data, "d", "#a0a0a0", layers=[{"kind": "pattern", "tile": "symbols/dot.svg", "color": 9, "ground": 4, "size": 1, "spacing": 2}])
+        symbol_of(data, "track")["layers"].append({"kind": "marker", "size": 2, "color": "{role.map.track}", "label": "P", "labelColor": 3})
+        run, _ = run_build(data)
+        self.assertNotIn("Traceback", run.stderr)
 
 
 def add_line(data: dict, name: str, hex_colour: str) -> None:

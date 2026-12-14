@@ -81,6 +81,16 @@
           "symbol": "{symbol.track}",
           "legend": "Track of the farm, passable by tractor",
           "data": "OSM highway=track, or the farm's own survey"
+        },
+        "heath": {
+          "label": "Heath",
+          "symbol": "{symbol.heath}",
+          "legend": "Open heath with scattered shrubs"
+        },
+        "chapel": {
+          "label": "Chapel",
+          "symbol": "{symbol.chapel}",
+          "legend": "Chapel or wayside shrine"
         }
       },
       "print": {
@@ -300,7 +310,9 @@
             "form": "special",
             "group": "Margin",
             "layers": [],
-            "order": 2
+            "order": 2,
+            "svg": "symbols/scale-bar.svg",
+            "size": 10
           }
         }
       }
@@ -340,6 +352,45 @@
               }
             ],
             "order": 4
+          }
+        }
+      }
+    },
+    "heath": {
+      "$description": "Heath",
+      "$extensions": {
+        "de.sternprodukt": {
+          "symbol": {
+            "form": "area",
+            "group": "Land use",
+            "layers": [
+              {
+                "kind": "pattern",
+                "tile": "symbols/dot.svg",
+                "color": "{role.map.track}",
+                "ground": "{role.map.meadow}",
+                "size": 1.2,
+                "spacing": 2.5
+              }
+            ],
+            "order": 5
+          }
+        }
+      }
+    },
+    "chapel": {
+      "$description": "Chapel",
+      "$extensions": {
+        "de.sternprodukt": {
+          "symbol": {
+            "form": "special",
+            "group": "Sights",
+            "layers": [],
+            "svg": "symbols/chapel.svg",
+            "size": 4,
+            "color": "{role.map.wood}",
+            "outline": "{role.text.primary}",
+            "order": 6
           }
         }
       }

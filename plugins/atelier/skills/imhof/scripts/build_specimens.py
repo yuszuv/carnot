@@ -13,10 +13,10 @@ Writes under --out:
   components/Palette/preview.html          palette with status and evidence
   components/Roles/preview.html            role → palette tone
   components/LineSymbols/preview.html      every line symbol: reading size (1:1 mm) + 4×, stack labelled
-  components/AreaSymbols/preview.html      every area symbol as a field
+  components/AreaSymbols/preview.html      every area symbol as a field (a `pattern` layer drawn from its SVG tile)
   components/PointSymbols/preview.html     every point symbol 1:1 and 4×
   components/TypeRoles/preview.html        every typography role with its sample and source note
-  components/Legend/preview.html           a map key built from the symbol catalogue, reading size
+  components/Legend/preview.html           a map key built from the symbol catalogue, reading size (special symbols drawn from their SVG)
   components/SourceReference/preview.html  only with --board: the reference board (path relative to --out)
   components/<Name>/README.md              one-line guideline each
   --single-page FILE                       all components (generated and hand-written) on one
@@ -47,7 +47,7 @@ import re
 import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from build_tokens import Tokens, ext, groups_with, css_name, expand_casing  # noqa: E402
+from build_tokens import Tokens, ext, groups_with, css_name, expand_casing, is_number, missing_keys, special_file  # noqa: E402
 
 FOOT = "</div>\n"
 SWATCH_BORDER = "border:1px solid color-mix(in oklab, currentColor 20%, transparent)"
@@ -205,10 +205,71 @@ def point_svg(T: Tokens, layers: list, factor: float) -> str:
     return "".join(out)
 
 
-def area_svg(T: Tokens, layers: list, symbol_id: str, width: float = 40, height: float = 16) -> str:
+SVG_FILE = re.compile(r"<svg\b([^>]*)>(.*)</svg\s*>", re.DOTALL)
+SVG_PARAM = re.compile(r"param\((fill|outline)\)(?:\s+#[0-9a-fA-F]{3,8})?")   # QGIS: param(fill) or param(fill) #default
+
+
+def tile_svg(T: Tokens, path: str, size: float, base_dir: str, fill: str, outline: str = None) -> str:
+    """The drawing in the SVG file `path` (relative to base_dir) as a nested <svg> of size × size user units.
+
+    param(fill) and param(outline), the QGIS way to colour an SVG, become `fill` and `outline` (default: fill).
+    A file that is missing or no SVG gives a dashed placeholder box saying `missing: <path>`, and an error line."""
+    try:
+        with open(os.path.join(base_dir, path), encoding="utf-8") as f:
+            match = SVG_FILE.search(f.read())
+    except (OSError, UnicodeDecodeError):
+        match = None
+    if not match:
+        T.errors.append(f"missing: {path}")
+        return (f'<svg width="{size:g}" height="{size:g}" viewBox="0 0 {size:g} {size:g}">'
+                f'<rect x="{size / 20:g}" y="{size / 20:g}" width="{size * 0.9:g}" height="{size * 0.9:g}" fill="none" stroke="#c00" '
+                f'stroke-width="{size / 20:g}" stroke-dasharray="{size / 8:g} {size / 12:g}"/>'
+                f'<text x="{size / 2:g}" y="{size / 2:g}" text-anchor="middle" dominant-baseline="central" font-size="{size / 6:g}" '
+                f'fill="#c00">{html.escape("missing: " + path)}</text></svg>')
+    attributes, inner = match.groups()
+    box = re.search(r'viewBox\s*=\s*"([^"]+)"', attributes)
+    colours = {"fill": fill, "outline": outline or fill}
+    inner = SVG_PARAM.sub(lambda m: colours[m.group(1)], inner)
+    return f'<svg width="{size:g}" height="{size:g}" viewBox="{box.group(1) if box else "0 0 10 10"}">{inner}</svg>'
+
+
+def pattern_defs(T: Tokens, layer: dict, pattern_id: str, base_dir: str) -> str:
+    """A `pattern` layer as an SVG <pattern> (put it in <defs>): one cell of `spacing` mm with the tile at `size` mm in its centre.
+
+    The tile's param(fill) and param(outline) take the ink (`color`). `angle` turns the cell like a hatch (QGIS reads the
+    angle counter-clockwise)."""
+    spacing, size = T.number(layer["spacing"]), T.number(layer["size"])
+    turn = f' patternTransform="rotate({-float(layer["angle"]):g})"' if is_number(layer.get("angle")) and layer["angle"] else ""
+    tile = tile_svg(T, layer["tile"], size, base_dir, var(T, layer["color"]))
+    offset = round((spacing - size) / 2, 4)
+    return (f'<pattern id="{pattern_id}" width="{spacing:g}" height="{spacing:g}" patternUnits="userSpaceOnUse"{turn}>'
+            f'<g transform="translate({offset:g} {offset:g})">{tile}</g></pattern>')
+
+
+def special_svg(T: Tokens, symbol: dict, factor: float, base_dir: str, symbol_id: str = "") -> str:
+    """A `special` symbol drawn from its SVG file at `size` mm × factor; "" when it names no file (and symbols/<symbol_id>.svg is not there).
+
+    param(fill) takes the symbol's `color`, param(outline) its `outline`; without a colour both are currentColor."""
+    path = special_file(symbol, symbol_id, base_dir)
+    if path is None:
+        return ""
+    size = (T.number(symbol["size"]) if "size" in symbol else 5) * factor
+    fill = var(T, symbol["color"]) if isinstance(symbol.get("color"), str) else "currentColor"
+    outline = var(T, symbol["outline"]) if isinstance(symbol.get("outline"), str) else None
+    return (f'<svg width="{size:g}mm" height="{size:g}mm" viewBox="0 0 {size:g} {size:g}">'
+            f'{tile_svg(T, path, size, base_dir, fill, outline)}</svg>')
+
+
+def area_svg(T: Tokens, layers: list, symbol_id: str, width: float = 40, height: float = 16, base_dir: str = "") -> str:
     out = [f'<svg width="{width}mm" height="{height}mm" viewBox="0 0 {width} {height}">']
     for index, layer in enumerate(layers):
-        if layer["kind"] == "fill":
+        if layer["kind"] == "pattern" and not missing_keys(layer):
+            pattern = f"p{symbol_id}{index}"
+            if layer.get("ground"):
+                out.append(f'<rect x="0.5" y="0.5" width="{width - 1}" height="{height - 1}" fill="{var(T, layer["ground"])}"/>')
+            out.append(f'<defs>{pattern_defs(T, layer, pattern, base_dir)}</defs>'
+                       f'<rect x="0.5" y="0.5" width="{width - 1}" height="{height - 1}" fill="url(#{pattern})"/>')
+        elif layer["kind"] == "fill":
             stroke = ""
             if layer.get("outline"):
                 stroke = f' stroke="{var(T, layer["outline"])}" stroke-width="{T.number(layer.get("outlineWidth", .15))}"'
@@ -253,6 +314,9 @@ def layer_text(T: Tokens, layers: list) -> str:
             parts.append(f'hatch {layer.get("angle", 45)}° / {size_text(T, layer.get("spacing", 1.5))} mm {colour}')
         elif kind == "ticks":
             parts.append(f'tick {size_text(T, layer["tick"]["length"])} mm every {size_text(T, layer["interval"])} mm')
+        elif kind == "pattern":
+            parts.append(f'pattern {html.escape(os.path.basename(str(layer.get("tile", ""))))} {size_text(T, layer["size"])} mm '
+                         f'every {size_text(T, layer["spacing"])} mm {colour}')
     return " · ".join(parts) + " <span class=m>(bottom → top)</span>"
 
 
@@ -349,7 +413,7 @@ def roles_card(T: Tokens, roles: dict) -> str:
     return "\n".join(rows) + FOOT
 
 
-def symbol_card(T: Tokens, symbols: list, form: str, group: str) -> str:
+def symbol_card(T: Tokens, symbols: list, form: str, group: str, base_dir: str = "") -> str:
     chosen = [(p, g, s) for p, g, s in symbols if s["form"] == form]
     per_row = {"line": 70, "area": 76, "point": 96}[form]
     subtitle = "areas and tints" if form == "area" else "reading size 1:1 mm and 4×"
@@ -360,7 +424,7 @@ def symbol_card(T: Tokens, symbols: list, form: str, group: str) -> str:
             drawing = line_svg(T, s["layers"], 30, 1) + '<div style="height:6px"></div>' + line_svg(T, s["layers"], 12, 4)
             columns = "150px 50mm 1fr"
         elif form == "area":
-            drawing = area_svg(T, s["layers"], path[-1])
+            drawing = area_svg(T, s["layers"], path[-1], base_dir=base_dir)
             columns = "150px 42mm 1fr"
         else:
             drawing = (f'<div style="display:flex;gap:18px;align-items:center">'
@@ -390,23 +454,30 @@ def type_card(T: Tokens, typography: dict, families: dict) -> str:
     return "\n".join(rows) + FOOT
 
 
-def legend_card(T: Tokens, symbols: list, group: str) -> str:
-    drawn = [(p, g, s) for p, g, s in symbols if s["form"] in ("line", "area", "point") and s.get("layers")]
+def legend_card(T: Tokens, symbols: list, group: str, base_dir: str = "") -> str:
+    """A map key from the catalogue: drawn symbols (line, area, point) and special symbols that have a drawing, by legend group."""
     by_group = {}
-    for item in drawn:
-        by_group.setdefault(item[2].get("group", "Other"), []).append(item)
-    rows = [header(group, 90 + 30 * len(drawn) + 30 * len(by_group), "reading size")]
+    for path, g, s in symbols:
+        if s["form"] == "line" and s.get("layers"):
+            icon = line_svg(T, s["layers"], 12, 1)
+        elif s["form"] == "point" and s.get("layers"):
+            icon = f'<div style="width:12mm;display:flex;justify-content:center">{point_svg(T, s["layers"], 1)}</div>'
+        elif s["form"] == "area" and s.get("layers"):
+            icon = area_svg(T, s["layers"], path[-1] + "k", 12, 5, base_dir)
+        elif s["form"] == "special":
+            drawing = special_svg(T, s, 1, base_dir, path[-1])
+            icon = f'<div style="width:12mm;display:flex;justify-content:center">{drawing}</div>' if drawing else ""
+        else:
+            icon = ""
+        if icon:
+            by_group.setdefault(s.get("group", "Other"), []).append((path, g, icon))
+    count = sum(len(items) for items in by_group.values())
+    rows = [header(group, 90 + 30 * count + 30 * len(by_group), "reading size")]
     rows.append('<div style="display:inline-block;border:.3mm solid var(--role-text-primary,#333);padding:3mm 4mm;'
                 'background:var(--role-surface-ground,#fff)"><div style="font-weight:600;margin-bottom:2mm">Legend</div>')
     for group_name, items in by_group.items():
         rows.append(f'<div style="font-size:11px;opacity:.75;margin:2mm 0 1mm">{html.escape(group_name)}</div>')
-        for path, g, s in items:
-            if s["form"] == "line":
-                icon = line_svg(T, s["layers"], 12, 1)
-            elif s["form"] == "point":
-                icon = f'<div style="width:12mm;display:flex;justify-content:center">{point_svg(T, s["layers"], 1)}</div>'
-            else:
-                icon = area_svg(T, s["layers"], path[-1] + "k", 12, 5)
+        for path, g, icon in items:
             rows.append(f'<div style="display:flex;gap:3mm;align-items:center;min-height:6mm"><div style="width:12mm">{icon}</div>'
                         f'<div style="font-size:12px">{html.escape(g.get("$description", path[-1]))}</div></div>')
     rows.append("</div>")
@@ -496,6 +567,7 @@ def main() -> None:
     symbols = []
     for path, group in groups_with(data, "symbol"):
         symbols.append((path, group, ext(group)["symbol"]))
+    base_dir = os.path.dirname(os.path.abspath(args.tokens))   # tiles and svg files are relative to tokens.json
     os.makedirs(args.out, exist_ok=True)
 
     listing = artifact_tokens(T, data, palette, roles, sizes, typography, args.size_family)
@@ -510,7 +582,7 @@ def main() -> None:
     lines_html, n_lines = symbol_card(T, symbols, "line", args.group)
     write(args.out, "LineSymbols", lines_html,
           "Line symbols as stacks from bottom to top, widths in mm. Top: reading size; below: four times. For QGIS: tools/qgis-symbols.xml.")
-    areas_html, n_areas = symbol_card(T, symbols, "area", args.group)
+    areas_html, n_areas = symbol_card(T, symbols, "area", args.group, base_dir)
     write(args.out, "AreaSymbols", areas_html,
           "Area symbols: fill, outline, texture. A texture keeps the map legible in greyscale print.")
     points_html, n_points = symbol_card(T, symbols, "point", args.group)
@@ -519,7 +591,7 @@ def main() -> None:
     families = sorted({family_list(t["$value"])[0] for t in typography.values()})
     write(args.out, "TypeRoles", type_card(T, typography, listing["type"]["families"]),
           "One typography role per object class, at print size. Free approximations of the source; families: " + ", ".join(families) + ".")
-    write(args.out, "Legend", legend_card(T, symbols, args.group),
+    write(args.out, "Legend", legend_card(T, symbols, args.group, base_dir),
           "The legend is the checklist: whatever it lists the map must draw, and the other way round.")
     count = 7
     if args.board:

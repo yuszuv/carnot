@@ -300,10 +300,30 @@ Required from 1.0; a 0.x file gets a warning per symbol.
 | `hatch` | `color` | `angle` (° as QGIS reads it: 0 horizontal, 90 vertical, counter-clockwise), `spacing`, `width` |
 | `marker` | `size`, `color` | `shape` circle\|square\|diamond\|triangle\|cross\|line, `outline`, `outlineWidth`; the content, if any: `label` (a digit, `i`, `P`), `labelColor` (default white), `labelSize` (mm, default 0.7 × `size`), `labelFont` — drawn on top in the specimens and the legend, a FontMarker layer in QGIS |
 | `ticks` | `interval`, `tick` {`length`, `width`, `color`} | — cross ties along a line (sleepers) |
+| `pattern` | `tile` (an SVG, path relative to `tokens.json`), `color` (role alias, the ink), `size` (mm, one mark), `spacing` (mm, centre to centre) | `ground` (role alias, the tone under the marks), `angle` (° as for `hatch`), `density` {`"1:n"`: spacing in mm} for other scales |
 
 `--check` fails on a layer of another kind (`unknown layer kind glow`) and on a missing required key,
 named by its path (`tick.length`), in every format version. An unknown key is a warning. `form` is one of
 `line`, `area`, `point`, `special`, `label`; another value is an error.
+
+### Pattern and special symbols
+
+A `pattern` layer repeats a small SVG over an area: the marks of a heath, of an orchard, of a swamp. Give the tile
+`param(fill)` and `param(outline)` for its colours (as QGIS reads them); both take the layer's `color`. `size` is the
+mark and `spacing` the distance from centre to centre, so `spacing` below `size` is an error (*marks overlap*), and so
+is any `density` entry below `size`. A `tile` that does not exist is an error in every format, naming the path. A
+tone under the marks is `ground`, not a `fill` layer: it is no tint with meaning for the greyscale check, and the
+pattern counts as a form feature that tells two touching areas apart.
+
+A symbol of `form: "special"` is one drawing that is not a stack of layers (scale bar, north arrow, a sight): `svg`
+(a path relative to `tokens.json`) and `size` (mm, the longer side), optional `color` and `outline` (role aliases
+for `param(fill)` and `param(outline)`). Required from 1.0. A 0.x file without `svg` gets a warning and uses
+`symbols/<id>.svg` beside `tokens.json` if that exists; an `svg` that is given and not there is an error in every format.
+
+The specimens draw both from the files: a pattern in the area card and the legend, a special symbol in the legend. A
+missing file leaves a dashed placeholder `missing: <path>` and an error line, no abort. `qgis-symbols.xml` holds no
+pattern layer (a warning names it, only its `ground` is written as a plain fill), and no special symbol; QGIS and
+MapLibre output for both is built by kartengestaltung.
 
 ## Brief and products
 
@@ -456,7 +476,7 @@ catalogue and the tailoring rounds say when to fill them.
 - **status** is required on palette tones, sizes and type roles: `measured` (on the source, name the measurement file) · `derived` (concluded from measured values, name the rule) · `assumed` (set, give the reason) · `adopted` (from a foreign style or catalogue, name file/page).
 - **Colours in symbols and type roles are role aliases**, never palette names or hex — recolouring then never touches a symbol.
 - Palette `hex` must agree with the OKLCH components; `build_tokens.py --check` fails otherwise.
-- Special symbols (form `special`) live as SVG next to `tokens.json` (`symbols/<id>.svg`, colours as `param(fill)`/`param(outline)` for QGIS) and are linked from the README; the generator does not embed them yet.
+- Special symbols (form `special`) and pattern tiles live as SVG next to `tokens.json` (`symbols/<id>.svg`, colours as `param(fill)`/`param(outline)`) and are named by `svg` and `tile`; the specimens and the legend draw them from there (*Pattern and special symbols*). QGIS and MapLibre output for them is built by kartengestaltung.
 - The Design System artifact needs its own list-format `project/tokens.json`. That file is a generated view (`build_specimens.py`); the DTCG source travels as `project/tools/tokens.json`.
 
 ## Changes from 0.x
@@ -473,6 +493,8 @@ Each row is new in 1.0. A requirement is, in a 0.x file, a warning "(required fr
 | `content` (optional) | not known | a class id → `label`, `symbol`, `legend`, optional `data`; a warning while drawn symbols have no class | write one class per drawn symbol (*Content classes*) |
 | `print` (optional) | not known | `paper`, `ground`, `greyscale`, with defaults | add it when the paper is printed or the style need not read in grey (*Print*) |
 | greyscale check | not run | tints and touching areas are checked for luma, and named pairs need a form feature (`touches`) | darken the tint, add a hatch or pattern, name touching areas in `touches`, or set `print.greyscale` to `false` (*Greyscale check*) |
+| layer `pattern` (optional) | not known | `tile`, `color`, `size`, `spacing`; `ground`, `angle`, `density` optional; the tile must exist, `spacing` ≥ `size` | add it where an area is told apart by marks (*Pattern and special symbols*) |
+| `form: special` with `svg` and `size` | the drawing is any file the project keeps; the build does not read it | `svg` (path) and `size` (mm) on the symbol; a missing `svg` key is a warning in 0.x (it uses `symbols/<id>.svg` if that exists) and an error in 1.0; a given path that is not there is an error in both | write `svg` and `size` on each special symbol (*Pattern and special symbols*) |
 | `screen.zoom` (optional) | not known | `reference`, `pxPerMm`, `perZoom`, `minPx` | add it when a screen product needs sizes by zoom (*Screen zoom rule*) |
 
 ### Migrating a project
