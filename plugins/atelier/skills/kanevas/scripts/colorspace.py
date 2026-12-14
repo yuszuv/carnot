@@ -109,6 +109,12 @@ def luma(hex_colour: str) -> float:
     return float(0.2126 * red + 0.7152 * green + 0.0722 * blue)
 
 
+def grey_of_hex(hex_colour: str) -> str:
+    """'#8fb8d8' → '#aaaaaa': the grey of its Rec. 709 luma (luma above), as a hex colour."""
+    grey = round(luma(hex_colour) * 255)
+    return f"#{grey:02x}{grey:02x}{grey:02x}"
+
+
 def contrast(hex1: str, hex2: str) -> float:
     a, b = rel_luminance(hex_to_rgb(hex1)), rel_luminance(hex_to_rgb(hex2))
     hi, lo = max(a, b), min(a, b)

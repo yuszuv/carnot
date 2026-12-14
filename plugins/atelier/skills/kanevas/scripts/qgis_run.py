@@ -382,6 +382,18 @@ def first_family(token: dict) -> str | None:
     return next((f for f in stack if isinstance(f, str) and f.lower() not in CSS_GENERIC_FAMILIES), None)
 
 
+WEIGHT_NAMES = {100: "Thin", 200: "ExtraLight", 300: "Light", 400: "Regular", 500: "Medium", 600: "Semibold",
+                700: "Bold", 800: "ExtraBold", 900: "Black"}
+WEIGHT_BY_NAME = {name.lower(): weight for weight, name in WEIGHT_NAMES.items()} | {"normal": 400, "regular": 400, "demibold": 600}
+
+
+def font_weight(value) -> int:
+    """The weight of a typography token (a number, or a word like "bold") as the nearest of 100 … 900; a word that is no
+    weight reads as 400. QGIS and the MapLibre font names know these nine steps only."""
+    weight = WEIGHT_BY_NAME.get(value.strip().lower(), 400) if isinstance(value, str) else value
+    return min(WEIGHT_NAMES, key=lambda known: abs(known - weight))
+
+
 def font_families(T) -> list:
     """The fonts the design names: first_family of every typography token, once, in order."""
     found = []

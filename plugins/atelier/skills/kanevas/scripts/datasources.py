@@ -35,9 +35,9 @@ except ImportError:   # a Python without PyYAML: say what to run instead of a tr
 FORMAT = "1.0"
 PROJECT_KEYS = ("name", "crs", "extent", "scale")
 LAYER_KEYS = ("id", "file", "layer", "geometry", "fields", "crs", "licence", "attribution", "resampling")
-FIELD_TYPES = ("String", "Integer", "Real")
+FIELD_TYPES = {"String": "QString", "Integer": "Int", "Real": "Double"}   # type → the QMetaType.Type member QGIS knows it by
 TEXT_FIELD_TYPES = ("String",)      # the field types whose values are quoted in a QGIS expression; others stay bare
-GEOMETRIES = ("polygon", "line", "point")
+GEOMETRIES = {"polygon": "Polygon", "line": "LineString", "point": "Point"}   # geometry → the type of a QGIS memory layer
 RESAMPLINGS = ("nearest", "mode", "bilinear", "cubic", "none")
 SCALE = re.compile(r"1:[1-9]\d*")   # "1:25000"; YAML reads an unquoted 1:25 as a number (base 60)
 
@@ -62,6 +62,20 @@ def content_classes(T: tokens_io.Tokens) -> dict:
     return content if isinstance(content, dict) else {}
 
 
+def label_classes(T: tokens_io.Tokens) -> set:
+    """The content classes whose symbol has the form `label`: they draw no symbol, only the labels of their layer."""
+    groups = {".".join(path): group for path, group in tokens_io.groups_with(T.data, "symbol")}
+    found = set()
+    for name, entry in content_classes(T).items():
+        alias = entry.get("symbol") if isinstance(entry, dict) else None
+        match = tokens_io.ALIAS.match(alias) if isinstance(alias, str) else None
+        group = groups.get(match.group(1)) if match else None
+        symbol = tokens_io.ext(group).get("symbol") if group is not None else None
+        if isinstance(symbol, dict) and symbol.get("form") == "label":
+            found.add(name)
+    return found
+
+
 def validate(ds: dict, T: tokens_io.Tokens) -> tuple:
     """Check a data-sources.yaml against tokens.json: (errors, warnings), lists of messages.
 
@@ -69,7 +83,9 @@ def validate(ds: dict, T: tokens_io.Tokens) -> tuple:
     included), an extent that is not four numbers, a scale that is not text like 1:25000; neither or both of `content` and
     `classes`; a content class that tokens.json does not know; `classes` without `field`, `map` or `else`; a `fields`
     without the class field or the label field; `fields` that is no mapping; an id that is no file name or is used twice; a field type other than String, Integer, Real; a geometry or resampling
-    that is not one of the known words; `labels` without a typography token of tokens.json.
+    that is not one of the known words; `labels` without a typography token of tokens.json; a `label` class (it draws no
+    symbol) as `content` or as `classes.else` of a layer without `labels`: its features, or the values no class knows,
+    would vanish from the map.
     Warnings: a layer without `floor`; a content class no layer draws; a `classes.map` key that YAML read as a bool or
     number (no, yes, 007) where the field holds text."""
     errors, warnings = [], []
@@ -91,6 +107,7 @@ def validate(ds: dict, T: tokens_io.Tokens) -> tuple:
         errors.append("project.scale must be text like 1:25000")
 
     known = content_classes(T)
+    labels_only = label_classes(T)
     layers = ds.get("layers") if isinstance(ds.get("layers"), list) else []
     if not layers:
         errors.append("layers: needs a list with at least one layer")
@@ -100,7 +117,7 @@ def validate(ds: dict, T: tokens_io.Tokens) -> tuple:
             errors.append(f"layers[{index}]: must be a mapping")
             continue
         where = f"layer {layer.get('id') or index}"
-        check_layer(layer, where, known, used, errors, warnings)
+        check_layer(layer, where, known, used, errors, warnings, labels_only)
         check_contract_values(layer, where, T, errors)
         check_id(layer.get("id"), where, ids, errors)
     for name in known:
@@ -109,8 +126,10 @@ def validate(ds: dict, T: tokens_io.Tokens) -> tuple:
     return errors, warnings
 
 
-def check_layer(layer: dict, where: str, known: dict, used: set, errors: list, warnings: list) -> None:
-    """The checks for one layer; adds to `errors`, `warnings` and to `used` (the content classes it draws)."""
+def check_layer(layer: dict, where: str, known: dict, used: set, errors: list, warnings: list, labels_only: set = frozenset()) -> None:
+    """The checks for one layer; adds to `errors`, `warnings` and to `used` (the content classes it draws). `labels_only`
+    is label_classes(T): classes that need the layer's `labels` to be seen."""
+    unlabelled = not layer.get("labels")
     for key in LAYER_KEYS:
         value = layer.get(key)
         if value is None or (isinstance(value, str) and not value.strip()):
@@ -125,6 +144,8 @@ def check_layer(layer: dict, where: str, known: dict, used: set, errors: list, w
         errors.append(f"{where}: give content (one class) or classes (a field mapped to classes)")
     if "content" in layer:
         check_class(layer["content"], f"{where}: content", known, used, errors)
+        if unlabelled and isinstance(layer["content"], str) and layer["content"] in labels_only:
+            errors.append(f"{where}: content {layer['content']!r} is a label class and the layer has no labels: nothing would be drawn")
     if classes is None:
         return
     if not isinstance(classes, dict):
@@ -149,6 +170,9 @@ def check_layer(layer: dict, where: str, known: dict, used: set, errors: list, w
         errors.append(f"{where}: classes needs an else (the visible class for unknown values)")
     else:
         check_class(classes["else"], f"{where}: classes.else", known, used, errors)
+        if unlabelled and classes["else"] in labels_only:
+            errors.append(f"{where}: classes.else {classes['else']!r} is a label class and the layer has no labels: "
+                          "values without a class would vanish from the map")
 
 
 def check_id(layer_id, where: str, ids: set, errors: list) -> None:
@@ -171,11 +195,13 @@ def check_contract_values(layer: dict, where: str, T: tokens_io.Tokens, errors: 
     if isinstance(fields, dict):
         for name, kind in fields.items():
             if kind not in FIELD_TYPES:
-                errors.append(f"{where}: fields.{name} has type {kind!r}; use {', '.join(FIELD_TYPES[:-1])} or {FIELD_TYPES[-1]}")
+                types = tuple(FIELD_TYPES)
+                errors.append(f"{where}: fields.{name} has type {kind!r}; use {', '.join(types[:-1])} or {types[-1]}")
     for key, allowed in (("geometry", GEOMETRIES), ("resampling", RESAMPLINGS)):
         value = layer.get(key)
         if value is not None and not blank(value) and value not in allowed:
-            errors.append(f"{where}: {key} {value!r} is unknown; use {', '.join(allowed[:-1])} or {allowed[-1]}")
+            words = tuple(allowed)
+            errors.append(f"{where}: {key} {value!r} is unknown; use {', '.join(words[:-1])} or {words[-1]}")
     labels = layer.get("labels")
     if labels is None:
         return

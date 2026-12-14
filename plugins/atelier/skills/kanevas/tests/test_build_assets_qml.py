@@ -1,4 +1,4 @@
-"""build_assets.py: one QML layer style per data layer, with the field contract, a visible else class and a greyscale twin.
+"""build_assets.py and layer_styles.py: one QML layer style per data layer, with the field contract, a visible else class and a greyscale twin.
 
 Run: python3 -m unittest tests.test_build_assets_qml -v   (from the skill folder)
 
@@ -27,6 +27,7 @@ from qgis_test import QGIS, SCRIPTS, needs_qgis, run_qgis  # noqa: E402
 MINI = os.path.join(HERE, "fixtures", "mini")
 SCRIPT = os.path.join(SCRIPTS, "build_assets.py")
 import build_assets  # noqa: E402
+import layer_styles  # noqa: E402
 import datasources  # noqa: E402
 import make_fixture  # noqa: E402
 import colorspace  # noqa: E402
@@ -327,8 +328,8 @@ class QmlTest(StyleCase):
         found = dict(line.split(" ", 1) for line in out.strip().splitlines())
         self.assertEqual(found["static"], "#e3d79a")                  # bog has no class: it is drawn as heath (the else class)
         self.assertEqual(found["variable"], "#ff0000")                # var('tok_role_map_heath') overrides the static colour
-        self.assertEqual(found["grey"], build_assets.grey_hex("#e3d79a"))
-        self.assertEqual(found["grey-variable"], build_assets.grey_hex("#e3d79a"))   # the greyscale style ignores the variable
+        self.assertEqual(found["grey"], colorspace.grey_of_hex("#e3d79a"))
+        self.assertEqual(found["grey-variable"], colorspace.grey_of_hex("#e3d79a"))   # the greyscale style ignores the variable
 
 
 RENDER_SCRIPT = r"""
@@ -424,8 +425,8 @@ from qgis.PyQt.QtCore import QMetaType
 out, mini = sys.argv[1], sys.argv[2]
 import datasources
 ds = datasources.load(os.path.join(mini, "data-sources.yaml"))
-GEOMETRY = {"polygon": "Polygon", "line": "LineString", "point": "Point"}
-KIND = {"String": QMetaType.Type.QString, "Integer": QMetaType.Type.Int, "Real": QMetaType.Type.Double}
+GEOMETRY = datasources.GEOMETRIES
+KIND = {name: getattr(QMetaType.Type, member) for name, member in datasources.FIELD_TYPES.items()}
 report = {}
 for entry in ds["layers"]:
     for suffix in ("", ".greyscale"):
@@ -450,8 +451,8 @@ class PureTest(unittest.TestCase):
 
     def test_stable_ids_map_each_uuid_to_one_fixed_value_in_order_of_first_use(self):
         text = 'a="{3f0c1a52-9b1e-4a61-8c33-0d0f6f6a1b01}" b="{aaaaaaaa-0000-4000-8000-000000000001}" c="{3f0c1a52-9b1e-4a61-8c33-0d0f6f6a1b01}"'
-        first = build_assets.stable_ids(text)
-        again = build_assets.stable_ids(text.replace("3f0c1a52-9b1e-4a61-8c33-0d0f6f6a1b01", "11111111-2222-4333-8444-555555555555"))
+        first = layer_styles.stable_ids(text)
+        again = layer_styles.stable_ids(text.replace("3f0c1a52-9b1e-4a61-8c33-0d0f6f6a1b01", "11111111-2222-4333-8444-555555555555"))
         self.assertEqual(first, again)                                         # the random values do not matter, the order does
         ids = re.findall(r"\{([0-9a-f-]{36})\}", first)
         self.assertEqual(len(ids), 3)
@@ -461,17 +462,17 @@ class PureTest(unittest.TestCase):
         self.assertEqual(ids[0], str(uuid.uuid5(uuid.NAMESPACE_URL, "kanevas/0")))
         self.assertEqual(ids[1], str(uuid.uuid5(uuid.NAMESPACE_URL, "kanevas/1")))
 
-    def test_grey_hex_is_rec_709_luma_of_the_gamma_coded_values(self):
-        self.assertEqual(build_assets.grey_hex("#ffffff"), "#ffffff")
-        self.assertEqual(build_assets.grey_hex("#000000"), "#000000")
+    def test_grey_of_hex_is_rec_709_luma_of_the_gamma_coded_values(self):
+        self.assertEqual(colorspace.grey_of_hex("#ffffff"), "#ffffff")
+        self.assertEqual(colorspace.grey_of_hex("#000000"), "#000000")
         for colour in ("#8fb8d8", "#a8402f", "#2d2a3e"):
             grey = round(colorspace.luma(colour) * 255)
-            self.assertEqual(build_assets.grey_hex(colour), f"#{grey:02x}{grey:02x}{grey:02x}")
+            self.assertEqual(colorspace.grey_of_hex(colour), f"#{grey:02x}{grey:02x}{grey:02x}")
 
     def test_grey_library_greys_every_colour_option_and_nothing_else(self):
         xml = '<Option name="color" type="QString" value="143,184,216,255"/><Option name="size" value="1,2,3,4x"/><Option name="d" value="2;1"/>'
         grey = round(colorspace.luma("#8fb8d8") * 255)
-        self.assertEqual(build_assets.grey_library(xml),
+        self.assertEqual(layer_styles.grey_library(xml),
                          f'<Option name="color" type="QString" value="{grey},{grey},{grey},255"/><Option name="size" value="1,2,3,4x"/>'
                          '<Option name="d" value="2;1"/>')
 
@@ -481,8 +482,8 @@ class StyleErrorTest(unittest.TestCase):
         from unittest import mock
         T = tokens_io.load(os.path.join(MINI, "tokens.json"))
         ds = datasources.load(os.path.join(MINI, "data-sources.yaml"))
-        with mock.patch.object(build_assets, "layer_qml", side_effect=KeyError("kind")):
-            texts = build_assets.styles_texts(T, ds, "<library/>", {})
+        with mock.patch.object(layer_styles, "layer_qml", side_effect=KeyError("kind")):
+            texts = layer_styles.styles_texts(T, ds, "<library/>", {})
         self.assertEqual(texts, {})
         self.assertIn("layer landcover: the style could not be built: KeyError: 'kind'", T.errors)
         self.assertFalse([line for line in T.errors if "tokens.json" in line])
@@ -561,7 +562,7 @@ class LayerQmlTest(unittest.TestCase):
     """layer_qml on its own, in QGIS's Python, for layers the mini project does not have."""
 
     def run_snippet(self, body: str):
-        setup = (f"import json, os, sys\nimport build_assets, datasources, tokens_io, map_assets, qgis_run\n"
+        setup = (f"import json, os, sys\nimport layer_styles, datasources, tokens_io, map_assets, qgis_run\n"
                  f"MINI = {MINI!r}\n"
                  "T = tokens_io.load(os.path.join(MINI, 'tokens.json'))\n"
                  "ds = datasources.load(os.path.join(MINI, 'data-sources.yaml'))\n"
@@ -574,7 +575,7 @@ class LayerQmlTest(unittest.TestCase):
     def test_a_line_class_on_a_polygon_layer_becomes_a_fill_symbol_with_the_line_inside(self):
         text = self.run_snippet(
             "layer = dict(layers['landcover']); layer['classes'] = {'field': 'kind', 'map': {'wood': 'track'}, 'else': 'wood'}\n"
-            "print(json.dumps(build_assets.layer_qml(T, layer, variables, scale=25000)))\n")
+            "print(json.dumps(layer_styles.layer_qml(T, layer, variables, scale=25000)))\n")
         symbol = rule_list(json.loads(text))[0].symbol
         self.assertEqual(symbol.get("type"), "fill")
         self.assertEqual([layer.get("class") for layer in symbol.findall("layer")], ["SimpleLine"])
@@ -582,14 +583,14 @@ class LayerQmlTest(unittest.TestCase):
     def test_a_point_class_on_a_polygon_layer_is_refused(self):
         text = self.run_snippet(
             "layer = dict(layers['landcover']); layer['classes'] = {'field': 'kind', 'map': {'wood': 'chapel'}, 'else': 'wood'}\n"
-            "try:\n    build_assets.layer_qml(T, layer, variables, scale=25000)\nexcept ValueError as error:\n    print(error)\n")
+            "try:\n    layer_styles.layer_qml(T, layer, variables, scale=25000)\nexcept ValueError as error:\n    print(error)\n")
         self.assertEqual(text, "layer landcover: class chapel is drawn as a marker, which cannot go on a polygon layer")
 
     def test_a_halo_role_gives_the_labels_a_buffer(self):
         text = self.run_snippet(
             "T.flat['role.text.halo'] = {'$type': 'color', '$value': '{palette.paper}'}\n"
             "variables = map_assets.project_variables(T)\n"
-            "print(json.dumps(build_assets.layer_qml(T, layers['places'], variables, scale=25000)))\n")
+            "print(json.dumps(layer_styles.layer_qml(T, layers['places'], variables, scale=25000)))\n")
         root = ET.fromstring(json.loads(text))
         buffer = root.find("labeling/settings/text-style/text-buffer")
         self.assertEqual(buffer.get("bufferDraw"), "1")
@@ -604,7 +605,7 @@ class LayerQmlTest(unittest.TestCase):
             "    'group': 'Land', 'order': 9, 'layers': [{'kind': 'hatch', 'color': '{role.map.road}', 'width': '{size.stroke.heavy}',\n"
             "    'angle': 45, 'spacing': 1.5}]}}}}\n"
             "layer = dict(layers['water']); layer['content'] = 'scrub'\n"
-            "print(json.dumps(build_assets.layer_qml(T, layer, variables, scale=25000)))\n")
+            "print(json.dumps(layer_styles.layer_qml(T, layer, variables, scale=25000)))\n")
         qml = json.loads(text)
         self.assertEqual([layer.get("class") for layer in rule_list(qml)[0].symbol.findall("layer")], ["LinePatternFill"])
         self.assertEqual(sorted(data_defined(qml)), [("outlineColor", "var('tok_role_map_road')"), ("outlineWidth", "var('tok_size_stroke_heavy')")])
@@ -614,15 +615,23 @@ class LayerQmlTest(unittest.TestCase):
         self.assertEqual(options["line_color"].split(",")[:3], ["168", "64", "47"])     # the static twin: role.map.road
         self.assertEqual(float(options["line_width"]), 0.9)                              # and size.stroke.heavy
 
+    def test_a_symbol_the_library_and_the_tokens_disagree_on_is_refused_not_left_unbound(self):
+        text = self.run_snippet(
+            "real = layer_styles.content_symbol\n"
+            "layer_styles.content_symbol = lambda *args: (lambda found: (found[0], found[1][:-1], found[2]))(real(*args))\n"
+            "try:\n    layer_styles.layer_qml(T, layers['roads'], variables, scale=25000)\nexcept ValueError as error:\n    print(error)\n")
+        self.assertEqual(text, "layer roads: class road: its symbol has 2 layers in the style library but 1 in tokens.json, "
+                               "so its colours cannot be bound to the project variables")
+
     def test_the_reference_scale_has_no_default(self):
         text = self.run_snippet(
-            "try:\n    build_assets.layer_qml(T, layers['water'], variables)\nexcept TypeError as error:\n    print(error)\n")
+            "try:\n    layer_styles.layer_qml(T, layers['water'], variables)\nexcept TypeError as error:\n    print(error)\n")
         self.assertIn("scale", text)
 
     def test_an_alpha_survives_the_variable(self):
         text = self.run_snippet(
             "T.data['symbol']['water']['$extensions']['de.sternprodukt']['symbol']['layers'][0]['opacity'] = 0.5\n"
-            "print(json.dumps(build_assets.layer_qml(T, layers['water'], variables, scale=25000)))\n")
+            "print(json.dumps(layer_styles.layer_qml(T, layers['water'], variables, scale=25000)))\n")
         expressions = [e for name, e in data_defined(json.loads(text)) if name == "fillColor"]
         self.assertEqual(expressions, ["set_color_part(var('tok_role_map_water'), 'alpha', 128)"])
 

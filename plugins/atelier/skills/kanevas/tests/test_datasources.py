@@ -150,6 +150,22 @@ class ContractValueTest(unittest.TestCase):
         errors, _ = datasources.validate(ds, tokens())
         self.assertIn("layer places: labels.typography is required", errors)
 
+    def test_a_label_class_as_content_needs_labels_on_the_layer(self):
+        ds = mini()
+        del layer(ds, "places")["labels"]
+        errors, _ = datasources.validate(ds, tokens())
+        self.assertIn("layer places: content 'place' is a label class and the layer has no labels: nothing would be drawn", errors)
+        self.assertEqual(datasources.validate(mini(), tokens())[0], [])                 # with its labels the same class is fine
+
+    def test_a_label_class_as_else_needs_labels_on_the_layer(self):
+        ds = mini()
+        layer(ds, "roads")["classes"]["else"] = "place"
+        errors, _ = datasources.validate(ds, tokens())
+        self.assertIn("layer roads: classes.else 'place' is a label class and the layer has no labels: "
+                      "values without a class would vanish from the map", errors)
+        layer(ds, "roads")["labels"] = {"field": "class", "typography": "typography.place"}
+        self.assertEqual(datasources.validate(ds, tokens())[0], [])                      # the labels show the unmapped values
+
     def test_a_map_key_that_yaml_turned_into_a_bool_or_number_is_warned_about(self):
         import yaml
         ds = yaml.safe_load("""
