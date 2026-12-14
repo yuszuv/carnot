@@ -16,12 +16,12 @@ One order for legend, catalogue and specimens, the order a map is built:
 5. Transport
 6. Boundaries
 7. Places
-8. Economy (agriculture, minerals and energy, industry)
+8. Economy
 9. Tourism and services
 10. Margin
 11. Small scales
 
-A theme uses the groups it needs, in this order. The names become `symbol.*.group`.
+Economy covers agriculture, minerals and energy, and industry; a sheet with many economic symbols may split it into these sub-themes, kept in place 8. A theme uses the groups it needs, in this order. The names become `symbol.*.group`.
 
 ## Catalogues per theme
 

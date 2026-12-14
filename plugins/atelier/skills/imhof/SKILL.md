@@ -244,7 +244,7 @@ board, `steps.md` and the source report; then ask in this order:
 10. Close
 
 **No limit on rounds**; one AskUserQuestion call holds at most 4 questions, recommended option first.
-A visual question shows its picture first (`compare_variants.py --mark` on renderings of the same crop,
+A visual question shows its picture first (`compare_variants.py` on renderings of the same crop,
 or a Design artifact). After every round write the decisions to `tokens.json` and the round to
 `work/<project>/findings.md`. User not reachable: `QUESTION:` block, take the recommendation, record `"by": "assumption"`.
 

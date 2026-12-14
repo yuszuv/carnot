@@ -57,7 +57,7 @@ for any style taken to smaller scales (the symbols themselves: `catalogue.md`, *
 - **Forest as a tone area with an edge.** A pale tone plus a hairline edge reads as one mass at every scale; glyphs on top only tell the forest type, in a half tone so they stay quiet.
 - **A type pattern only where the data knows the type.** An area whose data has no leaf type gets tone and edge only; no glyph pretends a type.
 - **Every area has a clear edge.** Areas without a ground tone (meadow on paper) still get a hairline edge.
-- **Drop the lowest level.** Municipal boundaries go on atlas pages; small patches with no visible gain may stay.
+- **Drop the lowest level.** The finest boundary level (municipal boundaries) goes on small-scale pages; drop a class only where leaving it out gains legibility.
 - **Veil what lies outside.** Areas outside the topic area sit under a paper veil (about half strength), so the topic area stands out.
 - **Lines of the same ink and width need a second feature.** Rivers, boundaries and railways in one ink at about the same width cannot be followed. A paper halo (about 0.3 mm) on the strong lines and a pale band under boundaries tell them apart; in general every line class needs a form feature that works without tone and colour.
 - **Check the tone allocation per sheet type before adding relief.** In a one-ink system relief runs out of tones: a height band shares its tone with forest, contours drown among area edges of the same weight, an overlay greys the page. Decide relief per sheet type (none on thematic pages, height bands on physical or overview pages), and give contours their own feature (dotted) when areas carry hairline edges.
