@@ -416,7 +416,8 @@ def check_extension_rules(T: Tokens, symbols: list) -> None:
     Errors in every format: a style or relief kind outside its list. A legend group without a symbol is a warning.
     `symbols` is the list of (path, group) from groups_with."""
     meta = ext(T.data)
-    groups = {ext(group)["symbol"].get("group") for _path, group in symbols if isinstance(ext(group)["symbol"], dict)}
+    groups = {ext(group)["symbol"]["group"] for _path, group in symbols
+              if isinstance(ext(group)["symbol"], dict) and isinstance(ext(group)["symbol"].get("group"), str)}
     legend_groups = meta.get("legendGroups", {})
     for name, rule in legend_groups.items() if isinstance(legend_groups, dict) else []:
         style = rule.get("style") if isinstance(rule, dict) else None
@@ -610,7 +611,8 @@ def qgis_xml(T: Tokens, symbols: list, prefix: str) -> str:
         if not isinstance(symbol, dict) or symbol.get("form") not in qgis_type:
             continue
         name = group.get("$description") or path[-1]
-        tags = ",".join(x for x in (prefix, symbol.get("group", "")) if x)
+        legend_group = symbol.get("group")   # a malformed group is reported by check_symbols; leave it out of the tags
+        tags = ",".join(x for x in (prefix, legend_group if isinstance(legend_group, str) else "") if x)
         out.append(f'  <symbol name={quoteattr(prefix + " · " + name)} type="{qgis_type[symbol["form"]]}" alpha="1" '
                    f'clip_to_extent="1" force_rhr="0" tags={quoteattr(tags)}>')
         for index, (layer, (layer_class, options)) in enumerate(qgis_layers(T, expand_casing(T, symbol.get("layers", [])))):

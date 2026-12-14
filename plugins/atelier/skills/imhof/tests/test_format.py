@@ -204,3 +204,17 @@ class ExtensionPathTest(unittest.TestCase):
         code, out, _ = build(data)
         self.assertEqual(code, 1, out)
         self.assertIn("relief.thematic.kind 'shading' is not one of", out)
+
+    def test_malformed_symbol_group_does_not_crash(self):
+        data = fixture("format-1-0.json"); symbol_of(data, "track")["group"] = ["Transport"]
+        ext_of(data)["legendGroups"] = {"Transport": {"style": "geometric"}}
+        run, _ = run_build(data)
+        self.assertEqual(run.returncode, 1, run.stdout)
+        self.assertNotIn("Traceback", run.stderr)
+        self.assertIn("symbol.track: group and order", run.stdout)
+        data = fixture("tailored.json"); symbol_of(data, "track")["group"] = ["Transport"]
+        ext_of(data)["legendGroups"] = {"Transport": {"style": "geometric"}}
+        run, _ = run_build(data)
+        self.assertEqual(run.returncode, 0, run.stdout + run.stderr)
+        self.assertNotIn("Traceback", run.stderr)
+        self.assertIn("symbol.track: group and order", run.stdout)
