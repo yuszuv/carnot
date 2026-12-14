@@ -50,16 +50,8 @@ Verifikationsstand August 2026. GetCapabilities im Zweifel abrufen.
 - Nutzung: schärfster freier Vektor-Hintergrund für DE; im Feld vorab rastern.
 
 ## Kataloge — wenn kein Dienst bekannt ist
-
-### geoportal.de / Geodatenkatalog (GDI-DE)
-- Portal: `https://www.geoportal.de`
-- Katalog/CSW: `https://gdk.gdi-de.org/geonetwork/` (CSW-Endpoint z. B. `.../geonetwork/srv/ger/csw`)
-- Zweck: Metadaten-Suche über Bund- und Länderdienste. Treffer verlinken die
-  echten WMS/WFS/Atom-URLs. Erster Anlaufpunkt, wenn unklar ist, wer einen
-  Layer anbietet.
-
-### INSPIRE-Geoportal EU (auch für DE-Themen)
-- `https://inspire-geoportal.ec.europa.eu/` — siehe `global-offen.md`.
+- Erster Anlaufpunkt für Bundes- und Länderdienste: geoportal.de bzw. der
+  Geodatenkatalog der GDI-DE. CSW, EU-Ebene und Suchtechnik: `datensaetze-entdecken.md`.
 
 ## Praxisnotizen
 - Für einen deutschlandweiten neutralen Hintergrund: TopPlusOpen (grau) oder

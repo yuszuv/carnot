@@ -34,7 +34,7 @@ wer etwas hat*, dann runter auf die Landesebene für den brauchbaren Dienst.
 
 ## Deutschland — GDI-DE
 - Portal `https://www.geoportal.de` · Geodatenkatalog `https://gdk.gdi-de.org`
-- CSW (für MetaSearch/QGIS): `https://gdk.gdi-de.org/gdi-de/srv/ger/csw` (Pfad testen)
+- CSW (für MetaSearch/QGIS): `https://gdk.gdi-de.org/gdi-de/srv/ger/csw` (geprüft Dezember 2026)
 - Nischen finden: Zuständige Behörde raten und per **Organisation** filtern, statt nur
   Freitext. Beispiele: „Streuobst"→Landesumweltamt (Thema *Land use/Habitats*);
   „historische Landnutzung/Uraufnahme"→Landesvermessung (*Land cover*); „Altlasten"→

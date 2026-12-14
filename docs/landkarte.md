@@ -70,7 +70,7 @@ Status: `vorhanden` = liegt in carnot, `geplant` = steht auf der Liste und zieht
 ## Routing-Spickzettel (wenn Anfrage … → …)
 
 - „Luftbild/Höhe/Grenze/Schutzgebiet/OSM/Bahn als Layer für …" → **geodaten-quellen**
-- „Wo finde ich in INSPIRE den Datensatz zu …" → **geodaten-quellen** (Discovery)
+- „Wo finde ich den Datensatz zu … (Katalog, INSPIRE-Nachfolge)" → **geodaten-quellen** (Discovery)
 - „Verbreitung von Art X (Wildbiene, Bär …)" → **geodaten-quellen** (Arten/Biodiversität)
 - „Anbaufläche/Einwohner/Betriebe pro Kreis, Zeitreihe, historisch" → **statistik-quellen**
 - „Nutzhanf-Anbaufläche in den 90ern im Rhein-Lahn-Kreis" → **statistik-quellen** (+ ggf. historische Landnutzung aus geodaten-quellen)

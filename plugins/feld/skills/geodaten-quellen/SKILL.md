@@ -6,7 +6,7 @@ description: >-
   Für Orthophotos/DOP, Höhenmodelle, Basiskarten, Grenzen, Flurstücke/ALKIS,
   Feldblöcke, Landnutzung, OpenStreetMap, Bahn/ÖPNV (GTFS), Schutzgebiete
   (Natura 2000, NSG/LSG), Artenverbreitung (GBIF), Boden/Humus, Klima (DWD),
-  Gewässer, historische Karten, Katalogsuche (INSPIRE). Quellen u. a. BKG,
+  Gewässer, historische Karten, Katalogsuche (data.europa.eu, GDI-DE). Quellen u. a. BKG,
   Geobroker BB, LVermGeo/LANIS RLP, BfN, ANCPI, OSM, Copernicus, via
   WMS/WFS/OAPIF/XYZ, Download, API. Export GeoJSON (EPSG:4326) oder GeoPackage;
   respektiert die vorgegebene Einbindungsart. Schwerpunkte Deutschland,
@@ -69,9 +69,9 @@ wählt der Skill die sinnvollste und begründet sie kurz.
   Shapefile und losen WFS-Verbindungen überlegen. `.qlr` nur für reine
   Online-Dienst­definitionen (WMS/XYZ) sinnvoll.
 - **Nichts erfinden.** Wenn eine URL nicht sicher ist, sag das und verweise auf
-  den Katalog (Geobroker, geoportal.de, INSPIRE-Geoportal), statt eine
-  plausible URL zu raten. Endpunkte ändern sich; im Zweifel GetCapabilities
-  abrufen und prüfen.
+  den Katalog (Geobroker, geoportal.de, data.europa.eu; siehe
+  `references/datensaetze-entdecken.md`), statt eine plausible URL zu raten.
+  Endpunkte ändern sich; im Zweifel GetCapabilities abrufen und prüfen.
 
 ## Laufzeit & Grenzen
 
