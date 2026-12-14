@@ -1,3 +1,4 @@
+# shared with imhof/kanevas — maintained in kanevas; tests/test_shared_copies.py keeps the copies equal
 """Colour helpers: sRGB ↔ OKLab ↔ OKLCH, hex, WCAG contrast, luma. numpy only.
 
 Needs: Python 3, numpy.

@@ -18,6 +18,7 @@ export PYTHONDONTWRITEBYTECODE := 1
 
 test:
 	$(PY) -m unittest discover -s tests
+	if [ -f ../../../../tests/test_shared_copies.py ]; then $(PY) ../../../../tests/test_shared_copies.py; fi
 
 package:
 	@command -v zip >/dev/null || { echo "make package: zip not found" >&2; exit 1; }

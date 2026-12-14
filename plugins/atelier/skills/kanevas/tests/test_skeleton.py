@@ -8,11 +8,13 @@ import os
 import re
 import shutil
 import subprocess
+import sys
 import unittest
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 SKILL = os.path.dirname(HERE)
 REPO = os.path.abspath(os.path.join(SKILL, "..", "..", "..", ".."))
+sys.path.insert(0, os.path.join(SKILL, "scripts"))
 OLD_NAME = "kartengestaltung"   # the name the skill had while it was planned
 
 
@@ -37,6 +39,15 @@ class SkeletonTest(unittest.TestCase):
         run = subprocess.run(["git", "grep", "-l", OLD_NAME, "--", ":!wip", ":!**/CHANGELOG.md", ":!**/test_skeleton.py"],
                              cwd=REPO, capture_output=True, text=True, encoding="utf-8")
         self.assertEqual("", run.stdout, "old skill name still in:\n" + run.stdout)
+
+    def test_shared_modules_import(self):
+        """The three modules kanevas shares with imhof import side by side from scripts/."""
+        import tokens_io, map_assets, colorspace  # noqa: F401  (the import is the test)
+        self.assertTrue(callable(tokens_io.load) and callable(map_assets.maplibre_colors) and callable(colorspace.luma))
+        self.assertEqual("tok_role_map_water", tokens_io.variable_name("role.map.water"))
+        self.assertEqual("tok_size_stroke_extra_thin", tokens_io.variable_name("size.stroke.extra-thin"))
+        self.assertEqual({"{palette.a}": "#000000", "{role.b}": "#ffffff"},
+                         map_assets.maplibre_colors({"palette.a": "#000000"}, {"role.b": "#ffffff"}))
 
 
 if __name__ == "__main__":

@@ -35,7 +35,7 @@ tailoring decisions in $extensions["de.sternprodukt"]). The Design System artifa
 <artifact link>. Do not change a design value to make the map work; if something does not fit,
 stop and ask me — design changes go into tokens.json, are rebuilt with
 `python3 tools/build_tokens.py design/tokens.json --out design/build --check` (Python 3 with
-numpy; whoever started this session copied the scripts (`build_tokens.py`, `colorspace.py`) into `tools/`), and nothing else.
+numpy; whoever started this session copied the scripts (`build_tokens.py`, `tokens_io.py`, `map_assets.py`, `colorspace.py`) into `tools/`), and nothing else.
 
 The contract is token format 1.0 ("formatVersion": "1.0" in that extension). `content` there lists
 the classes the map shows, each with its symbol, legend label and legend text: data-sources.yaml
@@ -85,5 +85,5 @@ project.
 | `project/tools/` build outputs | `design/build/` (regenerated, may be gitignored) |
 | `project/tools/handover/data-sources.yaml` | `data-sources.yaml` |
 | `project/tools/handover/map-style.md` | `.claude/rules/map-style.md` |
-| `<skill folder>/scripts/build_tokens.py` and `colorspace.py` (the first imports the second) | `tools/` — the new project needs no path into the skill |
+| `<skill folder>/scripts/build_tokens.py`, `tokens_io.py`, `map_assets.py` and `colorspace.py` (the first imports the other three) | `tools/` — the new project needs no path into the skill |
 ````

@@ -1,3 +1,4 @@
+# shared with imhof/kanevas — maintained in kanevas; tests/test_shared_copies.py keeps the copies equal
 # data-sources.yaml — every layer of the map, where it comes from and how it is drawn.
 # Filled in stage 7 from the tailoring brief ("data") and the symbol catalogue. One entry per layer.
 # The kickoff prompt points here; the implementing session fetches and prepares from these commands.

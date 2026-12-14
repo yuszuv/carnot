@@ -26,6 +26,7 @@ export PYTHONDONTWRITEBYTECODE := 1
 
 test:
 	$(PY) -m unittest discover -s tests
+	if [ -f ../../../../tests/test_shared_copies.py ]; then $(PY) ../../../../tests/test_shared_copies.py; fi
 
 synthetic:
 	$(PY) tests/synthetic_check.py
