@@ -210,6 +210,66 @@ class SvgTest(unittest.TestCase):
         self.assertIn("Source Sans 3", text)
 
 
+USE_SVG = """<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink"
+     width="100mm" height="100mm" viewBox="0 0 100 100">
+<defs><symbol id="well"><circle r="2" fill="#aa0000" stroke="#123456" stroke-width="1"/></symbol></defs>
+<use id="well-north" href="#well" x="10" y="10"/>
+<use xlink:href="#well" x="20" y="20" transform="scale(2)"/>
+<use href="#nowhere"/>
+</svg>"""
+
+
+class SvgUseTest(unittest.TestCase):
+    def test_use_instances_of_a_symbol_are_followed(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            data = read(write(tmp, "map.svg", USE_SVG), tmp)
+        fill = next(f for f in data["fills"] if f["hex"] == "#aa0000")
+        self.assertEqual(fill["count"], 2)
+        self.assertEqual(fill["examples"], ["well-north", "use#2"])      # the use's id, else use#n
+        strokes = {s["width_mm"]: s for s in data["strokes"] if s["hex"] == "#123456"}
+        self.assertEqual(sorted(strokes), [1.0, 2.0])                    # the use's transform scales the width
+        self.assertEqual(strokes[2.0]["examples"], ["use#2"])
+
+    def test_unresolvable_use_gives_a_note(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            data = read(write(tmp, "map.svg", USE_SVG), tmp)
+        self.assertTrue(any("<use>" in n and "#nowhere" in n for n in data["notes"]), data["notes"])
+
+    def test_use_inherits_its_style_and_a_recursive_use_stops(self):
+        svg = ('<svg xmlns="http://www.w3.org/2000/svg" width="100mm" height="100mm" viewBox="0 0 100 100">'
+               '<defs><g id="loop"><rect width="1" height="1"/><use href="#loop"/></g></defs>'
+               '<use href="#loop" fill="#00aa00"/></svg>')
+        with tempfile.TemporaryDirectory() as tmp:
+            data = read(write(tmp, "map.svg", svg), tmp)
+        fill = next(f for f in data["fills"] if f["hex"] == "#00aa00")
+        self.assertEqual(fill["count"], 1)
+        self.assertTrue(any("recursive" in n for n in data["notes"]), data["notes"])
+
+    def test_symbol_viewbox_scales_to_the_use_size(self):
+        svg = ('<svg xmlns="http://www.w3.org/2000/svg" width="100mm" height="100mm" viewBox="0 0 100 100">'
+               '<symbol id="s" viewBox="0 0 10 10"><path d="M0 0L1 1" stroke="#112233" stroke-width="1"/></symbol>'
+               '<use href="#s" width="20" height="20"/></svg>')
+        with tempfile.TemporaryDirectory() as tmp:
+            data = read(write(tmp, "map.svg", svg), tmp)
+        self.assertAlmostEqual(data["strokes"][0]["width_mm"], 2.0)
+
+
+class SvgOpacityTest(unittest.TestCase):
+    def test_fill_opacity_is_recorded(self):
+        svg = ('<svg xmlns="http://www.w3.org/2000/svg" width="100mm" height="100mm" viewBox="0 0 100 100">'
+               '<rect id="forest" width="10" height="10" fill="#228b22" fill-opacity="0.3"/>'
+               '<rect id="field" width="10" height="10" fill="#228b22"/>'
+               '<g opacity="0.5"><rect id="meadow" width="10" height="10" style="fill:#228b22;fill-opacity:50%"/></g>'
+               '</svg>')
+        with tempfile.TemporaryDirectory() as tmp:
+            data = read(write(tmp, "map.svg", svg), tmp)
+        by_example = {f["examples"][0]: f for f in data["fills"]}
+        self.assertAlmostEqual(by_example["forest"]["opacity"], 0.3)
+        self.assertAlmostEqual(by_example["field"]["opacity"], 1.0)
+        self.assertAlmostEqual(by_example["meadow"]["opacity"], 0.25)     # group opacity times fill-opacity
+        self.assertTrue(any("opacity" in n for n in data["notes"]), data["notes"])
+
+
 @unittest.skipUnless(HAS_PDFPLUMBER, "needs pdfplumber (make deps-vector)")
 class PdfTest(unittest.TestCase):
     ONE_SPOT = (b"/ColorSpace << /CS0 [/Separation /PANTONE#20185#20C /DeviceCMYK "
@@ -230,6 +290,14 @@ class PdfTest(unittest.TestCase):
         entry = data["type"][0]
         self.assertEqual(entry["family"], "Helvetica")
         self.assertEqual(entry["size_pt"], 9.0)
+
+    def test_pdf_transparency_gives_a_note(self):
+        content = b"/GS0 gs 0 0 1 0 k 10 10 100 50 re f"
+        with tempfile.TemporaryDirectory() as tmp:
+            data = read(write(tmp, "map.pdf", minimal_pdf(content, b"/ExtGState << /GS0 << /ca 0.3 >> >>"), "wb"),
+                        tmp)
+        self.assertTrue(any("transparency" in n and "0.3" in n for n in data["notes"]), data["notes"])
+        self.assertIsNone(data["fills"][0]["opacity"])                   # not read per object
 
     def test_pdf_spot_colour_named(self):
         resources = (b"/ColorSpace << /CS0 [/Separation /PANTONE#20185#20C /DeviceCMYK "

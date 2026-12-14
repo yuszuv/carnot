@@ -18,3 +18,9 @@ Faustregel: Jede Änderung, die bei Nutzern ankommen soll, hebt die Version in
 - imhof `restore_colors.py`: CMYK-Ziele mit C, M und Y zugleich (Braun, Oliv, Pantone-Umrechnungen)
   laufen jetzt durch dieselbe naive Umrechnung wie die gemessenen Farben. Vorher sah ein
   ungebleichter Druck gebleicht aus und jede richtige Referenz galt als Ausreißer.
+- imhof `read_vector.py`: Symbolinstanzen und Klone (`<use>` in SVG) werden jetzt verfolgt und unter
+  der `id` der Instanz bzw. `use#n` gezählt; bisher fehlte alles, was über `<use>` gezeichnet war,
+  ohne Hinweis. Ein `<use>` ohne Ziel bekommt eine Notiz.
+- imhof `read_vector.py`: `opacity`, `fill-opacity` und `stroke-opacity` stehen jetzt als `opacity`
+  im Eintrag (eine 30-%-Fläche ist ein eigener Eintrag mit Notiz). Transparenz in einem PDF
+  (ExtGState `ca`/`CA`) wird als Notiz gemeldet.

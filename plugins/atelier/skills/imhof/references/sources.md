@@ -66,7 +66,9 @@ values themselves. Nothing is measured; everything is read.
 
 1. Read it: `python3 read_vector.py map.svg --out 06-measurements [--sheet-mm 420x297]` (PDF: `--page N`,
    needs pdfplumber, `make deps-vector`). `vector.md` lists fills, strokes and type by frequency, each
-   with up to five object references (the SVG `id` or `<tag>#n`, for PDF `p<page>:<kind>#n`).
+   with up to five object references (the SVG `id` or `<tag>#n`, for PDF `p<page>:<kind>#n`). Symbol
+   instances and clones (`<use>`) are followed and referenced as the use (`id` or `use#n`); a note
+   names any `<use>` whose target is missing — those objects are not in the tables.
 2. **Size.** With a physical width/height (mm, cm, in, pt) the widths are in mm. Without one the file
    has `units: "user"` and a note: ask for the sheet size and read again with `--sheet-mm`; never
    guess mm. A `px` inside an SVG is a user unit, not a screen pixel — `read_vector.py` converts it
@@ -75,7 +77,10 @@ values themselves. Nothing is measured; everything is read.
    hex order. A PDF's CMYK stays in the evidence (`cmyk`, naive hex, no ICC profile); spot colours
    keep their separation name. The paper is the page or background fill; a file without one gets
    `source.palette.paper` white with status `assumed` (“no background in the file”) — `steps.py
-   --paper` needs a tone.
+   --paper` needs a tone. An entry with `opacity` below 1 (a 30 % forest fill) is the paint as given,
+   not the colour seen on paper: keep the hex and carry the opacity into the layer style
+   (`fill.opacity`, `line.opacity`). A PDF's transparency is only noted (ExtGState values), not read
+   per object.
 4. **Type.** `size_pt` goes to `printSize` (pt). The DTCG `fontSize` is the screen size in whole px, a
    decision of its own (`tokens-format.md`, *Units*), never pt × 4/3.
 5. Status `adopted`, evidence = file + object references from `examples`. Stage 2 is short: no

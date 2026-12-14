@@ -10,15 +10,16 @@ Writes DIR/vector.json and DIR/vector.md (the same as tables). vector.json:
 
     {"file", "kind": "svg|pdf", "units": "mm|user", "mm_per_unit", "width_mm", "height_mm", "width_user",
      "height_user", "notes": [...],
-     "fills":   [{"hex", "cmyk", "count", "examples"}],
-     "strokes": [{"hex", "cmyk", "width_mm", "width_user", "count", "examples"}],
-     "type":    [{"family", "size_pt", "size_user", "hex", "cmyk", "count", "examples"}],
+     "fills":   [{"hex", "cmyk", "opacity", "count", "examples"}],
+     "strokes": [{"hex", "cmyk", "width_mm", "width_user", "opacity", "count", "examples"}],
+     "type":    [{"family", "size_pt", "size_user", "hex", "cmyk", "opacity", "count", "examples"}],
      "spot_colours": [{"name", "alternate_cmyk"}]}        (PDF only)
 
 Everything is sorted by count, descending. Identical values are merged: hex and width_mm are rounded to 0.01 mm,
 sizes to 0.1 pt. `examples` lists at most 5 references: the SVG `id` or `<tag>#n` (n counts the elements of that
 tag in document order), for PDF `p<page>:<rect|curve|line|char>#n`. A PDF type entry counts characters, an SVG
-type entry counts text elements.
+type entry counts text elements. `opacity` is the alpha the colour is drawn with (0…1; the same hex at another
+opacity is its own entry); null in a PDF, where it is not read per object.
 
 SVG: colours come from attributes, from `style="..."` and from simple class rules `.cls{...}` in `<style>`;
 they inherit over `<g>`. A stroke width or font size is multiplied by the uniform scale of the transforms of the
@@ -28,6 +29,12 @@ element and its ancestors (sqrt(|det|)); a non-uniform scale gives a note. The p
 a defined size (one user unit = one CSS pixel). Lengths with units (stroke-width:0.35mm) are CSS lengths: 1 mm =
 96/25.4 user units, as for font sizes. References count every element of a tag in the whole document, also
 those inside <defs>.
+`<use href="#id">` (also xlink:href) is followed: the referenced element, for a `<symbol>` its children, is drawn
+with the use's style inherited and its transform composed with translate(x, y) (and a symbol's viewBox fitted into
+the use's width and height); what it draws is referenced as the use's `id` or `use#n`. An href that points nowhere
+gives a note, a use that refers to itself is stopped with a note.
+Opacity: `opacity` multiplies down the groups, `fill-opacity` and `stroke-opacity` inherit; the product is the
+entry's `opacity`, and a note says that such a colour looks lighter on paper than its hex.
 Gradients and patterns (`url(...)` paints) are skipped with a note.
 
 PDF (pdfplumber, page --page, default 1): fills, strokes and characters give the colour as a number (grey), a
@@ -42,6 +49,7 @@ separations it is a grey. pdfminer knows the colour space of a path only while i
 copies it onto the objects during that one page (a patch of pdfminer's paint_path, undone afterwards); a
 DeviceGray line beside a separation stays grey. Without that, a note says one-component colours are read as tints.
 A /All or /None separation is listed but never taken for "the one separation". A broken or encrypted PDF exits 2.
+Transparency (ExtGState ca/CA below 1) is only noted, with its values.
 
 For a Ruby reader: `dict.setdefault(key, {...})` is `hash[key] ||= {...}`; `sorted(..., key=...)` is `sort_by`;
 `f"{x:.2f}"` is `format("%.2f", x)`; a tuple used as a dict key is an array used as a hash key.
@@ -72,7 +80,8 @@ SKIPPED_CONTAINERS = {"defs", "clipPath", "mask", "pattern", "marker", "symbol",
                       "radialGradient", "style", "title", "desc", "metadata"}
 SHAPES = {"rect", "circle", "ellipse", "path", "polygon", "polyline", "line"}
 TEXTS = {"text", "tspan", "textPath"}
-INHERITED = ("fill", "stroke", "stroke-width", "font-family", "font-size")
+INHERITED = ("fill", "stroke", "stroke-width", "font-family", "font-size", "fill-opacity", "stroke-opacity")
+XLINK_HREF = "{http://www.w3.org/1999/xlink}href"
 
 
 def fail(message: str):
@@ -219,6 +228,16 @@ def parse_paint(value: str, collector):
         return None
 
 
+def parse_alpha(value) -> float:
+    """An opacity as 0…1: '0.3' or '30%'; anything unreadable counts as 1 (opaque)."""
+    text = (value or "").strip()
+    try:
+        alpha = float(text[:-1]) / 100 if text.endswith("%") else float(text) if text else 1.0
+    except ValueError:
+        return 1.0
+    return min(max(alpha, 0.0), 1.0)
+
+
 def svg_scale(root, sheet_mm, collector) -> dict:
     """Sheet size and mm per user unit: from width/height with a physical unit, else --sheet-mm, else unknown.
 
@@ -288,13 +307,19 @@ def read_svg(path: str, sheet_mm, collector: Collector) -> dict:
 
     def style_of(el, inherited: dict) -> tuple[dict, bool]:
         """The element's computed style, and whether it is display:none."""
-        own = {name: el.get(name) for name in (*INHERITED, "display") if el.get(name) is not None}
+        own = {name: el.get(name) for name in (*INHERITED, "display", "opacity") if el.get(name) is not None}
         for cls in (el.get("class") or "").split():
             own.update({k: v for k, v in rules.get(cls, {}).items()})
         own.update(parse_declarations(el.get("style") or ""))
         return {**inherited, **own}, own.get("display") == "none"
 
-    def walk(el, inherited: dict, matrix: tuple):
+    by_id = {el.get("id"): el for el in root.iter() if el.get("id")}
+    unresolved: list[str] = []
+
+    def walk(el, inherited: dict, matrix: tuple, alpha: float = 1.0, via: str = None, active: frozenset = frozenset()):
+        """Draw el and its children. `alpha` is the product of the group opacities above; `via` the reference of
+        the <use> the element is drawn through (its instances are named after it); `active` the ids being
+        expanded through <use>, the recursion guard."""
         tag = local(el.tag)
         if tag in SKIPPED_CONTAINERS:
             return
@@ -302,19 +327,72 @@ def read_svg(path: str, sheet_mm, collector: Collector) -> dict:
         if hidden:
             return
         matrix = multiply(matrix, parse_transform(el.get("transform")))
+        alpha *= parse_alpha(style.get("opacity")) if "opacity" in style else 1.0
+        ref = via or refs[el]
+        if tag == "use":
+            use(el, style, matrix, alpha, ref, active)
+            return
         scale, non_uniform = uniform_scale(matrix)
-        ref = refs[el]
         if tag in SHAPES:
-            shape(style, scale, non_uniform, tag, ref)
+            shape(style, scale, non_uniform, tag, ref, alpha)
         elif tag in TEXTS and (el.text or "").strip():
-            text(style, scale, non_uniform, ref)
+            text(style, scale, non_uniform, ref, alpha)
         for child in el:
-            walk(child, {k: style[k] for k in INHERITED if k in style}, matrix)
+            walk(child, {k: style[k] for k in INHERITED if k in style}, matrix, alpha, via, active)
 
-    def shape(style, scale, non_uniform, tag, ref):
+    def use(el, style, matrix, alpha, ref, active):
+        """Follow <use href="#id">: the referenced element (for a <symbol>, its children) is drawn with the use's
+        style inherited and its transform composed with translate(x, y)."""
+        href = (el.get("href") or el.get(XLINK_HREF) or "").strip()
+        target = by_id.get(href[1:]) if href.startswith("#") else None
+        if target is None:
+            unresolved.append(href or "(no href)")
+            return
+        if href[1:] in active:
+            collector.note(f"recursive <use> of {href} stopped")
+            return
+        x, y = (float((parse_length(el.get(a)) or (0.0, ""))[0]) for a in ("x", "y"))
+        matrix = multiply(matrix, (1.0, 0.0, 0.0, 1.0, x, y))
+        inherited = {k: style[k] for k in INHERITED if k in style}
+        active = active | {href[1:]}
+        if local(target.tag) != "symbol":
+            walk(target, inherited, matrix, alpha, ref, active)
+            return
+        own, hidden = style_of(target, inherited)
+        if hidden:
+            return
+        matrix = multiply(matrix, symbol_viewport(target, el))
+        for child in target:
+            walk(child, {k: own[k] for k in INHERITED if k in own}, matrix, alpha, ref, active)
+
+    def symbol_viewport(symbol, use_el) -> tuple:
+        """The viewBox of a <symbol> fitted into the use's width and height (preserveAspectRatio "none" stretches,
+        anything else scales uniformly); the identity without a viewBox or a size."""
+        box = [float(v) for v in re.findall(r"[-+]?\d*\.?\d+(?:[eE][-+]?\d+)?", symbol.get("viewBox", ""))]
+        width, height = parse_length(use_el.get("width")), parse_length(use_el.get("height"))
+        if len(box) != 4 or box[2] <= 0 or box[3] <= 0:
+            return (1.0, 0.0, 0.0, 1.0, 0.0, 0.0)
+        if not (width and height and width[1] in ("", "px") and height[1] in ("", "px")):
+            collector.note("a <symbol> with a viewBox drawn by a <use> without width and height: "
+                           "its contents are taken at scale 1")
+            return (1.0, 0.0, 0.0, 1.0, -box[0], -box[1])
+        sx, sy = width[0] / box[2], height[0] / box[3]
+        if (symbol.get("preserveAspectRatio") or "").split()[:1] != ["none"]:
+            sx = sy = min(sx, sy)
+        return (sx, 0.0, 0.0, sy, -box[0] * sx, -box[1] * sy)
+
+    def opacity(alpha, style, name):
+        value = round(alpha * parse_alpha(style.get(name)), 3)
+        if value < 1:
+            collector.note("some colours are drawn with opacity below 1 (see `opacity`): the hex is the paint as "
+                           "given, on paper it looks lighter")
+        return value
+
+    def shape(style, scale, non_uniform, tag, ref, alpha):
         fill = parse_paint(style.get("fill", "#000000"), collector) if tag != "line" else None
         if fill:
-            collector.add("fills", (fill,), {"hex": fill, "cmyk": None}, ref)
+            a = opacity(alpha, style, "fill-opacity")
+            collector.add("fills", (fill, a), {"hex": fill, "cmyk": None, "opacity": a}, ref)
         stroke = parse_paint(style.get("stroke", "none"), collector)
         width = parse_length(style.get("stroke-width", "1"))
         if stroke and not (width and width[1] in ("", *CSS_PX_PER_UNIT)):
@@ -324,16 +402,17 @@ def read_svg(path: str, sheet_mm, collector: Collector) -> dict:
                 collector.note("non-uniform scale in a transform: stroke widths use sqrt(|det|)")
             user = width[0] * CSS_PX_PER_UNIT.get(width[1], 1.0) * scale     # as for font sizes: CSS units are px
             if user > 0:
+                a = opacity(alpha, style, "stroke-opacity")
                 if mm_per_unit is not None:
                     mm = round(user * mm_per_unit, 2)
-                    collector.add("strokes", (stroke, mm), {"hex": stroke, "cmyk": None, "width_mm": mm,
-                                                           "width_user": None}, ref)
+                    collector.add("strokes", (stroke, mm, None, a), {"hex": stroke, "cmyk": None, "width_mm": mm,
+                                                                     "width_user": None, "opacity": a}, ref)
                 else:
                     user = round(user, 2)
-                    collector.add("strokes", (stroke, None, user), {"hex": stroke, "cmyk": None, "width_mm": None,
-                                                                    "width_user": user}, ref)
+                    collector.add("strokes", (stroke, None, user, a), {"hex": stroke, "cmyk": None, "width_mm": None,
+                                                                       "width_user": user, "opacity": a}, ref)
 
-    def text(style, scale, non_uniform, ref):
+    def text(style, scale, non_uniform, ref, alpha):
         colour = parse_paint(style.get("fill", "#000000"), collector)
         if not colour:
             return
@@ -350,11 +429,15 @@ def read_svg(path: str, sheet_mm, collector: Collector) -> dict:
                 size_user = round(user, 1)
         elif style.get("font-size"):
             collector.note(f"font size not read: {style['font-size']!r} (only plain lengths)")
-        collector.add("type", (family, size_pt, size_user, colour),
-                      {"family": family, "size_pt": size_pt, "size_user": size_user, "hex": colour, "cmyk": None},
-                      ref)
+        a = opacity(alpha, style, "fill-opacity")
+        collector.add("type", (family, size_pt, size_user, colour, a),
+                      {"family": family, "size_pt": size_pt, "size_user": size_user, "hex": colour, "cmyk": None,
+                       "opacity": a}, ref)
 
     walk(root, {}, (1.0, 0.0, 0.0, 1.0, 0.0, 0.0))
+    if unresolved:
+        collector.note(f"{len(unresolved)} <use> element(s) not followed, their href points nowhere "
+                       f"({', '.join(sorted(set(unresolved))[:5])}): what they draw is missing")
     return info
 
 
@@ -369,12 +452,16 @@ def pdf_name(obj):
 def read_colour_spaces(page, collector: Collector) -> list[dict]:
     """Separation and DeviceN colour spaces of the page and of the forms it draws, with their full-tint alternate.
 
+    Alpha below 1 in an ExtGState (ca for fills, CA for strokes) of the same resources gives a note: pdfminer does
+    not track it per object.
+
     A Type 2 tint transform is C0 + t^N (C1 - C0); at full tint that is C1. The entry keeps C0 and N to give the
     hex of a partial tint.
     """
     from pdfminer.pdftypes import resolve1
     found: dict[str, dict] = {}
     seen: set = set()
+    alphas: set = set()
 
     def visit(resources):
         resources = resolve1(resources)
@@ -383,6 +470,12 @@ def read_colour_spaces(page, collector: Collector) -> list[dict]:
         seen.add(id(resources))
         for cs in (resolve1(resources.get("ColorSpace")) or {}).values():
             describe(resolve1(cs))
+        for state in (resolve1(resources.get("ExtGState")) or {}).values():
+            state = resolve1(state)
+            for key in ("ca", "CA"):
+                value = resolve1(state.get(key)) if isinstance(state, dict) else None
+                if isinstance(value, (int, float)) and value < 1:
+                    alphas.add(round(float(value), 3))
         for xobject in (resolve1(resources.get("XObject")) or {}).values():
             xobject = resolve1(xobject)
             if hasattr(xobject, "attrs") and pdf_name(resolve1(xobject.attrs.get("Subtype"))) == "Form":
@@ -420,6 +513,9 @@ def read_colour_spaces(page, collector: Collector) -> list[dict]:
         found[name] = {"name": name, "alternate_cmyk": alternate_cmyk, "components": components, "c0": c0, "n": n}
 
     visit(page.page_obj.resources)
+    if alphas:
+        collector.note("the page uses transparency (ExtGState ca/CA " + ", ".join(f"{a:g}" for a in sorted(alphas))
+                       + "): opacity is not read per object, a colour may look lighter on paper than its hex")
     return list(found.values())
 
 
@@ -504,9 +600,10 @@ def read_pdf_page(page, page_number: int, collector: Collector) -> dict:
             return None
         if len(value) == 4:
             cmyk = [float(v) for v in value]
-            return {"hex": naive_cmyk_hex(cmyk), "cmyk": cmyk}
+            return {"hex": naive_cmyk_hex(cmyk), "cmyk": cmyk, "opacity": None}
         if len(value) == 3:
-            return {"hex": "#%02x%02x%02x" % tuple(round(255 * min(max(v, 0), 1)) for v in value), "cmyk": None}
+            return {"hex": "#%02x%02x%02x" % tuple(round(255 * min(max(v, 0), 1)) for v in value), "cmyk": None,
+                    "opacity": None}
         if len(value) != 1:
             collector.note(f"colour with {len(value)} components skipped")
             return None
@@ -517,12 +614,12 @@ def read_pdf_page(page, page_number: int, collector: Collector) -> dict:
         if ncs in ("Separation", "DeviceN") or (ncs is None and single):
             if len(candidates) == 1:
                 spot = candidates[0]
-                return {"hex": spot_hex(spot, tint), "cmyk": None, "spot": spot["name"], "tint": tint}
+                return {"hex": spot_hex(spot, tint), "cmyk": None, "spot": spot["name"], "tint": tint, "opacity": None}
             names = [s["name"] for s in candidates]
             collector.note("tint without a known separation: "
                            + ("one of " + ", ".join(names) if names else "the page resources name no separation"))
-            return {"hex": None, "cmyk": None, "spot": None, "tint": tint}
-        return {"hex": grey_hex(value[0]), "cmyk": None}
+            return {"hex": None, "cmyk": None, "spot": None, "tint": tint, "opacity": None}
+        return {"hex": grey_hex(value[0]), "cmyk": None, "opacity": None}
 
     def key(c):
         return (c["hex"], tuple(c["cmyk"]) if c["cmyk"] else None, c.get("spot"), c.get("tint"))
@@ -573,15 +670,17 @@ def markdown(result: dict) -> str:
     if result.get("spot_colours"):
         parts += ["", "## Spot colours", "", table(["name", "alternate CMYK (full tint)"],
                                                     [[s["name"], s["alternate_cmyk"]] for s in result["spot_colours"]])]
-    parts += ["", "## Fills", "", table(["hex", "cmyk", "spot", "tint", "count", "examples"],
-                                        [[f["hex"], f["cmyk"], f.get("spot"), f.get("tint"), f["count"],
-                                          ", ".join(f["examples"])] for f in result["fills"]])]
-    parts += ["", "## Strokes", "", table(["hex", "cmyk", "width mm", "width user", "count", "examples"],
-                                          [[s["hex"], s["cmyk"], s["width_mm"], s["width_user"], s["count"],
-                                            ", ".join(s["examples"])] for s in result["strokes"]])]
-    parts += ["", "## Type", "", table(["family", "size pt", "size user", "hex", "cmyk", "count", "examples"],
-                                       [[t["family"], t["size_pt"], t["size_user"], t["hex"], t["cmyk"], t["count"],
-                                         ", ".join(t["examples"])] for t in result["type"]])]
+    parts += ["", "## Fills", "", table(["hex", "cmyk", "spot", "tint", "opacity", "count", "examples"],
+                                        [[f["hex"], f["cmyk"], f.get("spot"), f.get("tint"), f.get("opacity"),
+                                          f["count"], ", ".join(f["examples"])] for f in result["fills"]])]
+    parts += ["", "## Strokes", "", table(["hex", "cmyk", "width mm", "width user", "opacity", "count", "examples"],
+                                          [[s["hex"], s["cmyk"], s["width_mm"], s["width_user"], s.get("opacity"),
+                                            s["count"], ", ".join(s["examples"])] for s in result["strokes"]])]
+    parts += ["", "## Type", "", table(["family", "size pt", "size user", "hex", "cmyk", "opacity", "count",
+                                        "examples"],
+                                       [[t["family"], t["size_pt"], t["size_user"], t["hex"], t["cmyk"],
+                                         t.get("opacity"), t["count"], ", ".join(t["examples"])]
+                                        for t in result["type"]])]
     return "\n".join(parts) + "\n"
 
 
