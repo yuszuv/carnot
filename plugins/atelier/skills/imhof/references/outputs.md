@@ -33,7 +33,7 @@ note. The TypeRoles preview shows the roles at print size.
 Written by hand per system:
 
 - **README.md** in this order:
-  1. *Source* (title, publisher, year only if evidenced, rights, capture, processing)
+  1. *Source* (title, publisher, year only if evidenced, rights with the attribution line verbatim, capture, processing)
   2. *Character* in 5–8 sentences: plate model, colour climate, what the source deliberately does *not* do
   3. *Principles* as short rules (“one ink carries everything”, “red only as a signal”)
   4. *Colour*: palette (with status) → roles; tint series as steps
@@ -44,6 +44,7 @@ Written by hand per system:
   9. *What this system does not claim*: assumptions and disclaimer (from `assumptions`)
   10. *Tailoring*: the brief and the decision table from `report.md` — what was kept, adapted, dropped, added, and which decisions are still assumptions
   11. *Measurement log*: where the run log is (`colors.json`, `measurements.json`, `registration.json`, `balance.json`, `reference-board.json`); it travels beside the artifact, not in it
+- **preview.html**: a footer with the rights line (licence and attribution, verbatim from `source.rights`) after the last component.
 - **MapFragment**: every symbol together in reading size on invented geometry.
 - **SheetLayout**: where things sit on the sheet, folds, what is absent.
 - **Cover** (last; the type's `cover.md`), `components/bundle.css` (web-font import), `design-system.json` (written last of all).

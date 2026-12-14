@@ -35,8 +35,9 @@ stop and ask me — design changes go into tokens.json, are rebuilt with
 numpy; whoever started this session copied the scripts (`build_tokens.py`, `colorspace.py`) into `tools/`), and nothing else.
 
 Data: data-sources.yaml lists every layer with source, licence, attribution, CRS, extent and the
-symbol it is drawn with. Fetch and prepare with the commands given there into data/prepared/
-(data/raw/ is not versioned). Every data class maps to exactly one symbol; missing values go to the
+symbol it is drawn with. Credit line for every map built from it, verbatim:
+<attribution line from source.rights>. Fetch and prepare with the commands given there into
+data/prepared/ (data/raw/ is not versioned). Every data class maps to exactly one symbol; missing values go to the
 visible catch-all class.
 
 Deliverables:

@@ -82,7 +82,9 @@ record each as an assumption). Settled late, each cost a rebuild; round 1 of the
 3. **Scope:** only what the source shows, or a whole catalogue it shapes? Widening later reopens every
    decision. A fragment (a handful of elements) → ask for the full source first.
 4. **Rights**, bound to **every** output (artifact, ZIP, proof sheet, test bench):
-   `$extensions["de.sternprodukt"].source.rights` (`references/sources.md`, *Rights before technique*).
+   `$extensions["de.sternprodukt"].source.rights` holds the licence **and** the attribution line verbatim
+   (`references/sources.md`, *Rights before technique*); the README, the footer of `preview.html`, the kickoff
+   and `data-sources.yaml` repeat that line word for word.
 5. **Geometry and size:** `surveyed` (scale and projection from `frame_fit.py`) or `schematic` (no
    `frame_fit.py`; one sentence on what is not true to the ground) → `$extensions["de.sternprodukt"].map`
    (`references/tokens-format.md`). Sheet format or one known length? Without it: ratios, no mm.
@@ -104,7 +106,7 @@ record each as an assumption). Settled late, each cost a rebuild; round 1 of the
 | **Vector style** (QML, SLD, MapLibre JSON) | read the values | 0 3 4 5 6 7 | `adopted`, evidence = file + layer |
 | **Official catalogue** (ATKIS, ALKIS, PlanzV) | read the catalogue; the foreign catalogue wins — tailoring touches only frame, type, paper and the legend scaffold | 0 3 4 5 6 7 | `adopted` |
 | **Text brief** (“a 1970s school atlas”) | no `source` group; draft variants and show them in a Design artifact; the user chooses | 0 3 4 5 6 7 | `assumed`; after the choice `by: user` |
-| **Data first** (OSM, CLC, DEM) | no `source` group; class list → merge (≤ 7 area classes per sheet, a visible catch-all) → one symbol per class | 0 4 5 6 7 | `derived` |
+| **Data first** (OSM, CLC, DEM) | no `source` group; class list → merge (≤ 7 area symbols per sheet, a visible catch-all) → one symbol per class | 0 4 5 6 7 | `derived` |
 | **Mix** | each source its own way | per source | per value |
 
 - **Vector PDF / SVG:** `python3 $S/read_vector.py FILE --out 06-measurements [--sheet-mm WxH] [--page N]`

@@ -23,7 +23,7 @@ Settle this before the first step and record it in `$extensions["de.sternprodukt
 
 - **public domain** (author dead > 70 years, or officially free): the reference board may go into the artifact, with work, page, scale, source and licence in the caption.
 - **protected or unclear** (modern town maps, publishers' maps, leaflets, logos): reference only. The artifact gets redrawn specimens and measured values. Photos, mosaics and crops stay in the work folder. Coats of arms, logos and word marks are not rebuilt, not even “in the style of”.
-- **data**: the data licence (ODbL, dl-de/by-2-0, CC BY 4.0) belongs in the source line of every map built with the system, not in the palette.
+- **data**: the data licence (ODbL, dl-de/by-2-0, CC BY 4.0) belongs in the source line of every map built with the system, not in the palette. `source.rights` holds the licence id **and** the attribution line verbatim (the provider's credit line as the provider words it, not a licence id alone). The design system README (*Source*), the footer of `preview.html`, the kickoff prompt and `data-sources.yaml` carry that line unchanged; take it from the provider or from `geodaten-quellen`, never from memory. Palette and QGIS files need not.
 
 The design itself (colour climate, line hierarchy, roles) is not protected. Copying the map image,
 a logo or the typesetting is.
@@ -53,7 +53,7 @@ Getting geodata itself: skill `geodaten-quellen`. Statistics per area: `statisti
 ## Way in: data first
 
 1. Pull the class list from the data (OSM tags, CLC codes, ATKIS object types). Per class: geometry type, frequency, scale range.
-2. **Merge** classes until the palette carries them (rule of thumb: at most 7 area classes per sheet; the rest becomes one visible catch-all class).
+2. **Merge** classes until the palette carries them (rule of thumb: at most 7 area **symbols** per sheet, since every symbol is a legend entry; a class drawn in variants, such as forest by leaf type, counts every variant; the rest becomes one visible catch-all class).
 3. Design one symbol per class from the basic forms (line/point/area/special/label), with a role, never a literal.
 4. Raster: **resampling by data type** — categorical `nearest`/`mode`, analytic DEM `bilinear`, hillshade `cubicspline`, photos `lanczos`, counts `sum`, means `average`.
 5. Relief: hypsometry on the DEM (QML with discrete classes) or hillshade in multiply mode; slope classified as a tint. **Hachures are not hatching**: hachures carry relief, hatching is an area pattern.
