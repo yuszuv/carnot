@@ -302,9 +302,9 @@ outputs. `report.md` lists the decisions and every assumption still to confirm. 
 
 **An existing file** (no `formatVersion`: format 0.x): run `--check` first; each warning "(required from format 1.0)" is
 one gap. Ask whether to migrate to 1.0 (recommended; stay on 0.x only while the project builds with its own older
-`build_tokens.py`). Then follow `tokens-format.md`, *Migrating a project*: move what the file already decides, ask what
-it lacks (products, groups and order, content texts) as the tailoring rounds would, set `formatVersion` last, and
-rebuild the design system (stage 6) in its existing folder.
+`build_tokens.py`). Then follow `tokens-format.md`, *Migrating a project*: move what the file already decides, ask
+what it lacks (rights, products, groups and order, content texts) as the tailoring rounds would, invent none of it,
+set `formatVersion` last, and rebuild the design system (stage 6).
 
 ### 6 · Design System
 
@@ -320,8 +320,8 @@ python3 $S/build_specimens.py tokens.json --out <dir>/project [--board assets/re
 
 `--readme` fills the tables of the README between its `<!-- gen:NAME -->` markers (source, palette, roles, symbols,
 type, assumptions, tailoring) and touches nothing else; with an unclosed marker it writes nothing and exits 1. Start
-the README from the skeleton in `references/outputs.md` (*README skeleton*). `<dir>`: the design-system folder beside
-the work folder, or the existing one on a re-run.
+the README from the skeleton in `references/outputs.md` (*README skeleton*). `<dir>`: `design-system/` beside `tokens.json`,
+or the existing one (`references/outputs.md`, *Where the folder lives*).
 `--single-page` ends the page with the rights footer from `source.rights`.
 
 The script writes the cards `B0_Palette`, `B1_Roles`, `C0_TypeRoles`, one `D01_<group>` per legend group (symbols in

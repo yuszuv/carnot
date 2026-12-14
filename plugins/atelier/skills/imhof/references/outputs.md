@@ -17,6 +17,11 @@ pre-commit hook.
 
 ## The Design System artifact
 
+**Where the folder lives:** `design-system/` beside the DTCG `tokens.json` (in a run, `work/<project>/design-system/`;
+in a project, next to its `tokens.json`), with the type's `project/` inside it: `design-system/project/README.md`,
+`design-system/project/components/` … A design-system folder that already exists for this `tokens.json` (one with
+`project/components/`) is used as it is, wherever it lies; never start a second one.
+
 Through the artifact type **Design System** (`list_types` → `create_from_type`, then follow the
 type's instructions). The standard part is generated:
 

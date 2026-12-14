@@ -321,7 +321,9 @@ pattern counts as a form feature that tells two touching areas apart.
 A symbol of `form: "special"` is one drawing that is not a stack of layers (scale bar, north arrow, a sight): `svg`
 (a path relative to `tokens.json`) and `size` (mm, the longer side as printed at the reference scale), optional `color`
 and `outline` (role aliases for `param(fill)` and `param(outline)`). A scale bar's `size` is a round ground distance at
-`map.scale` (1 km at 1:25 000 = 40 mm), not the SVG's viewBox. Required from 1.0. A 0.x file without `svg` gets a warning and uses
+`map.scale` (1 km at 1:25 000 = 40 mm), not the SVG's viewBox. Without `map.scale` there is no ground distance: ask for
+the scale (SKILL.md stage 0, *Geometry and size*). If nobody can answer, take the bar's length as printed on the source
+when it shows one, else 40 mm, and write to `assumptions` "scale bar <n> mm: placeholder, no map scale known". Required from 1.0. A 0.x file without `svg` gets a warning and uses
 `symbols/<id>.svg` beside `tokens.json` if that exists; an `svg` that is given and not there is an error in every format.
 
 The specimens draw both from the files: a pattern in the area card and the legend, a special symbol in the legend. A
@@ -346,7 +348,10 @@ list); a 0.x file gets a warning.
 
 `name`, `medium` (`print` or `screen`) and `tool` are required in every format; a missing one or another
 `medium` is an error. `format`, `scale` and `extent` are free text; a product without them gives a warning,
-because kartengestaltung asks for them when it builds the map.
+because kartengestaltung asks for them when it builds the map. Fill them from the brief, or from the source's sheet
+and `map.scale` where the user confirmed those; never invent a sheet format, scale or extent. A finished 1.0 run may
+keep this warning only when the user could not be asked: leave the fields out, and name them as an open question in
+the reply and in `findings.md`.
 
 ## Content classes
 
@@ -364,6 +369,9 @@ writes no data source into the file; `data` is a hint in words, nothing more.
   }
 }
 ```
+
+Furniture of the sheet (scale bar, north arrow, legend frame) is no content class; a special symbol that stands for
+something on the ground (a chapel, a viewpoint) is one.
 
 `content` is optional. A `symbol` that points at no symbol group, or an empty `label` or `legend`, is an error in
 every format. A catalogue with drawn symbols (line, area, point) and no `content` gives a warning, in a 0.x file
@@ -518,8 +526,13 @@ and a warning it gives is named in the row. Rows marked "every format" or "the v
    again (a casing on a stroke step → its own `size.clearance.*` step). What it does not decide is a tailoring question
    (`references/tailoring.md`): products (round 1), legend groups and order (round 3), the content classes' labels and
    legend texts (round 6), the paper (round 5). With the user not reachable: take the recommendation and list the
-   value under `assumptions` — products from the source's sheet and `map.scale` where known, content labels from the
-   symbols' `$description`.
+   value under `assumptions` (content labels from the symbols' `$description`); products only with what the file or
+   the brief already says, the rest stays an open question (*Brief and products*).
+   **Rights:** a file without `source.rights` gets the rights question of stage 0 (`sources.md`, *Rights before
+   technique*). Never write a licence nobody gave you. Until it is answered, the README's `gen:source` block shows only
+   what `source` holds (with nothing, the line "no source recorded", which is wrong for a file with a `source` group:
+   say so in the reply), `--single-page` writes no footer (`no source.rights: no footer`), and the rights are the first
+   open question in the reply.
 3. Read `## Greyscale` in `report.md` and resolve each finding (row *greyscale check*).
 4. When `--check` runs without a migration warning, set `formatVersion` to `"1.0"` and run `--check` once more. From then on the same gaps are errors.
 5. Re-run `build_specimens.py` into the existing design-system folder, with `--readme` once the README has its `gen` markers.
