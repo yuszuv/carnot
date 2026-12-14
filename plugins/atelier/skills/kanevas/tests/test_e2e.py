@@ -49,6 +49,7 @@ print(json.dumps({
     "page": [size.width(), size.height()],
     "maps": sorted(item.id() for item in items if isinstance(item, QgsLayoutItemMap)),
     "scale": next(item.scale() for item in items if item.id() == "main map"),
+    "theme": next(item.followVisibilityPresetName() if item.followVisibilityPreset() else None for item in items if item.id() == "main map"),
     "bars": sum(isinstance(item, QgsLayoutItemScaleBar) for item in items),
     "texts": sorted(item.text() for item in items if isinstance(item, QgsLayoutItemLabel)),
     "credit": next(item.text() for item in items if item.id() == "credit"),
@@ -127,6 +128,7 @@ class EndToEndTest(unittest.TestCase):
         self.assertEqual(found["page"], [297, 210])
         self.assertEqual(found["maps"], ["inset", "main map"])                 # the mini tokens have an inset rule
         self.assertEqual(found["scale"], 25000)
+        self.assertEqual(found["theme"], "print")                              # the main map follows the theme, not a frozen layer set
         self.assertEqual(found["bars"], 1)
         for text in ("Wood and copse", "Open heath", "Lake and pond", "Road open to traffic", "Farm or forest track",
                      "Chapel or wayside shrine", "Village name", "Kieselbach"):
@@ -160,10 +162,16 @@ class EmptyLayerTest(unittest.TestCase):
                 f.write(content.replace("  - id: roads", empty + "\n\n  - id: roads", 1))
         with tempfile.TemporaryDirectory(prefix="kanevas-e2e-") as tmp:
             out = test_scaffold.prepare_mini(tmp, add_empty)
+            os.makedirs(os.path.join(out, "export"))
+            stale = [os.path.join(out, "export", name) for name in (f"{NAME}.pdf", f"{NAME}.png", "export.log")]
+            for path in stale:                                                  # what an earlier good build left
+                with open(path, "wb") as f:
+                    f.write(b"from an earlier build")
             result = test_scaffold.build(out, 5)
             self.assertEqual(result.returncode, 1, test_scaffold.text(result))
             self.assertIn("error: layer empty: no features", test_scaffold.text(result).splitlines())
-            self.assertFalse(os.path.exists(os.path.join(out, "export", f"{NAME}.pdf")))
+            for path in stale:
+                self.assertFalse(os.path.exists(path), f"{path} is from an earlier build and must not stay beside a refusal")
             self.assertFalse(os.path.exists(os.path.join(out, f"{NAME}.qgz")))
 
 

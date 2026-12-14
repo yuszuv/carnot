@@ -290,7 +290,7 @@ def stage4(b) -> None:
         b.background = layout_kit.paper_colour(b.project, b.paper, b.ground)[0]       # what the PNGs of the sheet lie on
         layout = layout_kit.new_layout(b.project, PRODUCT, FORMAT, b.paper, ground=b.ground)
         drawn = b.project.mapThemeCollection().mapThemeVisibleLayers("print")
-        main = layout_kit.add_main_map(layout, b.extent, b.scale, drawn, at_mm=(MARGIN_MM, MARGIN_MM))
+        main = layout_kit.add_main_map(layout, b.extent, b.scale, drawn, at_mm=(MARGIN_MM, MARGIN_MM), theme="print")
         size = main.sizeWithUnits()
         right = min(MARGIN_MM + size.width() + GAP_MM, width - MARGIN_MM - INSET_MM[0])
         band = min(MARGIN_MM + size.height() + GAP_MM, height - MARGIN_MM - BAND_MM)
@@ -332,6 +332,9 @@ def stage5(b) -> None:
     folder = os.path.join(ROOT, "export")
     os.makedirs(folder, exist_ok=True)
     pdf, png = (os.path.join(folder, f"{NAME}.{suffix}") for suffix in ("pdf", "png"))
+    for stale in (pdf, png, os.path.join(folder, "export.log")):      # what an earlier build left: no file of it beside a refusal
+        if os.path.exists(stale):
+            os.remove(stale)
     try:
         qgis_run.export_pdf(b.project, PRODUCT, pdf, may_be_empty=MAY_BE_EMPTY)
         qgis_run.render_layout(b.project, PRODUCT, png, EXPORT_DPI, background=b.background)

@@ -8,7 +8,7 @@ module is a library: the project templates call it (sheet-inset, stage 4), they 
     import layout_kit
     layout_kit.page_size("A4 landscape")                                    # (297.0, 210.0) mm; "420x297 mm" too
     layout = layout_kit.new_layout(project, "Sheet", "A4 landscape", "unprinted")
-    main = layout_kit.add_main_map(layout, extent, 25000, layers, at_mm=(10, 10))   # centred on the page without at_mm
+    main = layout_kit.add_main_map(layout, extent, 25000, layers, at_mm=(10, 10), theme="print")   # centred without at_mm; follows the theme
     layout_kit.add_panel(layout, (255, 10, 32, 32), "unprinted")            # paper behind what lies on the map
     inset = layout_kit.add_inset(layout, (255, 10, 32, 32), extent, 200000, layers, "role.text.primary")
     layout_kit.add_scale_bar(layout, main, 40, "role.text.primary", at_mm=(235, 177), text=layout_kit.furniture_format(T, project, "legend"))
@@ -198,9 +198,11 @@ def rectangle(extent):
     return extent if isinstance(extent, QgsRectangle) else QgsRectangle(*extent)
 
 
-def map_item(layout, item_id: str, box: tuple, extent, scale: float, layers):
+def map_item(layout, item_id: str, box: tuple, extent, scale: float, layers, theme: str | None = None):
     """A map item at `box` (x, y, width, height mm) that shows `layers` (kept, not the layer tree) around the centre of
-    `extent` at `scale`, in the project CRS, without frame and background."""
+    `extent` at `scale`, in the project CRS, without frame and background. With a `theme` (the name of a map theme of the
+    project) the item follows that theme instead: its layers and their styles are the theme's, so a change of the theme in
+    the project is a change of the map."""
     from qgis.core import QgsLayoutItemMap
     item = QgsLayoutItemMap(layout)
     item.setId(item_id)
@@ -213,12 +215,16 @@ def map_item(layout, item_id: str, box: tuple, extent, scale: float, layers):
     item.setBackgroundEnabled(False)
     item.setLayers(list(layers))
     item.setKeepLayerSet(True)
+    if theme:
+        item.setFollowVisibilityPreset(True)
+        item.setFollowVisibilityPresetName(theme)
     return item
 
 
-def add_main_map(layout, extent, scale: float, layers, *, at_mm: tuple | None = None):
+def add_main_map(layout, extent, scale: float, layers, *, at_mm: tuple | None = None, theme: str | None = None):
     """The main map: `extent` (a QgsRectangle or [xmin, ymin, xmax, ymax] in the project CRS) at 1:`scale`, as large as that
-    is on paper, its top-left corner at `at_mm` (centred on the page without it). ValueError when it does not fit the page."""
+    is on paper, its top-left corner at `at_mm` (centred on the page without it), following the map theme `theme` when one is
+    given (map_item). ValueError when it does not fit the page."""
     qgis_run.start()
     extent = rectangle(extent)
     width, height = extent.width() / scale * 1000, extent.height() / scale * 1000
@@ -227,7 +233,7 @@ def add_main_map(layout, extent, scale: float, layers, *, at_mm: tuple | None = 
     if x < -FIT_MM or y < -FIT_MM or x + width > page_width + FIT_MM or y + height > page_height + FIT_MM:
         raise ValueError(f"the map is {width:.1f} x {height:.1f} mm at 1:{scale:g} and does not fit the page of {page_width:g} x "
                          f"{page_height:g} mm at ({x:g}, {y:g}) mm: make the extent smaller or the sheet larger")
-    return map_item(layout, "main map", (x, y, width, height), extent, scale, layers)
+    return map_item(layout, "main map", (x, y, width, height), extent, scale, layers, theme)
 
 
 def add_panel(layout, box_mm: tuple, paper: str, ground: str | None = None):
@@ -397,6 +403,21 @@ class Entry(tuple):
         return entry
 
 
+def label_format(layer):
+    """A copy of the text format of the layer's labels with the colour bindings of its label settings: the text colour and the
+    buffer colour live in the settings' data-defined properties (var('tok_…'), E1), not in the format, so a bare
+    settings.format() would keep the static colours."""
+    from qgis.core import QgsPalLayerSettings, QgsTextFormat
+    settings = layer.labeling().settings()
+    fmt = QgsTextFormat(settings.format())
+    bound = fmt.dataDefinedProperties()
+    for key in (QgsPalLayerSettings.Property.Color, QgsPalLayerSettings.Property.BufferColor):
+        if settings.dataDefinedProperties().isActive(key):
+            bound.setProperty(key, settings.dataDefinedProperties().property(key))
+    fmt.setDataDefinedProperties(bound)
+    return fmt
+
+
 def label_text(layer, feature) -> str:
     """The text the layer's labels give `feature` (its label field, or its label expression)."""
     from qgis.core import QgsExpression, QgsExpressionContext, QgsExpressionContextUtils
@@ -446,7 +467,7 @@ def legend_entries(project, map_item) -> list:
                 continue
             seen.add(content_class)
             if label_only:
-                entries.append(Entry(content_class, text, label=(layer.labeling().settings().format(), label_text(layer, feature))))
+                entries.append(Entry(content_class, text, label=(label_format(layer), label_text(layer, feature))))
             else:
                 entries.append(Entry(content_class, text, symbol=rule.symbol().clone()))
     return entries

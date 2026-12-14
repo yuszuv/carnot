@@ -65,10 +65,11 @@ Stage 4 lays out the layout "{{product}}" on a {{format}} page. Where things go 
 the band of legend, scale bar and credit line below it. Where the sheet has no room beside the map (a map that fills the sheet,
 from `frame.json`) they move onto the map, each on a panel of paper.
 
-- **Main map:** the extent at the scale of the sheet, in the theme `print`. A map larger than the page stops the build.
+- **Main map:** the extent at the scale of the sheet, following the theme `print` (set another theme in QGIS and the map follows it;
+  the legend is made at the build, from `print`). A map larger than the page stops the build.
 - **Inset:** only when the tokens have an inset rule (`$extensions` `inset`). It shows all data at the scale of the map when that
   fits, else at the next round scale; its symbols keep their size (reference scale −1), it draws no names, and it has a frame
-  in `FURNITURE_ROLE`.
+  in `FURNITURE_ROLE`. It shows its own copies of the layers (nominal symbol size), so it does not follow a theme.
 - **Legend:** made from what the map draws: a content class is listed when a feature of it lies in the map, with its symbol
   and the legend text of the tokens (`content.<class>.legend`), in the order of the catalogue. A class that is drawn but has no
   legend text stops the build; so does a legend that does not fit its box (the message says how much is missing).
@@ -76,7 +77,8 @@ from `frame.json`) they move onto the map, each on a panel of paper.
   numbers with the decimal mark `DECIMAL_MARK` (`.` or `,`), whatever the locale of the machine that builds.
 - **Credit line:** the `attribution` of every layer, word for word, each once.
 
-Stage 5 exports `export/{{name}}.pdf` (vector, text as outlines, no author in its metadata) and `export/{{name}}.png` (150 dpi),
+Stage 5 first removes the files of an earlier export (`export/{{name}}.pdf`, `.png`, `export.log`), so a refused export leaves no PDF
+beside it. It exports `export/{{name}}.pdf` (vector, text as outlines, no author in its metadata) and `export/{{name}}.png` (150 dpi),
 and writes `export/export.log`: the build log (with the `else:` counts) and, per layer, its licence, attribution and fetch
 command. A layer that did not load or has no features stops the export with its id; list the ids of layers that may be empty
 on this sheet in `MAY_BE_EMPTY`.

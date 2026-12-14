@@ -149,6 +149,41 @@ except ValueError as error:
         self.assertEqual(lines[2], "ERROR the map is 400.0 x 40.0 mm at 1:25000 and does not fit the page of 297 x 210 mm at (10, 10) mm: "
                                    "make the extent smaller or the sheet larger")
 
+    def test_the_main_map_follows_its_theme(self):
+        lines = self.run_snippet('''
+qgis_project.make_themes(project, layers, None, "unprinted")
+layout = layout_kit.new_layout(project, "Sheet", "A4 landscape", "unprinted")
+main = layout_kit.add_main_map(layout, EXTENT, 25000, LAYERS, at_mm=(10, 10), theme="print")
+print(main.followVisibilityPreset(), main.followVisibilityPresetName())
+x, y = on_page(X0 + 1750, Y0 + 1375)                    # inside the lake Quellsee
+colour = at(render("print"), x, y)
+print(colour.name())
+main.setFollowVisibilityPresetName("greyscale")          # what a user does in the project: another theme for the map
+grey = at(render("grey"), x, y)
+print(grey.red() == grey.green() == grey.blue(), grey.name() != colour.name())
+''')
+        self.assertEqual(lines[0], "True print")
+        self.assertEqual(lines[1], "#8fb8d8")
+        self.assertEqual(lines[2], "True True")                    # the map is grey: it followed the theme, not its frozen layer set
+
+    def test_the_legend_sample_of_a_label_class_follows_the_token_variables(self):
+        lines = self.run_snippet('''
+layout, main = sheet()
+layout_kit.add_legend(layout, layout_kit.legend_entries(project, main), (10, 175, 222, 20), T)
+sample = next(item for item in layout.items() if isinstance(item, QgsLayoutItemLabel) and item.text() == "Kieselbach")
+x, y = sample.positionWithUnits().x(), sample.positionWithUnits().y()
+width, height = sample.sizeWithUnits().width(), sample.sizeWithUnits().height()
+def reds():
+    image = render("sample", 300)
+    return sum(1 for i in range(int(x / 25.4 * 300), int((x + width) / 25.4 * 300))
+               for j in range(int(y / 25.4 * 300), int((y + height) / 25.4 * 300))
+               if image.pixelColor(i, j).red() > 200 and image.pixelColor(i, j).green() < 60)
+before = reds()
+QgsExpressionContextUtils.setProjectVariable(project, "tok_role_text_primary", "#ff0000")
+print(before, reds() > 20)
+''')
+        self.assertEqual(lines[0], "0 True")
+
     def test_inset_clip_source_hidden_and_frame_drawn(self):
         lines = self.run_snippet('''
 from qgis.core import QgsFillSymbol

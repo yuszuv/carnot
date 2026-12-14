@@ -338,6 +338,57 @@ print(len(QgsDatumTransform.operations(QgsCoordinateReferenceSystem("EPSG:25833"
             self.assertIn(f"error: legend: layer sights: class {chapel} is drawn but has no legend text "
                           f"(content.{chapel}.legend of the tokens)\n".encode("utf-8"), four.stdout)
 
+    @needs_qgis
+    @unittest.skipUnless(make_fixture.OSGEO, "osgeo not installed")
+    def test_the_stage_4_line_without_an_inset_and_the_refusals_of_the_sheet(self):
+        import test_scaffold
+        umlaut_text = "Kapelle am W\u00e4ldchen"
+
+        def tokens_of(out):
+            return os.path.join(out, "design", "tokens.json")
+
+        def edit_tokens(out, change):
+            with open(tokens_of(out), encoding="utf-8") as f:
+                data = json.load(f)
+            change(data["$extensions"]["de.sternprodukt"])
+            with open(tokens_of(out), "w", encoding="utf-8") as f:
+                json.dump(data, f, ensure_ascii=False)
+
+        def stage4(prepare):
+            """A fresh mini project that `prepare` changes, built to stage 4 → (exit code, stdout lines)."""
+            with tempfile.TemporaryDirectory() as tmp:
+                out = test_scaffold.prepare_mini(tmp, prepare)
+                self.edit(out, "build_project.py", lambda text: text.replace('PRODUCT = "Sheet"', f'PRODUCT = "{self.UMLAUT_PRODUCT}"'))
+                result = run(os.path.join(out, "build_project.py"), "--stage", "4", env=UTF8_ARGS_ENV)
+                self.assertNotIn(b"Traceback", result.stderr)
+                return result.returncode, result.stdout.decode("utf-8").splitlines()
+
+        code, lines = stage4(lambda out: edit_tokens(out, lambda meta: meta.pop("inset")))
+        self.assertEqual(code, 0, lines)
+        self.assertIn(f"stage 4: layout {self.UMLAUT_PRODUCT} (A4 landscape, 297 x 210 mm), 7 legend entries, "
+                      "no inset (the tokens have no inset rule)", lines)
+        # a drawn rule without its content class: the message quotes the legend text of the tokens
+        def no_class(out):
+            edit_tokens(out, lambda meta: meta["content"]["chapel"].update(legend=umlaut_text))
+            self.edit(out, "build_project.py", lambda text: text.replace(
+                "    T = b.T\n    rule = ext(T.data)", "    for rule in b.layers['sights'].renderer().rootRule().children():\n"
+                "        rule.setDescription('')\n    T = b.T\n    rule = ext(T.data)", 1))
+        code, lines = stage4(no_class)
+        self.assertEqual(code, 1, lines)
+        self.assertIn(f"error: legend: layer sights: the rule {umlaut_text!r} is drawn but names no content class", lines)
+        # the legend, the map and the credit line do not fit
+        code, lines = stage4(lambda out: self.edit(out, "build_project.py", lambda text: text.replace("BAND_MM = 25 ", "BAND_MM = 8 ", 1)))
+        self.assertEqual(code, 1, lines)
+        self.assertTrue(any(line.startswith("error: the legend does not fit: 7 entries need ") for line in lines), lines)
+        code, lines = stage4(lambda out: self.edit(out, "data-sources.yaml", lambda text: text.replace("scale: 1:25000", "scale: 1:10000")))
+        self.assertEqual(code, 1, lines)
+        self.assertIn("error: the map is 600.0 x 400.0 mm at 1:10000 and does not fit the page of 297 x 210 mm at (10, 10) mm: "
+                      "make the extent smaller or the sheet larger", lines)
+        code, lines = stage4(lambda out: self.edit(out, "data-sources.yaml", lambda text: text.replace(
+            "attribution: Synthetic test data from the carnot repository", "attribution: \u00a9 " + "Vermessungsamt Gr\u00f6\u00dfenhain " * 12)))
+        self.assertEqual(code, 1, lines)
+        self.assertTrue(any(line.startswith("error: the credit line does not fit: it needs ") for line in lines), lines)
+
     @staticmethod
     def edit(folder: str, name: str, change) -> None:
         path = os.path.join(folder, name)
