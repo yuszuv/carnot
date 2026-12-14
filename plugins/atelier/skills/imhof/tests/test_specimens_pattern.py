@@ -4,6 +4,7 @@ Run: python3 -m unittest tests.test_specimens_pattern -v   (from the skill folde
 """
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -113,6 +114,53 @@ class SpecialSpecimenTest(unittest.TestCase):
         self.assertNotIn("Traceback", run.stderr)
         self.assertIn("missing: symbols/none.svg", cards["Legend"])
         self.assertIn("missing: symbols/none.svg", run.stdout)
+
+
+def drawn_boxes(markup: str) -> list:
+    """[(width, height) in mm] of every <svg> set in mm in `markup`, in order."""
+    return [(float(w), float(h)) for w, h in re.findall(r'<svg width="([\d.]+)mm" height="([\d.]+)mm"', markup)]
+
+
+class SpecialShapeTest(unittest.TestCase):
+    """`size` is the longer side of a special symbol; the other side follows its drawing (the 20 × 4 scale bar)."""
+
+    def scale_bar(self, size: float) -> dict:
+        return dict(symbol_of(fixture(), "scale-bar"), size=size)
+
+    def test_non_square_special_keeps_the_aspect_of_its_drawing(self):
+        T = Tokens(fixture())
+        self.assertEqual(drawn_boxes(build_specimens.special_svg(T, self.scale_bar(40), 1, FIXTURES)), [(40, 8)])
+        self.assertEqual(drawn_boxes(build_specimens.special_svg(T, self.scale_bar(10), 4, FIXTURES)), [(40, 8)])
+
+    def test_tile_without_view_box_takes_its_width_and_height(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            with open(os.path.join(tmp, "bar.svg"), "w", encoding="utf-8") as f:
+                f.write('<svg xmlns="http://www.w3.org/2000/svg" width="20mm" height="5mm"><rect width="20" height="5"/></svg>')
+            T = Tokens(fixture())
+            svg = build_specimens.special_svg(T, {"svg": "bar.svg", "size": 8}, 1, tmp)
+        self.assertIn('viewBox="0 0 20 5"', svg)
+        self.assertEqual(drawn_boxes(svg), [(8, 2)])
+
+    def test_long_special_stays_inside_its_group_card(self):
+        T = Tokens(fixture())
+        row, height = build_specimens.symbol_row(T, ("symbol", "scale-bar"), {"$description": "Scale bar"}, self.scale_bar(40),
+                                                 FIXTURES, build_specimens.Defs())
+        boxes = drawn_boxes(row)
+        self.assertEqual(boxes[0], (40, 8))                               # 1:1
+        self.assertLessEqual(boxes[1][0], 60)                             # the enlarged view fits its column …
+        self.assertGreater(boxes[1][0], 40)
+        self.assertIn(f"×{boxes[1][0] / 40:g}", row)                      # … and says by how much
+        self.assertLess(height, 200)                                      # the row is as high as its drawing, not a square
+
+    def test_long_special_does_not_overlap_its_legend_label(self):
+        data = fixture(); symbol_of(data, "scale-bar")["size"] = 40
+        run, cards = specimens(data)
+        self.assertEqual(run.returncode, 0, run.stderr)
+        legend = cards["Legend"]
+        cells = {float(w) for w in re.findall(r'<div style="width:([\d.]+)mm;flex:none">', legend)}
+        self.assertEqual(len(cells), 1)                                   # one icon column, labels aligned
+        self.assertIn((40, 8), drawn_boxes(legend))
+        self.assertGreaterEqual(cells.pop(), 40)                          # the cell holds the whole scale bar
 
 
 if __name__ == "__main__":
