@@ -6,7 +6,8 @@ with an umlaut, the warning with an em dash that map_assets writes for a special
 `build_assets.py` (the arrow of its summary, the em dash of the head in the files, an umlaut in a font family and in an error,
 the style lines and a field name with an umlaut in the field contract comment of a QML, the MapLibre style and sprite lines:
 checked, not checked, nothing to draw, not built, the lines that name what a missing QGIS leaves out, an error of the
-validator, a symbol with an umlaut as an image name in sprite.json and in the style).
+validator, a symbol with an umlaut as an image name in sprite.json and in the style), and `frame_gate.py` (the line of a
+frame that passes, the refusal that names a control point with an umlaut, its frame.rejected.json, an error line).
 Run: python3 -m unittest tests.test_windows_encoding -v   (from the skill folder)
 
 For a Ruby reader: unittest is Minitest; `self.assertIn(a, b)` is `assert_includes b, a`.
@@ -91,6 +92,38 @@ class AsciiLocaleTest(unittest.TestCase):
             bad = run(script, path, "--tokens", tokens, "--check")
         self.assertEqual(bad.returncode, 1, bad.stderr.decode("utf-8", "replace"))
         self.assertIn("error: layer sights: content names unknown content class 'Kapellenfläche'".encode("utf-8"), bad.stdout)
+
+    def test_frame_gate_lines_keep_a_point_name_with_an_umlaut(self):
+        script = os.path.join(SCRIPTS, "frame_gate.py")
+        with tempfile.TemporaryDirectory() as tmp:
+            points, out = os.path.join(tmp, "points.csv"), os.path.join(tmp, "frame.json")
+            rows = [("Kieselbach", 20, 15), ("Brunnhagen", 270, 20), ("Quellsee", 265, 190), ("M\u00fchle", 25, 185), ("Furt", 150, 100)]
+            def write(shift_mm):
+                with open(points, "w", encoding="utf-8") as f:
+                    f.write("id,x_mm,y_mm,X,Y\n")
+                    for name, x, y in rows:
+                        off = shift_mm if name == "Furt" else 0
+                        f.write(f"{name},{x},{y},{382500 + x * 25 + off * 25},{5873100 + y * 25}\n")
+            argv = ["--points", points, "--scale", "1:25000", "--sheet", "297x210", "--out", out]
+            write(0)
+            good = run(script, *argv)
+            self.assertEqual(good.returncode, 0, good.stdout.decode("utf-8", "replace") + good.stderr.decode("utf-8", "replace"))
+            self.assertIn(f"{out}: scale 1:25000, rotation 0.000 deg, largest residual 0.000 mm\n".encode("utf-8"), good.stdout)
+            # the middle point 6 mm off: the largest residual is about 4.8 mm, on that point; rename it for the umlaut
+            write(6)
+            with open(points, encoding="utf-8") as f:
+                text = f.read()
+            with open(points, "w", encoding="utf-8") as f:
+                f.write(text.replace("Furt", "F\u00fcrt"))
+            bad = run(script, *argv)
+            self.assertEqual(bad.returncode, 1, bad.stderr.decode("utf-8", "replace"))
+            self.assertIn(" mm is more than 4.0 mm (worst point: F\u00fcrt)\n".encode("utf-8"), bad.stdout)
+            self.assertIn(f"{os.path.join(tmp, 'frame.rejected.json')} written, no {out}\n".encode("utf-8"), bad.stdout)
+            with open(os.path.join(tmp, "frame.rejected.json"), "rb") as f:
+                self.assertIn("F\u00fcrt".encode("utf-8"), f.read())
+            wrong = run(script, "--points", points, "--scale", "25000", "--sheet", "297x210", "--out", out)
+            self.assertEqual(wrong.returncode, 1)
+            self.assertIn(b"error: --scale: '25000' is not a scale like 1:25000\n", wrong.stdout)
 
 
 class BuildAssetsAsciiLocaleTest(unittest.TestCase):
