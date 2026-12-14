@@ -78,7 +78,7 @@ Prepare, then ask — never ask about values the user cannot see.
 `compare_variants.py` needs renderings of the same sheet at the same size.
 
 - **Palette of a photo source.** Measured: the image `restore_colors.py --image` read (`04-prepared/measure.png`, with glare `04-prepared/deglare/measure.png`). Restored: `05b-restored/restored-view.png`; it is taller than its input by a caption band at the bottom, so crop it to the input's height first. Stronger or another tone choice: no skill script recolours a photo. Write a short run script that replaces each pixel's nearest measured tone with the option's tone (a tone mapping, no mask drawn by hand), label the tile “recoloured, not measured”, and keep the script in the run log.
-- **Symbols, type, relief before stage 5.** No rendering of design tokens exists yet. Draw the options on one SVG template of invented geometry with the values filled in, render to PNG at the same size (`references/sources.md`, *Way in: text brief*, step 4), and show the legend group's crop of the reference board beside it. A Design artifact with one frame per option works as well; name the frames exactly as the options.
+- **Symbols, type, relief before stage 5.** No rendering of design tokens exists yet. Draw the options on one SVG template of invented geometry with the values filled in, render to PNG at the same size (rsvg-convert, cairosvg or the Inkscape CLI, else Pillow in a run script; quote family names such as `'Source Sans 3'`: `references/sources.md`, *Way in: text brief*, step 4), and show the legend group's crop of the reference board beside it. A Design artifact with one frame per option works as well; name the frames exactly as the options.
 
 ## Writing as you go
 

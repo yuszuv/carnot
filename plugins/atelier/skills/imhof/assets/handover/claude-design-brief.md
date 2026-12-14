@@ -5,7 +5,9 @@ Fill this and pass it on in one of two ways:
   canvas and publishes them as a Claude Design artifact.
 - **Claude app:** a new Design artifact (artifact type *Design*) with the brief as the request.
 
-Every `<…>` is filled or removed (same slot check as the kickoff).
+Every `<…>` is filled or removed (same slot check as the kickoff). The attribution line from
+`source.rights` goes in verbatim; remove that slot and its sentence for a source without a credit
+line (protected photos, a text brief).
 
 ```text
 Design <what: e.g. an A4 landscape town-map leaflet for <place>, a poster, a cover> in the
@@ -21,6 +23,7 @@ Use only these values (from tokens.json, DTCG):
 Artboards: <e.g. 1 the sheet at 1:1 with map field, list, overview; 2 the legend; 3 the cover>.
 Map content is invented geometry in the style — never trace the source map.
 Show reading size: one artboard at 100 % on A4.
+Every artboard with map content carries this credit line, verbatim: <attribution line from source.rights>
 ```
 
 Afterwards, values changed on the canvas do not flow back. If a change is wanted, make it in

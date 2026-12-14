@@ -140,8 +140,9 @@ may go beside the reference board for looking, never in place of `measure.png` f
   ink strong in one reference only is fitted exactly to it: its residual is 0 by construction and
   proves nothing (one black text sample gives K and a residual of 0). `recommend_reason` says why not; pass it on and ask for the missing
   second reference.
-- **Tones**: measured and restored side by side; `clipped` when the restored colour left the sRGB
-  gamut and was clipped.
+- **Tones**: measured and restored side by side; `clipped` when an ink coverage came out above
+  100 % after dividing by its factor and was clamped to 100 % (the tone is then weaker than the
+  model says).
 
 ## The tailoring question
 

@@ -17,3 +17,8 @@ read DTCG). Hand over:
 
 The `$extensions` (status, evidence, symbols) do not reach Figma; the Design System artifact and
 `report.md` remain the place to read them.
+
+**Credit line.** The rights do not reach Figma either. Every frame with map content made from the
+system carries this line, verbatim: <attribution line from source.rights>. Fill the slot from
+`source.rights`; remove it and this paragraph for a source without a credit line (protected
+photos, a text brief).

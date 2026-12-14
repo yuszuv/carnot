@@ -14,6 +14,14 @@ Faustregel: Jede Änderung, die bei Nutzern ankommen soll, hebt die Version in
   `feld` hierher umgezogen, unverändert bis auf die Installationshinweise im imhof-README. Die
   Version setzt die Nummerierung fort, unter der `imhof` zuletzt in `feld` erschien (0.7.1).
 
+### Changed
+- imhof: Der Daten-zuerst-Weg erlaubt jetzt ausdrücklich höchstens 7 Flächenklassen **plus** eine
+  sichtbare Sammelklasse; SKILL.md, `references/sources.md` und der clc-Grader sagen es gleich.
+- imhof: Die Quellenzeile aus `source.rights` steht jetzt auch im Claude-Design-Briefing und in den
+  Figma-Hinweisen der Übergabe (mit derselben Regel wie im Kickoff: entfällt ohne Quellenzeile).
+- imhof: Für die Variantenbilder nennt die Anleitung jetzt einen Renderer (rsvg-convert, cairosvg,
+  Inkscape, sonst Pillow) und die Falle mit ungequoteten Schriftnamen wie `Source Sans 3`.
+
 ### Fixed
 - imhof `restore_colors.py`: CMYK-Ziele mit C, M und Y zugleich (Braun, Oliv, Pantone-Umrechnungen)
   laufen jetzt durch dieselbe naive Umrechnung wie die gemessenen Farben. Vorher sah ein
@@ -37,3 +45,7 @@ Faustregel: Jede Änderung, die bei Nutzern ankommen soll, hebt die Version in
 - imhof `build_tokens.py --check`: Ein `map`-Objekt ohne `geometry` (ältere Dateien mit nur
   `map.scale`) ist jetzt eine Warnung statt eines Fehlers; `scale` und `projection` sind als
   Schlüssel dokumentiert. Ein unbekannter `geometry`-Wert bleibt ein Fehler.
+- imhof: `clipped` heißt in `restore.md` und `tokens-format.md` jetzt richtig „eine Deckung über
+  100 % nach dem Teilen durch ihren Faktor, gekappt“ statt „aus dem sRGB-Gamut gefallen“. Das
+  Ablaufdiagramm im imhof-README führt „Bild ohne Karte“ wie die Tabelle in SKILL.md gestrichelt
+  über Stufe 1.

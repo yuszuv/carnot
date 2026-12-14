@@ -53,7 +53,7 @@ Getting geodata itself: skill `geodaten-quellen`. Statistics per area: `statisti
 ## Way in: data first
 
 1. Pull the class list from the data (OSM tags, CLC codes, ATKIS object types). Per class: geometry type, frequency, scale range.
-2. **Merge** classes until the palette carries them (rule of thumb: at most 7 area **symbols** per sheet, since every symbol is a legend entry; a class drawn in variants, such as forest by leaf type, counts every variant; the rest becomes one visible catch-all class).
+2. **Merge** classes until the palette carries them: at most 7 area classes plus one visible catch-all. Every area symbol is a legend entry, so a class drawn in variants, such as forest by leaf type, counts each variant as a class; everything else goes into the catch-all, which is drawn and named in the legend.
 3. Design one symbol per class from the basic forms (line/point/area/special/label), with a role, never a literal.
 4. Raster: **resampling by data type** — categorical `nearest`/`mode`, analytic DEM `bilinear`, hillshade `cubicspline`, photos `lanczos`, counts `sum`, means `average`.
 5. Relief: hypsometry on the DEM (QML with discrete classes) or hillshade in multiply mode; slope classified as a tint. **Hachures are not hatching**: hachures carry relief, hatching is an area pattern.
@@ -128,7 +128,13 @@ Only words (“like a 1970s school atlas”, “a calm map for hikers”):
    - `symbol`: one per content class the crop shows — the classes the products need most.
 4. **Draw them comparably.** The same crop for every variant: invented geometry (one SVG template
    with the token values filled in, like the MapFragment of stage 6), the same content, rendered to
-   PNG at the same size. Real data comes later, in the map build, not in the variants. Then
+   PNG at the same size. Renderer: `rsvg-convert -w 1600 in.svg -o out.png` (librsvg), else
+   `cairosvg` (pip) or the Inkscape CLI (`inkscape in.svg --export-type=png --export-width=1600`);
+   the skill ships none. Without any of them, draw the template with Pillow in a run script (shapes
+   and text at the token values) and keep the script in the run log. **Quote family names:**
+   `font-family="'Source Sans 3', sans-serif"`. Unquoted, a word that starts with a digit (`3`) is
+   not a valid CSS name, the whole declaration is dropped and the renderer silently falls back to
+   its default font. Real data comes later, in the map build, not in the variants. Then
    `compare_variants.py "A muted=variants/a.png" "B bright=variants/b.png" "C relief=variants/c.png" --box 0,0,1,1 --out 07-build/variants.png`
    (`--mark` only when the variants differ in a few places). Show that image (and a Design artifact
    with the variants as frames, where there is one) **before** the first question.
