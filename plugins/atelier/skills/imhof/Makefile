@@ -6,7 +6,7 @@
 #   make deps-images   check OpenCV (with SIFT), scikit-learn and scikit-image (photo and scan stages)
 #   make deps-vector   check pdfplumber (only read_vector.py on a PDF; SVG needs nothing extra)
 #   make venv          create a virtualenv with the packages in $(VENV), if the system Python lacks them
-#   make package       dist/$(SKILL).skill — the zip for the Claude app
+#   make package       dist/$(SKILL).skill — the zip for the Claude app (photos outside evals/*/files/ stay out)
 #   make bench         one headless benchmark run (see bench/bench.sh -h), e.g. make bench ARGS="-p \"$IMHOF_PHOTOS\""
 #   make version       the version stamped on runs: "version" in ../../.claude-plugin/plugin.json, else unversioned
 #   make clean         remove dist/ and __pycache__
@@ -48,7 +48,10 @@ venv:
 package:
 	@command -v zip >/dev/null || { echo "make package: zip not found" >&2; exit 1; }
 	@rm -rf dist && mkdir -p dist/$(SKILL)
-	@tar --exclude=.git --exclude=.venv --exclude=dist --exclude=__pycache__ --exclude='*.pyc' --exclude=runs.tsv --exclude=.DS_Store --exclude='*~' --exclude='*.swp' -cf - . | tar -xf - -C dist/$(SKILL)
+	@find . \( -name .git -o -name .venv -o -name dist -o -name __pycache__ \) -prune -o ! -type d \
+		! \( -name '*.pyc' -o -name runs.tsv -o -name .DS_Store -o -name '*~' -o -name '*.swp' \) \
+		! \( \( -iname '*.jpg' -o -iname '*.jpeg' -o -iname '*.png' -o -iname '*.heic' \) ! -path './evals/*/files/*' \) \
+		-print0 | tar --null -T - -cf - | tar -xf - -C dist/$(SKILL)
 	@chmod -R u+w dist
 	@cd dist && zip -qr $(SKILL).skill $(SKILL) && rm -rf $(SKILL)
 	@echo "→ dist/$(SKILL).skill ($(VERSION))"
