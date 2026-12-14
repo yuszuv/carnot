@@ -264,7 +264,10 @@ python3 $S/steps.py tokens.json --out 07-build   # → steps-design.md: raw numb
 ```
 
 `--check` fails on a source element without a decision, a decision pointing nowhere, contrast errors,
-missing status, hex/OKLCH drift, unresolved aliases. Fix the cause in `tokens.json`, never in the
+missing status, hex/OKLCH drift, unresolved aliases, a tint with meaning lighter than luma 0.88, a pair of
+touching areas (`touches`) closer than 0.05 luma without a form feature, an unknown format version and,
+from format 1.0, a missing symbol group or order, width meaning or product list (before 1.0 these are
+warnings "(required from format 1.0)"). Fix the cause in `tokens.json`, never in the
 outputs. `report.md` lists the decisions and every assumption still to confirm.
 
 ### 6 · Design System

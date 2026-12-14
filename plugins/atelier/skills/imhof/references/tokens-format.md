@@ -88,6 +88,7 @@ one. `build_tokens.py` and `build_specimens.py` only read it.
         "form": "line",                        // line | area | point | special | label
         "group": "Transport",                  // legend group (required from 1.0)
         "order": 10,                           // a number over the whole catalogue (required from 1.0)
+        // "touches": ["wood"],                // area only, optional: areas that border this one (see "Greyscale check")
         "layers": [                            // bottom → top; numbers as steps (see "Steps")
           {"kind": "casing", "width": "{size.clearance.hairline}", "color": "{role.map.street-casing}"},
           {"kind": "line",   "width": "{size.stroke.heavy}",    "color": "{role.map.street}"}
@@ -346,8 +347,8 @@ as in a 1.0 file.
 
 ## Print
 
-The optional `print` object in the root extension sets how the style meets paper. It is read by the
-greyscale check.
+The optional `print` object in the root extension sets how the style meets paper. `ground` and `greyscale`
+are read by the greyscale check below; `paper` is reported in the contract section of `report.md`.
 
 ```jsonc
 "print": {
@@ -359,6 +360,51 @@ greyscale check.
 
 An unknown `paper`, a `ground` that does not resolve or a `greyscale` that is not true or false is an error.
 Without `print`, the defaults hold and nothing is reported.
+
+## Greyscale check
+
+A map is often printed in grey (an office printer, a photocopy), so `--check` asks whether the style still reads
+without colour. It runs unless `print.greyscale` is `false` and writes its findings to the `## Greyscale` section
+of `report.md`.
+
+**Luma** is the grey value of a colour, Rec. 709 on the gamma-coded sRGB values 0…1: `0.2126 R' + 0.7152 G' + 0.0722 B'`.
+It is not the relative luminance of the contrast check, which works on linear light.
+
+**The colour of an area** is its `fill` colour mixed with the ground by the layer's `opacity`, on the gamma-coded
+values (as QGIS blends). The ground is `print.ground`; without one, white. An area with several `fill` layers
+counts with its top one.
+
+| rule | limit | finding |
+|---|---|---|
+| A fill other than the ground itself (a tint with meaning) | luma ≤ 0.88 | requirement from 1.0 |
+| Two areas named in `touches` | luma differs by ≥ 0.05, or one has a form feature | requirement from 1.0 |
+| Two areas of one legend group, not named in `touches`, closer than 0.05 and without a form feature | — | warning "if they touch, …" |
+| Two lines of one legend group alike in tone (< 0.05), dash, build and width | — | warning, a hint, never an error |
+
+A fill that is the ground itself (a tinted ground on printed paper, a ground role used as an area) is no tint with
+meaning and is not checked against 0.88.
+
+`touches` is an optional list in the symbol object of an area. Name the areas that border this one on the map, by
+symbol id (`"wood"`, `"symbol.wood"` and `"{symbol.wood}"` are the same):
+
+```jsonc
+"symbol": {"form": "area", "group": "Land use", "order": 3, "touches": ["wood"],
+           "layers": [{"kind": "fill", "color": "{role.map.meadow}"}]}
+```
+
+The pair is declared once, in either symbol. An id that names no symbol, no area symbol, or a `touches` that is
+not a list of strings is an error in every format.
+
+**A form feature** tells an area apart without its tone: a `hatch` layer, a `pattern` layer, or an `outline` whose
+luma differs by ≥ 0.05 from both fills of the pair. A symbol that has one is let off the 0.05 rule.
+
+**Lines** are only hinted at, because a line class often differs in meaning and place rather than in look. Two lines of
+one group are alike when their top colours differ by < 0.05 luma, they have the same `dash`, both or neither has a
+casing, ticks or marker layer, and their widths (casings added per side) are within a factor of 1.5. Then a
+dash, a casing or a different width tells them apart.
+
+In a 0.x file the two requirements are warnings "(required from format 1.0)"; set `print.greyscale` to `false`
+for a style that need not read in grey.
 
 ## Screen zoom rule
 
@@ -426,6 +472,7 @@ Each row is new in 1.0. A requirement is, in a 0.x file, a warning "(required fr
 | `brief.products` | no list of products | `tailoring.brief.products`, a non-empty list; each product has `name`, `medium`, `tool` (and should have `format`, `scale`, `extent`) | list what the style is for in tailoring round 1 (*Brief and products*) |
 | `content` (optional) | not known | a class id → `label`, `symbol`, `legend`, optional `data`; a warning while drawn symbols have no class | write one class per drawn symbol (*Content classes*) |
 | `print` (optional) | not known | `paper`, `ground`, `greyscale`, with defaults | add it when the paper is printed or the style need not read in grey (*Print*) |
+| greyscale check | not run | tints and touching areas are checked for luma, and named pairs need a form feature (`touches`) | darken the tint, add a hatch or pattern, name touching areas in `touches`, or set `print.greyscale` to `false` (*Greyscale check*) |
 | `screen.zoom` (optional) | not known | `reference`, `pxPerMm`, `perZoom`, `minPx` | add it when a screen product needs sizes by zoom (*Screen zoom rule*) |
 
 ### Migrating a project

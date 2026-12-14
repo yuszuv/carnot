@@ -14,7 +14,7 @@ import unittest
 HERE = os.path.dirname(os.path.abspath(__file__))
 SCRIPT = os.path.join(HERE, "..", "scripts", "build_tokens.py")
 sys.path.insert(0, os.path.join(HERE, "..", "scripts"))
-from build_tokens import Tokens, require, print_settings  # noqa: E402
+from build_tokens import Tokens, require, print_settings, check_greyscale, groups_with  # noqa: E402
 
 
 def run_build(data: dict, name: str = "report.md"):
@@ -64,6 +64,7 @@ class FormatVersionTest(unittest.TestCase):
 
     def test_legacy_file_passes_with_migration_warnings(self):   # Review Focus 1
         data = fixture("tailored.json"); ext_of(data)["map"] = {"scale": "1:25000"}
+        add_area(data, "pale", "#e8e8e8")   # a tint with meaning at luma 0.91
         code, out, report = build(data)
         self.assertEqual(code, 0, out)
         self.assertIn("**Format:** 0.x", report)
@@ -71,7 +72,8 @@ class FormatVersionTest(unittest.TestCase):
         self.assertIn("(required from format 1.0)", out)
         self.assertIn("needs a widthMeaning", out)
         self.assertIn("products", out)
-        # Task 5 on adds one assertIn each for their "(required from format 1.0)" warning
+        self.assertIn("luma 0.9", out)
+        # Task 6 on adds one assertIn each for their "(required from format 1.0)" warning
 
     def test_require_warns_in_legacy_and_fails_in_1_0(self):
         T = Tokens({}); T.strict = False; require(T, False, "x needed")
@@ -82,6 +84,19 @@ class FormatVersionTest(unittest.TestCase):
 
 def symbol_of(data: dict, name: str) -> dict:
     return data["symbol"][name]["$extensions"]["de.sternprodukt"]["symbol"]
+
+
+def add_area(data: dict, name: str, hex_colour: str, layers: list = None, group: str = "Land use", **symbol_keys) -> None:
+    """Add palette.<name>, role.map.<name> and an area symbol <name> whose fill is that role.
+
+    `layers` replaces the single fill layer; `symbol_keys` (touches, order …) go into the symbol object."""
+    data["palette"][name] = {"$type": "color", "$value": {"hex": hex_colour},
+                             "$extensions": {"de.sternprodukt": {"status": "assumed", "evidence": "test"}}}
+    data["role"].setdefault("map", {})[name] = {"$type": "color", "$value": "{palette.%s}" % name}
+    symbol = {"form": "area", "group": group, "order": len(data["symbol"]) + 1,
+              "layers": layers or [{"kind": "fill", "color": "{role.map.%s}" % name}]}
+    symbol.update(symbol_keys)
+    data["symbol"][name] = {"$extensions": {"de.sternprodukt": {"symbol": symbol}}}
 
 
 class SymbolSchemaTest(unittest.TestCase):
@@ -335,6 +350,176 @@ class ContractTest(unittest.TestCase):
         self.assertIn("Content classes: 1", report)
         self.assertIn("Print: paper unprinted, ground #f6f5f2, greyscale on", report)
         self.assertIn("Screen zoom rule: present (MapLibre sizes are built by kartengestaltung)", report)
+
+
+class GreyscaleTest(unittest.TestCase):
+    """Luma of tints and touching areas, the form features that rescue them, and the line hint."""
+
+    def test_light_meaningful_tint_fails_in_1_0(self):
+        data = fixture("format-1-0.json"); add_area(data, "pale", "#f4f4f4")
+        code, out, report = build(data)
+        self.assertEqual(code, 1, out)
+        self.assertIn("symbol.pale: luma 0.96 > 0.88 — a tint with meaning vanishes in greyscale print", out)
+        self.assertIn("## Greyscale", report)
+        self.assertIn("| symbol.pale | #f4f4f4 | 0.96 |", report)
+
+    def test_light_tint_only_warns_in_legacy(self):
+        data = fixture("tailored.json"); add_area(data, "pale", "#f4f4f4")
+        code, out, _ = build(data)
+        self.assertEqual(code, 0, out)
+        self.assertIn("luma 0.96 > 0.88", out)
+        self.assertIn("(required from format 1.0)", out)
+
+    def test_tint_at_the_limit_passes(self):
+        data = fixture("format-1-0.json"); add_area(data, "grey", "#e0e0e0")   # luma 0.878
+        code, out, report = build(data)
+        self.assertEqual(code, 0, out)
+        self.assertIn("## Greyscale\n\nnone", report)
+
+    def test_ground_fill_is_not_a_tint(self):   # Review Focus 5
+        data = fixture("format-1-0.json")
+        ext_of(data)["print"] = {"paper": "printed", "ground": "{palette.paper}", "greyscale": True}
+        add_area(data, "ground-area", "#f6f5f2")
+        data["role"]["map"]["ground-area"]["$value"] = "{role.surface.ground}"
+        code, out, report = build(data)
+        self.assertEqual(code, 0, out)
+        self.assertNotIn("luma", out)
+        self.assertIn("## Greyscale\n\nnone", report)
+
+    def test_opacity_mixes_the_fill_with_the_ground(self):
+        data = fixture("format-1-0.json")   # a mid-grey fill at 10 % on the light ground is a light tone
+        add_area(data, "veil", "#808080", layers=[{"kind": "fill", "color": "{role.map.veil}", "opacity": 0.1}])
+        code, out, _ = build(data)
+        self.assertEqual(code, 1, out)
+        self.assertIn("symbol.veil: luma 0.91 > 0.88", out)
+        ext_of(data)["print"] = {"paper": "printed", "ground": "{palette.wood}"}   # on a darker ground it passes
+        code, out, _ = build(data)
+        self.assertEqual(code, 0, out)
+
+    def test_touching_areas_too_close_fail_unless_hatched(self):
+        data = fixture("format-1-0.json")
+        add_area(data, "a", "#a0a0a0", touches=["b"]); add_area(data, "b", "#a5a5a5")   # luma 0.627 and 0.647
+        code, out, report = build(data)
+        self.assertEqual(code, 1, out)
+        self.assertIn("symbol.a and symbol.b touch", out)
+        self.assertIn("< 0.05", out)
+        self.assertIn("| symbol.a |", report)
+        symbol_of(data, "b")["layers"].append({"kind": "hatch", "color": "{role.map.track}"})
+        code, out, _ = build(data)
+        self.assertEqual(code, 0, out)
+        self.assertNotIn("touch", out)
+
+    def test_touching_areas_far_enough_apart_pass(self):
+        code, out, _ = build(fixture("format-1-0.json"))   # meadow touches wood, 0.10 apart
+        self.assertEqual(code, 0, out)
+        self.assertNotIn("touch", out)
+
+    def test_pattern_layer_counts_as_form_feature(self):
+        data = fixture("format-1-0.json")
+        add_area(data, "a", "#a0a0a0", touches=["b"]); add_area(data, "b", "#a5a5a5")
+        symbol_of(data, "a")["layers"].append({"kind": "pattern", "symbol": "{symbol.track}"})
+        T = Tokens(data)   # the build does not know the kind before Task 6 and would stop at it, so call the check itself
+        rows = check_greyscale(T, list(groups_with(data, "symbol")), print_settings(T))
+        self.assertEqual(rows, [])
+        self.assertEqual(T.errors, [])
+
+    def test_outline_that_differs_from_both_fills_counts_as_form_feature(self):
+        data = fixture("format-1-0.json")
+        add_area(data, "a", "#a0a0a0", touches=["b"]); add_area(data, "b", "#a5a5a5")
+        symbol_of(data, "a")["layers"][0].update({"outline": "{role.text.primary}"})   # violet, luma 0.24
+        code, out, _ = build(data)
+        self.assertEqual(code, 0, out)
+        symbol_of(data, "a")["layers"][0]["outline"] = "{role.map.b}"                  # as grey as the fills
+        code, out, _ = build(data)
+        self.assertEqual(code, 1, out)
+
+    def test_touches_may_be_written_as_path_or_alias(self):
+        for ref in ("symbol.b", "{symbol.b}"):
+            data = fixture("format-1-0.json")
+            add_area(data, "a", "#a0a0a0", touches=[ref]); add_area(data, "b", "#a5a5a5")
+            code, out, _ = build(data)
+            self.assertEqual(code, 1, ref + out)
+            self.assertIn("symbol.a and symbol.b touch", out)
+
+    def test_touches_must_name_an_area_symbol(self):
+        data = fixture("format-1-0.json")
+        symbol_of(data, "meadow")["touches"] = ["nowhere", "track", 7]
+        code, out, _ = build(data)
+        self.assertEqual(code, 1, out)
+        self.assertIn("symbol.meadow: touches 'nowhere' points at no symbol", out)
+        self.assertIn("symbol.meadow: touches 'track' is not an area symbol", out)
+        self.assertIn("symbol.meadow: touches entries must be symbol ids", out)
+        symbol_of(data, "meadow")["touches"] = "wood"
+        run, _ = run_build(data)
+        self.assertEqual(run.returncode, 1)
+        self.assertIn("touches must be a list", run.stdout)
+        self.assertNotIn("Traceback", run.stderr)
+
+    def test_undeclared_close_areas_of_one_group_warn(self):
+        data = fixture("format-1-0.json")
+        add_area(data, "a", "#a0a0a0"); add_area(data, "b", "#a5a5a5"); add_area(data, "c", "#a5a5a5", group="Water")
+        code, out, report = build(data)
+        self.assertEqual(code, 0, out)
+        self.assertIn("symbol.a and symbol.b (group 'Land use') are close in grey", out)
+        self.assertIn("if they touch", out)
+        self.assertNotIn("symbol.c", out)   # another group: no pair
+        self.assertIn("| symbol.a |", report)
+
+    def test_similar_lines_without_form_feature_warn_only(self):
+        data = fixture("format-1-0.json")
+        for name, hex_colour in (("river", "#505050"), ("canal", "#555555")):
+            add_line(data, name, hex_colour)
+        code, out, report = build(data)
+        self.assertEqual(code, 0, out)
+        self.assertIn("symbol.river and symbol.canal", out)
+        self.assertIn("distinguish them", out)
+        self.assertIn("| symbol.river |", report)
+
+    def test_lines_with_a_form_difference_are_quiet(self):
+        variants = {"dash": lambda s: s["layers"][0].update({"dash": [2, 1]}),
+                    "width": lambda s: s["layers"][0].update({"width": 0.9}),
+                    "casing": lambda s: s["layers"].insert(0, {"kind": "casing", "width": 0.1, "color": "{role.map.canal}"})}
+        for name, change in variants.items():
+            data = fixture("format-1-0.json")
+            add_line(data, "river", "#505050"); add_line(data, "canal", "#555555")
+            change(symbol_of(data, "canal"))
+            code, out, _ = build(data)
+            self.assertEqual(code, 0, name + out)
+            self.assertNotIn("symbol.river and symbol.canal", out, name)
+
+    def test_greyscale_false_skips(self):
+        data = fixture("format-1-0.json"); add_area(data, "pale", "#f4f4f4")
+        ext_of(data)["print"]["greyscale"] = False
+        code, out, report = build(data)
+        self.assertEqual(code, 0, out)
+        self.assertNotIn("luma", out)
+        self.assertIn("## Greyscale", report)
+        self.assertIn("not checked", report)
+
+    def test_malformed_symbols_do_not_crash(self):
+        # call the check itself: the QGIS writer further down the build still trips over some of these layers
+        data = fixture("tailored.json")
+        add_area(data, "a", "#a0a0a0", layers=[{"kind": "fill"}, "x", {"kind": "fill", "color": 7}, {"kind": "glow"}])
+        add_area(data, "b", "#a0a0a0", layers="none", touches="a")
+        add_area(data, "c", "#a0a0a0", layers=[{"kind": "fill", "color": "{role.map.c}", "opacity": "half", "outline": 3}])
+        add_area(data, "d", "#a0a0a0", layers=[{"kind": "fill", "color": "{role.map.d}"}], group=["Land use"], touches=[None, "{}"])
+        add_line(data, "e", "#a0a0a0"); symbol_of(data, "e")["layers"] = [{"kind": "line", "width": "wide", "color": "{role.map.e}", "dash": "x"}]
+        add_line(data, "f", "#a0a0a0"); symbol_of(data, "f")["layers"] = {"kind": "line"}
+        data["symbol"]["g"] = {"$extensions": {"de.sternprodukt": {"symbol": {"form": "area", "group": "Land use", "layers": []}}}}
+        T = Tokens(data)
+        rows = check_greyscale(T, list(groups_with(data, "symbol")), print_settings(T))
+        self.assertIsInstance(rows, list)
+        self.assertIn("symbol.b: touches must be a list of symbol ids", T.errors)
+
+
+def add_line(data: dict, name: str, hex_colour: str) -> None:
+    """Add palette.<name>, role.map.<name> and a plain line symbol <name> in the group "Water"."""
+    data["palette"][name] = {"$type": "color", "$value": {"hex": hex_colour},
+                             "$extensions": {"de.sternprodukt": {"status": "assumed", "evidence": "test"}}}
+    data["role"]["map"][name] = {"$type": "color", "$value": "{palette.%s}" % name}
+    layers = [{"kind": "line", "width": 0.5, "color": "{role.map.%s}" % name}]
+    data["symbol"][name] = {"$extensions": {"de.sternprodukt": {"symbol": {"form": "line", "group": "Water", "order": len(data["symbol"]) + 1,
+                                                                                       "layers": layers}}}}
 
 
 if __name__ == "__main__":

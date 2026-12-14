@@ -16,7 +16,8 @@ never writes to it. It writes:
   maplibre-colors.json  flat table "{role.map.water}" → hex for style templates with placeholders
   tokens.typ            Typst dictionaries `palette` and `role`
   report.md             contrast of every text role, unused palette tones, provenance tally,
-                        tailoring decisions (source → design system), assumptions, problems
+                        tailoring decisions (source → design system), the contract (products, content, print),
+                        the greyscale check, assumptions, problems
 
 The group "source" holds what the original map has (measured, never changed by tailoring). It is
 checked and reported, but no output is generated from it: outputs are the design system only.
@@ -31,6 +32,11 @@ generated from it, and it needs no tailoring decision. A design tone may alias i
          source.palette.*) or without evidence.method, or a malformed `map` (geometry surveyed|schematic,
          schematic needs a distortion text). Both `restored` and `map` are optional.
 
+The greyscale check (unless print.greyscale is false) reads every area as its fill mixed with the ground: a tint with
+meaning must have Rec. 709 luma <= 0.88, and two areas named in a symbol's `touches` must differ by 0.05 or have a hatch,
+a pattern or a contrasting outline (a requirement from 1.0, a warning before). Lines alike in tone, dash and width only
+get a hint (references/tokens-format.md, *Greyscale check*).
+
 The format version is `$extensions["de.sternprodukt"].formatVersion`: "1.0", or missing for a 0.x file. Anything
 else is an error. A requirement new in 1.0 is an error in a 1.0 file and a warning "(required from format 1.0)" in a
 0.x file, so an old file still passes --check (see references/tokens-format.md, *Changes from 0.x*).
@@ -39,6 +45,7 @@ For a Ruby reader: a dict is a Hash, a list an Array, `for x in xs:` is `xs.each
 f-string f"{x}" is "#{x}", and `def f(x: str) -> int:` only annotates types (nothing is enforced).
 """
 import argparse
+import itertools
 import json
 import os
 import re
@@ -46,7 +53,8 @@ import sys
 from xml.sax.saxutils import quoteattr
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from colorspace import normalise_hex, oklch_to_hex, hex_to_oklch, contrast, oklch_to_oklab, delta_e_ok  # noqa: E402
+from colorspace import (normalise_hex, oklch_to_hex, hex_to_oklch, contrast, oklch_to_oklab, delta_e_ok,  # noqa: E402
+                        hex_to_rgb, rgb_to_hex, luma)
 
 EXT = "de.sternprodukt"
 STATUS = ("measured", "derived", "assumed", "adopted")
@@ -79,6 +87,10 @@ MEDIA = ("print", "screen")
 PAPERS = ("unprinted", "printed")
 ZOOM_MIN_KEYS = ("line", "point", "text")
 RELIEF_KINDS = ("hillshade", "contours", "hachures", "tints", "none")
+DRAWN_FORMS = ("line", "area", "point")   # the forms a QGIS style is generated for
+LUMA_TINT_MAX = 0.88    # a tint that carries meaning must not be lighter (office print drops it)
+LUMA_STEP_MIN = 0.05    # two touching areas must differ by at least this much in luma
+FORM_FEATURES = ("hatch", "pattern")   # layer kinds that tell an area apart by form, not by tone
 EXTENSIONS_PATH = "$extensions."   # a tailoring path that starts here points into the root extension
 
 
@@ -475,6 +487,18 @@ def check_brief(T: Tokens) -> None:
             T.warnings.append(f"{where}: {', '.join(missing)} missing — kartengestaltung asks for it")
 
 
+def symbol_objects(symbols: list, forms: tuple = None) -> list:
+    """(id, symbol object) for every symbol group whose symbol is an object, id like "symbol.track".
+
+    Only those of the given forms, if any. `symbols` is the list of (path, group) from groups_with."""
+    found = []
+    for path, group in symbols:
+        symbol = ext(group)["symbol"]
+        if isinstance(symbol, dict) and (forms is None or symbol.get("form") in forms):
+            found.append((".".join(path), symbol))
+    return found
+
+
 def check_content(T: Tokens, symbols: list) -> None:
     """The optional content classes: what the map shows, each with its symbol, label and legend text.
 
@@ -482,9 +506,8 @@ def check_content(T: Tokens, symbols: list) -> None:
     A symbol that points at no symbol group, a missing or empty label or legend, a `data` that is not a string:
     errors in every format. No `content` at all, with drawn symbols in the catalogue, is a warning."""
     content = ext(T.data).get("content")
-    drawn = [g for _p, g in symbols if isinstance(ext(g)["symbol"], dict) and ext(g)["symbol"].get("form") in ("line", "area", "point")]
     if content is None:
-        if drawn:
+        if symbol_objects(symbols, DRAWN_FORMS):
             T.warnings.append("content missing — name the content classes the maps show, each with label, symbol and legend "
                               "(tokens-format.md, Content classes)")
         return
@@ -574,6 +597,184 @@ def check_screen(T: Tokens) -> None:
             T.warnings.append(f"screen.zoom.minPx: unknown key {key} (one of {ZOOM_MIN_KEYS})")
         if not (is_number(value) and value > 0):
             T.errors.append(f"screen.zoom.minPx.{key}: {value!r} must be a number above 0")
+
+
+# ---------------------------------------------------------------- greyscale check
+
+def mix_hex(top: str, ground: str, alpha: float) -> str:
+    """`top` laid over `ground` at opacity `alpha`, mixed on the gamma-coded values the way QGIS blends."""
+    return rgb_to_hex(alpha * hex_to_rgb(top) + (1 - alpha) * hex_to_rgb(ground))
+
+
+def colour_of(T: Tokens, value):
+    """The hex of a layer colour given as an alias, or None for anything else (check_symbols reports a missing key)."""
+    return T.resolve(value)[1] if isinstance(value, str) and value else None
+
+
+def usable_layers(symbol: dict) -> list:
+    """The layers of a symbol that are dicts of a known kind with every required key; [] if `layers` is no list."""
+    layers = symbol.get("layers")
+    if not isinstance(layers, list):
+        return []
+    return [layer for layer in layers
+            if isinstance(layer, dict) and layer.get("kind", "line") in LAYER_KEYS and not missing_keys(layer)]
+
+
+def layer_alpha(layer: dict) -> float:
+    """The opacity of a layer, 0…1; 1 when absent or not a number."""
+    opacity = layer.get("opacity", 1.0)
+    return min(max(opacity, 0.0), 1.0) if is_number(opacity) else 1.0
+
+
+def area_facts(T: Tokens, symbol: dict, ground: str) -> dict:
+    """What the greyscale check needs of an area symbol.
+
+    fills: [(fill hex, that fill mixed with the ground by its opacity)] · tone: the mix of the top fill, or None ·
+    outlines: the luma of each outline colour · form: a hatch or pattern layer, also of a kind this build does not
+    know yet (a `pattern` layer counts by its name)."""
+    fills, outlines = [], []
+    for layer in usable_layers(symbol):
+        if layer.get("kind") != "fill":
+            continue
+        colour = colour_of(T, layer.get("color"))
+        if colour is None:
+            continue
+        fills.append((colour, mix_hex(colour, ground, layer_alpha(layer))))
+        outline = colour_of(T, layer.get("outline"))
+        if outline is not None:
+            outlines.append(luma(outline))
+    raw = symbol.get("layers") if isinstance(symbol.get("layers"), list) else []
+    form = any(isinstance(layer, dict) and layer.get("kind") in FORM_FEATURES for layer in raw)
+    return {"fills": fills, "tone": fills[-1][1] if fills else None, "outlines": outlines, "form": form}
+
+
+def line_facts(T: Tokens, symbol: dict, ground: str):
+    """What the greyscale check needs of a line symbol, or None without a drawable line layer.
+
+    colour: the top line mixed with the ground · dash: its dash as numbers · extras: casing, ticks or marker
+    present · width: the widest line after expanding casings (mm)."""
+    layers = usable_layers(symbol)
+    lines = [layer for layer in expand_casing(T, layers) if layer.get("kind", "line") == "line"]
+    colour = colour_of(T, lines[-1].get("color")) if lines else None
+    if colour is None:
+        return None
+    dash = lines[-1].get("dash")
+    return {"colour": mix_hex(colour, ground, layer_alpha(lines[-1])),
+            "dash": tuple(T.number(v) for v in dash) if isinstance(dash, list) else (),
+            "extras": any(layer.get("kind") in ("casing", "ticks", "marker") for layer in layers),
+            "width": max(T.number(layer["width"]) for layer in lines)}
+
+
+def tells_apart(area: dict, tones: tuple) -> bool:
+    """True if the area has a form feature: a hatch or pattern, or an outline that differs from every tone in luma."""
+    return area["form"] or any(all(abs(outline - luma(tone)) >= LUMA_STEP_MIN - 1e-9 for tone in tones)
+                               for outline in area["outlines"])
+
+
+def look_alike_lines(first: dict, second: dict) -> bool:
+    """True if two lines differ neither in tone, nor in dash, nor in build, nor in width by a factor of 1.5."""
+    narrow, wide = sorted((first["width"], second["width"]))
+    return (abs(luma(first["colour"]) - luma(second["colour"])) < LUMA_STEP_MIN - 1e-9
+            and first["dash"] == second["dash"] and first["extras"] == second["extras"]
+            and not (narrow > 0 and wide / narrow >= 1.5))
+
+
+def declared_pairs(T: Tokens, areas: dict, known: set) -> set:
+    """The pairs named in `touches`, as frozensets of two symbol ids. A malformed entry is an error in every format.
+
+    `touches` lists symbol ids written "meadow", "symbol.meadow" or "{symbol.meadow}"; `areas` is {id: symbol
+    object} of the area symbols, `known` every symbol id."""
+    pairs = set()
+    for where, symbol in areas.items():
+        touches = symbol.get("touches")
+        if touches is None:
+            continue
+        if not isinstance(touches, list):
+            T.errors.append(f"{where}: touches must be a list of symbol ids")
+            continue
+        for ref in touches:
+            if not isinstance(ref, str):
+                T.errors.append(f"{where}: touches entries must be symbol ids (strings), not {ref!r}")
+                continue
+            other = ref.strip("{}")
+            other = other if other.startswith("symbol.") else f"symbol.{other}"
+            if other in areas:
+                if other != where:
+                    pairs.add(frozenset((where, other)))
+            elif other in known:
+                T.errors.append(f"{where}: touches {ref!r} is not an area symbol")
+            else:
+                T.errors.append(f"{where}: touches {ref!r} points at no symbol")
+    return pairs
+
+
+def check_greyscale(T: Tokens, symbols: list, settings: dict) -> list:
+    """Does the style still read in greyscale print? Returns rows {symbol, colour, luma, finding}; [] when print.greyscale is off.
+
+    The colour of an area is its fill mixed with the ground by the fill's opacity (no ground: white); luma is
+    Rec. 709 on the gamma-coded values. (a) A fill other than the ground itself must have luma <= LUMA_TINT_MAX.
+    (b) Two areas that `touches` names differ by LUMA_STEP_MIN in luma, or one has a form feature (hatch, pattern,
+    an outline apart from both fills): a finding is a requirement from 1.0. Two areas of one legend group that
+    close and not named get a warning. (c) Two lines of one group alike in tone, dash, build and width get a hint.
+    `symbols` is the list of (path, group) from groups_with; `settings` is print_settings."""
+    if not settings["greyscale"]:
+        return []
+    ground = settings["ground_hex"] or "#ffffff"
+    rows = []
+
+    def found(where: str, colour: str, tone: float, message: str, hard: bool) -> None:
+        rows.append({"symbol": where, "colour": colour, "luma": tone, "finding": message.removeprefix(f"{where}: ")})
+        if hard:
+            require(T, False, message)
+        else:
+            T.warnings.append(message)
+
+    areas = dict(symbol_objects(symbols, ("area",)))
+    facts = {where: area_facts(T, symbol, ground) for where, symbol in areas.items()}
+    for where, area in facts.items():
+        for colour, mixed in area["fills"]:
+            if colour != ground and luma(mixed) > LUMA_TINT_MAX + 1e-9:
+                found(where, mixed, luma(mixed), f"{where}: luma {luma(mixed):.2f} > {LUMA_TINT_MAX} — "
+                      "a tint with meaning vanishes in greyscale print", True)
+    declared = declared_pairs(T, areas, {where for where, _symbol in symbol_objects(symbols)})
+    for first, second in itertools.combinations(facts, 2):
+        a, b = facts[first], facts[second]
+        group = areas[first].get("group")
+        is_declared = frozenset((first, second)) in declared
+        same_group = isinstance(group, str) and group == areas[second].get("group")
+        if a["tone"] is None or b["tone"] is None or not (is_declared or same_group):
+            continue
+        tones = (a["tone"], b["tone"])
+        gap = abs(luma(tones[0]) - luma(tones[1]))
+        if gap >= LUMA_STEP_MIN - 1e-9 or tells_apart(a, tones) or tells_apart(b, tones):
+            continue
+        numbers = f"luma {luma(tones[0]):.2f} and {luma(tones[1]):.2f}, {gap:.2f} apart < {LUMA_STEP_MIN}"
+        if is_declared:
+            found(first, tones[0], luma(tones[0]), f"{first} and {second} touch ({numbers}) and neither has a hatch, "
+                  "a pattern or an outline that differs from both — they merge in greyscale print", True)
+        else:
+            found(first, tones[0], luma(tones[0]), f"{first} and {second} (group {group!r}) are close in grey ({numbers}) "
+                  "with no hatch, pattern or contrasting outline — if they touch, name them in touches and add one", False)
+    line_symbols = dict(symbol_objects(symbols, ("line",)))
+    lines = {where: line_facts(T, symbol, ground) for where, symbol in line_symbols.items()}
+    for first, second in itertools.combinations([where for where, fact in lines.items() if fact], 2):
+        group = line_symbols[first].get("group")
+        if isinstance(group, str) and group == line_symbols[second].get("group") and look_alike_lines(lines[first], lines[second]):
+            found(first, lines[first]["colour"], luma(lines[first]["colour"]), f"{first} and {second} (group {group!r}) "
+                  "look alike in greyscale (same tone, dash, build and width) — distinguish them by dash, casing or width", False)
+    return rows
+
+
+def greyscale_report(rows: list, checked: bool = True) -> list:
+    """The ## Greyscale section: a table of findings, "none" without any, a note when print.greyscale is off."""
+    lines = ["## Greyscale", ""]
+    if not checked:
+        return lines + ["not checked — print.greyscale is false", ""]
+    if not rows:
+        return lines + ["none", ""]
+    lines += ["| symbol | colour | luma | finding |", "|---|---|---|---|"]
+    lines += [f"| {r['symbol']} | {r['colour']} | {r['luma']:.2f} | {r['finding']} |" for r in rows]
+    return lines + [""]
 
 
 def restores(T: Tokens, target: str, source: str) -> bool:
@@ -962,6 +1163,7 @@ def main() -> None:
     check_content(T, symbols)
     print_ = print_settings(T)
     check_screen(T)
+    grey_rows = check_greyscale(T, symbols, print_)
     role_hex = {}
     for path, token in roles.items():
         role_hex[path] = T.resolve(token["$value"])[1]
@@ -1015,6 +1217,7 @@ def main() -> None:
     report += restored_report(T, restored_rows)
     report += tailoring_report(meta, tailoring_rows)
     report += contract_report(meta, print_)
+    report += greyscale_report(grey_rows, print_["greyscale"])
     report += ["## Assumptions", ""]
     report += [f"- {x}" for x in meta.get("assumptions", [])] or ["none recorded"]
     T.errors = list(dict.fromkeys(T.errors))   # drop duplicates, keep order (like Array#uniq)
@@ -1022,8 +1225,7 @@ def main() -> None:
     report += ["", "## Problems", ""] + (problems or ["none"])
     write(args.out, "report.md", "\n".join(report) + "\n")
 
-    drawn = [g for _p, g in symbols if isinstance(ext(g)["symbol"], dict) and ext(g)["symbol"].get("form") in ("line", "area", "point")]
-    print(f"→ {args.out}: tokens.css, palette.gpl, qgis-symbols.xml ({len(drawn)} symbols), maplibre-colors.json, "
+    print(f"→ {args.out}: tokens.css, palette.gpl, qgis-symbols.xml ({len(symbol_objects(symbols, DRAWN_FORMS))} symbols), maplibre-colors.json, "
           f"tokens.typ, report.md — {len(T.errors)} errors, {len(T.warnings)} warnings")
     for e in T.errors:
         print("  ✗", e)

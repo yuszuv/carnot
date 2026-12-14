@@ -190,6 +190,42 @@
           "evidence": "kept from source"
         }
       }
+    },
+    "meadow": {
+      "$type": "color",
+      "$value": {
+        "colorSpace": "oklch",
+        "components": [
+          0.854,
+          0.063,
+          120.562
+        ],
+        "hex": "#c9d6a8"
+      },
+      "$extensions": {
+        "de.sternprodukt": {
+          "status": "assumed",
+          "evidence": "light green for open land"
+        }
+      }
+    },
+    "wood": {
+      "$type": "color",
+      "$value": {
+        "colorSpace": "oklch",
+        "components": [
+          0.773,
+          0.077,
+          127.892
+        ],
+        "hex": "#a7bf8a"
+      },
+      "$extensions": {
+        "de.sternprodukt": {
+          "status": "assumed",
+          "evidence": "darker green for forest"
+        }
+      }
     }
   },
   "role": {
@@ -210,6 +246,14 @@
       "track": {
         "$type": "color",
         "$value": "{palette.violet}"
+      },
+      "meadow": {
+        "$type": "color",
+        "$value": "{palette.meadow}"
+      },
+      "wood": {
+        "$type": "color",
+        "$value": "{palette.wood}"
       }
     },
     "surface": {
@@ -257,6 +301,45 @@
             "group": "Margin",
             "layers": [],
             "order": 2
+          }
+        }
+      }
+    },
+    "meadow": {
+      "$description": "Meadow",
+      "$extensions": {
+        "de.sternprodukt": {
+          "symbol": {
+            "form": "area",
+            "group": "Land use",
+            "layers": [
+              {
+                "kind": "fill",
+                "color": "{role.map.meadow}"
+              }
+            ],
+            "order": 3,
+            "touches": [
+              "wood"
+            ]
+          }
+        }
+      }
+    },
+    "wood": {
+      "$description": "Wood",
+      "$extensions": {
+        "de.sternprodukt": {
+          "symbol": {
+            "form": "area",
+            "group": "Land use",
+            "layers": [
+              {
+                "kind": "fill",
+                "color": "{role.map.wood}"
+              }
+            ],
+            "order": 4
           }
         }
       }
