@@ -48,7 +48,7 @@ Status: `vorhanden` = liegt in carnot, `geplant` = steht auf der Liste und zieht
 | **statistik-quellen** | feld | vorhanden | Tabellen/Zeitreihen, Join an Geometrie über den Gebietsschlüssel; Regionalstatistik.de, GENESIS, Agrarstatistik, historische Jahrbücher, INS Tempo (RO) |
 | **banat-recherche** | feld | geplant | Kultur-, Geschichts-, Personen- und Ortsdaten; Matricula, Ortssippenbücher, DVHH/banaterra, Staatsarchive, historische Volkszählungen |
 | **kartengestaltung** | atelier | geplant | eine Karte in einem vorhandenen Stil gestalten |
-| **imhof** | atelier | vorhanden | aus einer Kartenquelle ein eigenes Stilsystem (Design-Tokens) ableiten, getrennt von `kartengestaltung`; Quellenarten: Fotos, Scans, Vektor-SVG/-PDF, QGIS-/MapLibre-Stile, Kataloge, Textbriefing, offene Daten; verblasste Farben werden aus Referenzen im Bild restauriert |
+| **imhof** | atelier | vorhanden | aus einer Kartenquelle ein eigenes Stilsystem (Design-Tokens) ableiten, getrennt von `kartengestaltung`; Quellenarten: Fotos, Scans, Vektor-SVG/-PDF, QGIS-/MapLibre-Stile, Kataloge, Textbriefing, offene Daten; verblasste Farben werden aus Referenzen im Bild restauriert; Format 1.0 mit Graustufenprüfung, Weltprojektionen für den Ausschnitt |
 | **bildlook** | atelier | vorhanden | Bildmaterial und Illustration: ob ein Bild hilft und welches, Look, Format, Bildbriefing |
 | **agrarantrag-bb-gis** | feld | vorhanden | Agrarantrag in Brandenburg mit GIS (Nutzungsnachweis, Feldblöcke, Landschaftselemente); betriebsspezifische Angaben kommen aus dem Betriebsprofil |
 | **feldbegehung** | feld | vorhanden | Begehung vorbereiten und Daten mobil mit QField erfassen, vom Erfassungsschema bis zum Rücksync; liest das Betriebsprofil, wenn die Begehung auf einem Betrieb ist |

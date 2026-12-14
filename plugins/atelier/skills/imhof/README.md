@@ -8,6 +8,19 @@ for people.
 The skill is named after Eduard Imhof (1895–1986), the Swiss cartographer whose systematic,
 rule-based approach to map design (colour, relief, lettering) it follows.
 
+## What's new in 0.9
+
+- Format 1.0: `formatVersion`, a `group` and `order` on every symbol, `pattern` layers and `form: special`
+  symbols with their own SVG. A file without `formatVersion` still runs as 0.x: the new requirements are
+  warnings, see `references/tokens-format.md`, *Changes from 0.x*.
+- `build_tokens.py --check` also tests products, content classes, print, the screen zoom rule and the
+  greyscale reading of tints, touching areas and line classes.
+- `build_specimens.py`: one card per legend group with chapter prefixes (`B0_Palette` …), every
+  `preview.html` under 256 KB, README tables from `gen` markers. `--size-family` now defaults to
+  `dimensions`.
+- `frame_fit.py --world` fits world projections; `measure.py` gains `width`, `streets` and `ruler`.
+- New eval `format-migration`.
+
 ## What's new in 0.8
 
 - One workflow per source kind: photo, scan, vector SVG/PDF, catalogue or text brief, data first.
