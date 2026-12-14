@@ -54,7 +54,9 @@ def tree(folder: str) -> dict:
 
 
 def run_script(*argv: str, cwd: str = None, env: dict = None):
-    return subprocess.run([sys.executable, *argv], capture_output=True, cwd=cwd, env={**os.environ, **(env or {})})
+    """Run a script with this Python. PROJ_DEBUG=0 unless set: PROJ would print its grid notes ("hgridshift: could not find
+    required grid(s)") to stderr for every transformation that wants a grid the machine lacks (see qgis_test.run_qgis)."""
+    return subprocess.run([sys.executable, *argv], capture_output=True, cwd=cwd, env={"PROJ_DEBUG": "0", **os.environ, **(env or {})})
 
 
 def text(result) -> str:
@@ -260,6 +262,18 @@ class BuildRefusalTest(unittest.TestCase):
             self.assertEqual(sorted(tree(out)), sorted(["build_project.py", "README.md", "Makefile", "data-sources.yaml",
                                                          os.path.join(".claude", "rules", "map-style.md"), "meine-mini-sheet.qgz"]))
 
+    def test_build_without_qgis_exits_3_with_the_message(self):            # E7
+        import qgis_run
+        with tempfile.TemporaryDirectory(prefix="kanevas-scaffold-") as tmp:
+            out = os.path.join(tmp, "project")
+            scaffold_into(out)
+            before = tree(out)
+            result = run_script(os.path.join(out, "build_project.py"), "--stage", "1", cwd=out, env={"KANEVAS_NO_QGIS": "1"})
+            self.assertEqual(result.returncode, qgis_run.NO_QGIS_EXIT, text(result))
+            self.assertIn(qgis_run.missing_message(), text(result).splitlines())
+            self.assertNotIn("Traceback", text(result))
+            self.assertEqual(tree(out), before)
+
 
 def prepare_mini(tmp: str, edit=None) -> str:
     """Scaffold the mini project into tmp/project, with its tokens in design/, its real data-sources.yaml and its GeoPackage.
@@ -383,11 +397,6 @@ class StagesTest(unittest.TestCase):
         top = {f for f in files if "/" not in f}
         self.assertEqual(top, {f"{NAME}.qgz", "build_project.py", "README.md", "Makefile", "data-sources.yaml", "mini.gpkg"})
         self.assertEqual({f.split("/")[0] for f in files if "/" in f}, {"stages", "design", ".claude"})
-
-    def test_a_stage_that_is_not_built_yet_says_so(self):
-        result = build(self.out, 4)
-        self.assertEqual(result.returncode, 1, text(result))
-        self.assertIn("stage 4", text(result))
 
 
 @needs_qgis

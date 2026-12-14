@@ -6,18 +6,22 @@ brings both). The kanevas scripts it uses are in the folder below (set when the 
 
     python3 build_project.py --stage N [--out {{name}}.qgz] [--bbox xmin,ymin,xmax,ymax] [--tokens {{tokens}}]
 
-Each stage builds on the ones before it, from the data, every time, and writes stages/<N>.png (a preview of the whole sheet at
-100 dpi, or of --bbox: a probe of one area at the scale of the sheet) and the project.
+Each stage builds on the ones before it, from the data, every time, and writes stages/<N>.png (a preview of the whole map at
+100 dpi, from stage 4 on of the whole sheet; or of --bbox: a probe of one area of the map at the scale of the sheet) and the project.
 
     1  floors (check_floors), the layers of data-sources.yaml in drawing order, the project CRS, the extent
        (frame.json when there is one, else project.extent of data-sources.yaml)
     2  build_assets (design/build/: palette, variables, styles), the token variables, one style per layer and a greyscale
        one, the ground, the three map themes print, screen and greyscale; logs `else: <n> feature(s) in <layer>`
     3  labels on
-    (4 and 5, the layout and the export, are not in this template yet)
+    4  the layout "{{product}}" ({{format}}): the main map (theme print), the inset when the tokens have an inset rule
+       ($extensions inset), the scale bar, the legend of what the map draws, the credit line from the attributions
+    5  the export: export/{{name}}.pdf (vector; refused while a layer is missing or empty, see MAY_BE_EMPTY), export/{{name}}.png
+       at 150 dpi and export/export.log (this build's log and the licence, attribution and fetch of every layer)
 
-It writes the project file, stages/ (the previews and the ground layer, stages/ground.gpkg) and, in stage 2, what build_assets writes
-to design/build/. It never writes a project named meine-*: that is the project you make by hand.
+It writes the project file, stages/ (the previews and the ground layer, stages/ground.gpkg), in stage 2 what build_assets writes
+to design/build/, and in stage 5 export/. It never writes a project named meine-*: that is the project you make by hand.
+Where the furniture goes is set by the constants below (the sheet geometry): change them, they are this project's.
 
 For a Ruby reader: `def f(x: int) -> str:` only annotates types; `sys.exit(n)` is `exit n`; `raise Stop(...)` / `except Stop as s:`
 is `raise` / `rescue`; `argparse` is OptionParser; `types.SimpleNamespace` is an OpenStruct.
@@ -32,13 +36,28 @@ import sys
 import types
 
 NAME = "{{name}}"
+PRODUCT = "{{product}}"                      # the product of the tokens: the name of the layout
+FORMAT = "{{format}}"                        # its sheet: A0 to A6 (portrait or landscape) or "<width>x<height> mm"
 TOKENS = "{{tokens}}"
 SKILL_SCRIPTS = "{{skill_scripts}}"
 ROOT = os.path.dirname(os.path.abspath(__file__))
 RESERVED = "meine-"
 REEXEC = "KANEVAS_REEXEC"                    # set in the child that runs this file again with QGIS's Python
 DPI = 100                                    # of the previews
-LAST_STAGE = 3                               # stages 4 and 5 come with the layout and the export
+EXPORT_DPI = 150                             # of export/<name>.png
+# The sheet, in mm. The map's top-left corner sits at the margin. The inset goes to the right of the map, the band of legend,
+# scale bar and credit line below it; where the sheet has no room for them beside the map (a map that fills the sheet) they
+# move onto the map, on a panel of paper.
+MARGIN_MM = 10
+GAP_MM = 5                                   # between the map and the furniture
+INSET_MM = (32, 32)                          # width, height of the inset
+BAND_MM = 25                                 # the height of the band: the legend and the scale bar, the credit line under them
+SCALE_COLUMN_MM = 55                         # the scale bar's part of the band, on the right
+SCALE_BAR_MM = 40                            # the longest scale bar: it is cut to a round length
+DECIMAL_MARK = "."                           # of the scale bar's numbers (0.5 km); "," for a German sheet
+CREDIT_MM = 4                                # the credit line, the last line of the band
+FURNITURE_ROLE = "role.text.primary"         # the colour of the inset frame and the scale bar
+MAY_BE_EMPTY = ()                            # ids of layers that may be empty on this sheet; any other empty layer stops the export
 sys.path.insert(0, SKILL_SCRIPTS)
 import qgis_run  # noqa: E402  (stdlib only until QGIS starts)
 
@@ -70,7 +89,7 @@ def bbox_type(text: str) -> tuple:
 
 def parse(argv: list):
     parser = argparse.ArgumentParser(description="Build the QGIS project in stages (see the top of this file).")
-    parser.add_argument("--stage", type=int, required=True, choices=[1, 2, 3, 4, 5], metavar="N", help="1 to 5; 1 to 3 are built")
+    parser.add_argument("--stage", type=int, required=True, choices=[1, 2, 3, 4, 5], metavar="N", help="1 to 5")
     parser.add_argument("--out", default=os.path.join(ROOT, f"{NAME}.qgz"), help=f"the project file (default {NAME}.qgz next to this file); never meine-*")
     parser.add_argument("--bbox", type=bbox_type, help="xmin,ymin,xmax,ymax in the project CRS: render only this area (a probe)")
     parser.add_argument("--tokens", default=TOKENS, help=f"tokens.json (default {TOKENS}); build_assets writes into design/build/ of this project")
@@ -81,11 +100,19 @@ def path_in_project(path: str) -> str:
     return path if os.path.isabs(path) else os.path.join(ROOT, path)
 
 
+def project_value(ds: dict, key: str):
+    """project.<key> of data-sources.yaml; a Stop that names it when the file does not have it."""
+    project = ds.get("project")
+    if not isinstance(project, dict) or key not in project:
+        raise Stop(1, f"error: data-sources.yaml has no project.{key}: fill in the project and the layers")
+    return project[key]
+
+
 # ---------------------------------------------------------------- the stages; `b` is what they build on
 
 def project_crs(ds: dict):
     from qgis.core import QgsCoordinateReferenceSystem
-    text = ds["project"]["crs"]
+    text = project_value(ds, "crs")
     if not isinstance(text, str):
         raise Stop(1, "error: data-sources.yaml: project.crs must be text like EPSG:25833")
     crs = QgsCoordinateReferenceSystem(text) if text.strip().upper().startswith("EPSG:") else QgsCoordinateReferenceSystem.fromWkt(text)
@@ -111,10 +138,10 @@ def sheet_extent(ds: dict) -> tuple:
         if not (isinstance(scale, (int, float)) and scale > 0):
             raise Stop(1, "error: frame.json: scale must be a number (run frame_gate.py again)")
         return extent, scale, source
-    extent = ds["project"]["extent"]
+    extent = project_value(ds, "extent")
     if not (isinstance(extent, list) and len(extent) == 4 and all(isinstance(v, (int, float)) for v in extent)):
         raise Stop(1, "error: data-sources.yaml: project.extent must be four numbers [xmin, ymin, xmax, ymax]")
-    scale = ds["project"]["scale"]
+    scale = project_value(ds, "scale")
     if not (isinstance(scale, str) and scale.startswith("1:") and scale[2:].isdigit() and int(scale[2:]) > 0):
         raise Stop(1, "error: data-sources.yaml: project.scale must be text like 1:25000")
     return extent, int(scale[2:]), "data-sources.yaml"
@@ -134,8 +161,14 @@ def stage1(b) -> None:
     b.crs = project_crs(b.ds)
     b.project = QgsProject()                         # never the instance: it is the session's, this one is ours
     b.project.setCrs(b.crs)
-    b.project.setTitle(b.ds["project"]["name"])
-    b.layers = qgis_project.add_layers(b.project, b.ds, ROOT)
+    b.project.setTitle(project_value(b.ds, "name"))
+    metadata = b.project.metadata()
+    metadata.setAuthor("")                           # a new project takes the login name as its author: not into a shared file
+    b.project.setMetadata(metadata)
+    try:
+        b.layers = qgis_project.add_layers(b.project, b.ds, ROOT)
+    except KeyError as error:                        # a layer without id, file or layer: validate says which
+        raise Stop(1, f"error: data-sources.yaml: a layer has no {error}: fill in the layers") from None
     pinned = []
     for layer in b.layers.values():
         source = layer.crs()
@@ -145,7 +178,7 @@ def stage1(b) -> None:
                 b.log.append(f"datum shift {source.authid()} -> {b.crs.authid()} pinned")
     b.extent, b.scale, source = sheet_extent(b.ds)
     b.project.viewSettings().setDefaultViewExtent(QgsReferencedRectangle(QgsRectangle(*b.extent), b.crs))
-    b.log.append(f"{b.ds['project']['name']}: stage 1, {len(b.layers)} layers, floors hold, crs {b.crs.authid() or b.crs.description()}, "
+    b.log.append(f"{project_value(b.ds, 'name')}: stage 1, {len(b.layers)} layers, floors hold, crs {b.crs.authid() or b.crs.description()}, "
                  f"extent from {source}")
 
 
@@ -161,6 +194,7 @@ def run_build_assets(b) -> None:
 
 def set_labels(layers: dict, on: bool) -> int:
     """Switch the labels of every layer that has labeling, in each of its styles (default and greyscale). → the layers switched."""
+    import qgis_project
     switched = 0
     for layer in layers.values():
         manager = layer.styleManager()
@@ -170,7 +204,7 @@ def set_labels(layers: dict, on: bool) -> int:
             if layer.labeling() is not None:
                 layer.setLabelsEnabled(on)
                 had = True
-        manager.setCurrentStyle("default")
+        manager.setCurrentStyle(qgis_project.DEFAULT)
         switched += had
     return switched
 
@@ -194,17 +228,17 @@ def stage2(b) -> None:
     from tokens_io import ext
     b.assets = os.path.join(ROOT, "design", "build")        # always the project's own, wherever the tokens are
     run_build_assets(b)
-    T = tokens_io.load(path_in_project(b.tokens))
+    T = b.T = tokens_io.load(path_in_project(b.tokens))
     with open(os.path.join(b.assets, "project-variables.json"), encoding="utf-8") as f:
         variables = json.load(f)
     printing = ext(T.data).get("print")
-    paper = printing.get("paper", "unprinted") if isinstance(printing, dict) else "unprinted"
+    paper = b.paper = printing.get("paper", "unprinted") if isinstance(printing, dict) else "unprinted"
+    b.ground = qgis_project.ground_variable(T)
     os.makedirs(os.path.join(ROOT, "stages"), exist_ok=True)
     try:
         qgis_project.apply_variables(b.project, variables)
         qgis_project.load_styles(b.layers, os.path.join(b.assets, "styles"))
-        ground = qgis_project.add_ground(b.project, b.extent, b.crs, os.path.join(ROOT, "stages", "ground.gpkg"),
-                                         variable=qgis_project.ground_variable(T))
+        ground = qgis_project.add_ground(b.project, b.extent, b.crs, os.path.join(ROOT, "stages", "ground.gpkg"), variable=b.ground)
         qgis_project.make_themes(b.project, b.layers, ground, paper)
     except (ValueError, RuntimeError) as error:
         raise Stop(1, f"error: {error}") from None
@@ -219,7 +253,96 @@ def stage3(b) -> None:
     b.log.append(f"labels: {set_labels(b.layers, True)} layer(s)")
 
 
-STAGES = {1: stage1, 2: stage2, 3: stage3}
+def data_extent(b) -> tuple:
+    """(xmin, ymin, xmax, ymax) in the project CRS of all data layers together: what the inset shows."""
+    from qgis.core import QgsCoordinateTransform, QgsRectangle
+    total = QgsRectangle()
+    total.setNull()
+    for layer in b.layers.values():
+        extent = layer.extent()
+        if layer.crs() != b.crs:
+            extent = QgsCoordinateTransform(layer.crs(), b.crs, b.project).transformBoundingBox(extent)
+        total.combineExtentWith(extent)
+    return total.xMinimum(), total.yMinimum(), total.xMaximum(), total.yMaximum()
+
+
+def credit_line(ds: dict) -> str:
+    """The attributions of the layers as they are written, each once, in the order of the file, joined by "; "."""
+    found = []
+    for entry in ds["layers"]:
+        if entry.get("attribution") not in found:
+            found.append(entry.get("attribution"))
+    return "; ".join(str(text).strip() for text in found)
+
+
+def stage4(b) -> None:
+    """The layout: the page, the main map in the theme print, the inset (when the tokens have an inset rule), the legend of what
+    the map draws, the scale bar, the credit line; panels of paper behind the furniture (see the sheet geometry at the top)."""
+    import frame_gate
+    import layout_kit
+    from tokens_io import ext
+    T = b.T
+    rule = ext(T.data).get("inset")
+    rule = rule.get("rule") if isinstance(rule, dict) else None
+    inset = "no inset (the tokens have no inset rule)"
+    try:
+        width, height = layout_kit.page_size(FORMAT)
+        b.background = layout_kit.paper_colour(b.project, b.paper, b.ground)[0]       # what the PNGs of the sheet lie on
+        layout = layout_kit.new_layout(b.project, PRODUCT, FORMAT, b.paper, ground=b.ground)
+        drawn = b.project.mapThemeCollection().mapThemeVisibleLayers("print")
+        main = layout_kit.add_main_map(layout, b.extent, b.scale, drawn, at_mm=(MARGIN_MM, MARGIN_MM))
+        size = main.sizeWithUnits()
+        right = min(MARGIN_MM + size.width() + GAP_MM, width - MARGIN_MM - INSET_MM[0])
+        band = min(MARGIN_MM + size.height() + GAP_MM, height - MARGIN_MM - BAND_MM)
+        if rule:
+            box = (right, MARGIN_MM, *INSET_MM)
+            bbox = data_extent(b)
+            _, fits, needed = frame_gate.inset_extent(bbox, INSET_MM, b.scale)
+            scale = b.scale if fits else layout_kit.nice(needed, up=True)      # the map's scale when the data fits, else a round one
+            layout_kit.add_panel(layout, box, b.paper, b.ground)
+            layout_kit.add_inset(layout, box, bbox, scale, drawn, FURNITURE_ROLE)
+            inset = f"inset 1:{scale:g}"
+        layout_kit.add_panel(layout, (MARGIN_MM, band, width - 2 * MARGIN_MM, BAND_MM), b.paper, b.ground)
+        entries = layout_kit.legend_entries(b.project, main)
+        layout_kit.add_legend(layout, entries, (MARGIN_MM, band, width - 2 * MARGIN_MM - SCALE_COLUMN_MM, BAND_MM - CREDIT_MM - 1), T)
+        layout_kit.add_scale_bar(layout, main, SCALE_BAR_MM, FURNITURE_ROLE, at_mm=(width - MARGIN_MM - SCALE_COLUMN_MM + GAP_MM, band + 1),
+                                 text=layout_kit.furniture_format(T, b.project, "legend"), decimal=DECIMAL_MARK)
+        layout_kit.add_credit(layout, credit_line(b.ds), (MARGIN_MM, band + BAND_MM - CREDIT_MM, width - 2 * MARGIN_MM, CREDIT_MM), T)
+    except KeyError as error:                        # a class the map draws has no legend text (or a rule no class)
+        raise Stop(1, f"error: legend: {error.args[0]}") from None
+    except (ValueError, RuntimeError) as error:
+        raise Stop(1, f"error: {error}") from None
+    b.log.append(f"stage 4: layout {PRODUCT} ({FORMAT}, {width:g} x {height:g} mm), {len(entries)} legend entries, {inset}")
+
+
+def source_lines(ds: dict) -> list:
+    """The data source of every layer: `layer <id>`, then its licence, attribution and fetch command (a command of several
+    lines indented under the first)."""
+    lines = []
+    for entry in ds["layers"]:
+        fetch = str(entry.get("fetch", "")).strip().splitlines() or [""]
+        lines += [f"layer {entry.get('id')}", f"  licence: {entry.get('licence')}", f"  attribution: {entry.get('attribution')}",
+                  f"  fetch: {fetch[0]}", *(f"    {line}" for line in fetch[1:])]
+    return lines
+
+
+def stage5(b) -> None:
+    """The export: the PDF through qgis_run.export_pdf (vector, text as outlines; no PDF while a layer is missing or empty,
+    MAY_BE_EMPTY names the ones that may be), the PNG at EXPORT_DPI, and export.log: this build's log and the data sources."""
+    folder = os.path.join(ROOT, "export")
+    os.makedirs(folder, exist_ok=True)
+    pdf, png = (os.path.join(folder, f"{NAME}.{suffix}") for suffix in ("pdf", "png"))
+    try:
+        qgis_run.export_pdf(b.project, PRODUCT, pdf, may_be_empty=MAY_BE_EMPTY)
+        qgis_run.render_layout(b.project, PRODUCT, png, EXPORT_DPI, background=b.background)
+    except RuntimeError as error:
+        raise Stop(1, f"error: {error}") from None
+    b.log += [f"wrote export/{NAME}.pdf", f"wrote export/{NAME}.png ({EXPORT_DPI} dpi)", "wrote export/export.log"]
+    with open(os.path.join(folder, "export.log"), "w", encoding="utf-8") as f:
+        f.write("\n".join([*b.log, "", "data sources:", *source_lines(b.ds)]) + "\n")
+
+
+STAGES = {1: stage1, 2: stage2, 3: stage3, 4: stage4, 5: stage5}
 
 
 def build(args) -> list:
@@ -232,17 +355,17 @@ def build(args) -> list:
     except (OSError, SystemExit, datasources.yaml.YAMLError) as error:
         raise Stop(1, f"error: cannot read data-sources.yaml: {getattr(error, 'strerror', None) or error}") from None
     b = types.SimpleNamespace(ds=ds, tokens=args.tokens, log=[], theme=None)
-    try:
-        for number in range(1, args.stage + 1):
-            STAGES[number](b)
-    except KeyError as error:                        # a project key the file does not have: validate says which
-        raise Stop(1, f"error: data-sources.yaml has no {error}: fill in the project and the layers") from None
-    area = args.bbox or b.extent
-    width_mm, height_mm = ((area[2] - area[0]) / b.scale * 1000, (area[3] - area[1]) / b.scale * 1000)
+    for number in range(1, args.stage + 1):
+        STAGES[number](b)
     os.makedirs(os.path.join(ROOT, "stages"), exist_ok=True)
     png = os.path.join(ROOT, "stages", f"{args.stage}.png")
     try:
-        qgis_run.render_map(b.project, QgsRectangle(*area), width_mm, height_mm, DPI, png, b.theme)
+        if args.stage >= 4 and not args.bbox:                       # the sheet
+            qgis_run.render_layout(b.project, PRODUCT, png, DPI, background=b.background)
+        else:                                                       # the map, or a probe of one area of it
+            area = args.bbox or b.extent
+            width_mm, height_mm = ((area[2] - area[0]) / b.scale * 1000, (area[3] - area[1]) / b.scale * 1000)
+            qgis_run.render_map(b.project, QgsRectangle(*area), width_mm, height_mm, DPI, png, b.theme)
     except RuntimeError as error:
         raise Stop(1, f"error: {error}") from None
     out = os.path.abspath(args.out)
@@ -259,10 +382,7 @@ def main(argv: list = None) -> int:
     if reason:
         print(f"error: {reason}")
         return 1
-    if args.stage > LAST_STAGE:
-        print(f"error: stage {args.stage} is not in this template yet: the layout and the export come later (stages 1 to {LAST_STAGE} are built)")
-        return 1
-    if importlib.util.find_spec("qgis") is None:    # not QGIS's Python: run this file again with it
+    if qgis_run.no_qgis() or importlib.util.find_spec("qgis") is None:    # not QGIS's Python: run this file again with it
         prefix = qgis_run.find_qgis_python()
         if prefix is None or os.environ.get(REEXEC):
             print(qgis_run.missing_message())

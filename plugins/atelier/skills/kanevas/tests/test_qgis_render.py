@@ -10,6 +10,7 @@ For a Ruby reader: unittest is Minitest; `self.assertEqual(a, b)` is `assert_equ
 `assert_raises` plus a message match; `with self.assertRaises(...)` is the block form of it.
 """
 import os
+import re
 import sys
 import tempfile
 import unittest
@@ -285,6 +286,24 @@ except RuntimeError as error:
         self.assertEqual(inside, "#ff0000")
         self.assertEqual(error, "ERROR no layout nope")
 
+    def test_render_layout_lays_a_page_without_fill_on_a_background(self):
+        # unprinted paper is a page without fill: transparent in an image, unless a background colour is given
+        code, out, err = run_qgis(SETUP + '''
+from qgis.core import QgsFillSymbol
+project = make_project()
+layout = project.layoutManager().layoutByName("A6")
+layout.pageCollection().setPageStyleSymbol(QgsFillSymbol.createSimple({"style": "no", "outline_style": "no"}))
+folder = tempfile.mkdtemp()
+for name, background in (("bare", None), ("white", "#ffffff")):
+    png = os.path.join(folder, name + ".png")
+    qgis_run.render_layout(project, "A6", png, 100, background=background)
+    image = QImage(png)
+    print(name, image.pixelColor(2, 2).alpha(), pixel(png, 2, 2), pixel(png, 60, 500), round(image.dotsPerMeterX() * 0.0254))
+''', timeout=60)
+        self.assertEqual(code, 0, err)
+        self.assertNotIn("ERROR", err, "no GDAL complaint about georeferencing a PNG")
+        self.assertEqual(out.splitlines(), ["bare 0 #000000 #ff0000 100", "white 255 #ffffff #ff0000 100"])
+
 
 @needs_qgis
 class CheckLayersTest(unittest.TestCase):
@@ -322,6 +341,16 @@ print(qgis_run.check_layers(make_project([layer])))
 ''')
         self.assertEqual(out, "['layer roads: no features']")
 
+    def test_a_copy_under_the_same_id_is_named_once(self):
+        # an inset draws a copy of a layer under the same kanevas/layer id: one problem, one line
+        out = self.run_check('''
+layer, copy = memory_layer("roads"), memory_layer("roads copy")
+for each in (layer, copy):
+    each.setCustomProperty("kanevas/layer", "roads")
+print(qgis_run.check_layers(make_project([layer, copy])))
+''')
+        self.assertEqual(out, "['layer roads: no features']")
+
 
 @needs_qgis
 class ExportPdfTest(unittest.TestCase):
@@ -345,6 +374,41 @@ class ExportPdfTest(unittest.TestCase):
         self.assertEqual(len(sizes), 1)
         self.assertAlmostEqual(sizes[0][0], 297.64, delta=1)
         self.assertAlmostEqual(sizes[0][1], 419.53, delta=1)
+
+    @unittest.skipUnless(os.name == "posix", "file modes are POSIX")
+    def test_the_pdf_has_the_mode_of_a_new_file(self):
+        # mkstemp makes the partial file 0600; the PDF is a file like any other the user writes
+        import stat
+        with tempfile.TemporaryDirectory() as folder:
+            pdf = os.path.join(folder, "a6.pdf")
+            self.run_export(f"qgis_run.export_pdf(make_project(), 'A6', {pdf!r})")
+            umask = os.umask(0o022)
+            os.umask(umask)
+            self.assertEqual(oct(stat.S_IMODE(os.stat(pdf).st_mode)), oct(0o666 & ~umask))
+
+    def test_the_pdf_metadata_names_no_login(self):
+        # QGIS takes the PDF author from the project metadata, which a new QgsProject fills with the login name
+        import getpass
+        login = getpass.getuser().encode("utf-8")
+        with tempfile.TemporaryDirectory() as folder:
+            plain, named = os.path.join(folder, "plain.pdf"), os.path.join(folder, "named.pdf")
+            out = self.run_export(f"""
+project = make_project()
+print(project.metadata().author() == {login.decode()!r})
+qgis_run.export_pdf(project, 'A6', {plain!r})
+qgis_run.export_pdf(project, 'A6', {named!r}, author='Mini')
+print(project.metadata().author() == {login.decode()!r})
+""")
+            self.assertEqual(out, ["True", "True"], "the project keeps its own metadata")
+            for path, author in ((plain, b""), (named, b"Mini")):
+                with open(path, "rb") as f:
+                    data = f.read()
+                info = next(head for head in qgis_run.pdf_objects(data).values() if b"/Producer" in head)
+                xmp = re.search(rb"<x:xmpmeta.*?</x:xmpmeta>", data, re.S)
+                self.assertNotIn(login, info)
+                if author:
+                    self.assertIn(b"/Author (" + author + b")", info)
+                self.assertNotIn(b">" + login + b"<", xmp.group(0) if xmp else b"")
 
     def test_text_is_outlines(self):
         pdffonts = qgis_run.tool("pdffonts")

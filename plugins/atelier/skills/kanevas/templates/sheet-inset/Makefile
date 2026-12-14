@@ -3,7 +3,8 @@
 #   make check          data-sources.yaml against the tokens (layers, classes, fields, floors given)
 #   make floors         the feature counts of every layer against its floor (AFTER=fetch|prepare for one step)
 #   make frame          fit the map frame from points.csv (SHEET=297x210, the sheet in millimetres)
-#   make stage1|2|3     build the project up to that stage → stages/<n>.png and {{name}}.qgz
+#   make stage1 … stage5  build the project up to that stage → stages/<n>.png and {{name}}.qgz
+#   make sheet          stage 5: the layout and the export → export/{{name}}.pdf, export/{{name}}.png, export/export.log
 #   make probe          stage 3 for one area only: make probe BBOX=xmin,ymin,xmax,ymax
 #
 # The kanevas scripts are run with QGIS's Python (qgis_run.py finds it).
@@ -13,7 +14,7 @@ SCRIPTS := "{{skill_scripts}}"
 TOKENS  := {{tokens}}
 RUN     := $(PY) $(SCRIPTS)/qgis_run.py run
 
-.PHONY: check floors frame stage1 stage2 stage3 probe
+.PHONY: check floors frame stage1 stage2 stage3 stage4 stage5 sheet probe
 
 check:
 	$(RUN) $(SCRIPTS)/datasources.py data-sources.yaml --tokens $(TOKENS) --check
@@ -25,8 +26,10 @@ frame:
 	@test -n "$(SHEET)" || { echo "make frame: give the sheet in millimetres, e.g. SHEET=297x210" >&2; exit 1; }
 	$(RUN) $(SCRIPTS)/frame_gate.py --points points.csv --scale {{scale}} --sheet $(SHEET) --out frame.json
 
-stage1 stage2 stage3:
+stage1 stage2 stage3 stage4 stage5:
 	$(PY) build_project.py --stage $(subst stage,,$@) --tokens $(TOKENS)
+
+sheet: stage5
 
 probe:
 	@test -n "$(BBOX)" || { echo "make probe: give the area, e.g. BBOX=401000,5801000,402000,5802000" >&2; exit 1; }

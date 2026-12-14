@@ -636,6 +636,15 @@ class LayerQmlTest(unittest.TestCase):
         self.assertEqual(symbol.get("type"), "fill")
         self.assertEqual([layer.get("class") for layer in symbol.findall("layer")], ["SimpleLine"])
 
+    def test_a_rule_names_its_content_class_and_has_only_the_legend_text_of_the_tokens(self):
+        # layout_kit reads both: the class from the description, the legend text from the label (none: the legend refuses it)
+        text = self.run_snippet(
+            "del T.data['$extensions']['de.sternprodukt']['content']['heath']['legend']\n"
+            "print(json.dumps(layer_styles.layer_qml(T, layers['landcover'], variables, scale=25000)))\n")
+        rules = ET.fromstring(json.loads(text)).find("renderer-v2").iter("rule")
+        self.assertEqual([(rule.get("description"), rule.get("label", "")) for rule in rules],      # QGIS leaves out an empty label
+                         [("wood", "Wood and copse"), ("heath", ""), ("heath", "")])
+
     def test_a_point_class_on_a_polygon_layer_is_refused(self):
         text = self.run_snippet(
             "layer = dict(layers['landcover']); layer['classes'] = {'field': 'kind', 'map': {'wood': 'chapel'}, 'else': 'wood'}\n"

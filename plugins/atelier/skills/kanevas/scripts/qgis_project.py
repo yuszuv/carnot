@@ -12,7 +12,10 @@ project templates call it, they do not run it.
                                      variable=qgis_project.ground_variable(T))
     qgis_project.make_themes(project, layers, ground, paper)   # print, screen, greyscale
     qgis_project.else_counts(layers["landcover"])          # features that fall into the else rule
+    qgis_project.rule_filter(rules, rule)                  # the expression of what a rule takes (the else rule: what no other does)
     qgis_project.pin_datum_shift(project, src_crs, dst_crs)  # the PROJ string pinned, or None
+    qgis_project.project_colour(project, "tok_role_map_water", "the water")   # ("#8fb8d8", "var('tok_role_map_water')")
+    qgis_project.fill_symbol("#8fb8d8", "var('tok_role_map_water')")         # a fill without outline, bound
 
 `project` is any QgsProject, not only QgsProject.instance(): the styles read their colours with var('tok_…'), and a
 project's variables resolve in every render that has the project's scope (qgis_run.render_map and a print layout have it).
@@ -46,6 +49,33 @@ def ground_variable(T) -> str | None:
     ground = printing.get("ground") if isinstance(printing, dict) else None
     match = ALIAS.match(ground) if isinstance(ground, str) else None
     return variable_name(match.group(1)) if match else None
+
+
+def check_paper(paper: str) -> None:
+    """ValueError unless `paper` is one of PAPERS (the token print.paper)."""
+    if paper not in PAPERS:
+        raise ValueError(f"print.paper must be one of {', '.join(PAPERS)}, not {paper!r}")
+
+
+def project_colour(project, variable: str, what: str) -> tuple:
+    """(the '#rrggbb' the project variable `variable` has now, "var('<variable>')"): a static colour and its binding (E1).
+    ValueError, naming `what` ("the ground colour"), when the project does not have the variable as a colour."""
+    from qgis.core import QgsExpressionContextUtils
+    value = QgsExpressionContextUtils.projectScope(project).variable(variable)
+    if not isinstance(value, str) or not value.startswith("#"):
+        raise ValueError(f"{what} is the project variable {variable}, which the project does not have as a colour")
+    return value, f"var('{variable}')"
+
+
+def fill_symbol(colour: str | None, expression: str | None = None):
+    """A fill symbol without outline in `colour` ('#rrggbb'; None: no fill at all), its colour bound to `expression` when given."""
+    from qgis.core import QgsFillSymbol, QgsProperty, QgsSymbolLayer
+    if colour is None:
+        return QgsFillSymbol.createSimple({"style": "no", "outline_style": "no"})
+    symbol = QgsFillSymbol.createSimple({"color": colour, "outline_style": "no"})
+    if expression:
+        symbol.symbolLayer(0).setDataDefinedProperty(QgsSymbolLayer.Property.FillColor, QgsProperty.fromExpression(expression))
+    return symbol
 
 
 def apply_variables(project, variables: dict) -> None:
@@ -119,19 +149,13 @@ def add_ground(project, extent, crs, path: str, *, variable: str | None):
     (the ground is then white and bound to nothing). ValueError for a variable the
     project does not have (set apply_variables first)."""
     qgis_run.start()
-    from qgis.core import (QgsCoordinateReferenceSystem, QgsExpressionContextUtils, QgsFeature, QgsFillSymbol, QgsGeometry,
-                           QgsMapLayerStyle, QgsProject, QgsProperty, QgsRectangle, QgsSingleSymbolRenderer, QgsSymbolLayer,
-                           QgsVectorFileWriter, QgsVectorLayer)
+    from qgis.core import (QgsCoordinateReferenceSystem, QgsFeature, QgsGeometry, QgsMapLayerStyle, QgsProject, QgsRectangle,
+                           QgsSingleSymbolRenderer, QgsVectorFileWriter, QgsVectorLayer)
     if not isinstance(crs, QgsCoordinateReferenceSystem):
         crs = QgsCoordinateReferenceSystem(crs)
     if not isinstance(extent, QgsRectangle):
         extent = QgsRectangle(*extent)
-    colour = "#ffffff"
-    if variable is not None:
-        value = QgsExpressionContextUtils.projectScope(project).variable(variable)
-        if not isinstance(value, str) or not value.startswith("#"):
-            raise ValueError(f"the ground colour is the project variable {variable}, which the project does not have as a colour")
-        colour = value
+    colour, expression = project_colour(project, variable, "the ground colour") if variable is not None else ("#ffffff", None)
 
     memory = QgsVectorLayer(f"Polygon?crs={crs.authid() or crs.toWkt()}", GROUND, "memory")
     feature = QgsFeature()
@@ -148,17 +172,10 @@ def add_ground(project, extent, crs, path: str, *, variable: str | None):
     layer = QgsVectorLayer(f"{path}|layername={GROUND}", GROUND, "ogr")
     layer.setCustomProperty("kanevas/layer", GROUND)
 
-    def fill(hex_colour: str, bound: bool):
-        symbol = QgsFillSymbol.createSimple({"color": hex_colour, "outline_style": "no"})
-        if bound and variable is not None:
-            symbol.symbolLayer(0).setDataDefinedProperty(QgsSymbolLayer.Property.FillColor,
-                                                         QgsProperty.fromExpression(f"var('{variable}')"))
-        return QgsSingleSymbolRenderer(symbol)
-
-    layer.setRenderer(fill(colorspace.grey_of_hex(colour), False))
+    layer.setRenderer(QgsSingleSymbolRenderer(fill_symbol(colorspace.grey_of_hex(colour))))
     grey = QgsMapLayerStyle()
     grey.readFromLayer(layer)
-    layer.setRenderer(fill(colour, True))
+    layer.setRenderer(QgsSingleSymbolRenderer(fill_symbol(colour, expression)))
     layer.styleManager().addStyle(GREYSCALE, grey)
     layer.styleManager().setCurrentStyle(DEFAULT)
 
@@ -175,8 +192,7 @@ def make_themes(project, layers: dict, ground, paper: str) -> None:
     printer. ValueError for any other paper. A theme of the same name is replaced."""
     qgis_run.start()
     from qgis.core import QgsMapThemeCollection
-    if paper not in PAPERS:
-        raise ValueError(f"print.paper must be one of {', '.join(PAPERS)}, not {paper!r}")
+    check_paper(paper)
 
     def theme(style: str, with_ground: bool):
         record = QgsMapThemeCollection.MapThemeRecord()
@@ -195,6 +211,15 @@ def make_themes(project, layers: dict, ground, paper: str) -> None:
         themes.insert(name, theme(style, with_ground))
 
 
+def rule_filter(rules: list, rule) -> str:
+    """The expression of the features `rule` takes, one of the active top-level `rules` of a rule-based renderer: its filter
+    (TRUE for none); for the else rule, the features none of the others takes, with a NULL counting as no match."""
+    if not rule.isElse():
+        return rule.filterExpression() or "TRUE"
+    taken = " OR ".join(f"coalesce(({other.filterExpression() or 'TRUE'}), false)" for other in rules if not other.isElse())
+    return f"NOT ({taken or 'false'})"
+
+
 def else_counts(layer) -> int:
     """How many features fall into the else rule of the layer's rule-based renderer: those that none of the other rules take.
 
@@ -205,16 +230,16 @@ def else_counts(layer) -> int:
     renderer = layer.renderer()
     if not isinstance(renderer, QgsRuleBasedRenderer):
         return 0
-    rules = renderer.rootRule().children()
-    if not any(rule.isElse() and rule.active() for rule in rules):
+    rules = [rule for rule in renderer.rootRule().children() if rule.active()]
+    else_rule = next((rule for rule in rules if rule.isElse()), None)
+    if else_rule is None:
         return 0
-    others = [rule.filterExpression() or "TRUE" for rule in rules if not rule.isElse() and rule.active()]
-    for text in others:
-        expression = QgsExpression(text)
+    for rule in (other for other in rules if not other.isElse()):
+        expression = QgsExpression(rule_filter(rules, rule))
         if expression.hasParserError():
-            raise ValueError(f"layer {layer.customProperty('kanevas/layer') or layer.name()}: rule {text!r}: {expression.parserErrorString()}")
-    taken = " OR ".join(f"coalesce(({text}), false)" for text in others) or "false"
-    request = QgsFeatureRequest(QgsExpression(f"NOT ({taken})"))
+            raise ValueError(f"layer {layer.customProperty('kanevas/layer') or layer.name()}: rule {rule.filterExpression()!r}: "
+                             f"{expression.parserErrorString()}")
+    request = QgsFeatureRequest(QgsExpression(rule_filter(rules, else_rule)))
     request.setFlags(Qgis.FeatureRequestFlag.NoGeometry)
     return sum(1 for _ in layer.getFeatures(request))
 

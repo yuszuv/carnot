@@ -17,9 +17,9 @@ In a script that runs under QGIS's Python:
     qgis_run.tool("mutool")                  # path of an optional command-line tool, or None
 
     qgis_run.render_map(project, extent, 105, 148, 150, "map.png")       # synchronous render of a map extent
-    qgis_run.render_layout(project, "A6", "layout.png", 150)             # a layout page as PNG
+    qgis_run.render_layout(project, "A6", "layout.png", 150, "#ffffff")  # a layout page as PNG, on white paper
     qgis_run.check_layers(project)           # ["layer <id>: invalid source", "layer <id>: no features"], [] when fine
-    qgis_run.export_pdf(project, "A6", "a6.pdf")     # vector PDF; refuses empty/invalid layers and excluded pages
+    qgis_run.export_pdf(project, "A6", "a6.pdf")     # vector PDF; refuses empty/invalid layers and excluded pages; author ""
     qgis_run.pdf_page_sizes("a6.pdf")        # [(width, height)] in pt per page, read from /MediaBox (no QGIS needed)
 
 Which Python is QGIS's: $KANEVAS_QGIS_PYTHON; else the running one if it can import qgis; else, on Linux,
@@ -232,17 +232,32 @@ def render_map(project, extent, width_mm: float, height_mm: float, dpi: int, png
         raise RuntimeError(f"cannot write {png}")
 
 
-def render_layout(project, layout_name: str, png: str, dpi: int) -> None:
+def render_layout(project, layout_name: str, png: str, dpi: int, background: str | None = None) -> None:
     """Render the layout `layout_name` to `png` at `dpi` (a layout of several pages gets `name_2.png`, … for the later
-    pages). RuntimeError when there is no such layout or QGIS does not report success."""
+    pages). A page without fill (unprinted paper) is transparent in the image; `background` ('#rrggbb') lays every page
+    on that colour. The pages are rendered, not exported: an export would try to georeference the PNG, which GDAL cannot
+    and says on stderr. RuntimeError when there is no such layout or a page cannot be rendered or written."""
     start()
     from qgis.core import QgsLayoutExporter
-    exporter = QgsLayoutExporter(layout_named(project, layout_name))
-    settings = QgsLayoutExporter.ImageExportSettings()
-    settings.dpi = dpi
-    result = exporter.exportToImage(png, settings)
-    if result != QgsLayoutExporter.ExportResult.Success:
-        raise RuntimeError(f"layout {layout_name}: image export failed ({result.name})")
+    from qgis.PyQt.QtCore import QSize
+    from qgis.PyQt.QtGui import QColor, QImage, QPainter
+    layout = layout_named(project, layout_name)
+    exporter = QgsLayoutExporter(layout)
+    base, suffix = os.path.splitext(png)
+    for number in range(layout.pageCollection().pageCount()):
+        path = png if number == 0 else f"{base}_{number + 1}{suffix}"
+        page = exporter.renderPageToImage(number, QSize(), dpi)
+        if page.isNull():
+            raise RuntimeError(f"layout {layout_name}: page {number + 1} could not be rendered")
+        image = QImage(page.size(), QImage.Format.Format_ARGB32)
+        image.fill(QColor(background) if background else QColor(0, 0, 0, 0))
+        painter = QPainter(image)
+        painter.drawImage(0, 0, page)
+        painter.end()
+        image.setDotsPerMeterX(round(dpi / 0.0254))
+        image.setDotsPerMeterY(round(dpi / 0.0254))
+        if not image.save(path):
+            raise RuntimeError(f"cannot write {path}")
 
 
 def layer_id(layer) -> str:
@@ -252,8 +267,8 @@ def layer_id(layer) -> str:
 
 def check_layers(project, may_be_empty: Iterable[str] = ()) -> list:
     """What would leave a silent gap in a print: `layer <id>: invalid source` for a layer that did not load, and
-    `layer <id>: no features` for a vector layer without features unless its id is in `may_be_empty`. Sorted by id;
-    an empty list means good."""
+    `layer <id>: no features` for a vector layer without features unless its id is in `may_be_empty`. Sorted by id, each
+    once (an inset draws a copy of a layer under the same id); an empty list means good."""
     start()
     from qgis.core import QgsVectorLayer
     allowed = set(may_be_empty)
@@ -264,16 +279,18 @@ def check_layers(project, may_be_empty: Iterable[str] = ()) -> list:
             found.append((name, "invalid source"))
         elif isinstance(layer, QgsVectorLayer) and layer.featureCount() == 0 and name not in allowed:
             found.append((name, "no features"))
-    return [f"layer {name}: {problem}" for name, problem in sorted(found)]
+    return [f"layer {name}: {problem}" for name, problem in sorted(set(found))]
 
 
-def export_pdf(project, layout_name: str, pdf: str, may_be_empty: Iterable[str] = ()) -> None:
+def export_pdf(project, layout_name: str, pdf: str, may_be_empty: Iterable[str] = (), author: str = "") -> None:
     """Export the layout `layout_name` as a vector PDF (nothing rasterised, text as outlines, metadata in).
 
     Refused with RuntimeError, before anything is written: a layer problem of check_layers (`may_be_empty` is passed on)
     and a page with "exclude from exports" (QGIS reports success for those and writes the PDF without the page).
     The PDF is written beside the target under a temporary name and moved into place only on success, so a failed
-    export leaves no partial file."""
+    export leaves no partial file; it then gets the mode of any new file (0666 less the umask), not the 0600 of a temporary one.
+    The author in the PDF's metadata is `author`: QGIS takes it from the project's metadata, which a new QgsProject fills
+    with the login name, so it is set for the export (and the project's own metadata put back after it)."""
     start()
     from qgis.core import Qgis, QgsLayoutExporter
     layout = layout_named(project, layout_name)
@@ -289,12 +306,20 @@ def export_pdf(project, layout_name: str, pdf: str, may_be_empty: Iterable[str] 
     settings.exportMetadata = True
     handle, partial = tempfile.mkstemp(suffix=".pdf", prefix=".kanevas-", dir=os.path.dirname(os.path.abspath(pdf)))
     os.close(handle)
+    own = project.metadata()
+    metadata = own.clone() if hasattr(own, "clone") else own
+    metadata.setAuthor(author)
+    project.setMetadata(metadata)
     try:
         result = QgsLayoutExporter(layout).exportToPdf(partial, settings)
         if result != QgsLayoutExporter.ExportResult.Success:
             raise RuntimeError(f"layout {layout_name}: PDF export failed ({result.name})")
         os.replace(partial, pdf)
+        umask = os.umask(0o022)
+        os.umask(umask)
+        os.chmod(pdf, 0o666 & ~umask)
     finally:
+        project.setMetadata(own)
         if os.path.exists(partial):
             os.remove(partial)
 

@@ -8,7 +8,7 @@ Needs: Python 3 and tokens_io.py next to this file. No QGIS, no PyYAML (the proj
 --product is the `name` of a product in `tailoring.brief.products` of the tokens: its `format` and `scale` fill the project
 (a printed sheet needs `medium` print and a scale like 1:25000). --name is the slug of the project (`<name>.qgz`). --crs is the
 project CRS (default EPSG:25833). The templates are the folders below templates/ (now: sheet-inset, a printed sheet with an
-inset map, build stages 1 to 3).
+inset map, build stages 1 to 5).
 
 It creates, in DIR: the files of the template with their slots filled ({{name}}, {{product}}, {{format}}, {{scale}}, {{crs}},
 {{tokens}}: the tokens path relative to DIR, {{skill_scripts}}: the absolute path of this folder), a `data-sources.yaml` made from

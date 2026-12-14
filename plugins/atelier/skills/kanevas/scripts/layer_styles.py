@@ -265,13 +265,14 @@ def text_size_pt(T: tokens_io.Tokens, path: str, token: dict) -> float:
     return float(found.group(1))
 
 
-def label_settings(T: tokens_io.Tokens, layer: dict, variables: dict, greyscale: bool):
-    """The QgsPalLayerSettings of a layer's `labels`: the typography token as text format (size = printSize in pt), the
-    text colour of the token, a buffer in role.text.halo when there is one. Colour overrides are var('tok_…')."""
-    from qgis.core import Qgis, QgsPalLayerSettings, QgsProperty, QgsTextBufferSettings, QgsTextFormat
+def text_format(T: tokens_io.Tokens, path: str, greyscale: bool = False):
+    """The QgsTextFormat of the typography token `path`: its first font family and weight, its print size in points (R8), its
+    line height, upper case when it says so, the static text colour of the token (`color` of its extension) and a buffer in
+    role.text.halo when there is one. Static values only: the caller binds the colours (a label's settings, a layout's format).
+    `greyscale` gives the greys (Rec. 709 luma) of the colours. ValueError when the print size is not in pt."""
+    from qgis.core import Qgis, QgsTextBufferSettings, QgsTextFormat
     from qgis.PyQt.QtCore import Qt
     from qgis.PyQt.QtGui import QColor, QFont
-    path = layer["labels"]["typography"]
     token = T.flat[path]
     value = token["$value"]
     size = text_size_pt(T, path, token)
@@ -294,13 +295,9 @@ def label_settings(T: tokens_io.Tokens, layer: dict, variables: dict, greyscale:
         fmt.setLineHeightUnit(Qgis.RenderUnit.Percentage)
     if ext(token).get("textTransform") == "uppercase":
         fmt.setCapitalization(Qgis.Capitalization.AllUppercase)
-    settings = QgsPalLayerSettings()
-    dynamic = settings.dataDefinedProperties()
     ink = ext(token).get("color")
     if isinstance(ink, str) and ink:
         fmt.setColor(QColor(colour_of(T.resolve(ink)[1])))
-        if not greyscale and colour_expression(ink, variables):
-            dynamic.setProperty(QgsPalLayerSettings.Property.Color, QgsProperty.fromExpression(colour_expression(ink, variables)))
     if "role.text.halo" in T.flat:
         buffer = QgsTextBufferSettings()
         buffer.setEnabled(True)
@@ -309,9 +306,22 @@ def label_settings(T: tokens_io.Tokens, layer: dict, variables: dict, greyscale:
         buffer.setColor(QColor(colour_of(T.resolve("{role.text.halo}")[1])))
         buffer.setJoinStyle(Qt.PenJoinStyle.RoundJoin)
         fmt.setBuffer(buffer)
-        if not greyscale and variable_call("{role.text.halo}", variables):
-            dynamic.setProperty(QgsPalLayerSettings.Property.BufferColor, QgsProperty.fromExpression(variable_call("{role.text.halo}", variables)))
-    settings.setFormat(fmt)
+    return fmt
+
+
+def label_settings(T: tokens_io.Tokens, layer: dict, variables: dict, greyscale: bool):
+    """The QgsPalLayerSettings of a layer's `labels`: the typography token as text format (text_format), its colour and the
+    buffer colour bound to var('tok_…') (not in a greyscale style)."""
+    from qgis.core import Qgis, QgsPalLayerSettings, QgsProperty
+    path = layer["labels"]["typography"]
+    settings = QgsPalLayerSettings()
+    dynamic = settings.dataDefinedProperties()
+    ink = ext(T.flat[path]).get("color")
+    if isinstance(ink, str) and ink and not greyscale and colour_expression(ink, variables):
+        dynamic.setProperty(QgsPalLayerSettings.Property.Color, QgsProperty.fromExpression(colour_expression(ink, variables)))
+    if "role.text.halo" in T.flat and not greyscale and variable_call("{role.text.halo}", variables):
+        dynamic.setProperty(QgsPalLayerSettings.Property.BufferColor, QgsProperty.fromExpression(variable_call("{role.text.halo}", variables)))
+    settings.setFormat(text_format(T, path, greyscale))
     settings.setDataDefinedProperties(dynamic)
     settings.fieldName = layer["labels"]["field"]
     settings.isExpression = False
@@ -324,7 +334,8 @@ def layer_qml(T: tokens_io.Tokens, layer: dict, variables: dict, greyscale: bool
     """The QML style of one data layer of data-sources.yaml (needs QGIS's Python), as text.
 
     A rule-based renderer: one rule per class of `datasources.class_rules`, each with the symbol of its content class from
-    the style library and the class's legend text as label, the ELSE rule last. `variables` is project_variables(T);
+    the style library, the class's legend text (`legend`, empty when it has none) as label and the content class as
+    description (layout_kit reads both), the ELSE rule last. `variables` is project_variables(T);
     `scale` (required) the reference scale: `project.scale` of data-sources.yaml, the scale of the map that is made (1:25000 →
     25000), not a scale of tokens.json (R13); 0 asks for none. `library` the text of qgis-symbols.xml
     (made from T when not given). greyscale=True gives the static greys of the Rec. 709 luma and no variables.
@@ -346,8 +357,9 @@ def layer_qml(T: tokens_io.Tokens, layer: dict, variables: dict, greyscale: bool
     levels = False
     for name, expression in datasources.class_rules(layer):
         symbol = symbol_for_layer(T, layer, name, symbols, prefix, variables, greyscale)
-        entry = content.get(name, {})
-        root.appendChild(QgsRuleBasedRenderer.Rule(symbol, 0, 0, expression, entry.get("legend") or entry.get("label") or name))
+        legend = content.get(name, {}).get("legend") if isinstance(content.get(name), dict) else None
+        legend = legend.strip() if isinstance(legend, str) else ""         # no legend text: the sheet's legend refuses the class
+        root.appendChild(QgsRuleBasedRenderer.Rule(symbol, 0, 0, expression, legend, name))
         levels = levels or symbol.symbolLayerCount() > 1                             # all edges under all lines (streets)
     renderer = QgsRuleBasedRenderer(root)
     renderer.setUsingSymbolLevels(levels)

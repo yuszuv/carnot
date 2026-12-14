@@ -11,7 +11,8 @@ frame that passes, the refusal that names a control point with an umlaut, its fr
 `check_floors.py` (the `floor ok` line with its \u2265, the broken-floor line and the not-checked line with a layer id with an
 umlaut, the error lines), and `scaffold.py` (the product list of a refusal, the files it writes) and `build_project.py` of the
 template sheet-inset (the refusal of a meine-* output, the stage line with a project name with an umlaut, the line of build_assets
-with its arrow, the floor line of a layer id with an umlaut).
+with its arrow, the floor line of a layer id with an umlaut; the stage 4 line with a product with an umlaut, the export lines,
+export.log with an attribution with a copyright sign, the refusals of a legend without its text and of an empty layer).
 Run: python3 -m unittest tests.test_windows_encoding -v   (from the skill folder)
 
 For a Ruby reader: unittest is Minitest; `self.assertIn(a, b)` is `assert_includes b, a`.
@@ -290,9 +291,52 @@ print(len(QgsDatumTransform.operations(QgsCoordinateReferenceSystem("EPSG:25833"
             mine = run(script, "--stage", "1", "--out", "meine-x.qgz", env=UTF8_ARGS_ENV)
             self.assertEqual(mine.returncode, 1)
             self.assertIn(b"error: --out meine-x.qgz: meine-* is your own hand-made project, this build never writes to it\n", mine.stdout)
-            late = run(script, "--stage", "4", env=UTF8_ARGS_ENV)
-            self.assertEqual(late.returncode, 1)
-            self.assertIn(b"error: stage 4 is not in this template yet", late.stdout)
+
+    @needs_qgis
+    @unittest.skipUnless(make_fixture.OSGEO, "osgeo not installed")
+    def test_the_sheet_and_export_lines_keep_a_product_a_class_and_an_attribution_with_an_umlaut(self):
+        chapel, credit = "Kapellenfl\u00e4che", "\u00a9 Vermessungsamt Gr\u00f6\u00dfenhain"
+        with tempfile.TemporaryDirectory() as tmp:
+            out = os.path.join(tmp, "project")
+            os.makedirs(os.path.join(out, "design"))
+            tokens = self.tokens_with(os.path.join(out, "design"), self.UMLAUT_PRODUCT, chapel)
+            shutil.copytree(os.path.join(MINI, "symbols"), os.path.join(out, "design", "symbols"))
+            made = self.scaffold(tokens, out, self.UMLAUT_PRODUCT, "blatt")
+            self.assertEqual(made.returncode, 0, made.stdout.decode("utf-8", "replace"))
+            shutil.copy(os.path.join(MINI, "data-sources.yaml"), os.path.join(out, "data-sources.yaml"))
+            self.edit(out, "data-sources.yaml", lambda text: text.replace("content: chapel", f"content: {chapel}").replace(
+                "attribution: Synthetic test data from the carnot repository\n    resampling: none\n    fetch: echo placeholder, never run - tests/make_fixture.py writes mini.gpkg\n    prepare: echo placeholder, never run - the synthetic data is written ready\n    floor:\n      fetch: 1",
+                f"attribution: {credit}\n    resampling: none\n    fetch: echo placeholder, never run - tests/make_fixture.py writes mini.gpkg\n    prepare: echo placeholder, never run - the synthetic data is written ready\n    floor:\n      fetch: 1"))
+            make_fixture.make(out)
+            script = os.path.join(out, "build_project.py")
+            five = run(script, "--stage", "5", env=UTF8_ARGS_ENV)
+            self.assertEqual(five.returncode, 0, five.stdout.decode("utf-8", "replace") + five.stderr.decode("utf-8", "replace"))
+            lines = five.stdout.decode("utf-8").splitlines()
+            self.assertIn(f"stage 4: layout {self.UMLAUT_PRODUCT} (A4 landscape, 297 x 210 mm), 7 legend entries, inset 1:200000", lines)
+            self.assertEqual(lines[-5:], ["wrote export/blatt.pdf", "wrote export/blatt.png (150 dpi)", "wrote export/export.log",
+                                          "wrote stages/5.png", "wrote blatt.qgz"])
+            with open(os.path.join(out, "export", "export.log"), "rb") as f:
+                self.assertIn(f"layer sights\n  licence: CC0-1.0\n  attribution: {credit}\n".encode("utf-8"), f.read())
+            # an empty layer stops the export with its id (ids are ASCII: the styles are files of that name)
+            self.edit(out, "data-sources.yaml", lambda text: text.replace("  - id: roads", "  - id: leere-felder\n    file: mini.gpkg\n"
+                      "    layer: empty\n    geometry: polygon\n    fields:\n      name: String\n    crs: EPSG:25833\n    licence: CC0-1.0\n"
+                      "    attribution: Synthetic test data from the carnot repository\n    resampling: none\n    fetch: echo placeholder\n"
+                      "    prepare: echo placeholder\n    floor:\n      fetch: 0\n      prepare: 0\n    content: water\n\n  - id: roads", 1))
+            empty = run(script, "--stage", "5", env=UTF8_ARGS_ENV)
+            self.assertEqual(empty.returncode, 1, empty.stdout.decode("utf-8", "replace") + empty.stderr.decode("utf-8", "replace"))
+            self.assertIn("error: layer leere-felder: no features\n".encode("utf-8"), empty.stdout)
+            # a class the map draws without its legend text
+            def no_legend(folder):
+                with open(tokens, encoding="utf-8") as f:
+                    data = json.load(f)
+                del data["$extensions"]["de.sternprodukt"]["content"][chapel]["legend"]
+                with open(tokens, "w", encoding="utf-8") as f:
+                    json.dump(data, f, ensure_ascii=False)
+            no_legend(out)
+            four = run(script, "--stage", "4", env=UTF8_ARGS_ENV)
+            self.assertEqual(four.returncode, 1, four.stdout.decode("utf-8", "replace") + four.stderr.decode("utf-8", "replace"))
+            self.assertIn(f"error: legend: layer sights: class {chapel} is drawn but has no legend text "
+                          f"(content.{chapel}.legend of the tokens)\n".encode("utf-8"), four.stdout)
 
     @staticmethod
     def edit(folder: str, name: str, change) -> None:
