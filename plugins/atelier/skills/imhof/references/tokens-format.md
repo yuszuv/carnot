@@ -304,6 +304,78 @@ Required from 1.0; a 0.x file gets a warning per symbol.
 named by its path (`tick.length`), in every format version. An unknown key is a warning. `form` is one of
 `line`, `area`, `point`, `special`, `label`; another value is an error.
 
+## Brief and products
+
+`tailoring.brief.products` says what the style is for: one object per product. Required from 1.0 (a non-empty
+list); a 0.x file gets a warning.
+
+```jsonc
+"tailoring": {"brief": {
+  "purpose": "farm map", "by": "user",
+  "products": [
+    {"name": "Farm map",  "medium": "print",  "tool": "QGIS",     "format": "A3 landscape",    "scale": "1:10000",       "extent": "the whole farm"},
+    {"name": "Web map",   "medium": "screen", "tool": "MapLibre", "format": "full-width page", "scale": "zoom 11 to 16", "extent": "the farm and a 2 km margin"}
+  ]
+}}
+```
+
+`name`, `medium` (`print` or `screen`) and `tool` are required in every format; a missing one or another
+`medium` is an error. `format`, `scale` and `extent` are free text; a product without them gives a warning,
+because kartengestaltung asks for them when it builds the map.
+
+## Content classes
+
+`content` in the root extension lists what the maps show, one entry per class. It is the bridge to
+kartengestaltung (0.10): that skill chooses data over these classes and draws each with its symbol. imhof
+writes no data source into the file; `data` is a hint in words, nothing more.
+
+```jsonc
+"content": {
+  "farm-track": {
+    "label": "Farm track",                           // required, non-empty: the name in the legend
+    "symbol": "{symbol.track}",                      // required: an alias to a symbol of the catalogue
+    "legend": "Track of the farm, passable by tractor",   // required, non-empty: the legend text
+    "data": "OSM highway=track, or the farm's own survey"   // optional: where such data tends to come from, in words
+  }
+}
+```
+
+`content` is optional. A `symbol` that points at no symbol group, or an empty `label` or `legend`, is an error in
+every format. A catalogue with drawn symbols (line, area, point) and no `content` gives a warning, in a 0.x file
+as in a 1.0 file.
+
+## Print
+
+The optional `print` object in the root extension sets how the style meets paper. It is read by the
+greyscale check.
+
+```jsonc
+"print": {
+  "paper": "unprinted",                 // unprinted (default): the paper is the ground · printed: the ground is an ink tone
+  "ground": "{role.surface.ground}",    // a colour alias; default {role.surface.ground} if that role exists
+  "greyscale": true                     // default true: the style must still read when printed in grey
+}
+```
+
+An unknown `paper`, a `ground` that does not resolve or a `greyscale` that is not true or false is an error.
+Without `print`, the defaults hold and nothing is reported.
+
+## Screen zoom rule
+
+The optional `screen.zoom` in the root extension says how sizes grow with the zoom level on screen. imhof
+checks it and reports it; the MapLibre sizes are built by kartengestaltung.
+
+```jsonc
+"screen": {"zoom": {
+  "reference": 14,      // 0–24: the zoom level at which the print sizes hold
+  "pxPerMm": 3.78,      // > 0: px per mm at that level
+  "perZoom": 1.41,      // > 0: the factor per zoom step
+  "minPx": {"line": 1, "point": 6, "text": 10}   // optional, > 0: the least size in px by kind
+}}
+```
+
+A wrong type or a value out of range is an error; an unknown `minPx` key is a warning.
+
 ## Rules under $extensions
 
 Decisions that are not a token live as small objects in the root extension
@@ -351,6 +423,10 @@ Each row is new in 1.0. A requirement is, in a 0.x file, a warning "(required fr
 | symbol `group` and `order` | optional, `order` unknown | every symbol has a `group` (non-empty string) and an `order` (number over the whole catalogue) | give each symbol both; number the catalogue in map-building order (*Group and order*) |
 | `widthMeaning` | width steps carry no meaning | every step that a layer width aliases has `widthMeaning`: `stroke` or `clearance-per-side`; a casing needs the latter | tag each step; move casing widths to a `size.clearance.*` step (*What a width means*) |
 | rules under `$extensions` (optional) | a group's style, the relief and the inset rule only in the reasons of decisions; `to` reaches tokens only | `legendGroups.<Group>.style`, `relief.<sheetType>`, `inset` in the root extension; `to: "$extensions.…"` points at them | move the answer from the reason into the field when you next touch the group (*Rules under $extensions*) |
+| `brief.products` | no list of products | `tailoring.brief.products`, a non-empty list; each product has `name`, `medium`, `tool` (and should have `format`, `scale`, `extent`) | list what the style is for in tailoring round 1 (*Brief and products*) |
+| `content` (optional) | not known | a class id → `label`, `symbol`, `legend`, optional `data`; a warning while drawn symbols have no class | write one class per drawn symbol (*Content classes*) |
+| `print` (optional) | not known | `paper`, `ground`, `greyscale`, with defaults | add it when the paper is printed or the style need not read in grey (*Print*) |
+| `screen.zoom` (optional) | not known | `reference`, `pxPerMm`, `perZoom`, `minPx` | add it when a screen product needs sizes by zoom (*Screen zoom rule*) |
 
 ### Migrating a project
 

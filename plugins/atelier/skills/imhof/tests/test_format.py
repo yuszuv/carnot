@@ -14,7 +14,7 @@ import unittest
 HERE = os.path.dirname(os.path.abspath(__file__))
 SCRIPT = os.path.join(HERE, "..", "scripts", "build_tokens.py")
 sys.path.insert(0, os.path.join(HERE, "..", "scripts"))
-from build_tokens import Tokens, require  # noqa: E402
+from build_tokens import Tokens, require, print_settings  # noqa: E402
 
 
 def run_build(data: dict, name: str = "report.md"):
@@ -70,7 +70,8 @@ class FormatVersionTest(unittest.TestCase):
         self.assertIn("group and order", out)
         self.assertIn("(required from format 1.0)", out)
         self.assertIn("needs a widthMeaning", out)
-        # Tasks 3–5 add one assertIn each for their "(required from format 1.0)" warning
+        self.assertIn("products", out)
+        # Task 5 on adds one assertIn each for their "(required from format 1.0)" warning
 
     def test_require_warns_in_legacy_and_fails_in_1_0(self):
         T = Tokens({}); T.strict = False; require(T, False, "x needed")
@@ -163,10 +164,6 @@ class SymbolSchemaTest(unittest.TestCase):
         self.assertEqual(code, 0, out)
 
 
-if __name__ == "__main__":
-    unittest.main()
-
-
 def decide(data: dict, to: str, decision: str = "add", **fields) -> None:
     ext_of(data)["tailoring"]["decisions"].append({"decision": decision, "to": to, "by": "user", "reason": "decided in a round", **fields})
 
@@ -218,3 +215,127 @@ class ExtensionPathTest(unittest.TestCase):
         self.assertEqual(run.returncode, 0, run.stdout + run.stderr)
         self.assertNotIn("Traceback", run.stderr)
         self.assertIn("symbol.track: group and order", run.stdout)
+
+
+class ContractTest(unittest.TestCase):
+    """Products, content classes, print settings and the screen zoom rule (the contract kartengestaltung reads)."""
+
+    def test_products_missing_in_1_0_fails(self):
+        data = fixture("format-1-0.json"); del ext_of(data)["tailoring"]["brief"]["products"]
+        code, out, _ = build(data)
+        self.assertEqual(code, 1, out)
+        self.assertIn("tailoring.brief.products needed", out)
+
+    def test_empty_products_list_counts_as_missing(self):
+        data = fixture("format-1-0.json"); ext_of(data)["tailoring"]["brief"]["products"] = []
+        self.assertEqual(build(data)[0], 1)
+
+    def test_product_with_unknown_medium_fails(self):
+        data = fixture("format-1-0.json"); ext_of(data)["tailoring"]["brief"]["products"][0]["medium"] = "paper"
+        code, out, _ = build(data)
+        self.assertEqual(code, 1, out)
+        self.assertIn("medium 'paper' is not one of", out)
+
+    def test_product_without_name_or_tool_fails_in_both_versions(self):
+        for name in ("format-1-0.json", "tailored.json"):
+            data = fixture(name)
+            ext_of(data)["tailoring"]["brief"]["products"] = [{"medium": "print"}, "A3 map"]
+            code, out, _ = build(data)
+            self.assertEqual(code, 1, name + out)
+            self.assertIn("name must be a non-empty string", out)
+            self.assertIn("tool must be a non-empty string", out)
+            self.assertIn("a product must be an object", out)
+
+    def test_product_without_format_scale_extent_warns(self):
+        data = fixture("format-1-0.json")
+        for key in ("format", "scale"):
+            del ext_of(data)["tailoring"]["brief"]["products"][1][key]
+        code, out, _ = build(data)
+        self.assertEqual(code, 0, out)
+        self.assertIn("tailoring.brief.products[Web map]: format, scale missing — kartengestaltung asks for it", out)
+
+    def test_content_symbol_must_exist(self):
+        data = fixture("format-1-0.json"); ext_of(data)["content"]["farm-track"]["symbol"] = "{symbol.railway}"
+        code, out, _ = build(data)
+        self.assertEqual(code, 1, out)
+        self.assertIn("content.farm-track: symbol '{symbol.railway}' points at no symbol group", out)
+
+    def test_content_empty_label_or_legend_fails(self):
+        data = fixture("format-1-0.json")
+        ext_of(data)["content"]["farm-track"].update({"label": " ", "legend": ""})
+        code, out, _ = build(data)
+        self.assertEqual(code, 1, out)
+        self.assertIn("content.farm-track: label must be a non-empty string", out)
+        self.assertIn("content.farm-track: legend must be a non-empty string", out)
+
+    def test_content_data_is_optional(self):
+        data = fixture("format-1-0.json"); del ext_of(data)["content"]["farm-track"]["data"]
+        code, out, _ = build(data)
+        self.assertEqual(code, 0, out)
+
+    def test_content_missing_warns_with_drawn_symbols(self):
+        data = fixture("format-1-0.json"); del ext_of(data)["content"]
+        code, out, _ = build(data)
+        self.assertEqual(code, 0, out)
+        self.assertIn("content missing", out)
+
+    def test_malformed_content_does_not_crash(self):
+        data = fixture("format-1-0.json"); ext_of(data)["content"] = {"farm-track": "Farm track", "x": {"symbol": ["a"]}}
+        run, _ = run_build(data)
+        self.assertEqual(run.returncode, 1, run.stdout)
+        self.assertNotIn("Traceback", run.stderr)
+        ext_of(data)["content"] = ["farm-track"]
+        run, _ = run_build(data)
+        self.assertEqual(run.returncode, 1, run.stdout)
+        self.assertNotIn("Traceback", run.stderr)
+
+    def test_print_paper_unknown_fails(self):
+        data = fixture("format-1-0.json"); ext_of(data)["print"]["paper"] = "recycled"
+        code, out, _ = build(data)
+        self.assertEqual(code, 1, out)
+        self.assertIn("print.paper: 'recycled' is not one of", out)
+
+    def test_print_ground_must_resolve(self):
+        data = fixture("format-1-0.json"); ext_of(data)["print"]["ground"] = "{role.surface.nowhere}"
+        code, out, _ = build(data)
+        self.assertEqual(code, 1, out)
+        self.assertIn("alias does not resolve: {role.surface.nowhere}", out)
+
+    def test_print_settings_defaults_and_values(self):
+        data = fixture("format-1-0.json")
+        T = Tokens(data); del ext_of(data)["print"]
+        self.assertEqual(print_settings(T), {"paper": "unprinted", "ground_hex": "#f6f5f2", "greyscale": True})
+        del data["role"]["surface"]
+        T = Tokens(data)
+        self.assertEqual(print_settings(T), {"paper": "unprinted", "ground_hex": None, "greyscale": True})
+        ext_of(data)["print"] = {"paper": "printed", "ground": "{palette.paper}", "greyscale": False}
+        T = Tokens(data)
+        self.assertEqual(print_settings(T), {"paper": "printed", "ground_hex": "#f6f5f2", "greyscale": False})
+        self.assertEqual(T.errors, [])
+
+    def test_screen_px_per_mm_must_be_positive(self):
+        data = fixture("format-1-0.json"); ext_of(data)["screen"]["zoom"]["pxPerMm"] = 0
+        code, out, _ = build(data)
+        self.assertEqual(code, 1, out)
+        self.assertIn("screen.zoom.pxPerMm: 0 must be a number above 0", out)
+
+    def test_screen_zoom_rejects_bad_types(self):
+        data = fixture("format-1-0.json")
+        ext_of(data)["screen"]["zoom"].update({"reference": 30, "perZoom": "1.4", "minPx": {"line": -1, "text": True, "glow": 2}})
+        code, out, _ = build(data)
+        self.assertEqual(code, 1, out)
+        for text in ("screen.zoom.reference", "screen.zoom.perZoom", "screen.zoom.minPx.line", "screen.zoom.minPx.text",
+                     "unknown key glow"):
+            self.assertIn(text, out)
+
+    def test_report_names_the_contract(self):
+        code, out, report = build(fixture("format-1-0.json"))
+        self.assertEqual(code, 0, out)
+        self.assertIn("Products: Farm map, Web map", report)
+        self.assertIn("Content classes: 1", report)
+        self.assertIn("Print: paper unprinted, ground #f6f5f2, greyscale on", report)
+        self.assertIn("Screen zoom rule: present (MapLibre sizes are built by kartengestaltung)", report)
+
+
+if __name__ == "__main__":
+    unittest.main()

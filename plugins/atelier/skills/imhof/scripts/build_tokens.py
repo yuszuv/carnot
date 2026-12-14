@@ -75,6 +75,9 @@ WIDTH_MEANINGS = ("stroke", "clearance-per-side")
 WIDTH_SLOTS = {"line": ("width",), "casing": ("width",), "hatch": ("width",), "fill": ("outlineWidth",),
                "marker": ("outlineWidth",), "ticks": ("tick.width",)}
 GROUP_STYLES = ("geometric", "pictogram", "code-in-shape", "source-language", "pattern")
+MEDIA = ("print", "screen")
+PAPERS = ("unprinted", "printed")
+ZOOM_MIN_KEYS = ("line", "point", "text")
 RELIEF_KINDS = ("hillshade", "contours", "hachures", "tints", "none")
 EXTENSIONS_PATH = "$extensions."   # a tailoring path that starts here points into the root extension
 
@@ -432,6 +435,147 @@ def check_extension_rules(T: Tokens, symbols: list) -> None:
             T.errors.append(f"relief.{sheet}.kind {kind!r} is not one of {RELIEF_KINDS}")
 
 
+def is_number(value) -> bool:
+    """True for an int or float; a bool is not a number here (JSON true is not a width)."""
+    return isinstance(value, (int, float)) and not isinstance(value, bool)
+
+
+def non_empty(value) -> bool:
+    return isinstance(value, str) and value.strip() != ""
+
+
+def check_brief(T: Tokens) -> None:
+    """tailoring.brief.products: what the style is for. Required from format 1.0.
+
+    Every product needs name, medium (print or screen) and tool, an error in every format. A product without
+    format, scale or extent is a warning: kartengestaltung asks for them when it builds the map."""
+    tailoring = ext(T.data).get("tailoring")
+    brief = tailoring.get("brief") if isinstance(tailoring, dict) else None
+    products = brief.get("products") if isinstance(brief, dict) else None
+    require(T, isinstance(products, list) and len(products) > 0,
+            "tailoring.brief.products needed (a list: one object per product with name, medium, tool, "
+            "and format, scale, extent)")
+    if not isinstance(products, list):
+        return
+    for index, product in enumerate(products):
+        where = f"tailoring.brief.products[{index}]"
+        if not isinstance(product, dict):
+            T.errors.append(f"{where}: a product must be an object with name, medium and tool")
+            continue
+        if not non_empty(product.get("name")):
+            T.errors.append(f"{where}: name must be a non-empty string")
+        else:
+            where = f"tailoring.brief.products[{product['name']}]"
+        if product.get("medium") not in MEDIA:
+            T.errors.append(f"{where}: medium {product.get('medium')!r} is not one of {MEDIA}")
+        if not non_empty(product.get("tool")):
+            T.errors.append(f"{where}: tool must be a non-empty string (QGIS, MapLibre, Typst …)")
+        missing = [key for key in ("format", "scale", "extent") if not non_empty(product.get(key))]
+        if missing:
+            T.warnings.append(f"{where}: {', '.join(missing)} missing — kartengestaltung asks for it")
+
+
+def check_content(T: Tokens, symbols: list) -> None:
+    """The optional content classes: what the map shows, each with its symbol, label and legend text.
+
+    `content` in the root extension maps a class id to {label, symbol: "{symbol.<id>}", legend, data?}.
+    A symbol that points at no symbol group, a missing or empty label or legend, a `data` that is not a string:
+    errors in every format. No `content` at all, with drawn symbols in the catalogue, is a warning."""
+    content = ext(T.data).get("content")
+    drawn = [g for _p, g in symbols if isinstance(ext(g)["symbol"], dict) and ext(g)["symbol"].get("form") in ("line", "area", "point")]
+    if content is None:
+        if drawn:
+            T.warnings.append("content missing — name the content classes the maps show, each with label, symbol and legend "
+                              "(tokens-format.md, Content classes)")
+        return
+    if not isinstance(content, dict):
+        T.errors.append("content: must be an object, class id → {label, symbol, legend}")
+        return
+    known = {".".join(path) for path, _group in symbols}
+    for name, entry in content.items():
+        where = f"content.{name}"
+        if not isinstance(entry, dict):
+            T.errors.append(f"{where}: must be an object with label, symbol and legend")
+            continue
+        for key in ("label", "legend"):
+            if not non_empty(entry.get(key)):
+                T.errors.append(f"{where}: {key} must be a non-empty string")
+        match = ALIAS.match(entry["symbol"]) if isinstance(entry.get("symbol"), str) else None
+        if not (match and match.group(1) in known):
+            T.errors.append(f"{where}: symbol {entry.get('symbol')!r} points at no symbol group (write \"{{symbol.<id>}}\")")
+        if "data" in entry and not non_empty(entry["data"]):
+            T.errors.append(f"{where}: data must be a non-empty string (a hint in words, not a source)")
+
+
+def print_settings(T: Tokens) -> dict:
+    """The optional print object, with its defaults: {"paper", "ground_hex", "greyscale"}.
+
+    paper: unprinted (the paper is the ground) or printed (the ground is an ink tone). ground: a colour alias,
+    default {role.surface.ground} if that role exists, else None. greyscale: whether the style must read in grey
+    (default True). An unknown paper, a ground that does not resolve or a greyscale that is no bool is an error."""
+    given = ext(T.data).get("print")
+    if given is None:
+        given = {}
+    if not isinstance(given, dict):
+        T.errors.append("print: must be an object with paper, ground and greyscale")
+        given = {}
+    paper = given.get("paper", "unprinted")
+    if paper not in PAPERS:
+        T.errors.append(f"print.paper: {paper!r} is not one of {PAPERS}")
+        paper = "unprinted"
+    ground = given.get("ground")
+    if ground is None and "role.surface.ground" in T.flat:
+        ground = "{role.surface.ground}"
+    ground_hex = None
+    if ground is not None:
+        if isinstance(ground, str) and ALIAS.match(ground):
+            path, found = T.resolve(ground)
+            ground_hex = found if path else None
+        else:
+            T.errors.append(f"print.ground: {ground!r} is not a colour alias such as {{role.surface.ground}}")
+    greyscale = given.get("greyscale", True)
+    if not isinstance(greyscale, bool):
+        T.errors.append(f"print.greyscale: {greyscale!r} must be true or false")
+        greyscale = True
+    return {"paper": paper, "ground_hex": ground_hex, "greyscale": greyscale}
+
+
+def check_screen(T: Tokens) -> None:
+    """The optional screen zoom rule, screen.zoom: how sizes grow with the zoom level.
+
+    {reference: zoom 0–24 at which the print sizes hold, pxPerMm: px per mm there, perZoom: factor per zoom step,
+    minPx: {line, point, text: the least size in px}}. A wrong type is an error. MapLibre sizes are built later."""
+    screen = ext(T.data).get("screen")
+    if screen is None:
+        return
+    zoom = screen.get("zoom") if isinstance(screen, dict) else None
+    if not isinstance(screen, dict):
+        T.errors.append("screen: must be an object with zoom")
+        return
+    if zoom is None:
+        return
+    if not isinstance(zoom, dict):
+        T.errors.append("screen.zoom: must be an object with reference, pxPerMm, perZoom and minPx")
+        return
+    reference = zoom.get("reference")
+    if not (is_number(reference) and 0 <= reference <= 24):
+        T.errors.append(f"screen.zoom.reference: {reference!r} must be a zoom level from 0 to 24")
+    for key in ("pxPerMm", "perZoom"):
+        if not (is_number(zoom.get(key)) and zoom[key] > 0):
+            T.errors.append(f"screen.zoom.{key}: {zoom.get(key)!r} must be a number above 0")
+    min_px = zoom.get("minPx")
+    if min_px is None:
+        return
+    if not isinstance(min_px, dict):
+        T.errors.append(f"screen.zoom.minPx: must be an object with {', '.join(ZOOM_MIN_KEYS)}")
+        return
+    for key, value in min_px.items():
+        if key not in ZOOM_MIN_KEYS:
+            T.warnings.append(f"screen.zoom.minPx: unknown key {key} (one of {ZOOM_MIN_KEYS})")
+        if not (is_number(value) and value > 0):
+            T.errors.append(f"screen.zoom.minPx.{key}: {value!r} must be a number above 0")
+
+
 def restores(T: Tokens, target: str, source: str) -> bool:
     """True if `target` is (an alias chain to) a restored tone that restores exactly `source`."""
     for path in T.chain(target):
@@ -766,6 +910,26 @@ def tailoring_report(meta: dict, rows: list) -> list:
     return lines
 
 
+def contract_report(meta: dict, print_: dict) -> list:
+    """The ## Contract section: what kartengestaltung reads (products, content classes, print, screen zoom rule)."""
+    tailoring = meta.get("tailoring")
+    brief = tailoring.get("brief") if isinstance(tailoring, dict) else None
+    products = brief.get("products") if isinstance(brief, dict) else None
+    names = [p.get("name") for p in products if isinstance(p, dict) and non_empty(p.get("name"))] if isinstance(products, list) else []
+    content = meta.get("content")
+    screen = meta.get("screen")
+    lines = ["## Contract", "",
+             "Products: " + (", ".join(names) if names else "none"),
+             f"Content classes: {len(content) if isinstance(content, dict) else 0}",
+             f"Print: paper {print_['paper']}, ground {print_['ground_hex'] or 'none'}, "
+             f"greyscale {'on' if print_['greyscale'] else 'off'}"]
+    if isinstance(screen, dict) and screen.get("zoom") is not None:
+        lines.append("Screen zoom rule: present (MapLibre sizes are built by kartengestaltung)")
+    else:
+        lines.append("Screen zoom rule: none")
+    return lines + [""]
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("tokens")
@@ -794,6 +958,10 @@ def main() -> None:
     check_map(T)
     check_symbols(T, symbols)
     check_extension_rules(T, symbols)
+    check_brief(T)
+    check_content(T, symbols)
+    print_ = print_settings(T)
+    check_screen(T)
     role_hex = {}
     for path, token in roles.items():
         role_hex[path] = T.resolve(token["$value"])[1]
@@ -846,6 +1014,7 @@ def main() -> None:
     report += ["", "## Palette without a role", "", ", ".join(unused) or "none", ""]
     report += restored_report(T, restored_rows)
     report += tailoring_report(meta, tailoring_rows)
+    report += contract_report(meta, print_)
     report += ["## Assumptions", ""]
     report += [f"- {x}" for x in meta.get("assumptions", [])] or ["none recorded"]
     T.errors = list(dict.fromkeys(T.errors))   # drop duplicates, keep order (like Array#uniq)

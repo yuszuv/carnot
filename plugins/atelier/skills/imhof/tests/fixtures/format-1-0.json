@@ -9,7 +9,25 @@
         "brief": {
           "purpose": "farm map for print",
           "media": "print, qgis",
-          "by": "user"
+          "by": "user",
+          "products": [
+            {
+              "name": "Farm map",
+              "medium": "print",
+              "tool": "QGIS",
+              "format": "A3 landscape",
+              "scale": "1:10000",
+              "extent": "the whole farm, Kieselbach to Brunnhagen"
+            },
+            {
+              "name": "Web map",
+              "medium": "screen",
+              "tool": "MapLibre",
+              "format": "full-width page",
+              "scale": "zoom 11 to 16",
+              "extent": "the farm and a 2 km margin"
+            }
+          ]
         },
         "decisions": [
           {
@@ -55,6 +73,31 @@
         "thematic": {
           "kind": "none",
           "note": "a height band would share its tone with forest"
+        }
+      },
+      "content": {
+        "farm-track": {
+          "label": "Farm track",
+          "symbol": "{symbol.track}",
+          "legend": "Track of the farm, passable by tractor",
+          "data": "OSM highway=track, or the farm's own survey"
+        }
+      },
+      "print": {
+        "paper": "unprinted",
+        "ground": "{role.surface.ground}",
+        "greyscale": true
+      },
+      "screen": {
+        "zoom": {
+          "reference": 14,
+          "pxPerMm": 3.78,
+          "perZoom": 1.41,
+          "minPx": {
+            "line": 1,
+            "point": 6,
+            "text": 10
+          }
         }
       }
     }
@@ -167,6 +210,12 @@
       "track": {
         "$type": "color",
         "$value": "{palette.violet}"
+      }
+    },
+    "surface": {
+      "ground": {
+        "$type": "color",
+        "$value": "{palette.paper}"
       }
     }
   },
