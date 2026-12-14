@@ -46,8 +46,10 @@ special drawing once as `<symbol id="t-<file slug>">`; areas and symbols refer t
 prints `! components/D01_<group>: split into n parts (256 KB preview limit)`. Areas keep their true size: a field is
 `40mm × 16mm` with a viewBox in mm, so a pattern cell and a hatch spacing are the mm of the token. A card that is over the
 limit and cannot be split (the legend) is reported as `! components/<name>: … over the 256 KB preview limit`; it would
-stay empty in the artifact, which is why the script checks. Tile and special SVG files are embedded without `<script>`,
-`<style>` and `on…` attributes, and their inner ids are prefixed with the file's slug.
+stay empty in the artifact, which is why the script checks. Tile and special SVG files are parsed and only drawing is embedded
+(svg, g, path, circle, ellipse, rect, line, polyline, polygon, use, defs, symbol, with geometry and presentation attributes,
+references only into the file); script, style, `<a>`, `foreignObject`, `on…` attributes and external references are dropped, and the
+inner ids are prefixed with the file's slug. A file that does not parse is drawn as a dashed `unreadable: <path>` box and reported.
 
 A re-run in a folder of the old layout (`Palette`, `LineSymbols`, `AreaSymbols`, `PointSymbols`, `Legend` …) removes the
 old cards this script wrote, and `D…` cards of groups that no longer exist. A hand-written card under an old name stays,

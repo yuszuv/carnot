@@ -54,6 +54,7 @@ import os
 import re
 import sys
 import unicodedata
+import xml.etree.ElementTree as ET
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from build_tokens import Tokens, ext, groups_with, css_name, expand_casing, is_number, missing_keys, special_file  # noqa: E402
@@ -242,23 +243,31 @@ def point_svg(T: Tokens, layers: list, factor: float) -> str:
     return "".join(out)
 
 
-SVG_FILE = re.compile(r"<svg\b([^>]*)>(.*)</svg\s*>", re.DOTALL)
 SVG_PARAM = re.compile(r"param\((fill|outline)\)(?:\s+#[0-9a-fA-F]{3,8})?")   # QGIS: param(fill) or param(fill) #default
-SCRIPT_OR_STYLE = re.compile(r"<(script|style)\b[^>]*?(?:/>|>.*?(?:</\1\s*>|\Z))", re.DOTALL | re.IGNORECASE)
-TAG = re.compile(r"<[^<>]+>")
-EVENT_ATTRIBUTE = re.compile(r"""\s+on[a-z]+\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>]+)""", re.IGNORECASE)
-ID_DEFINITION = re.compile(r"""(?<![\w:-])(id\s*=\s*)(["'])([^"']*)\2""")
-URL_REFERENCE = re.compile(r"""url\(\s*(["']?)#([^)"'\s]+)\1\s*\)""")
-HREF_REFERENCE = re.compile(r"""(href\s*=\s*)(["'])#([^"']+)\2""")
+URL_CALL = re.compile(r"url\(([^)]*)\)", re.IGNORECASE)
+URL_REFERENCE = re.compile(r"""url\(\s*(["']?)#([^)"'\s]+)\1\s*\)""", re.IGNORECASE)
+LOCAL_URL = re.compile(r"""\s*["']?#[^"')\s]+["']?\s*""")
+VIEW_BOX = re.compile(r"[\d\s.,eE+-]+")
+SVG_NS = "{http://www.w3.org/2000/svg}"
+XLINK_HREF = "{http://www.w3.org/1999/xlink}href"
+# The user's tile files are embedded in the page, so only drawing is let through: these elements and attributes, nothing
+# else (no script, style, foreignObject, a, on… attribute, no reference that leaves the file).
+DRAWING_ELEMENTS = frozenset(("svg", "g", "path", "circle", "ellipse", "rect", "line", "polyline", "polygon", "use", "defs", "symbol"))
+DRAWING_ATTRIBUTES = frozenset((
+    "d", "cx", "cy", "r", "rx", "ry", "x", "y", "x1", "y1", "x2", "y2", "width", "height", "points", "transform", "viewBox",
+    "fill", "stroke", "stroke-width", "stroke-linecap", "stroke-linejoin", "stroke-dasharray", "opacity", "fill-opacity",
+    "stroke-opacity", "fill-rule", "id", "href"))
 
 
 class Defs:
     """The <symbol>s of one card: every tile and special drawing once, by id `t-<slug of its file>`.
 
-    `block()` is the invisible <svg> every use refers to; a card that is split repeats it in every part."""
+    `block()` is the invisible <svg> every use refers to; a card that is split repeats it in every part.
+    `failed` maps a file that could not be drawn to why ("missing" or "unreadable"): its placeholder says so."""
 
     def __init__(self) -> None:
         self.symbols = {}
+        self.failed = {}
 
     def markup(self) -> str:
         return "".join(self.symbols.values())
@@ -269,53 +278,104 @@ class Defs:
         return f'<svg width="0" height="0" style="position:absolute"><defs>{self.markup()}</defs></svg>\n'
 
 
-def clean_markup(inner: str, prefix: str) -> str:
-    """The inside of a user's SVG file made safe to embed in the page: no <script> or <style>, no on… attributes, and
-    every id (with the url(#…) and href="#…" that point at it) prefixed, so two tiles with the same inner id stay apart."""
-    inner = SCRIPT_OR_STYLE.sub("", inner)
-    inner = TAG.sub(lambda m: EVENT_ATTRIBUTE.sub("", m.group(0)), inner)
-    ids = {m.group(3) for m in ID_DEFINITION.finditer(inner)}
-    inner = ID_DEFINITION.sub(lambda m: f"{m.group(1)}{m.group(2)}{prefix}-{m.group(3)}{m.group(2)}", inner)
-    inner = URL_REFERENCE.sub(lambda m: f"url(#{prefix}-{m.group(2)})" if m.group(2) in ids else m.group(0), inner)
-    return HREF_REFERENCE.sub(lambda m: f"{m.group(1)}{m.group(2)}#{prefix}-{m.group(3)}{m.group(2)}" if m.group(3) in ids else m.group(0), inner)
+def drawing_node(element, colours: dict):
+    """(name, attributes, children) of an element and what is allowed below it, or None for an element that is not drawing.
+
+    A dropped element takes its whole subtree with it. An attribute stays when it is on the list, a url(…) in its value
+    points into the file (#…), and an href is local (#…) too; xlink:href becomes href. param(fill) and param(outline)
+    are replaced by `colours` here, in the values."""
+    tag = element.tag
+    name = tag[len(SVG_NS):] if isinstance(tag, str) and tag.startswith(SVG_NS) else tag
+    if not isinstance(name, str) or name not in DRAWING_ELEMENTS:        # also an element of another namespace: "{…}script"
+        return None
+    attributes = {}
+    for key, value in element.attrib.items():
+        key = "href" if key == XLINK_HREF else key
+        value = SVG_PARAM.sub(lambda m: colours[m.group(1)], value)
+        if key not in DRAWING_ATTRIBUTES:
+            continue
+        if key == "href":
+            if not value.startswith("#"):
+                continue
+        elif value.lower().count("url(") != len(URL_CALL.findall(value)) or not all(LOCAL_URL.fullmatch(u) for u in URL_CALL.findall(value)):
+            continue
+        attributes[key] = value
+    children = [node for node in (drawing_node(child, colours) for child in element) if node]
+    return name, attributes, children
+
+
+def node_ids(node) -> set:
+    name, attributes, children = node
+    found = {attributes["id"]} if "id" in attributes else set()
+    return found.union(*(node_ids(child) for child in children))
+
+
+def node_markup(node, ids: set, prefix: str) -> str:
+    """The node as markup, its ids (and the url(#…) and href="#…" pointing at them) prefixed so tiles do not collide."""
+    name, attributes, children = node
+    out = []
+    for key, value in attributes.items():
+        if key == "id":
+            value = f"{prefix}-{value}"
+        elif key == "href":
+            value = f"#{prefix}-{value[1:]}" if value[1:] in ids else value
+        else:
+            value = URL_REFERENCE.sub(lambda m: f"url(#{prefix}-{m.group(2)})" if m.group(2) in ids else m.group(0), value)
+        out.append(f' {key}="{html.escape(value, quote=True)}"')
+    inner = "".join(node_markup(child, ids, prefix) for child in children)
+    return f"<{name}{''.join(out)}>{inner}</{name}>" if inner else f"<{name}{''.join(out)}/>"
 
 
 def tile_symbol(T: Tokens, path: str, base_dir: str, defs: Defs):
     """Put the drawing in the SVG file `path` (relative to base_dir) into `defs` as <symbol id="t-<slug>"> (once) and return the id.
 
-    param(fill) in the file becomes currentColor and param(outline) var(--sym-outline, currentColor): the <use> sets
-    `color` and `--sym-outline`. A file that is missing or no SVG gives None and an error line."""
+    The file is parsed and only drawing elements and attributes are kept (DRAWING_ELEMENTS, DRAWING_ATTRIBUTES). param(fill) in
+    it becomes currentColor and param(outline) var(--sym-outline, currentColor): the <use> sets `color` and `--sym-outline`.
+    A file that is missing, does not parse or is no SVG gives None and an error line."""
     slug_of_path = slug(os.path.splitext(path)[0]) or "tile"
     symbol_id = f"t-{slug_of_path}"
     if symbol_id in defs.symbols:
         return symbol_id
+    if path in defs.failed:
+        return None
     try:
-        with open(os.path.join(base_dir, path), encoding="utf-8") as f:
-            match = SVG_FILE.search(f.read())
-    except (OSError, UnicodeDecodeError):
-        match = None
-    if not match:
+        with open(os.path.join(base_dir, path), "rb") as f:
+            data = f.read()
+    except OSError:
+        defs.failed[path] = "missing"
         T.errors.append(f"missing: {path}")
         return None
-    attributes, inner = match.groups()
-    box = re.search(r'viewBox\s*=\s*"([^"]+)"', attributes)
-    colours = {"fill": "currentColor", "outline": "var(--sym-outline, currentColor)"}
-    inner = clean_markup(SVG_PARAM.sub(lambda m: colours[m.group(1)], inner), slug_of_path)
-    defs.symbols[symbol_id] = f'<symbol id="{symbol_id}" viewBox="{box.group(1) if box else "0 0 10 10"}">{inner}</symbol>'
+    try:
+        if b"<!ENTITY" in data:
+            raise ValueError("entity declarations")
+        root = ET.fromstring(data)
+        colours = {"fill": "currentColor", "outline": "var(--sym-outline, currentColor)"}
+        node = drawing_node(root, colours)
+        if node is None or node[0] != "svg":
+            raise ValueError("no <svg> root")
+    except (ET.ParseError, ValueError):
+        defs.failed[path] = "unreadable"
+        T.errors.append(f"unreadable: {path} (not a well-formed SVG)")
+        return None
+    box = node[1].get("viewBox", "")
+    box = box if VIEW_BOX.fullmatch(box) else "0 0 10 10"
+    ids = node_ids(node)
+    inner = "".join(node_markup(child, ids, slug_of_path) for child in node[2])
+    defs.symbols[symbol_id] = f'<symbol id="{symbol_id}" viewBox="{box}">{inner}</symbol>'
     return symbol_id
 
 
 def tile_use(T: Tokens, path: str, size: float, base_dir: str, defs: Defs, fill: str, outline: str = None) -> str:
     """The drawing in the SVG file `path` as a <use> of its <symbol>, size × size user units, inked by `fill` (and `outline`, default: fill).
 
-    A file that is missing or no SVG gives a dashed placeholder box saying `missing: <path>`, and an error line."""
+    A file that is missing or does not parse gives a dashed placeholder box saying `missing: <path>` (or `unreadable: <path>`), and an error line."""
     symbol_id = tile_symbol(T, path, base_dir, defs)
     if symbol_id is None:
         return (f'<svg width="{size:g}" height="{size:g}" viewBox="0 0 {size:g} {size:g}">'
                 f'<rect x="{size / 20:g}" y="{size / 20:g}" width="{size * 0.9:g}" height="{size * 0.9:g}" fill="none" stroke="#c00" '
                 f'stroke-width="{size / 20:g}" stroke-dasharray="{size / 8:g} {size / 12:g}"/>'
                 f'<text x="{size / 2:g}" y="{size / 2:g}" text-anchor="middle" dominant-baseline="central" font-size="{size / 6:g}" '
-                f'fill="#c00">{html.escape("missing: " + path)}</text></svg>')
+                f'fill="#c00">{html.escape(defs.failed.get(path, "missing") + ": " + path)}</text></svg>')
     colour = f' color="{fill}"' if fill != "currentColor" else ""
     style = f' style="--sym-outline:{outline}"' if outline else ""
     return f'<use href="#{symbol_id}" width="{size:g}" height="{size:g}"{colour}{style}/>'
@@ -581,6 +641,13 @@ def size_of(text: str) -> int:
     return len(text.encode("utf-8"))
 
 
+def check_limit(name: str, content: str) -> None:
+    """Say so when a card is over PREVIEW_LIMIT (with the MARK line write() adds): group cards are split, the others are not."""
+    if size_of(content) + size_of(MARK) + 1 > PREVIEW_LIMIT:
+        print(f"! components/{name}: {size_of(content) // 1024} KB, over the {PREVIEW_LIMIT // 1024} KB preview limit "
+              "(the page shows it empty)")
+
+
 def split_counted(header: str, rows: list, foot: str, limit: int, heights: list = None) -> list:
     """[(part, number of rows in it), …]: the card as parts of at most `limit` bytes, each header + rows + foot. Rows stay
     whole and in order; the header (with the card's <defs> block) is repeated in every part. A row that alone is over
@@ -796,9 +863,7 @@ def main() -> None:
 
     def card(name: str, content: str, readme: str) -> None:
         names.append(name)
-        if size_of(content) + size_of(MARK) + 1 > PREVIEW_LIMIT:     # group cards are split; this is a card that is not
-            print(f"! components/{name}: {size_of(content) // 1024} KB, over the {PREVIEW_LIMIT // 1024} KB preview limit "
-                  "(the page shows it empty)")
+        check_limit(name, content)
         write(args.out, name, content, readme)
 
     card("B0_Palette", palette_card(T, palette),

@@ -3,7 +3,9 @@ as <symbol>, big cards split into parts, areas in true size.
 
 Run: python3 -m unittest tests.test_specimens_limit -v   (from the skill folder)
 """
+import contextlib
 import copy
+import io
 import json
 import os
 import re
@@ -41,6 +43,8 @@ def build(data: dict, setup=None) -> tuple:
         with open(path, "w", encoding="utf-8") as f:
             json.dump(data, f)
         shutil.copytree(os.path.join(FIXTURES, "symbols"), os.path.join(tmp, "symbols"))
+        if setup:
+            setup(tmp)
         out = os.path.join(tmp, "ds")
         run = subprocess.run([sys.executable, SCRIPT, path, "--out", out], capture_output=True, encoding="utf-8")
         cards, sizes = {}, {}
@@ -155,9 +159,10 @@ class SplitTest(unittest.TestCase):
 
 
 class TileMarkupTest(unittest.TestCase):
-    """The tile files are the user's: what runs or restyles the page goes, and ids stay apart between tiles."""
+    """The tile files are the user's: only drawing gets onto the page (an allowlist on the parsed file), and ids stay apart between tiles."""
 
     def draw(self, files: dict):
+        """(markup of the <symbol>s, the Tokens errors, defs) after drawing every file as a special symbol."""
         with tempfile.TemporaryDirectory() as tmp:
             for name, text in files.items():
                 with open(os.path.join(tmp, name), "w", encoding="utf-8") as f:
@@ -166,34 +171,118 @@ class TileMarkupTest(unittest.TestCase):
             defs = build_specimens.Defs()
             for name in files:
                 build_specimens.special_svg(T, {"svg": name, "size": 4}, 1, tmp, "x", defs)
-            return defs.markup()
+            return defs.markup(), T.errors, defs
+
+    def assert_nothing_active(self, markup: str):
+        for word in ("script", "style", "alert", "boom", "onclick", "onload", "onmouseover", "javascript", "foreignobject", "<a "):
+            self.assertNotIn(word, markup.lower())
 
     def test_style_script_and_event_handlers_are_stripped(self):
-        markup = self.draw({"a.svg": '<svg viewBox="0 0 8 8" onload="boom()">'
-                                     '<script>alert(1)</script><style>*{fill:red}</style><script src="x.js"/>'
-                                     '<circle r="2" onclick="boom()" onmouseover=\'boom()\' fill="param(fill) #000"/></svg>'})
-        self.assertIn("<circle", markup)
-        self.assertIn('r="2"', markup)
-        for word in ("script", "style", "alert", "onclick", "onmouseover", "onload", "boom"):
-            self.assertNotIn(word, markup.replace("position:absolute", ""))
+        markup, _errors, _defs = self.draw({"a.svg": '<svg viewBox="0 0 8 8" onload="boom()">'
+                                                     '<script>alert(1)</script><style>*{fill:red}</style><script src="x.js"/>'
+                                                     '<circle r="2" onclick="boom()" onmouseover=\'boom()\' fill="param(fill) #000"/></svg>'})
+        self.assertIn('<circle r="2" fill="currentColor"/>', markup)
+        self.assert_nothing_active(markup)
+
+    def test_bypass_rebuilt_tag_is_not_well_formed_so_nothing_gets_through(self):
+        markup, errors, defs = self.draw({"a.svg": '<svg viewBox="0 0 8 8"><scr<script></script>ipt>alert(1)</script></svg>'})
+        self.assertEqual(markup, "")
+        self.assertEqual(errors, ["unreadable: a.svg (not a well-formed SVG)"])
+
+    def test_bypass_slash_as_separator(self):
+        markup, errors, _defs = self.draw({"a.svg": '<svg viewBox="0 0 8 8"><circle/onclick="boom()"/></svg>'})
+        self.assert_nothing_active(markup)
+        self.assertEqual(len(errors), 1)
+
+    def test_bypass_no_whitespace_after_a_quoted_value(self):
+        markup, errors, _defs = self.draw({"a.svg": '<svg viewBox="0 0 8 8"><circle r="1"onclick="boom()"/></svg>'})
+        self.assert_nothing_active(markup)
+        self.assertEqual(len(errors), 1)
+
+    def test_bypass_greater_than_inside_a_quoted_value(self):
+        markup, errors, _defs = self.draw({"a.svg": '<svg viewBox="0 0 8 8"><circle title=">" onclick="boom()" r="1"/></svg>'})
+        self.assertIn('<circle r="1"/>', markup)
+        self.assert_nothing_active(markup)
+        self.assertNotIn("title", markup)
+
+    def test_bypass_removal_that_would_rebuild_a_handler(self):
+        markup, errors, _defs = self.draw({"a.svg": '<svg viewBox="0 0 8 8"><circle o onclick="y"nclick="boom()"/></svg>'})
+        self.assert_nothing_active(markup)
+        self.assertNotIn("nclick", markup)
+
+    def test_bypass_javascript_href_and_foreign_object(self):
+        markup, errors, _defs = self.draw({"a.svg": (
+            '<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="0 0 8 8">'
+            '<a xlink:href="javascript:boom()"><circle r="3"/></a>'
+            '<use xlink:href="javascript:boom()" width="2" height="2"/><use href="https://example.org/x.svg#y"/>'
+            '<foreignObject width="8" height="8"><body xmlns="http://www.w3.org/1999/xhtml" onload="boom()">alert(1)</body></foreignObject>'
+            '<rect width="2" height="2" fill="url(https://example.org/x.svg#y)" stroke="url(#ok)"/></svg>')})
+        self.assert_nothing_active(markup)
+        self.assertNotIn("example.org", markup)
+        self.assertNotIn("<circle", markup)                                 # the <a> took its drawing with it
+        self.assertEqual(markup.count("<use"), 2)
+        self.assertIn('stroke="url(#ok)"', markup)                           # a reference into the file stays
+
+    def test_unparseable_file_gives_placeholder_and_error_not_a_crash(self):
+        data = fixture()
+        data["symbol"]["chapel"]["$extensions"][EXT]["symbol"]["svg"] = "symbols/broken.svg"
+
+        def setup(tmp):
+            with open(os.path.join(tmp, "symbols", "broken.svg"), "w", encoding="utf-8") as f:
+                f.write('<svg viewBox="0 0 8 8"><path d="M0 0"')
+
+        run, cards, _sizes = build(data, setup)
+        self.assertNotIn("Traceback", run.stderr)
+        self.assertEqual(run.returncode, 0, run.stderr)
+        self.assertIn("unreadable: symbols/broken.svg", run.stdout)
+        self.assertIn("unreadable: symbols/broken.svg", cards["D04_sights"])      # the placeholder says why
+        self.assertIn("stroke-dasharray", cards["D04_sights"])
+
+    def test_xml_declaration_namespaces_and_foreign_elements_are_handled(self):
+        markup, errors, _defs = self.draw({"a.svg": (
+            '<?xml version="1.0" encoding="UTF-8"?>\n<svg xmlns="http://www.w3.org/2000/svg" '
+            'xmlns:inkscape="http://www.inkscape.org/namespaces/inkscape" viewBox="0 0 8 8">'
+            '<metadata><rdf/></metadata><circle inkscape:label="x" cx="4" cy="4" r="2" fill="param(fill) #000000" stroke="param(outline)"/></svg>')})
+        self.assertEqual(errors, [])
+        self.assertIn('<symbol id="t-a" viewBox="0 0 8 8"><circle cx="4" cy="4" r="2" fill="currentColor" '
+                      'stroke="var(--sym-outline, currentColor)"/></symbol>', markup)
 
     def test_ids_are_prefixed_with_the_tile_slug_so_tiles_do_not_collide(self):
-        gradient = ('<svg viewBox="0 0 8 8"><defs><linearGradient id="g"><stop offset="0" stop-color="#000"/></linearGradient></defs>'
-                    '<rect width="8" height="8" fill="url(#g)"/><use href="#g"/><path id="p" d="M0 0"/></svg>')
-        markup = self.draw({"a.svg": gradient, "b.svg": gradient})
+        tile = ('<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="0 0 8 8">'
+                '<defs><path id="p" d="M0 0 H4 V4 Z"/></defs><rect width="8" height="8" fill="url(#p)"/>'
+                '<use href="#p"/><use xlink:href="#p"/><g id="q"/></svg>')
+        markup, _errors, _defs = self.draw({"a.svg": tile, "b.svg": tile})
         for slug in ("a", "b"):
-            self.assertIn(f'id="{slug}-g"', markup)
-            self.assertIn(f'fill="url(#{slug}-g)"', markup)
-            self.assertIn(f'href="#{slug}-g"', markup)
             self.assertIn(f'id="{slug}-p"', markup)
-        self.assertNotIn('id="g"', markup)
-        self.assertNotIn("url(#g)", markup)
+            self.assertIn(f'fill="url(#{slug}-p)"', markup)
+            self.assertEqual(markup.count(f'href="#{slug}-p"'), 2)          # href and xlink:href alike
+            self.assertIn(f'id="{slug}-q"', markup)
+        self.assertNotIn('id="p"', markup)
+        self.assertNotIn("url(#p)", markup)
         ids = re.findall(r'\bid="([^"]+)"', markup)
         self.assertEqual(len(ids), len(set(ids)))                          # the two <symbol>s and the inner ids, all different
 
     def test_reference_to_an_id_the_tile_does_not_define_is_left_alone(self):
-        markup = self.draw({"a.svg": '<svg viewBox="0 0 8 8"><rect width="8" height="8" fill="url(#elsewhere)"/></svg>'})
+        markup, _errors, _defs = self.draw({"a.svg": '<svg viewBox="0 0 8 8"><rect width="8" height="8" fill="url(#elsewhere)"/></svg>'})
         self.assertIn("url(#elsewhere)", markup)
+
+
+class OverLimitTest(unittest.TestCase):
+    def test_card_over_the_limit_that_is_not_split_is_reported(self):
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            build_specimens.check_limit("E0_Legend", "x" * (LIMIT + 2048))
+            build_specimens.check_limit("B0_Palette", "x" * 1000)
+        self.assertEqual(out.getvalue(), "! components/E0_Legend: 258 KB, over the 256 KB preview limit (the page shows it empty)\n")
+
+    def test_the_mark_line_counts_toward_the_limit(self):
+        out = io.StringIO()
+        room = LIMIT - len(build_specimens.MARK.encode("utf-8")) - 1
+        with contextlib.redirect_stdout(out):
+            build_specimens.check_limit("fits", "x" * room)
+            build_specimens.check_limit("one-over", "x" * (room + 1))
+        self.assertNotIn("fits", out.getvalue())
+        self.assertIn("one-over", out.getvalue())
 
 
 class TrueSizeTest(unittest.TestCase):
