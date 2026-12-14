@@ -11,7 +11,9 @@ For a Ruby reader: np.mgrid[0:h, 0:w] gives two grids of row and column numbers 
 import importlib.util
 import os
 import sys
+import tracemalloc
 import unittest
+from unittest import mock
 
 import numpy as np
 
@@ -279,6 +281,53 @@ class FusionTest(unittest.TestCase):
         valid = np.stack([np.ones((H, W), bool), np.zeros((H, W), bool)])
         fused, left = glare.fuse_without_glare(stack, valid)
         np.testing.assert_array_equal(fused, clean)
+        self.assertFalse(left.any())
+
+
+def moving_glare_stack() -> tuple:
+    """Three photos of a paper map, a reflection in a different place in each, the second one with a
+    black (not covered) left edge as after warping. Returns (stack, valid)."""
+    clean = paper_with_ink()
+    stack = np.stack([with_sheen(clean, a) for a in (blob_alpha(60, 70), blob_alpha(100, 150), blob_alpha(140, 230))])
+    valid = np.ones(stack.shape[:3], bool)
+    valid[1, :, :20] = False
+    stack[1, :, :20] = 0
+    return stack, valid
+
+
+@unittest.skipUnless(HAS_CV, "needs opencv")
+class FusionMemoryTest(unittest.TestCase):
+    def test_fusion_unchanged_by_chunking(self):
+        stack, valid = moving_glare_stack()
+        with mock.patch.object(glare, "CHUNK_PIXELS", H * W):                    # one single strip
+            fused_whole, left_whole = glare.fuse_without_glare(stack, valid)
+        self.assertTrue(left_whole.shape == (H, W) and fused_whole.shape == (H, W, 3))
+        for chunk in (glare.CHUNK_PIXELS, 7 * W, W - 1, 1):                    # many strips, one row each at the end
+            with self.subTest(chunk=chunk), mock.patch.object(glare, "CHUNK_PIXELS", chunk):
+                fused, left = glare.fuse_without_glare(stack, valid)
+                np.testing.assert_array_equal(fused, fused_whole)                 # bit-identical
+                np.testing.assert_array_equal(left, left_whole)
+
+    def test_sheen_mask_takes_the_lab_it_is_given(self):
+        photo = with_sheen(paper_with_ink(), blob_alpha(100, 150))
+        lab = glare.lightness_and_chroma(photo)
+        np.testing.assert_array_equal(glare.sheen_mask(photo, lab), glare.sheen_mask(photo))
+        self.assertTrue(glare.sheen_mask(photo).any())
+
+    def test_fusion_peak_memory(self):
+        # three 1500 x 2000 photos: the peak of the new allocations stays within 2.5 x the size of the stack
+        small, _ = moving_glare_stack()
+        stack = np.stack([cv2.resize(photo, (2000, 1500), interpolation=cv2.INTER_LINEAR) for photo in small])
+        valid = np.ones(stack.shape[:3], bool)
+        tracemalloc.start()
+        try:
+            fused, left = glare.fuse_without_glare(stack, valid)
+            peak = tracemalloc.get_traced_memory()[1]
+        finally:
+            tracemalloc.stop()
+        self.assertEqual(stack.nbytes, 3 * 1500 * 2000 * 3)
+        self.assertLessEqual(peak, 2.5 * stack.nbytes, f"peak {peak / stack.nbytes:.2f} x the stack")
+        self.assertEqual(fused.shape, (1500, 2000, 3))
         self.assertFalse(left.any())
 
 

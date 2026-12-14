@@ -82,6 +82,7 @@ LIMITS = {"median": MEDIAN_OK, "max": MAX_OK, "outlier": OUTLIER}   # written in
 METHOD = "ink fade model per process ink (naive CMYK, no ICC profile), least squares from in-image references"
 METHOD_PAPER_ONLY = "white point only (naive CMYK, no ICC profile): no ink references, the paper tone is divided out"
 CAPTION = "restored, not measured"
+CHUNK_PIXELS = 65_536       # restored_view works in strips of this many pixels (whole rows): the model's arrays are float64, 150 bytes a pixel or so
 
 
 # ---------------------------------------------------------------- naive CMYK
@@ -347,19 +348,25 @@ def report_text(model: dict, rows: list, outliers: list, paper_info: dict, tones
 
 
 def restored_view(img: np.ndarray, model: dict) -> Image.Image:
-    rgb, _clipped = restore_array(img.astype(np.float64) / 255, model)
-    out = Image.fromarray(np.round(np.clip(rgb, 0, 1) * 255).astype(np.uint8))
+    """The image with the model applied per pixel, a caption band below it. Done in strips of CHUNK_PIXELS (the
+    model's arrays are float64 with four inks per pixel, some 150 bytes a pixel: 1.8 GB on a 12 MP photo); each strip
+    comes in as float32, the picture is written straight into the result."""
+    h, w = img.shape[:2]
     # Pillow's default font is tiny: draw the caption small, then scale it to the image width
     text = Image.new("L", (160, 14), 0)
     ImageDraw.Draw(text).text((3, 1), CAPTION, fill=255)
-    scale = max(1, out.width // 640)
+    scale = max(1, w // 640)
     text = text.resize((text.width * scale, text.height * scale), Image.NEAREST)
-    band = Image.new("RGB", (out.width, text.height), (0, 0, 0))
+    band = Image.new("RGB", (w, text.height), (0, 0, 0))
     band.paste((255, 255, 255), (0, 0), text)
-    view = Image.new("RGB", (out.width, out.height + band.height))
-    view.paste(out, (0, 0))
-    view.paste(band, (0, out.height))
-    return view
+    view = np.empty((h + band.height, w, 3), np.uint8)
+    rows = max(1, CHUNK_PIXELS // w)
+    for top in range(0, h, rows):
+        strip = slice(top, min(top + rows, h))
+        rgb, _clipped = restore_array(img[strip].astype(np.float32) / 255, model)
+        view[strip] = np.round(np.clip(rgb, 0, 1) * 255).astype(np.uint8)
+    view[h:] = np.asarray(band)
+    return Image.fromarray(view)
 
 
 def main() -> None:

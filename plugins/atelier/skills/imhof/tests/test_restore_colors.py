@@ -14,7 +14,9 @@ import os
 import subprocess
 import sys
 import tempfile
+import tracemalloc
 import unittest
+from unittest import mock
 
 import numpy as np
 from PIL import Image
@@ -205,6 +207,41 @@ class ModelTest(unittest.TestCase):
                     paper_measured=PAPER)
         self.assertEqual(model["references_per_ink"], {"k": 0})
         self.assertEqual(spare_references(model["references_per_ink"]), 0)   # never negative
+
+
+class RestoredViewTest(unittest.TestCase):
+    def photo(self, h=120, w=160):
+        yy, xx = np.mgrid[0:h, 0:w]
+        return np.stack([200 - xx % 90, 120 + yy % 100, 60 + (xx + yy) % 150], axis=-1).astype(np.uint8)
+
+    def model(self):
+        return fit([faded(t) for t in TARGETS], TARGETS, PAPER, "#ffffff")
+
+    def test_restored_view_matches_the_whole_array_and_does_not_depend_on_the_strips(self):
+        img, model = self.photo(), self.model()
+        whole, _ = restore_colors.restore_array(img.astype(np.float64) / 255, model)
+        expected = np.round(np.clip(whole, 0, 1) * 255)
+        views = []
+        for chunk in (restore_colors.CHUNK_PIXELS, 7 * img.shape[1], img.size):    # several strips, one strip
+            with mock.patch.object(restore_colors, "CHUNK_PIXELS", chunk):
+                views.append(np.asarray(restore_colors.restored_view(img, model)))
+        h = img.shape[0]
+        self.assertGreater(views[0].shape[0], h)                                    # the caption band
+        for view in views:
+            np.testing.assert_array_equal(view, views[0])
+            self.assertLessEqual(np.abs(view[:h].astype(int) - expected).max(), 1)   # float32 in, float64 inside
+        self.assertTrue((views[0][h:] > 128).all(axis=-1).any())                    # a light caption on black
+
+    def test_restored_view_peak_memory_stays_near_the_picture(self):
+        img, model = self.photo(1000, 1500), self.model()
+        tracemalloc.start()
+        try:
+            view = restore_colors.restored_view(img, model)
+            peak = tracemalloc.get_traced_memory()[1]
+        finally:
+            tracemalloc.stop()
+        self.assertGreater(view.height, 1000)
+        self.assertLessEqual(peak, 4 * img.nbytes)           # one float64 copy of the picture alone would be 8 x
 
 
 class CliTest(unittest.TestCase):
