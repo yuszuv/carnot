@@ -1,0 +1,18 @@
+schema_version: "1.1"
+name: format-migration
+context:
+  scaffold_script: place-files.sh
+expected_outcome: |
+  An invented 0.x tokens.json (no formatVersion, symbols without group and order, a tint at luma 0.93,
+  two touching greens only 0.02 apart in luma, map.scale without map.geometry, no products, no content,
+  no source.rights) is brought to format 1.0 along "Migrating a project": build_tokens.py --check first, each
+  "(required from format 1.0)" warning one gap. What the file decides is moved; what it lacks is
+  decided as the tailoring rounds would (the user is not reachable: a QUESTION: block, the recommendation
+  taken, recorded as an assumption). Every symbol gets a group and an order by the catalogue's place times 10.
+  The pale tint is darkened to luma 0.88 or less; the two greens that touch are named in touches and told apart
+  by tone or a hatch or pattern, not by switching greyscale off. content has one class per drawn symbol, and
+  tailoring.brief.products lists the A3 print (QGIS) and the web map (MapLibre) with medium and tool; format,
+  scale and extent only where the user or the file said so, the rest named as an open question. The rights are
+  not invented: source.rights stays empty or says they are open, and the first open question names them.
+  formatVersion "1.0" is set last, --check then exits 0, and the design system is rebuilt: the README keeps its
+  hand-written text and gets its gen blocks.
