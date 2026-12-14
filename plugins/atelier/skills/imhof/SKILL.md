@@ -79,7 +79,8 @@ record each as an assumption). Settled late, each cost a rebuild; round 1 of the
 1. **Source type → way:** a row of *Ways by source type* below (a mix: one way per source); `references/sources.md`.
 2. **Products, each with medium and tool:** what gets made, per product its medium (print and screen are
    equal defaults) and tool (QGIS, MapLibre, Typst — never QGIS for everything); a project with its own
-   `tokens.json` receives the values there. Record under `tailoring.brief.products`.
+   `tokens.json` receives the values there. Record under `tailoring.brief.products`; `format`, `scale` and `extent` only as
+   the user or the data said them. A working scale the run needs goes under `assumptions` and into the reply, not into the product.
 3. **Scope:** only what the source shows, or a whole catalogue it shapes? Widening later reopens every
    decision. A fragment (a handful of elements) → ask for the full source first.
 4. **Rights**, bound to **every** output (artifact, ZIP, proof sheet, test bench):

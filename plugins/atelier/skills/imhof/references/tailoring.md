@@ -38,7 +38,7 @@ Prepare, then ask — never ask about values the user cannot see.
 9. Additions
 10. Close
 
-**1 Brief.** Confirm in one bundled question what stage 0 settled: purpose, products with medium (print and screen are equal) and tool, audience, extent and scale, data that will fill it (OSM, ALKIS, own GeoPackage …), and **where it goes next** (Claude Code, Claude Design, Figma, QGIS directly, an existing project — `references/handover.md`). A target format or scale other than the source's sheet changes the sheet layout, not the reading sizes in mm. The brief decides most later answers; it goes to `tailoring.brief`, the products as a list `tailoring.brief.products`, one object each with `name`, `medium` (`print` | `screen`), `tool`, `format`, `scale` and `extent` (`tokens-format.md`, *Brief and products*).
+**1 Brief.** Confirm in one bundled question what stage 0 settled: purpose, products with medium (print and screen are equal) and tool, audience, extent and scale, data that will fill it (OSM, ALKIS, own GeoPackage …), and **where it goes next** (Claude Code, Claude Design, Figma, QGIS directly, an existing project — `references/handover.md`). A target format or scale other than the source's sheet changes the sheet layout, not the reading sizes in mm. The brief decides most later answers; it goes to `tailoring.brief`, the products as a list `tailoring.brief.products`, one object each with `name`, `medium` (`print` | `screen`), `tool`, `format`, `scale` and `extent` (`tokens-format.md`, *Brief and products*). Fill the last three only with what the user or the data said; with nobody to ask, leave them out and name them as an open question.
 
 **2 Rights.** May the reference board go into the artifact? Public domain: yes. Protected source: recommended “yes, private artifact, note in the README”; alternatives “downscaled crops only”, “none”. The answer binds every output (artifact, ZIP, proof sheet).
 
@@ -71,7 +71,7 @@ Prepare, then ask — never ask about values the user cannot see.
 - **Only questions whose answer changes the result**; the brief already decides some. Each question stands on its own: name the element, show the measured value, say what the options lead to.
 - **Ask, do not assume:** purpose, media, audience, extent/scale, data, rights, anything costly to reverse (a different ink count, a new font family). **Assume** what is cheap to reverse (rounding of one value) and record it as `assumption`.
 - **Rounds without a limit.** Keep asking while answers raise new questions that change the result; stop when every source element has a decision and the brief is complete. The user can end it at any time (“rest as recommended”).
-- **User not reachable:** write the same questions as a `QUESTION:` block with the recommendation, take the recommendation, record it as `assumption`.
+- **User not reachable:** write the same questions as a `QUESTION:` block with the recommendation, take the recommendation, record it as `assumption`. Exception: a product's `format`, `scale` and `extent` stay empty in `tailoring.brief.products` and are named as an open question; a working scale the run needs (say, to size the class merge) goes under `assumptions` and into the reply (`tokens-format.md`, *Brief and products*).
 
 ## Making the variants
 
