@@ -68,7 +68,7 @@ def validate(ds: dict, T: tokens_io.Tokens) -> tuple:
     Errors: formatVersion other than "1.0"; a missing key of `project` or of a layer (licence and attribution
     included), an extent that is not four numbers, a scale that is not text like 1:25000; neither or both of `content` and
     `classes`; a content class that tokens.json does not know; `classes` without `field`, `map` or `else`; a `fields`
-    without the class field or the label field; a field type other than String, Integer, Real; a geometry or resampling
+    without the class field or the label field; an id that is no file name or is used twice; a field type other than String, Integer, Real; a geometry or resampling
     that is not one of the known words; `labels` without a typography token of tokens.json.
     Warnings: a layer without `floor`; a content class no layer draws; a `classes.map` key that YAML read as a bool or
     number (no, yes, 007) where the field holds text."""
@@ -94,7 +94,7 @@ def validate(ds: dict, T: tokens_io.Tokens) -> tuple:
     layers = ds.get("layers") if isinstance(ds.get("layers"), list) else []
     if not layers:
         errors.append("layers: needs a list with at least one layer")
-    used = set()
+    used, ids = set(), set()
     for index, layer in enumerate(layers):
         if not isinstance(layer, dict):
             errors.append(f"layers[{index}]: must be a mapping")
@@ -102,6 +102,7 @@ def validate(ds: dict, T: tokens_io.Tokens) -> tuple:
         where = f"layer {layer.get('id') or index}"
         check_layer(layer, where, known, used, errors, warnings)
         check_contract_values(layer, where, T, errors)
+        check_id(layer.get("id"), where, ids, errors)
     for name in known:
         if name not in used:
             warnings.append(f"content class '{name}' is drawn by no layer")
@@ -148,6 +149,17 @@ def check_layer(layer: dict, where: str, known: dict, used: set, errors: list, w
         errors.append(f"{where}: classes needs an else (the visible class for unknown values)")
     else:
         check_class(classes["else"], f"{where}: classes.else", known, used, errors)
+
+
+def check_id(layer_id, where: str, ids: set, errors: list) -> None:
+    """The id of a layer names its style file (styles/<id>.qml): letters, digits, - and _, and no other layer's."""
+    if not isinstance(layer_id, str) or not layer_id:
+        return                                              # a missing id is reported by the required keys
+    if not re.fullmatch(r"[A-Za-z0-9_-]+", layer_id):
+        errors.append(f"{where}: id may hold only letters, digits, - and _ (the styles are written to a file of that name)")
+    elif layer_id in ids:
+        errors.append(f"{where}: id {layer_id!r} is used by two layers")
+    ids.add(layer_id)
 
 
 def check_contract_values(layer: dict, where: str, T: tokens_io.Tokens, errors: list) -> None:

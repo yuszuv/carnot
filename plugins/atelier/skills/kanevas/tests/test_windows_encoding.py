@@ -3,7 +3,8 @@
 The tests run them under an ASCII locale, which is stricter than cp1252: `qgis_run.py env --tokens` on a font family
 with an umlaut, the warning with an em dash that map_assets writes for a special drawing it cannot read, and the
 `datasources.py --check` output (an em dash in the summary, an umlaut in an error that quotes a class name), and
-`build_assets.py` (the arrow of its summary, the em dash of the head in the files, an umlaut in a font family and in an error).
+`build_assets.py` (the arrow of its summary, the em dash of the head in the files, an umlaut in a font family and in an error,
+the style lines and a field name with an umlaut in the field contract comment of a QML).
 Run: python3 -m unittest tests.test_windows_encoding -v   (from the skill folder)
 
 For a Ruby reader: unittest is Minitest; `self.assertIn(a, b)` is `assert_includes b, a`.
@@ -134,6 +135,27 @@ class BuildAssetsAsciiLocaleTest(unittest.TestCase):
             self.assertEqual(bad.returncode, 1, bad.stderr.decode("utf-8", "replace"))
             self.assertIn("alias does not resolve: {palette.Tinte-Größe}".encode("utf-8"), bad.stdout)
             self.assertIn("nothing written — 1 errors".encode("utf-8"), bad.stdout)
+
+    @needs_qgis
+    def test_styles_are_built_and_reported_in_an_ascii_locale(self):
+        # the style lines and the field contract comment (a field with an umlaut in its name) under a Python that is not UTF-8
+        with tempfile.TemporaryDirectory() as tmp:
+            folder = os.path.join(tmp, "project")
+            shutil.copytree(MINI, folder)
+            sources = os.path.join(folder, "data-sources.yaml")
+            with open(sources, encoding="utf-8") as f:
+                text = f.read()
+            with open(sources, "w", encoding="utf-8") as f:
+                f.write(text.replace("kind: String", "Größe: String").replace("field: kind", "field: Größe"))
+            out = os.path.join(tmp, "build")
+            result = run(self.SCRIPT, os.path.join(folder, "tokens.json"), "--out", out, "--data-sources", sources)
+            self.assertEqual(result.returncode, 0, result.stdout.decode("utf-8", "replace") + result.stderr.decode("utf-8", "replace"))
+            self.assertIn(b"\nstyles/*.qml: 5 layers, 10 files\n", result.stdout)
+            self.assertIn(b"\nsprite: not part of this build yet\n", result.stdout)
+            with open(os.path.join(out, "styles", "landcover.qml"), "rb") as f:
+                self.assertIn("<!-- field contract: Größe:String -->".encode("utf-8"), f.read())
+            plain = run(self.SCRIPT, os.path.join(folder, "tokens.json"), "--out", os.path.join(tmp, "plain"))
+            self.assertIn(b"\nstyles/*.qml: not built, give --data-sources\n", plain.stdout)
 
     def test_malformed_tokens_give_their_error_line(self):
         with tempfile.TemporaryDirectory() as tmp:

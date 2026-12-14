@@ -72,11 +72,23 @@ def expand_casing(T: Tokens, layers: list) -> list:
         line = dict(layer)
         line["kind"] = "line"
         line["width"] = round(T.number(above["width"]) + 2 * T.number(layer["width"]), 3)
+        line["widthParts"] = (above["width"], layer["width"])   # where the sum came from: a style can bind both to variables
         for key in ("cap", "join", "dash"):
             if key in above and key not in line:
                 line[key] = above[key]
         concrete.append(line)
     return concrete
+
+
+def comment_safe(text: str) -> str:
+    """`text` fit for an XML comment, which may not hold `--`: each hyphen that is followed by one gets a space after it
+    (a tokens file named a--b.json is written a- -b.json)."""
+    return re.sub(r"-(?=-)", "- ", text)
+
+
+def symbol_name(prefix: str, path: tuple, group: dict) -> str:
+    """The name of a symbol in the library: the prefix, a dot, the group's description (the last path part without one)."""
+    return prefix + " · " + (group.get("$description") or path[-1])
 
 
 def qgis_layer(T: Tokens, layer: dict):
@@ -259,18 +271,18 @@ def qgis_xml(T: Tokens, symbols: list, prefix: str, head: str = None) -> str:
     """QGIS style library XML for all line, area, point and special symbols; `head` (when given) is written as a comment
     inside <qgis_style>.
 
-    A `--` in `head` (a tokens file named a--b.json) is written as `- -`: XML does not allow it inside a comment.
+    A `--` in `head` (a tokens file named a--b.json) is written as `- -`: XML does not allow it inside a comment (comment_safe).
 
     A `pattern` layer is a PointPatternFill over its `ground` (a SimpleFill), a `special` symbol an SvgMarker: both
     embed their SVG, read from beside tokens.json (T.base_dir). A drawing that cannot be read is left out with a warning."""
     qgis_type = {"line": "line", "area": "fill", "point": "marker"}
-    head = re.sub(r"-(?=-)", "- ", head) if head else head     # "--" may not stand inside an XML comment: a file named a--b.json
+    head = comment_safe(head) if head else head
     out = ['<!DOCTYPE qgis_style>', '<qgis_style version="2">', *([f' <!-- {head} -->'] if head else []), ' <symbols>']
     for path, group in symbols:
         symbol = ext(group)["symbol"]
         if not isinstance(symbol, dict) or symbol.get("form") not in (*qgis_type, "special"):
             continue
-        name = prefix + " · " + (group.get("$description") or path[-1])
+        name = symbol_name(prefix, path, group)
         legend_group = symbol.get("group")   # a malformed group is reported by check_symbols; leave it out of the tags
         tags = ",".join(x for x in (prefix, legend_group if isinstance(legend_group, str) else "") if x)
         if symbol["form"] == "special":

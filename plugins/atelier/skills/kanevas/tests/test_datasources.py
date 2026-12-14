@@ -194,6 +194,15 @@ layers:
             self.assertIn("project.scale must be text like 1:25000", errors, repr(given))
 
 
+    def test_a_layer_id_is_a_file_name_and_unique(self):
+        ds = mini()
+        layer(ds, "roads")["id"] = "../roads"
+        layer(ds, "places")["id"] = "water"
+        errors, _ = datasources.validate(ds, tokens())
+        self.assertIn("layer ../roads: id may hold only letters, digits, - and _ (the styles are written to a file of that name)", errors)
+        self.assertIn("layer water: id 'water' is used by two layers", errors)
+
+
 class ClassRulesTest(unittest.TestCase):
     def test_class_rules_put_else_last(self):
         rules = datasources.class_rules(layer(mini(), "landcover"))
