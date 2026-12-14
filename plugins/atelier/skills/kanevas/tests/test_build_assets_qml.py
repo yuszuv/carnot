@@ -27,6 +27,7 @@ from qgis_test import QGIS, SCRIPTS, needs_qgis, run_qgis  # noqa: E402
 MINI = os.path.join(HERE, "fixtures", "mini")
 SCRIPT = os.path.join(SCRIPTS, "build_assets.py")
 import build_assets  # noqa: E402
+import datasources  # noqa: E402
 import make_fixture  # noqa: E402
 import colorspace  # noqa: E402
 import tokens_io  # noqa: E402
@@ -139,8 +140,10 @@ class QmlTest(StyleCase):
 
     def test_colours_bound_to_variables(self):
         T = tokens_io.load(os.path.join(MINI, "tokens.json"))
+        ds = datasources.load(os.path.join(MINI, "data-sources.yaml"))
         names = set(build_assets.map_assets.project_variables(T))
-        for layer in LAYERS:
+        for entry in ds["layers"]:
+            layer = entry["id"]
             colour_properties = [(name, expression) for name, expression in data_defined(self.qml(layer))
                                  if name in ("fillColor", "outlineColor")]
             self.assertTrue(colour_properties or layer == "places", layer)
@@ -148,6 +151,10 @@ class QmlTest(StyleCase):
                 found = re.fullmatch(r"var\('(tok_[a-z0-9_]+)'\)", expression)
                 self.assertTrue(found, f"{layer} {name}: {expression}")
                 self.assertIn(found.group(1), names)
+            # and the other way round: every colour and width the tokens give as an alias has its variable in the style
+            bound = {expression for _, expression in data_defined(self.qml(layer))}
+            for expression in expected_bindings(T, entry, names):
+                self.assertIn(expression, bound, f"{layer}: {expression} is not bound")
 
     def test_widths_are_variables_and_an_edge_is_the_line_plus_twice_the_edge(self):
         expressions = [expression for name, expression in data_defined(self.qml("roads")) if name == "outlineWidth"]
@@ -363,6 +370,38 @@ print("grey-variable", dominant("landcover.greyscale", "#ff0000"))
 """
 
 
+def expected_bindings(T, entry: dict, names: set) -> set:
+    """The var() expressions a layer's style must hold: one for every colour and width of its symbols that is an alias with
+    a project variable. Read from the tokens by the keys each kind of symbol layer uses (the rules of the QML, written out)."""
+    colours = {"line": ("color",), "fill": ("color", "outline"), "marker": ("color", "outline", "labelColor"), "hatch": ("color",),
+               "pattern": ("color", "ground"), "ticks": ()}
+    widths = {"line": ("width",), "fill": ("outlineWidth",), "marker": ("size", "outlineWidth"), "hatch": ("width",),
+              "pattern": (), "ticks": ()}
+    classes = [entry["content"]] if "content" in entry else [name for name, _ in datasources.class_rules(entry)]
+    groups = {".".join(path): group for path, group in tokens_io.groups_with(T.data, "symbol")}
+    found = set()
+
+    def call(value):
+        match = tokens_io.ALIAS.match(value) if isinstance(value, str) else None
+        name = tokens_io.variable_name(match.group(1)) if match else None
+        return f"var('{name}')" if name in names else None
+
+    for name in classes:
+        symbol = tokens_io.ext(groups[tokens_io.ALIAS.match(tokens_io.ext(T.data)["content"][name]["symbol"]).group(1)])["symbol"]
+        if symbol["form"] == "special":
+            found |= {call(symbol.get(key)) for key in ("color", "outline")}
+        for layer in build_assets.map_assets.expand_casing(T, symbol["layers"]):
+            kind = layer.get("kind", "line")
+            found |= {call(layer.get(key)) for key in colours[kind] + widths[kind]}
+            if layer.get("widthParts"):
+                found.add(f"{call(layer['widthParts'][0])} + 2 * {call(layer['widthParts'][1])}")
+                found.discard(call(layer["width"]))
+            if kind == "ticks":
+                found |= {call(layer["tick"].get(key)) for key in ("color", "width", "length")}
+    found.discard(None)
+    return found
+
+
 def data_defined_of(element) -> list:
     """[(property, expression)] of the dd_properties below `element`."""
     found = []
@@ -437,6 +476,73 @@ class PureTest(unittest.TestCase):
                          '<Option name="d" value="2;1"/>')
 
 
+class StyleErrorTest(unittest.TestCase):
+    def test_an_unexpected_shape_in_a_style_is_blamed_on_its_layer_not_on_tokens_json(self):
+        from unittest import mock
+        T = tokens_io.load(os.path.join(MINI, "tokens.json"))
+        ds = datasources.load(os.path.join(MINI, "data-sources.yaml"))
+        with mock.patch.object(build_assets, "layer_qml", side_effect=KeyError("kind")):
+            texts = build_assets.styles_texts(T, ds, "<library/>", {})
+        self.assertEqual(texts, {})
+        self.assertIn("layer landcover: the style could not be built: KeyError: 'kind'", T.errors)
+        self.assertFalse([line for line in T.errors if "tokens.json" in line])
+
+    def test_fields_that_is_no_mapping_is_an_error_of_the_data_sources_file(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            sources = os.path.join(tmp, "data-sources.yaml")
+            with open(os.path.join(MINI, "data-sources.yaml"), encoding="utf-8") as f:
+                text = f.read()
+            with open(sources, "w", encoding="utf-8") as f:
+                f.write(text.replace("    fields:\n      name: String\n    crs: EPSG:25833\n    licence: CC0-1.0\n    attribution: Synthetic test data from the carnot repository\n    resampling: none\n    fetch: python3 tests/make_fixture.py .\n    prepare: echo nothing to prepare, the synthetic data is written ready\n    floor:\n      fetch: 2\n      prepare: 2\n    content: water",
+                                     "    fields: [name]\n    crs: EPSG:25833\n    licence: CC0-1.0\n    attribution: Synthetic test data from the carnot repository\n    resampling: none\n    fetch: python3 tests/make_fixture.py .\n    prepare: echo nothing to prepare, the synthetic data is written ready\n    floor:\n      fetch: 2\n      prepare: 2\n    content: water"))
+            out = os.path.join(tmp, "build")
+            result = subprocess.run([sys.executable, SCRIPT, os.path.join(MINI, "tokens.json"), "--out", out, "--data-sources", sources],
+                                    capture_output=True, env={**os.environ, "KANEVAS_NO_QGIS": "1"})
+            stdout = result.stdout.decode("utf-8")
+            self.assertEqual(result.returncode, 1, stdout)
+            self.assertIn("error: layer water: fields must be a mapping of name", stdout)
+            self.assertNotIn("malformed", stdout)
+            self.assertNotIn("Traceback", result.stderr.decode("utf-8"))
+            self.assertFalse(os.path.exists(out))
+
+    def test_a_data_sources_shape_the_checks_did_not_expect_is_not_blamed_on_the_tokens(self):
+        from unittest import mock
+        T = tokens_io.load(os.path.join(MINI, "tokens.json"))
+        ds = datasources.load(os.path.join(MINI, "data-sources.yaml"))
+        with mock.patch.object(datasources, "validate", side_effect=AttributeError("no items")):
+            build_assets.portable_texts(T, ds)
+        self.assertEqual(T.errors, ["the data-sources file is malformed: AttributeError: no items"])
+
+
+@unittest.skipUnless(os.name == "posix", "the wrapper is a shell script")
+class ReExecGuardTest(unittest.TestCase):
+    def test_a_qgis_python_that_cannot_import_qgis_ends_the_build_without_styles(self):
+        # a real run, no mocks: KANEVAS_QGIS_PYTHON names a Python that hides qgis, as does the one that starts the build
+        with tempfile.TemporaryDirectory() as tmp:
+            hide = os.path.join(tmp, "hide")
+            os.makedirs(hide)
+            with open(os.path.join(hide, "sitecustomize.py"), "w", encoding="utf-8") as f:
+                f.write("import sys\nsys.modules['qgis'] = None\n")           # import qgis fails, find_spec("qgis") is None
+            wrapper = os.path.join(tmp, "python-without-qgis")
+            with open(wrapper, "w", encoding="utf-8") as f:
+                f.write(f'#!/bin/sh\nPYTHONPATH={hide} exec {sys.executable} "$@"\n')
+            os.chmod(wrapper, 0o755)
+            env = {**os.environ, "KANEVAS_QGIS_PYTHON": wrapper, "PYTHONPATH": hide}
+            env.pop("KANEVAS_NO_QGIS", None)
+            env.pop(build_assets.REEXEC, None)
+            out = os.path.join(tmp, "build")
+            result = subprocess.run([sys.executable, SCRIPT, os.path.join(MINI, "tokens.json"), "--out", out,
+                                     "--data-sources", os.path.join(MINI, "data-sources.yaml")],
+                                    capture_output=True, env=env, timeout=60)
+            stdout = result.stdout.decode("utf-8")
+            self.assertEqual(result.returncode, 0, stdout + result.stderr.decode("utf-8"))
+            lines = stdout.splitlines()
+            self.assertIn(build_assets.NO_QGIS_LINE, lines)
+            self.assertTrue(any("cannot import qgis" in line for line in lines), lines)
+            self.assertTrue(os.path.isfile(os.path.join(out, "qgis-symbols.xml")))
+            self.assertFalse(os.path.exists(os.path.join(out, "styles")))
+
+
 class ReExecTest(unittest.TestCase):
     def test_qgis_on_this_machine_but_not_in_this_python_runs_the_build_with_qgis_python(self):
         from unittest import mock
@@ -445,9 +551,9 @@ class ReExecTest(unittest.TestCase):
         with mock.patch.object(build_assets.qgis_run, "qgis_available", return_value=True), \
                 mock.patch.object(build_assets.qgis_run, "find_qgis_python", return_value=["/opt/qgis/python3"]), \
                 mock.patch.object(build_assets.importlib.util, "find_spec", return_value=None), \
-                mock.patch.object(build_assets.subprocess, "call", side_effect=lambda command: calls.append(command) or 7):
+                mock.patch.object(build_assets.subprocess, "call", side_effect=lambda command, env: calls.append((command, env[build_assets.REEXEC])) or 7):
             self.assertEqual(build_assets.main(argv), 7)
-        self.assertEqual(calls, [["/opt/qgis/python3", os.path.abspath(build_assets.__file__), *argv]])
+        self.assertEqual(calls, [(["/opt/qgis/python3", os.path.abspath(build_assets.__file__), *argv], "1")])   # and the child is told
 
 
 @needs_qgis
@@ -468,7 +574,7 @@ class LayerQmlTest(unittest.TestCase):
     def test_a_line_class_on_a_polygon_layer_becomes_a_fill_symbol_with_the_line_inside(self):
         text = self.run_snippet(
             "layer = dict(layers['landcover']); layer['classes'] = {'field': 'kind', 'map': {'wood': 'track'}, 'else': 'wood'}\n"
-            "print(json.dumps(build_assets.layer_qml(T, layer, variables)))\n")
+            "print(json.dumps(build_assets.layer_qml(T, layer, variables, scale=25000)))\n")
         symbol = rule_list(json.loads(text))[0].symbol
         self.assertEqual(symbol.get("type"), "fill")
         self.assertEqual([layer.get("class") for layer in symbol.findall("layer")], ["SimpleLine"])
@@ -476,24 +582,47 @@ class LayerQmlTest(unittest.TestCase):
     def test_a_point_class_on_a_polygon_layer_is_refused(self):
         text = self.run_snippet(
             "layer = dict(layers['landcover']); layer['classes'] = {'field': 'kind', 'map': {'wood': 'chapel'}, 'else': 'wood'}\n"
-            "try:\n    build_assets.layer_qml(T, layer, variables)\nexcept ValueError as error:\n    print(error)\n")
+            "try:\n    build_assets.layer_qml(T, layer, variables, scale=25000)\nexcept ValueError as error:\n    print(error)\n")
         self.assertEqual(text, "layer landcover: class chapel is drawn as a marker, which cannot go on a polygon layer")
 
     def test_a_halo_role_gives_the_labels_a_buffer(self):
         text = self.run_snippet(
             "T.flat['role.text.halo'] = {'$type': 'color', '$value': '{palette.paper}'}\n"
             "variables = map_assets.project_variables(T)\n"
-            "print(json.dumps(build_assets.layer_qml(T, layers['places'], variables)))\n")
+            "print(json.dumps(build_assets.layer_qml(T, layers['places'], variables, scale=25000)))\n")
         root = ET.fromstring(json.loads(text))
         buffer = root.find("labeling/settings/text-style/text-buffer")
         self.assertEqual(buffer.get("bufferDraw"), "1")
         self.assertEqual(buffer.get("bufferColor").split(",")[:3], ["244", "241", "230"])
         self.assertIn(("BufferColor", "var('tok_role_text_halo')"), data_defined_of(root.find("labeling")))
 
+    def test_a_hatch_follows_its_colour_and_width_variables(self):
+        text = self.run_snippet(
+            "meta = tokens_io.ext(T.data)\n"
+            "meta['content']['scrub'] = {'label': 'Scrub', 'symbol': '{symbol.scrub}', 'legend': 'Scrub'}\n"
+            "T.data['symbol']['scrub'] = {'$description': 'Scrub', '$extensions': {'de.sternprodukt': {'symbol': {'form': 'area',\n"
+            "    'group': 'Land', 'order': 9, 'layers': [{'kind': 'hatch', 'color': '{role.map.road}', 'width': '{size.stroke.heavy}',\n"
+            "    'angle': 45, 'spacing': 1.5}]}}}}\n"
+            "layer = dict(layers['water']); layer['content'] = 'scrub'\n"
+            "print(json.dumps(build_assets.layer_qml(T, layer, variables, scale=25000)))\n")
+        qml = json.loads(text)
+        self.assertEqual([layer.get("class") for layer in rule_list(qml)[0].symbol.findall("layer")], ["LinePatternFill"])
+        self.assertEqual(sorted(data_defined(qml)), [("outlineColor", "var('tok_role_map_road')"), ("outlineWidth", "var('tok_size_stroke_heavy')")])
+        sub = rule_list(qml)[0].symbol.find("layer/symbol/layer")
+        self.assertEqual(sub.get("class"), "SimpleLine")
+        options = {o.get("name"): o.get("value") for o in sub.findall("Option/Option")}
+        self.assertEqual(options["line_color"].split(",")[:3], ["168", "64", "47"])     # the static twin: role.map.road
+        self.assertEqual(float(options["line_width"]), 0.9)                              # and size.stroke.heavy
+
+    def test_the_reference_scale_has_no_default(self):
+        text = self.run_snippet(
+            "try:\n    build_assets.layer_qml(T, layers['water'], variables)\nexcept TypeError as error:\n    print(error)\n")
+        self.assertIn("scale", text)
+
     def test_an_alpha_survives_the_variable(self):
         text = self.run_snippet(
             "T.data['symbol']['water']['$extensions']['de.sternprodukt']['symbol']['layers'][0]['opacity'] = 0.5\n"
-            "print(json.dumps(build_assets.layer_qml(T, layers['water'], variables)))\n")
+            "print(json.dumps(build_assets.layer_qml(T, layers['water'], variables, scale=25000)))\n")
         expressions = [e for name, e in data_defined(json.loads(text)) if name == "fillColor"]
         self.assertEqual(expressions, ["set_color_part(var('tok_role_map_water'), 'alpha', 128)"])
 

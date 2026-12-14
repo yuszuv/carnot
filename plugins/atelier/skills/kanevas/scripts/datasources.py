@@ -68,7 +68,7 @@ def validate(ds: dict, T: tokens_io.Tokens) -> tuple:
     Errors: formatVersion other than "1.0"; a missing key of `project` or of a layer (licence and attribution
     included), an extent that is not four numbers, a scale that is not text like 1:25000; neither or both of `content` and
     `classes`; a content class that tokens.json does not know; `classes` without `field`, `map` or `else`; a `fields`
-    without the class field or the label field; an id that is no file name or is used twice; a field type other than String, Integer, Real; a geometry or resampling
+    without the class field or the label field; `fields` that is no mapping; an id that is no file name or is used twice; a field type other than String, Integer, Real; a geometry or resampling
     that is not one of the known words; `labels` without a typography token of tokens.json.
     Warnings: a layer without `floor`; a content class no layer draws; a `classes.map` key that YAML read as a bool or
     number (no, yes, 007) where the field holds text."""
@@ -166,6 +166,8 @@ def check_contract_values(layer: dict, where: str, T: tokens_io.Tokens, errors: 
     """The values of a layer's fields, geometry, resampling and labels: the words the contract allows, and the label
     source (a field of the layer and a typography token)."""
     fields = layer.get("fields")
+    if fields is not None and not isinstance(fields, dict):
+        errors.append(f"{where}: fields must be a mapping of name → type (String, Integer or Real)")
     if isinstance(fields, dict):
         for name, kind in fields.items():
             if kind not in FIELD_TYPES:

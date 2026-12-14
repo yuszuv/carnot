@@ -12,7 +12,7 @@ need PyQGIS (a Python that has none runs the script again with QGIS's, when QGIS
 
     import build_assets
     written = build_assets.build_portable(T, "design/build")     # the paths written; [] and nothing on disk when T.errors
-    qml = build_assets.layer_qml(T, layer, variables)           # one layer style (needs QGIS's Python); greyscale=True for the twin
+    qml = build_assets.layer_qml(T, layer, variables, scale=25000)   # one layer style (needs QGIS's Python); greyscale=True for the twin
 
 Everything is checked first and written after: a file in format 0.x (no formatVersion) is refused with a pointer to
 *Migrating a project* in imhof's references/tokens-format.md; so is any error of the tokens, the zoom rule, the project variables
@@ -46,6 +46,7 @@ import tokens_io  # noqa: E402
 from tokens_io import ALIAS, ext, groups_with, variable_name  # noqa: E402
 
 SHAPE_ERRORS = (AttributeError, TypeError, KeyError, IndexError)   # what a token file of the wrong shape raises
+REEXEC = "KANEVAS_REEXEC"                                              # set in the child that runs the build again with QGIS's Python
 NO_QGIS_LINE = "not built without QGIS: styles/*.qml, sprite"
 EPSG_CODE = re.compile(r"\s*EPSG:\d+\s*", re.IGNORECASE)
 WKT_START = re.compile(r"\s*[A-Z_]+\[")          # PROJCRS[…, GEOGCS[…, COMPD_CS[…
@@ -248,6 +249,10 @@ def bind_symbol_layer(symbol_layer, layer_class: str, token: dict, variables: di
         mark = symbol_layer.subSymbol().symbolLayer(0)
         bind(mark, "FillColor", edge("color"))
         bind(mark, "StrokeColor", edge("color"))
+    elif layer_class == "LinePatternFill":                                          # the lines of a hatch
+        line = symbol_layer.subSymbol().symbolLayer(0)
+        bind(line, "StrokeColor", colour("color"))
+        bind(line, "StrokeWidth", size("width"))
     elif layer_class == "MarkerLine":                                               # a tick across the line
         tick, mark = token.get("tick") or {}, symbol_layer.subSymbol().symbolLayer(0)
         bind(mark, "StrokeColor", colour_expression(tick.get("color"), variables))
@@ -364,12 +369,13 @@ def label_settings(T: tokens_io.Tokens, layer: dict, variables: dict, greyscale:
     return settings
 
 
-def layer_qml(T: tokens_io.Tokens, layer: dict, variables: dict, greyscale: bool = False, scale: int = 0, library: str = None) -> str:
+def layer_qml(T: tokens_io.Tokens, layer: dict, variables: dict, greyscale: bool = False, *, scale: int, library: str = None) -> str:
     """The QML style of one data layer of data-sources.yaml (needs QGIS's Python), as text.
 
     A rule-based renderer: one rule per class of `datasources.class_rules`, each with the symbol of its content class from
     the style library and the class's legend text as label, the ELSE rule last. `variables` is project_variables(T);
-    `scale` the reference scale (project.scale 1:25000 → 25000, 0 for none); `library` the text of qgis-symbols.xml
+    `scale` (required) the reference scale: `project.scale` of data-sources.yaml, the scale of the map that is made (1:25000 →
+    25000), not a scale of tokens.json (R13); 0 asks for none. `library` the text of qgis-symbols.xml
     (made from T when not given). greyscale=True gives the static greys of the Rec. 709 luma and no variables.
     Second line of the text: `<!-- field contract: name:type, … -->`. ValueError for a layer that cannot be drawn."""
     import datasources
@@ -428,9 +434,12 @@ def styles_texts(T: tokens_io.Tokens, ds: dict, library: str, variables: dict) -
     for layer in ds["layers"]:
         for greyscale in (False, True):
             try:
-                text = layer_qml(T, layer, variables, greyscale, scale, library)
+                text = layer_qml(T, layer, variables, greyscale, scale=scale, library=library)
             except ValueError as error:
                 T.errors.append(str(error))
+                continue
+            except SHAPE_ERRORS as error:                  # a shape of the layer or the tokens the style build did not expect
+                T.errors.append(f"layer {layer.get('id')}: the style could not be built: {type(error).__name__}: {error}")
                 continue
             texts[f"styles/{layer['id']}{'.greyscale' if greyscale else ''}.qml"] = text
     return texts
@@ -466,10 +475,14 @@ def portable_texts(T: tokens_io.Tokens, ds: dict = None, source: str = "tokens.j
     texts["fonts.md"] = fonts_md(T, head)
     if ds is not None:
         import datasources                                 # needs PyYAML, which a run without --data-sources does not
-        errors, warnings = datasources.validate(ds, T)
-        T.errors += errors
-        T.warnings += warnings
-        wkt = crs_wkt(ds, T)
+        try:
+            errors, warnings = datasources.validate(ds, T)
+            T.errors += errors
+            T.warnings += warnings
+            wkt = crs_wkt(ds, T)
+        except SHAPE_ERRORS as error:                      # the data-sources file has a shape the checks did not expect: not the tokens' fault
+            T.errors.append(f"the data-sources file is malformed: {type(error).__name__}: {error}")
+            wkt = None
         if wkt is not None:
             texts["crs.wkt"] = wkt
         if styles and not T.errors:
@@ -521,9 +534,12 @@ def main(argv: list = None) -> int:
     parser.add_argument("--out", required=True, help="folder for the assets, made when needed")
     parser.add_argument("--data-sources", help="data-sources.yaml: checked against tokens.json; a project CRS that is no EPSG code is written to crs.wkt")
     args = parser.parse_args(argv)
-    if args.data_sources and qgis_run.qgis_available() and importlib.util.find_spec("qgis") is None:
-        # QGIS is on this machine but not in this Python: the styles are made by QGIS's own, which runs this script again
-        return subprocess.call([*qgis_run.find_qgis_python(), os.path.abspath(__file__), *(sys.argv[1:] if argv is None else argv)])
+    hidden = qgis_run.qgis_available() and importlib.util.find_spec("qgis") is None    # QGIS is on this machine, not in this Python
+    if args.data_sources and hidden and not os.environ.get(REEXEC):
+        # the styles are made by QGIS's own Python, which runs this script again; REEXEC stops that from repeating
+        # when the Python found (KANEVAS_QGIS_PYTHON) cannot import qgis either
+        return subprocess.call([*qgis_run.find_qgis_python(), os.path.abspath(__file__), *(sys.argv[1:] if argv is None else argv)],
+                               env={**os.environ, REEXEC: "1"})
     try:
         T = tokens_io.load(args.tokens)
     except (OSError, ValueError) as error:                 # json.JSONDecodeError is a ValueError
@@ -541,7 +557,7 @@ def main(argv: list = None) -> int:
         except (OSError, datasources.yaml.YAMLError) as error:
             print(f"cannot read {args.data_sources}: {error}")
             return 2
-    with_qgis = qgis_run.qgis_available()
+    with_qgis = qgis_run.qgis_available() and not (hidden and ds is not None)    # a Python that cannot import qgis makes no styles
     try:
         written = build_portable(T, args.out, ds, os.path.basename(args.tokens), styles=with_qgis)
     except SHAPE_ERRORS as error:
@@ -557,6 +573,8 @@ def main(argv: list = None) -> int:
     portable = [path for path in written if path not in styles]
     print(f"→ {args.out}: {', '.join(os.path.basename(path) for path in portable)} — 0 errors, {len(T.warnings)} warnings")
     if not with_qgis:
+        if hidden:
+            print(f"{qgis_run.missing_message()} (the Python that was found cannot import qgis)")
         print(NO_QGIS_LINE)
     else:
         print(f"styles/*.qml: {len(styles) // 2} layers, {len(styles)} files" if ds is not None
