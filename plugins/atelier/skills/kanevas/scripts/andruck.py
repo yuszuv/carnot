@@ -7,7 +7,9 @@ so with exit 3 when there is none. git and a build command of the project. Optio
     andruck.py --commits A B C --build "<command>" --png export/map.png [--share data/prepared] --out mappe/
     andruck.py --commits A B C --build "<command>" --pdf export/map.pdf [--dpi 100] --out mappe/
 
-Run it from inside the repository (its top is where the paths start). For each commit, in order:
+Run it from inside the repository (its top is where the paths start). --share, --png and --pdf are paths inside it (relative, no `..`):
+anything else is refused, and so is an image that is a link out of the checkout. The commits unpack with tarfile's "data" filter, so a link
+that points out of the tree is an error line (a link inside it unpacks as it is); that needs Python 3.12 or 3.11.4 or newer. For each commit, in order:
 
   1. `git archive <commit>` is unpacked into a temporary folder: no `git worktree`, the repository's checkout and its
      worktree list stay as they are (E4). What the commit does not hold, because it is ignored (the prepared data), comes in
@@ -97,15 +99,38 @@ def resolve(root: str, rev: str) -> Commit:
 
 
 def checkout(root: str, commit: Commit, dest: str) -> None:
-    """`git archive <commit> | tar -x` into `dest` (the tar side is Python's tarfile, so no tar command is needed)."""
+    """`git archive <commit> | tar -x` into `dest` (the tar side is Python's tarfile, so no tar command is needed).
+
+    Extracted with the "data" filter: nothing lands outside `dest`, and a link that points out of it (`ln -s /etc/passwd x`) or
+    a device file is refused. A link inside the tree, with a relative target, unpacks as it is. ValueError 'cannot unpack' for what
+    the filter or the archive refuses, and when this Python has no extraction filters (3.12, and 3.11.4 or newer)."""
+    if not hasattr(tarfile, "data_filter"):
+        raise ValueError("cannot unpack the commits safely: this Python has no tarfile extraction filters (3.12, or 3.11.4 or newer)")
     os.makedirs(dest, exist_ok=True)
-    with subprocess.Popen(["git", "-C", root, "archive", "--format=tar", commit.full], stdout=subprocess.PIPE, stderr=subprocess.PIPE) as git_archive:
-        with tarfile.open(fileobj=git_archive.stdout, mode="r|") as tar:
-            tar.extractall(dest, **({"filter": "tar"} if hasattr(tarfile, "tar_filter") else {}))
-        git_archive.stdout.read()                       # the padding after the archive, so git can end
-        error = git_archive.stderr.read().decode("utf-8", "replace").strip()
+    try:
+        with subprocess.Popen(["git", "-C", root, "archive", "--format=tar", commit.full], stdout=subprocess.PIPE, stderr=subprocess.PIPE) as git_archive:
+            with tarfile.open(fileobj=git_archive.stdout, mode="r|") as tar:
+                tar.extractall(dest, filter="data")
+            git_archive.stdout.read()                   # the padding after the archive, so git can end
+            error = git_archive.stderr.read().decode("utf-8", "replace").strip()
+    except tarfile.TarError as e:
+        raise ValueError(f"cannot unpack {commit.short}: {e}") from e
     if git_archive.returncode:
         raise ValueError(f"git archive {commit.short} failed: {error}")
+
+
+def safe_path(base: str, relative: str, what: str, resolve: bool = True) -> str:
+    """`relative` joined to `base`, when it stays inside `base`; else ValueError naming `what` (the option it came from).
+
+    Refused: an absolute path, a drive, a `..` component, and the folder itself. With `resolve` (a path in the checkout, which
+    the build and the unpacked commit can fill with links) the real path must lie under the real `base` too."""
+    parts = [part for part in relative.replace("\\", "/").split("/") if part not in ("", ".")]
+    if not parts or ".." in parts or os.path.isabs(relative) or os.path.splitdrive(relative)[0] or relative.startswith(("/", "\\")):
+        raise ValueError(f"{what} {relative} must stay inside the repository (no .., not absolute)")
+    path = os.path.join(base, *parts)
+    if resolve and os.path.commonpath([os.path.realpath(base), os.path.realpath(path)]) != os.path.realpath(base):
+        raise ValueError(f"{what} {relative} leads outside the checkout")
+    return path
 
 
 def share(source: str, dest: str, platform: str = sys.platform) -> None:
@@ -250,13 +275,13 @@ def render_commit(root: str, commit: Commit, number: int, args, out: str) -> str
     try:
         checkout(root, commit, work)
         for folder in args.share:
-            share(os.path.join(root, folder), os.path.join(work, folder))
+            share(safe_path(root, folder, "--share", resolve=False), safe_path(work, folder, "--share"))
         try:
             build(args.build, work)
         except subprocess.CalledProcessError as e:
             log = (e.output or b"").decode("utf-8", "replace").rstrip()
             raise BuildFailed(f"the build failed for {commit.short} (exit {e.returncode})", log) from e
-        built = os.path.join(work, args.pdf or args.png)
+        built = safe_path(work, args.pdf or args.png, "--pdf" if args.pdf else "--png")
         if not os.path.isfile(built):
             raise ValueError(f"the build of {commit.short} wrote no {args.pdf or args.png}")
         if args.pdf:
@@ -290,8 +315,9 @@ def main(argv: list) -> int:
         root = repo_root()
         commits = [resolve(root, rev) for rev in args.commits]
         for folder in args.share:
-            if not os.path.exists(os.path.join(root, folder)):
+            if not os.path.exists(safe_path(root, folder, "--share", resolve=False)):
                 raise ValueError(f"shared folder {folder} not found in {root}")
+        safe_path(root, args.pdf or args.png, "--pdf" if args.pdf else "--png", resolve=False)
         os.makedirs(args.out, exist_ok=True)
         report = {"mode": "pdf" if args.pdf else "png", "output": args.pdf or args.png, "commits": [], "pairs": []}
         for number, commit in enumerate(commits, 1):

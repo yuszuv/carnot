@@ -324,6 +324,64 @@ class CommandTest(unittest.TestCase):
         self.assertIn("fix &lt;b&gt;&quot;x&quot;&lt;/b&gt; &amp; more", text)
         self.assertNotIn("<b>", text)
 
+    def test_a_shared_folder_outside_the_checkout_is_refused_and_nothing_is_made_beside_it(self):
+        repo, shorts = self.repo()
+        os.makedirs(os.path.join(self.tmp, "sib"))                          # beside the repository: it exists, so the old check passed
+        absolute = os.path.join(repo, "data", "prepared")
+        for folder in ("../sib", "data/../../sib", absolute, ".", "data\\..\\..\\sib"):
+            run, out = self.andruck(repo, shorts, "--share", folder)
+            self.assertEqual(run.code, 1, folder)
+            self.assertEqual(run.lines, [f"error: --share {folder} must stay inside the repository (no .., not absolute)"], folder)
+            self.assertEqual(run.left_over(), [], folder)                   # nothing beside the checkout either
+            self.assertFalse(os.path.exists(out), folder)                   # refused before the folder was made
+
+    def test_an_image_path_outside_the_checkout_is_refused(self):
+        repo, shorts = self.repo()
+        outside = os.path.join(self.tmp, "fremd.png")
+        with open(outside, "wb") as f:
+            f.write(png_bytes(4, 4, lambda x, y: (1, 2, 3)))
+        for flag, path in (("--png", "../../fremd.png"), ("--png", outside), ("--pdf", "../fremd.pdf")):
+            run = Run(self, repo, "--commits", *shorts, "--build", "true", flag, path, "--out", os.path.join(self.tmp, "m"))
+            self.assertEqual(run.code, 1, path)
+            self.assertEqual(run.lines, [f"error: {flag} {path} must stay inside the repository (no .., not absolute)"])
+            self.assertFalse(os.path.exists(os.path.join(self.tmp, "m")))
+            self.assertEqual(run.left_over(), [])
+
+    @unittest.skipIf(sys.platform == "win32", "a link needs a privilege on Windows")
+    def test_an_image_that_is_a_link_out_of_the_checkout_is_refused(self):
+        repo, shorts = self.repo()
+        secret = os.path.join(self.tmp, "geheim.png")
+        with open(secret, "wb") as f:
+            f.write(png_bytes(4, 4, lambda x, y: (1, 2, 3)))
+        run, out = self.andruck(repo, shorts, build=f"mkdir -p export && ln -s {secret} export/map.png")
+        self.assertEqual(run.code, 1, run.out)
+        self.assertEqual(run.lines, [f"error: --png export/map.png leads outside the checkout"])
+        self.assertEqual(run.left_over(), [])
+        self.assertFalse([n for n in os.listdir(out) if n.endswith(".png")])        # nothing was copied in
+
+    @unittest.skipIf(sys.platform == "win32", "a link needs a privilege on Windows")
+    def test_a_commit_with_a_link_pointing_out_is_an_error_line(self):
+        repo, shorts = self.repo(specs=["40 30 255 255 255"])
+        os.symlink("/etc/passwd", os.path.join(repo, "leak"))
+        git(repo, "add", "leak")
+        git(repo, "commit", "-q", "-m", "a link out")
+        run, _ = self.andruck(repo, ["HEAD"])
+        self.assertEqual(run.code, 1, run.out)
+        self.assertEqual(len(run.lines), 1, run.lines)
+        self.assertTrue(run.lines[0].startswith(f"error: cannot unpack {git(repo, 'rev-parse', '--short', 'HEAD')}: "), run.lines)
+        self.assertEqual(run.left_over(), [])
+
+    @unittest.skipIf(sys.platform == "win32", "a link needs a privilege on Windows")
+    def test_a_link_inside_the_tree_still_unpacks(self):
+        repo, shorts = self.repo(specs=["40 30 255 255 255"])
+        os.symlink("spec.txt", os.path.join(repo, "alias.txt"))
+        git(repo, "add", "alias.txt")
+        git(repo, "commit", "-q", "-m", "a link in")
+        build = "python3 -c \"import os; assert os.readlink('alias.txt') == 'spec.txt'; exec(open('make.py').read())\""
+        run, _ = self.andruck(repo, ["HEAD"], build=build)
+        self.assertEqual(run.code, 0, run.out + run.err)
+        self.assertEqual(run.left_over(), [])
+
     @unittest.skipIf(sys.platform == "win32", "the folder is copied on Windows")
     def test_the_shared_folder_is_a_link_in_the_checkout(self):
         repo, shorts = self.repo(specs=["40 30 255 255 255"])

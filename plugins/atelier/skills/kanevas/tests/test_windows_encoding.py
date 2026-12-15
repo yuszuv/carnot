@@ -24,7 +24,8 @@ the line of a touches entry that names no symbol, the line of a style that opted
 extra variable with their arrow, the proposals as JSON, each with a token path or a project name with an umlaut, the error lines) and
 `andruck.py` (the built lines with a commit subject with an umlaut, the lines of a pair with their arrow: changed, identical, sizes
 that differ, the wrote line with an output folder with an umlaut, the error lines: a build that failed with a log with an umlaut,
-a commit that does not exist, a build that wrote no image).
+a commit that does not exist, a build that wrote no image, a --share or an image path that leaves the checkout, a link out of it,
+a commit that holds a link pointing out).
 Run: python3 -m unittest tests.test_windows_encoding -v   (from the skill folder)
 
 For a Ruby reader: unittest is Minitest; `self.assertIn(a, b)` is `assert_includes b, a`.
@@ -1086,7 +1087,24 @@ class AndruckAsciiLocaleTest(unittest.TestCase):
             self.assertEqual(no_image.stdout.decode("utf-8").splitlines(), [f"error: the build of {shorts[0]} wrote no export/Gr\u00fcn.png"])
             no_share = self.andruck(repo, "--commits", *shorts, "--build", "true", "--png", "x.png", "--share", "Daten-\u00fc", "--out", out)
             self.assertTrue(no_share.stdout.decode("utf-8").startswith("error: shared folder Daten-\u00fc not found in "), no_share.stdout)
-            self.assertNotIn(b"Traceback", failed.stderr + no_commit.stderr + no_image.stderr + no_share.stderr)
+            outside = self.andruck(repo, "--commits", *shorts, "--build", "true", "--png", "export/map.png", "--share", "../Daten-\u00fc", "--out", out)
+            self.assertEqual(outside.stdout.decode("utf-8").splitlines(),
+                             ["error: --share ../Daten-\u00fc must stay inside the repository (no .., not absolute)"])
+            bad_png = self.andruck(repo, "--commits", *shorts, "--build", "true", "--png", "../Bl\u00e4tter.png", "--out", out)
+            self.assertEqual(bad_png.stdout.decode("utf-8").splitlines(),
+                             ["error: --png ../Bl\u00e4tter.png must stay inside the repository (no .., not absolute)"])
+            linked = self.andruck(repo, "--commits", *shorts, "--build", "mkdir -p export && ln -s /etc/hostname export/Gr\u00fcn.png",
+                                  "--png", "export/Gr\u00fcn.png", "--out", out)
+            self.assertEqual(linked.stdout.decode("utf-8").splitlines(), ["error: --png export/Gr\u00fcn.png leads outside the checkout"])
+            os.symlink("/etc/passwd", os.path.join(repo, "Ged\u00e4chtnis"))
+            test_andruck.git(repo, "add", "Ged\u00e4chtnis")
+            test_andruck.git(repo, "commit", "-q", "-m", "link")
+            unpack = self.andruck(repo, "--commits", "HEAD", "--build", "true", "--png", "x.png", "--out", out)
+            self.assertEqual(unpack.returncode, 1)
+            self.assertTrue(unpack.stdout.decode("utf-8").startswith(f"error: cannot unpack {test_andruck.git(repo, 'rev-parse', '--short', 'HEAD')}: "),
+                            unpack.stdout)
+            self.assertNotIn(b"Traceback", failed.stderr + no_commit.stderr + no_image.stderr + no_share.stderr + outside.stderr
+                             + bad_png.stderr + linked.stderr + unpack.stderr)
 
     def test_the_pdf_line_without_pdftoppm(self):
         with tempfile.TemporaryDirectory() as tmp, tempfile.TemporaryDirectory() as home:
