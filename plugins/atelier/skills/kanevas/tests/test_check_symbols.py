@@ -23,7 +23,7 @@ import xml.etree.ElementTree as ET
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
-from qgis_test import QGIS, SCRIPTS, needs_qgis  # noqa: E402
+from qgis_test import QGIS, QGIS_TIMEOUT, SCRIPTS, needs_qgis  # noqa: E402
 import map_assets  # noqa: E402
 import qgis_run  # noqa: E402
 import tokens_io  # noqa: E402
@@ -219,7 +219,7 @@ class CheckSymbolsTest(unittest.TestCase):
         done = subprocess.run([sys.executable, "-S", *argv], capture_output=True, timeout=240)        # -S: no site folders, so no qgis, no numpy
         self.assertEqual(done.returncode, 0, done.stdout.decode("utf-8", "replace") + done.stderr.decode("utf-8", "replace"))
         self.assertIn("imported 6 of 6 symbols", done.stdout.decode("utf-8"))
-        again = subprocess.run([sys.executable, "-S", *argv], capture_output=True, env={**os.environ, "KANEVAS_REEXEC": "1"}, timeout=60)
+        again = subprocess.run([sys.executable, "-S", *argv], capture_output=True, env={**os.environ, "KANEVAS_REEXEC": "1"}, timeout=QGIS_TIMEOUT)
         self.assertEqual((again.returncode, again.stdout.decode("utf-8").splitlines()), (qgis_run.NO_QGIS_EXIT, [qgis_run.missing_message()]))
 
     @needs_qgis

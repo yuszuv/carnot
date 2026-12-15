@@ -18,7 +18,7 @@ import zlib
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
-from qgis_test import needs_qgis, run_qgis  # noqa: E402
+from qgis_test import QGIS_TIMEOUT, needs_qgis, run_qgis  # noqa: E402
 import qgis_run  # noqa: E402
 
 # Source text run first in every QGIS snippet. make_project(...) → a QgsProject with the layer "polys" (three
@@ -221,7 +221,7 @@ png = os.path.join(tempfile.mkdtemp(), "map.png")
 qgis_run.render_map(project, QgsRectangle(0, 0, 300, 435), 105, 148, 150, png)
 image = QImage(png)
 print(image.width(), image.height(), image.dotsPerMeterX(), pixel(png, 100, 780), pixel(png, 5, 5))
-''', timeout=60)
+''', timeout=QGIS_TIMEOUT)
         self.assertEqual(code, 0, err)
         width, height, dots, inside, corner = out.split()
         self.assertAlmostEqual(int(width), 105 * 150 / 25.4, delta=1)
@@ -248,7 +248,7 @@ try:
     qgis_run.render_map(project, EXTENT, 10, 10, 100, os.path.join(folder, "x.png"), theme="unknown")
 except RuntimeError as error:
     print("ERROR", error)
-''', timeout=60)
+''', timeout=QGIS_TIMEOUT)
         self.assertEqual(code, 0, err)
         self.assertEqual(out.splitlines(), ["nothing #ffffff", "shown #ff0000", "None #ff0000", "ERROR no map theme unknown"])
 
@@ -263,7 +263,7 @@ QgsExpressionContextUtils.setProjectVariable(project, "tok_fill", "0,0,255")
 png = os.path.join(tempfile.mkdtemp(), "map.png")
 qgis_run.render_map(project, QgsRectangle(0, 0, 300, 435), 105, 148, 100, png)
 print(pixel(png, 60, 516))
-''', timeout=60)
+''', timeout=QGIS_TIMEOUT)
         self.assertEqual((code, out.strip()), (0, "#0000ff"), err)
 
     def test_render_layout_writes_png_of_the_page(self):
@@ -277,7 +277,7 @@ try:
     qgis_run.render_layout(project, "nope", png, 100)
 except RuntimeError as error:
     print("ERROR", error)
-''', timeout=60)
+''', timeout=QGIS_TIMEOUT)
         self.assertEqual(code, 0, err)
         size, error = out.splitlines()
         width, height, inside = size.split()
@@ -299,7 +299,7 @@ for name, background in (("bare", None), ("white", "#ffffff")):
     qgis_run.render_layout(project, "A6", png, 100, background=background)
     image = QImage(png)
     print(name, image.pixelColor(2, 2).alpha(), pixel(png, 2, 2), pixel(png, 60, 500), round(image.dotsPerMeterX() * 0.0254))
-''', timeout=60)
+''', timeout=QGIS_TIMEOUT)
         self.assertEqual(code, 0, err)
         self.assertNotIn("ERROR", err, "no GDAL complaint about georeferencing a PNG")
         self.assertEqual(out.splitlines(), ["bare 0 #000000 #ff0000 100", "white 255 #ffffff #ff0000 100"])
@@ -308,7 +308,7 @@ for name, background in (("bare", None), ("white", "#ffffff")):
 @needs_qgis
 class CheckLayersTest(unittest.TestCase):
     def run_check(self, body: str) -> str:
-        code, out, err = run_qgis(SETUP + body, timeout=60)
+        code, out, err = run_qgis(SETUP + body, timeout=QGIS_TIMEOUT)
         self.assertEqual(code, 0, err)
         return out.strip()
 

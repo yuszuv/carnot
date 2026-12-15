@@ -85,6 +85,16 @@ def run(*argv: str, cwd: str = None, env: dict = None):
     return subprocess.run([sys.executable, *argv], capture_output=True, cwd=cwd, env={"PROJ_DEBUG": "0", **os.environ, **(env or {})})
 
 
+def first_line(process, timeout: float = 30) -> bytes:
+    """The first line `process` writes to its stdout pipe, or b"" when none comes within `timeout` seconds: a server that fails to
+    start makes the test fail on its line instead of hanging in readline. The caller ends the process, which ends the reader."""
+    got = []
+    reader = threading.Thread(target=lambda: got.append(process.stdout.readline()), daemon=True)
+    reader.start()
+    reader.join(timeout)
+    return got[0] if got else b""
+
+
 def text(result) -> str:
     return result.stdout.decode("utf-8", "replace") + result.stderr.decode("utf-8", "replace")
 
@@ -245,12 +255,20 @@ class ServerTest(unittest.TestCase):
         self.assertEqual(self.get("/tiles/")[0], 404)
         self.assertEqual(self.get("/nothing.txt")[0], 404)
 
+    def test_first_line_gives_up_on_a_process_that_says_nothing(self):          # final review flaky 4: fail, never hang
+        process = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(60)"], stdout=subprocess.PIPE)
+        try:
+            self.assertEqual(first_line(process, timeout=0.5), b"")
+        finally:
+            process.kill()
+            process.communicate(timeout=10)
+
     def test_the_serve_command_says_where_it_listens(self):
         with tempfile.TemporaryDirectory() as tmp:
             shutil.copy(os.path.join(TEMPLATE, "serve.py"), tmp)
             process = subprocess.Popen([sys.executable, os.path.join(tmp, "serve.py"), "0"], stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
             try:
-                line = process.stdout.readline().decode("utf-8")
+                line = first_line(process).decode("utf-8")
             finally:
                 process.terminate()
                 process.communicate(timeout=10)

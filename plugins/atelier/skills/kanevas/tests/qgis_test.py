@@ -1,6 +1,6 @@
 """Helpers for the tests that need QGIS (not a test module itself: unittest discover skips it).
 
-    from qgis_test import QGIS, needs_qgis, run_qgis
+    from qgis_test import QGIS, QGIS_TIMEOUT, needs_qgis, run_qgis
 
     @needs_qgis
     def test_something(self):
@@ -27,6 +27,7 @@ import qgis_run  # noqa: E402
 QGIS = qgis_run.qgis_available()      # False without PyQGIS, and with KANEVAS_NO_QGIS=1
 SKIP_REASON = "QGIS not installed"
 needs_qgis = unittest.skipUnless(QGIS, SKIP_REASON)
+QGIS_TIMEOUT = 300                    # s for a subprocess that starts QGIS: under load (a parallel run) a start takes more than a minute
 
 
 def run_qgis(code: str, *args: str, env: dict | None = None, timeout: int = 120):

@@ -82,12 +82,16 @@ def no_qgis(env: Mapping = os.environ) -> bool:
     return env.get("KANEVAS_NO_QGIS", "") not in ("", "0")
 
 
+PROBE_TIMEOUT = 180    # s for `import qgis.core` in a fresh process: a machine under load can take more than a minute
+
+
 def can_import_qgis(python: str) -> bool:
-    """Whether `python` (a path) can `import qgis.core`: asked of a fresh process, so nothing of it stays in this one."""
+    """Whether `python` (a path) can `import qgis.core`: asked of a fresh process, so nothing of it stays in this one.
+    A probe that takes longer than PROBE_TIMEOUT counts as no QGIS."""
     try:
         with tempfile.TemporaryDirectory(prefix="kanevas-probe-") as profile:      # the profile is set before qgis.core is imported, as in start()
             env = {**os.environ, "QT_QPA_PLATFORM": "offscreen", "QGIS_CUSTOM_CONFIG_PATH": profile}
-            return subprocess.run([python, "-c", "import qgis.core"], capture_output=True, timeout=60, env=env).returncode == 0
+            return subprocess.run([python, "-c", "import qgis.core"], capture_output=True, timeout=PROBE_TIMEOUT, env=env).returncode == 0
     except (OSError, subprocess.SubprocessError):
         return False
 

@@ -48,6 +48,7 @@ import test_andruck  # noqa: E402
 import test_check_symbols  # noqa: E402
 import test_greyscale_report  # noqa: E402
 import test_tokens_diff  # noqa: E402
+from test_web_map import first_line  # noqa: E402  (a readline that gives up, so a server that fails to start fails the test)
 
 FIXTURES = os.path.join(HERE, "fixtures")
 MINI = os.path.join(FIXTURES, "mini")
@@ -756,7 +757,7 @@ class WebMapAsciiLocaleTest(unittest.TestCase):
             script = os.path.join(tmp, "serve.py")
             process = subprocess.Popen([sys.executable, script, "0"], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, env=ASCII_ENV)
             try:
-                line = process.stdout.readline()
+                line = first_line(process)
             finally:
                 process.terminate()
                 process.communicate(timeout=10)

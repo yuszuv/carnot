@@ -60,6 +60,12 @@ class FindQgisPythonTest(unittest.TestCase):
         self.assertEqual(found, ["/usr/bin/python3"])
         self.assertEqual(probed, ["/usr/bin/python3"])
 
+    def test_the_probe_gives_a_qgis_under_load_time_to_start(self):        # final review flaky 2: a timeout would skip every QGIS test
+        with mock.patch.object(qgis_run.subprocess, "run", return_value=subprocess.CompletedProcess([], 0)) as run:
+            self.assertTrue(qgis_run.can_import_qgis("/x/py"))
+        self.assertGreaterEqual(run.call_args.kwargs["timeout"], 180)
+        self.assertEqual(run.call_args.kwargs["timeout"], qgis_run.PROBE_TIMEOUT)
+
     def test_linux_system_python_without_qgis_is_not_taken(self):
         self.assertIsNone(find(exists=lambda p: True, probe=lambda p: False))
         self.assertIsNone(find(exists=lambda p: False, probe=lambda p: True))

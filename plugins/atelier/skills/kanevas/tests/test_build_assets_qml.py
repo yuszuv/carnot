@@ -22,7 +22,7 @@ import xml.etree.ElementTree as ET
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
-from qgis_test import QGIS, SCRIPTS, needs_qgis, run_qgis  # noqa: E402
+from qgis_test import QGIS, QGIS_TIMEOUT, SCRIPTS, needs_qgis, run_qgis  # noqa: E402
 
 MINI = os.path.join(HERE, "fixtures", "mini")
 SCRIPT = os.path.join(SCRIPTS, "build_assets.py")
@@ -590,7 +590,7 @@ class ReExecGuardTest(unittest.TestCase):
             out = os.path.join(tmp, "build")
             result = subprocess.run([sys.executable, SCRIPT, os.path.join(MINI, "tokens.json"), "--out", out,
                                      "--data-sources", os.path.join(MINI, "data-sources.yaml")],
-                                    capture_output=True, env=env, timeout=60)
+                                    capture_output=True, env=env, timeout=QGIS_TIMEOUT)
             stdout = result.stdout.decode("utf-8")
             self.assertEqual(result.returncode, 0, stdout + result.stderr.decode("utf-8"))
             lines = stdout.splitlines()
