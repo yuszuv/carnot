@@ -10,8 +10,9 @@ download: the licences allow both.
 | `maplibre-gl.js`, `maplibre-gl.css` | MapLibre GL JS | 5.24.2 | BSD-3-Clause |
 | `pmtiles.js` | PMTiles for JavaScript (`pmtiles`) | 4.5.0 | BSD-3-Clause |
 
-- **Licence:** both are BSD-3-Clause. `LICENSE-maplibre-gl.txt` (fetched with them) holds the text of MapLibre's; keep it next to the
-  library when you publish the map. The `pmtiles` package ships no licence file: its BSD-3-Clause licence is named in the package's own metadata.
+- **Licence:** both are BSD-3-Clause. `LICENSE-maplibre-gl.txt` and `LICENSE-pmtiles.txt` (fetched with them) hold the texts; keep
+  them next to the libraries when you publish the map. The `pmtiles` package ships no licence file, so `fetch.sh` takes it from the
+  PMTiles repository at a fixed commit (`PMTILES_LICENCE_COMMIT`), checked against its SHA-256 like the libraries.
 - **MapLibre 5 is the line with a plain script (UMD):** from version 6 on the library is an ES module (`maplibre-gl.mjs`), which
   `index.html` does not load. To update inside version 5, change the version and the sums in `fetch.sh` and the table above.
 - **Update:** change `MAPLIBRE_VERSION` or `PMTILES_VERSION` in `fetch.sh`, download the new files once, read their SHA-256

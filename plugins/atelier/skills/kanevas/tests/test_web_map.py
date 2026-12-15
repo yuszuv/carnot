@@ -282,8 +282,9 @@ class TemplateFilesTest(unittest.TestCase):
             version = re.search(rf"^{variable}=(\d+\.\d+\.\d+)$", fetch, re.M).group(1)
             self.assertIn(version, readme, variable)
         self.assertIn("BSD-3-Clause", readme)
-        self.assertIn("LICENSE-maplibre-gl.txt", readme)
-        self.assertIn("LICENSE-maplibre-gl.txt", fetch)
+        for licence in ("LICENSE-maplibre-gl.txt", "LICENSE-pmtiles.txt"):         # final review minor 7: both licences come along
+            self.assertIn(licence, readme)
+            self.assertIn(licence, fetch)
 
     def test_the_template_has_no_javascript_and_vendor_has_two_files(self):
         found = [os.path.relpath(os.path.join(here, name), TEMPLATE).replace(os.sep, "/")
@@ -294,7 +295,7 @@ class TemplateFilesTest(unittest.TestCase):
     def test_fetch_sh_pins_the_files_with_a_sum_and_has_a_valid_syntax(self):
         fetch = read(os.path.join(TEMPLATE, "vendor", "fetch.sh"))
         self.assertIn("curl -f", fetch)
-        self.assertEqual(len(re.findall(r"\b[0-9a-f]{64}\b", fetch)), 4, "a SHA-256 for each of the four files")
+        self.assertEqual(len(re.findall(r"\b[0-9a-f]{64}\b", fetch)), 5, "a SHA-256 for each of the five files")
         for shell in ("bash", "zsh"):
             if shutil.which(shell):
                 self.assertEqual(subprocess.run([shell, "-n", os.path.join(TEMPLATE, "vendor", "fetch.sh")], capture_output=True).returncode, 0, shell)
@@ -304,7 +305,8 @@ class TemplateFilesTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             mirror = os.path.join(tmp, "mirror")
             for rel in ("maplibre-gl@5.24.2/dist/maplibre-gl.js", "maplibre-gl@5.24.2/dist/maplibre-gl.css",
-                        "maplibre-gl@5.24.2/LICENSE.txt", "pmtiles@4.5.0/dist/pmtiles.js"):
+                        "maplibre-gl@5.24.2/LICENSE.txt", "pmtiles@4.5.0/dist/pmtiles.js",
+                        "gh/protomaps/PMTiles@2a924423ca7db9a17157e5b17cb50437ac2c5f62/LICENSE"):
                 write(os.path.join(mirror, *rel.split("/")), "not the library\n")
             httpd = serve.make_server(0, mirror)
             threading.Thread(target=httpd.serve_forever, daemon=True).start()
@@ -314,11 +316,13 @@ class TemplateFilesTest(unittest.TestCase):
                         vendor = os.path.join(tmp, shell, "vendor")
                         os.makedirs(vendor)
                         shutil.copy(os.path.join(TEMPLATE, "vendor", "fetch.sh"), vendor)
-                        result = subprocess.run([shell, os.path.join(vendor, "fetch.sh")], capture_output=True,
-                                                env={**os.environ, "VENDOR_CDN": f"http://127.0.0.1:{httpd.server_address[1]}"})
+                        mirrors = {"VENDOR_CDN": f"http://127.0.0.1:{httpd.server_address[1]}",
+                                   "VENDOR_GH_CDN": f"http://127.0.0.1:{httpd.server_address[1]}/gh"}
+                        result = subprocess.run([shell, os.path.join(vendor, "fetch.sh")], capture_output=True, env={**os.environ, **mirrors})
                         self.assertEqual(result.returncode, 1, text(result))
                         self.assertEqual(sorted(os.listdir(vendor)), ["fetch.sh"], "nothing unchecked stays")
                         self.assertIn(b"FAILED   maplibre-gl.js: SHA-256 is ", result.stderr)
+                        self.assertIn(b"FAILED   LICENSE-pmtiles.txt: SHA-256 is ", result.stderr)
                         missing = subprocess.run([shell, os.path.join(vendor, "fetch.sh")], capture_output=True,
                                                  env={**os.environ, "VENDOR_CDN": f"http://127.0.0.1:{httpd.server_address[1]}/none"})
                         self.assertEqual(missing.returncode, 1)
