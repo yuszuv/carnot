@@ -54,7 +54,9 @@ a server that answers them (`python3 -m http.server` does not: it sends the whol
 
 Labels need glyphs, and glyphs need a glyph builder: `build_pbf_glyphs` (`cargo install build_pbf_glyphs`) or `npx` (which runs
 fontnik). Without either, `make style` writes the style without labels and says `labels off: no glyph builder`; `make glyphs` stops
-with exit 3. The fonts are those of the typography tokens: `make glyphs` finds them among the installed fonts, or in `FONTS=<folder>`,
+with exit 3. `npx` counts as a builder without being tried: on a machine with `npx` but no network the style has its labels, and
+`make glyphs` then fails loudly (`error: npx failed for <font file>: …`, exit 1) because npx cannot fetch fontnik. Run it again
+with the network, or install `build_pbf_glyphs`; until then the viewer draws no text. The fonts are those of the typography tokens: `make glyphs` finds them among the installed fonts, or in `FONTS=<folder>`,
 and names a font that is missing (`missing font: <family> <weight>`). Install it first: a label in the wrong face is a wrong map.
 
 **OFL rule.** The glyph files are a converted copy of the font. A font under the SIL Open Font License 1.1 may be converted and

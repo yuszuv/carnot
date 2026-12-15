@@ -41,6 +41,7 @@ ROOT = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, SKILL_SCRIPTS)
 import build_assets  # noqa: E402  (its refusal of a 0.x tokens file, so every command says the same)
 import qgis_run  # noqa: E402
+from qgis_run import Stop  # noqa: E402  (the build stops with an exit code and the lines to say)
 import tokens_io  # noqa: E402
 import web_style  # noqa: E402  (font_face, face_name, glyph_builder)
 
@@ -54,13 +55,6 @@ SYSTEM_FONTS = {                               # where fonts are installed when 
     "darwin": ["/System/Library/Fonts", "/Library/Fonts", os.path.expanduser("~/Library/Fonts")],
     "linux": ["/usr/share/fonts", "/usr/local/share/fonts", os.path.expanduser("~/.fonts"), os.path.expanduser("~/.local/share/fonts")],
 }
-
-
-class Stop(Exception):
-    """The build stops: `code` is the exit code, `lines` what to say."""
-    def __init__(self, code: int, *lines: str):
-        super().__init__(lines[0] if lines else "")
-        self.code, self.lines = code, lines
 
 
 def read_face(path: str):

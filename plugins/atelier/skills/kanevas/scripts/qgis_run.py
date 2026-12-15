@@ -23,6 +23,8 @@ In a script that runs under QGIS's Python:
     qgis_run.export_pdf(project, "A6", "a6.pdf")     # vector PDF; refuses empty/invalid layers and excluded pages; author ""
     qgis_run.pdf_page_sizes("a6.pdf")        # [(width, height)] in pt per page, read from /MediaBox (no QGIS needed)
 
+    raise qgis_run.Stop(1, "error: …")       # the builds of the templates stop with this: an exit code and the lines to say
+
 Which Python is QGIS's: $KANEVAS_QGIS_PYTHON; else the running one if it can import qgis; else, on Linux,
 /usr/bin/python3 if that can. On Windows set KANEVAS_QGIS_PYTHON to QGIS's python-qgis.bat. KANEVAS_NO_QGIS=1 makes
 all of this say "no QGIS" (the tests use it to try the path without QGIS).
@@ -55,6 +57,16 @@ import zlib
 from collections.abc import Callable, Iterable, Mapping
 
 NO_QGIS_EXIT = 3
+
+
+class Stop(Exception):
+    """A build stops: `code` is the exit code, `lines` what to say (an error line starts with `error:`). The builds of the
+    templates (build_project.py, build_tiles.py, build_glyphs.py) raise it and print the lines in their main()."""
+    def __init__(self, code: int, *lines: str):
+        super().__init__(lines[0] if lines else "")
+        self.code, self.lines = code, lines
+
+
 # Optional command-line tools (E5): a check that needs one skips itself with "not checked: <tool> missing".
 # `npx fontnik` is the fallback for build_pbf_glyphs; npx is listed, not fontnik.
 OPTIONAL_TOOLS = ("mutool", "gs", "pdffonts", "pdftoppm", "rsvg-convert", "npx", "build_pbf_glyphs")

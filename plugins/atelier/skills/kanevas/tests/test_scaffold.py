@@ -278,6 +278,15 @@ class ScaffoldTest(unittest.TestCase):
         self.assertEqual([build.counted(n, "page") for n in (1, 2, 9)], ["1 page", "2 pages", "9 pages"])
         self.assertEqual(build.counted(1, "sheet"), "1 sheet")
 
+    def test_the_build_stops_with_the_one_stop_of_the_skill(self):       # R12: the web map's builds share it too
+        import importlib.util
+        import qgis_run
+        scaffold_into(self.out)
+        spec = importlib.util.spec_from_file_location("kanevas_sheet_build_stop", os.path.join(self.out, "build_project.py"))
+        build = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(build)
+        self.assertIs(build.Stop, qgis_run.Stop)
+
 
 class BuildRefusalTest(unittest.TestCase):
     def test_build_refuses_meine_as_out(self):

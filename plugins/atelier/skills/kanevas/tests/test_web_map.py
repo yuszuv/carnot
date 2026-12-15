@@ -402,7 +402,7 @@ class ScaffoldWebMapTest(unittest.TestCase):
         result = run(os.path.join(SCRIPTS, "scaffold.py"), "--template", "web-map", "--tokens", broken, "--product", "Web", "--name", NAME,
                      "--out", self.out)
         self.assertEqual(result.returncode, 1, text(result))
-        self.assertIn("is not a zoom range like 'zoom 12 to 16'", text(result))
+        self.assertIn(f"product 'Web': scale 'zoom 16 to 12' is not {web_style.ZOOM_HINT}", text(result).splitlines()[0])
         self.assertFalse(os.path.exists(self.out))
 
     def test_the_cli_reports_what_it_wrote(self):
@@ -411,6 +411,12 @@ class ScaffoldWebMapTest(unittest.TestCase):
         self.assertEqual(result.returncode, 0, text(result))
         self.assertIn(b"wrote vendor/fetch.sh\n", result.stdout)
         self.assertIn(f'scaffolded web-map for "Web" into {self.out}: 10 files\n'.encode("utf-8"), result.stdout)
+
+    def test_the_build_scripts_share_one_stop(self):                  # R12: the exception of a build is defined once
+        scaffold_web(self.out)
+        for script in ("build_tiles.py", "build_glyphs.py"):
+            module = load_file(os.path.join(self.out, script), "kanevas_stop_" + script[:-3])
+            self.assertIs(module.Stop, qgis_run.Stop, script)
 
     def test_the_readme_names_the_ofl_rule_the_labels_line_and_the_range_server(self):
         scaffold_web(self.out)
@@ -499,7 +505,7 @@ class BuildTilesTest(unittest.TestCase):
         self.assertEqual((meta["minzoom"], meta["maxzoom"]), ("10", "16"))
         bad = self.build(project, "--zoom", "zoom 9 to 3")
         self.assertEqual(bad.returncode, 1)
-        self.assertIn(b"error: --zoom 'zoom 9 to 3' is not a zoom range like 'zoom 12 to 16'", bad.stdout)
+        self.assertIn(f"error: --zoom 'zoom 9 to 3' is not {web_style.ZOOM_HINT}\n".encode("utf-8"), bad.stdout)
 
     def test_named_lines_are_joined_per_name_and_class_and_unnamed_ones_stay(self):
         project = self.project()

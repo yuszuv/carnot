@@ -1,7 +1,7 @@
 """The scripts run where Python's default encoding is not UTF-8, as on Windows before Python 3.15.
 
 The tests run them under an ASCII locale, which is stricter than cp1252: `qgis_run.py env --tokens` on a font family
-with an umlaut, the warning with an em dash that map_assets writes for a special drawing it cannot read, and the
+with an umlaut and `qgis_run.py env` on a GDAL without the PMTiles driver, the warning with an em dash that map_assets writes for a special drawing it cannot read, and the
 `datasources.py --check` output (an em dash in the summary, an umlaut in an error that quotes a class name), and
 `build_assets.py` (the arrow of its summary, the em dash of the head in the files, an umlaut in a font family and in an error,
 the style lines and a field name with an umlaut in the field contract comment of a QML, the MapLibre style and sprite lines:
@@ -533,8 +533,10 @@ print(len(QgsDatumTransform.operations(QgsCoordinateReferenceSystem("EPSG:25833"
 
 
 class WebMapAsciiLocaleTest(unittest.TestCase):
-    """The template web-map: scaffold.py's lines for it, build_tiles.py, build_glyphs.py and serve.py. A product, a field and a font with
-    an umlaut come in through files and, where the line quotes an argument, through UTF8_ARGS_ENV."""
+    """The template web-map: scaffold.py's lines for it (also the refusal of a scale that is no zoom range), build_tiles.py (the arrow,
+    a missing field, the line of a layer whose lines are joined, the warning of an empty layer, the refusal of a project name),
+    build_glyphs.py (the ranges and fonts lines, a missing font, no builder) and serve.py. A product, a field, a layer id and a font
+    with an umlaut come in through files and, where the line quotes an argument, through UTF8_ARGS_ENV."""
     PRODUCT = "Gr\u00f6\u00dfenkarte"
 
     def project(self, tmp: str, product: str = "Web") -> str:
@@ -625,6 +627,81 @@ class WebMapAsciiLocaleTest(unittest.TestCase):
             self.assertEqual(none.returncode, 3, none.stderr.decode("utf-8", "replace"))
             self.assertIn(b"no glyph builder: install build_pbf_glyphs (cargo install build_pbf_glyphs) or npx (it runs fontnik); "
                           b"without one the web style has no labels\n", none.stdout)
+
+    def test_the_scaffold_refusal_of_a_zoom_range_keeps_the_product_name(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            with open(os.path.join(MINI, "tokens.json"), encoding="utf-8") as f:
+                data = json.load(f)
+            product = data["$extensions"]["de.sternprodukt"]["tailoring"]["brief"]["products"][1]
+            product["name"], product["scale"] = self.PRODUCT, "Zoom n\u00e4her"
+            tokens = os.path.join(tmp, "tokens.json")
+            with open(tokens, "w", encoding="utf-8") as f:
+                json.dump(data, f, ensure_ascii=False)
+            result = run(os.path.join(SCRIPTS, "scaffold.py"), "--template", "web-map", "--tokens", tokens, "--product", self.PRODUCT,
+                         "--name", "karte", "--out", os.path.join(tmp, "project"), env=UTF8_ARGS_ENV)
+            self.assertEqual(result.returncode, 1, result.stderr.decode("utf-8", "replace"))
+            self.assertIn(f"error: product '{self.PRODUCT}': scale 'Zoom n\u00e4her' is not a zoom range like 'zoom 12 to 16' "
+                          f"(0 to 22, low to high)\n".encode("utf-8"), result.stdout)
+
+    @unittest.skipUnless(make_fixture.OSGEO and qgis_run.pmtiles_driver(), "no osgeo with the PMTiles driver")
+    def test_build_tiles_lines_of_a_join_an_empty_layer_and_a_bad_name_keep_an_umlaut(self):
+        empty = ("\n  - id: leer-\u00e4\n    file: mini.gpkg\n    layer: empty\n    geometry: polygon\n    fields:\n      name: String\n"
+                 "    content: water\n")
+        with tempfile.TemporaryDirectory() as tmp:
+            out = self.project(tmp)
+            make_fixture.make(out)
+            sources = os.path.join(out, "data-sources.yaml")
+            with open(sources, encoding="utf-8") as f:
+                text = f.read()
+            text = text.replace("  - id: roads\n", "  - id: stra\u00dfen\n").replace(
+                "    classes:\n      field: class\n", "    labels:\n      field: class\n      typography: typography.place\n"
+                                                      "    classes:\n      field: class\n")
+            with open(sources, "w", encoding="utf-8") as f:
+                f.write(text + empty)
+            argv = [sys.executable, os.path.join(out, "build_tiles.py"), "--data-sources", "data-sources.yaml", "--out", "tiles"]
+            ok = subprocess.run(argv, capture_output=True, cwd=out, env={**ASCII_ENV, "PROJ_DEBUG": "0"})
+            self.assertEqual(ok.returncode, 0, ok.stdout.decode("utf-8", "replace") + ok.stderr.decode("utf-8", "replace"))
+            self.assertIn("stra\u00dfen: 4 feature(s), 2 after joining the lines\n".encode("utf-8"), ok.stdout)
+            self.assertIn("warning: layer leer-\u00e4 has no features: it is not in the tiles\n".encode("utf-8"), ok.stdout)
+            with open(sources, "w", encoding="utf-8") as f:
+                f.write(text.replace("  name: Mini\n", "  name: Karte/Gr\u00f6\u00dfe\n"))
+            bad = subprocess.run(argv, capture_output=True, cwd=out, env={**ASCII_ENV, "PROJ_DEBUG": "0"})
+            self.assertEqual(bad.returncode, 1, bad.stderr.decode("utf-8", "replace"))
+            self.assertIn("error: project.name 'Karte/Gr\u00f6\u00dfe' must be text without / \\ or : and not start with a dot "
+                          "(the archive is named after it)\n".encode("utf-8"), bad.stdout)
+
+    @unittest.skipUnless(os.name == "posix", "the fake tool is a shell script")
+    def test_build_glyphs_lines_of_the_ranges_and_the_fonts_keep_an_umlaut(self):
+        import test_web_map
+        fonts = test_web_map.dejavu_files()
+        if fonts is None:
+            self.skipTest("DejaVu Sans not installed (or no fc-list)")
+        with tempfile.TemporaryDirectory() as tmp:
+            out = self.project(tmp)
+            bins, folder, glyphs = os.path.join(tmp, "bin"), os.path.join(tmp, "Schriften-\u00e4"), os.path.join(tmp, "glyphen-\u00fc")
+            os.makedirs(bins)
+            os.makedirs(folder)
+            shutil.copy(fonts["regular"], folder)                   # alone: no licence file next to it
+            fake = os.path.join(bins, "build_pbf_glyphs")
+            with open(fake, "w", encoding="utf-8") as f:
+                f.write('#!/bin/sh\nmkdir -p "$2/Made" && echo x > "$2/Made/0-255.pbf" && echo x > "$2/Made/256-511.pbf"\n')
+            os.chmod(fake, 0o755)
+            result = run(os.path.join(out, "build_glyphs.py"), "--tokens", os.path.join(tmp, "tokens.json"), "--out", glyphs, "--fonts", folder,
+                         env={**UTF8_ARGS_ENV, "PATH": bins + os.pathsep + os.environ["PATH"]})
+            self.assertEqual(result.returncode, 0, result.stdout.decode("utf-8", "replace") + result.stderr.decode("utf-8", "replace"))
+            self.assertIn("glyphen-\u00fc/DejaVu Sans Regular: 2 ranges\n".encode("utf-8"), result.stdout)
+            self.assertIn(f"\u2192 {glyphs}: 1 font(s)\n".encode("utf-8"), result.stdout)
+
+    @needs_qgis
+    def test_env_names_a_missing_pmtiles_driver(self):
+        # this machine's GDAL has the driver: the snippet hides it from qgis_run.py, which then runs as a script (its __main__)
+        snippet = ("import runpy, sys\nfrom osgeo import ogr\nfound = ogr.GetDriverByName\n"
+                   "ogr.GetDriverByName = lambda name: None if name == 'PMTiles' else found(name)\n"
+                   "sys.argv = [sys.argv[1], 'env', '--here']\nrunpy.run_path(sys.argv[0], run_name='__main__')\n")
+        result = run("-c", snippet, os.path.join(SCRIPTS, "qgis_run.py"))
+        self.assertEqual(result.returncode, 0, result.stderr.decode("utf-8", "replace"))
+        self.assertIn(b"PMTiles driver: no\n", result.stdout)
+        self.assertIn(f"  {qgis_run.PMTILES_MISSING}\n".encode("utf-8"), result.stdout)
 
     def test_serve_says_where_it_listens_and_what_it_refuses(self):
         with tempfile.TemporaryDirectory() as tmp:

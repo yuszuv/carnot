@@ -70,13 +70,7 @@ FURNITURE_ROLE = "role.text.primary"         # the colour of the inset frame and
 MAY_BE_EMPTY = ()                            # ids of layers that may be empty on this sheet; any other empty layer stops the export
 sys.path.insert(0, SKILL_SCRIPTS)
 import qgis_run  # noqa: E402  (stdlib only until QGIS starts)
-
-
-class Stop(Exception):
-    """The build stops with this exit code; `lines` is what to say."""
-    def __init__(self, code: int, *lines: str):
-        super().__init__(lines[0] if lines else "")
-        self.code, self.lines = code, lines
+from qgis_run import Stop  # noqa: E402  (the build stops with an exit code and the lines to say)
 
 
 def refuse_out(out: str) -> str | None:

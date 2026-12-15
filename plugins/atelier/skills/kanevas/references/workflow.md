@@ -124,7 +124,9 @@ What lands in `<product>/design/build/`: `qgis-symbols.xml`, `palette.gpl`, `tok
 QGIS), `maplibre-style.json`, the sprite (`sprite.png`, `sprite.json` and `@2x`, when the tokens have pattern or special
 symbols), and `crs.wkt` for a project CRS that is no EPSG code. Lines to pass on to the user:
 
-- `labels off: no glyph builder`: the web style has no labels until `build_pbf_glyphs` or `npx` is installed.
+- `labels off: no glyph builder`: the web style has no labels until `build_pbf_glyphs` or `npx` is installed. With
+  `npx` but no network the style has labels and `make glyphs` fails (`error: npx failed for …`): say so, the viewer
+  draws no text until the glyphs are made.
 - `not built without QGIS: …`: the layer styles (and the sprite without `rsvg-convert`) need QGIS.
 - `not checked: npx missing` / `npx could not run the validator`: the MapLibre style was not validated.
 

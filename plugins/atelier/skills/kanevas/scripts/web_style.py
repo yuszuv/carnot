@@ -55,6 +55,7 @@ NPX_MISSING = "npx missing"                  # validate_style: not checked, ther
 NPX_FAILED = "npx could not run the validator"          # … npx is there but could not fetch or start the package (offline)
 ZOOM_RANGE = re.compile(r"zoom (\d{1,2}) to (\d{1,2})")
 MAX_ZOOM = 22
+ZOOM_HINT = f"a zoom range like 'zoom 12 to 16' (0 to {MAX_ZOOM}, low to high)"     # what a refusal says a zoom range is
 
 
 # ---------------------------------------------------------------- sizes as zoom expressions

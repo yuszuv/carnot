@@ -595,6 +595,24 @@ class SpriteNamesTest(unittest.TestCase):
                 self.assertIn("error: sprite name 'a-b' is made by symbol.a-b and symbol.a.b: rename one of them", stdout.splitlines())
                 self.assertFalse(os.path.exists(out), "nothing is written")
 
+    def test_the_names_are_checked_once_per_build_with_or_without_a_sprite(self):
+        T, ds = mini()
+        colors, sizes = web_inputs(T)
+        for with_sprite in (True, False):
+            for how in ("rsvg", None):                              # a rasteriser or none: the names are checked all the same
+                with self.subTest(sprite=with_sprite, rasteriser=how), \
+                        mock.patch.object(sprite, "check_names", wraps=sprite.check_names) as check, \
+                        mock.patch.object(sprite, "rasteriser", return_value=how), \
+                        mock.patch.object(sprite, "sprite_images", return_value=[]):
+                    build_assets.web_texts(T, ds, colors, sizes, with_sprite)
+                    self.assertEqual(check.call_count, 1)
+
+    def test_sprite_files_checks_the_names_also_without_a_rasteriser(self):          # for a caller that is not build_assets
+        T, _ = mini()
+        self.collide_nested(T)
+        with mock.patch.object(sprite, "rasteriser", return_value=None), self.assertRaises(ValueError):
+            sprite.sprite_files(T)
+
 
 class WriteFilesTest(unittest.TestCase):
     def test_text_and_bytes_are_written_as_they_are_with_their_folders(self):

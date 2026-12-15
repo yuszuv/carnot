@@ -108,8 +108,11 @@ def web_texts(T: tokens_io.Tokens, ds, colors: dict, sizes, sprite: bool, labels
     when the sprite is made, and has its label layers only with `labels`. A class that cannot be drawn, two images with one name
     (checked with or without a rasteriser) or a rasteriser that fails is an error in T.errors (and the result {})."""
     try:
-        sprite_module.check_names(T)
-        files = sprite_module.sprite_files(T) if sprite else None
+        if sprite:
+            files = sprite_module.sprite_files(T)          # checks the names first, with or without a rasteriser
+        else:
+            sprite_module.check_names(T)                   # no sprite is made: the names are checked all the same
+            files = None
         images = json.loads(files["sprite.json"]) if files else None
         style = {"maplibre-style.json": dumps(web_style.maplibre_style(T, ds, colors, sizes, images, labels))} if ds is not None else {}
     except ValueError as error:

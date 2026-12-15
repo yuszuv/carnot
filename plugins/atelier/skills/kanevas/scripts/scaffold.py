@@ -114,7 +114,7 @@ def product_named(T, name: str, template: str) -> dict:
     if medium == "print" and not SCALE.fullmatch(found["scale"].strip()):
         raise Refused(f"product {name!r}: scale {found['scale']!r} is not a scale like 1:25000")
     if medium == "screen" and web_style.zoom_range(found["scale"]) is None:
-        raise Refused(f"product {name!r}: scale {found['scale']!r} is not a zoom range like 'zoom 12 to 16' (0 to {web_style.MAX_ZOOM}, low to high)")
+        raise Refused(f"product {name!r}: scale {found['scale']!r} is not {web_style.ZOOM_HINT}")
     return found
 
 

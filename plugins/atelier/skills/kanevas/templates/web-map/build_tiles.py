@@ -38,7 +38,8 @@ ROOT = os.path.dirname(os.path.abspath(__file__))
 DEFAULT_ZOOM = (10, 16)
 sys.path.insert(0, SKILL_SCRIPTS)
 import qgis_run  # noqa: E402  (stdlib only)
-import web_style  # noqa: E402  (zoom_range)
+from qgis_run import Stop  # noqa: E402  (the build stops with an exit code and the lines to say)
+import web_style  # noqa: E402  (zoom_range, ZOOM_HINT)
 
 try:
     from osgeo import gdal, ogr
@@ -46,13 +47,6 @@ try:
     ogr.UseExceptions()
 except ImportError:                          # a Python without GDAL: main says what to run instead of a traceback
     gdal = ogr = None
-
-
-class Stop(Exception):
-    """The build stops: `code` is the exit code, `lines` what to say (the first one with `error:`)."""
-    def __init__(self, code: int, *lines: str):
-        super().__init__(lines[0] if lines else "")
-        self.code, self.lines = code, lines
 
 
 def tile_zoom(text) -> tuple:
@@ -181,7 +175,7 @@ def main(argv: list = None) -> int:
     args = parser.parse_args(argv)
     try:
         if args.zoom is not None and web_style.zoom_range(args.zoom) is None:
-            raise Stop(1, f"error: --zoom {args.zoom!r} is not a zoom range like 'zoom 12 to 16' (0 to {web_style.MAX_ZOOM}, low to high)")
+            raise Stop(1, f"error: --zoom {args.zoom!r} is not {web_style.ZOOM_HINT}")
         low, high, warning = tile_zoom(PRODUCT_ZOOM if args.zoom is None else args.zoom)
         if warning:
             print(f"warning: {warning}")

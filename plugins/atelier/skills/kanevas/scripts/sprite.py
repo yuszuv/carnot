@@ -217,12 +217,12 @@ def render_png(svg: str, width: int, height: int, how: str) -> bytes:
 def sprite_files(T: tokens_io.Tokens):
     """{file name: bytes or text} of the sprite at pixel ratio 1 and 2, in the order sprite.png, sprite.json, sprite@2x.png,
     sprite@2x.json; {} when tokens.json has no pattern and no special symbol; None without a rasteriser (rasteriser()).
-    A drawing that cannot be read is left out with a warning in T.warnings. ValueError when two images get one name (check_names)
-    or the rasteriser fails."""
+    A drawing that cannot be read is left out with a warning in T.warnings. ValueError when two images get one name (check_names,
+    run first, also without a rasteriser) or the rasteriser fails."""
+    check_names(T)
     how = rasteriser()
     if how is None:
         return None
-    check_names(T)
     images = sprite_images(T)
     if not images:
         return {}
