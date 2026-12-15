@@ -55,7 +55,8 @@ make stage5      # + the export (also: make sheet)
 make probe BBOX=xmin,ymin,xmax,ymax     # stage 3 for one area only, at the scale of the sheet
 ```
 
-Each stage builds from the data every time and writes `stages/<n>.png` and `{{name}}.qgz`. Without `make`:
+Each stage builds from the data every time and writes `stages/<n>.png` and `{{name}}.qgz`; it first removes the previews an earlier
+run of the same stage left (`stages/<n>.png`, `<n>_2.png`, …), so a refused stage leaves none. Without `make`:
 `python3 build_project.py --stage 5`.
 
 ## The sheet

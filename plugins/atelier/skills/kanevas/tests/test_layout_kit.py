@@ -99,6 +99,13 @@ class PageSizeTest(unittest.TestCase):
         with self.assertRaises(ValueError):
             layout_kit.nice(0, up=True)
 
+    def test_fits_page_allows_the_rounding_and_nothing_more(self):
+        page = (297.0, 210.0)
+        self.assertTrue(layout_kit.fits_page(page, (0, 0, 297, 210)))
+        self.assertTrue(layout_kit.fits_page(page, (-0.005, 10, 297.005, 200)))                  # within FIT_MM
+        for box in ((-0.02, 0, 100, 100), (0, -0.02, 100, 100), (200, 0, 97.02, 100), (0, 110, 100, 100.02)):
+            self.assertFalse(layout_kit.fits_page(page, box), box)
+
     def test_legend_columns_are_the_fewest_that_fit(self):
         rows = [(8, 30, 4)] * 7                         # patch column 8 mm, text 30 mm, row 4 mm; gaps 2, 4 and 1.5 mm
         self.assertEqual(layout_kit.legend_columns(rows, 20, 222), (3, 128.0, 15.0))     # 3 rows of 4 mm fit 20 mm, 3 columns
@@ -183,6 +190,42 @@ QgsExpressionContextUtils.setProjectVariable(project, "tok_role_text_primary", "
 print(before, reds() > 20)
 ''')
         self.assertEqual(lines[0], "0 True")
+
+    def test_the_legend_sample_of_a_label_class_follows_the_halo_variable(self):
+        # The mini tokens have no halo: a copy with role.text.halo labels the places with a buffer bound to var('tok_role_text_halo').
+        # The legend is set with the mini tokens, so its texts have no buffer and the sample is the one item with a buffer.
+        lines = self.run_snippet('''
+from qgis.core import QgsVectorLayerSimpleLabeling
+import layer_styles, map_assets
+data = json.loads(json.dumps(T.data))
+data["role"]["text"]["halo"] = {"$type": "color", "$value": "{palette.paper}"}
+path = os.path.join(FOLDER, "tokens.json")
+with open(path, "w", encoding="utf-8") as f:
+    json.dump(data, f)
+haloed = tokens_io.load(path)
+variables = map_assets.project_variables(haloed)
+qgis_project.apply_variables(project, variables)
+places = next(layer for layer in ds["layers"] if layer["id"] == "places")
+layers["places"].setLabeling(QgsVectorLayerSimpleLabeling(layer_styles.label_settings(haloed, places, variables, False)))
+layout, main = sheet()
+layout_kit.add_legend(layout, layout_kit.legend_entries(project, main), (10, 175, 222, 20), T)
+def buffered(item):
+    fmt = item.textFormat()                            # a copy: its buffer() is a reference into it
+    return fmt.buffer().enabled()
+samples = [item for item in layout.items() if isinstance(item, QgsLayoutItemLabel) and buffered(item)]
+sample = samples[0]
+x, y = sample.positionWithUnits().x(), sample.positionWithUnits().y()
+width, height = sample.sizeWithUnits().width(), sample.sizeWithUnits().height()
+def reds():
+    image = render("halo", 300)
+    return sum(1 for i in range(int(x / 25.4 * 300), int((x + width) / 25.4 * 300))
+               for j in range(int(y / 25.4 * 300), int((y + height) / 25.4 * 300))
+               if image.pixelColor(i, j).red() > 200 and image.pixelColor(i, j).green() < 60)
+before = reds()
+QgsExpressionContextUtils.setProjectVariable(project, "tok_role_text_halo", "#ff0000")
+print(len(samples), before, reds() > 20)
+''')
+        self.assertEqual(lines[0], "1 0 True")
 
     def test_inset_clip_source_hidden_and_frame_drawn(self):
         lines = self.run_snippet('''

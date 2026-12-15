@@ -197,6 +197,12 @@ def new_layout(project, name: str, fmt: str, paper: str, *, ground: str | None =
     return layout
 
 
+def fits_page(page: tuple, box_mm: tuple) -> bool:
+    """Whether the box (x, y, width, height) lies on the page (width, height), all in mm, give or take FIT_MM."""
+    x, y, width, height = box_mm
+    return x >= -FIT_MM and y >= -FIT_MM and x + width <= page[0] + FIT_MM and y + height <= page[1] + FIT_MM
+
+
 def page_mm(layout) -> tuple:
     size = layout.pageCollection().page(0).pageSize()
     return size.width(), size.height()
@@ -239,7 +245,7 @@ def add_main_map(layout, extent, scale: float, layers, *, at_mm: tuple | None = 
     width, height = extent.width() / scale * 1000, extent.height() / scale * 1000
     page_width, page_height = page_mm(layout)
     x, y = at_mm if at_mm is not None else ((page_width - width) / 2, (page_height - height) / 2)
-    if x < -FIT_MM or y < -FIT_MM or x + width > page_width + FIT_MM or y + height > page_height + FIT_MM:
+    if not fits_page((page_width, page_height), (x, y, width, height)):
         raise ValueError(f"the map is {width:.1f} x {height:.1f} mm at 1:{scale:g} and does not fit the page of {page_width:g} x "
                          f"{page_height:g} mm at ({x:g}, {y:g}) mm: make the extent smaller or the sheet larger")
     return map_item(layout, "main map", (x, y, width, height), extent, scale, layers, theme)
@@ -387,7 +393,7 @@ def add_page_number(layout, box_mm: tuple, text=None):
     from qgis.PyQt.QtCore import Qt
     x, y, width, height = box_mm
     page_width, page_height = page_mm(layout)
-    if x < -FIT_MM or y < -FIT_MM or x + width > page_width + FIT_MM or y + height > page_height + FIT_MM:
+    if not fits_page((page_width, page_height), box_mm):
         raise ValueError(f"the page number does not fit the page of {page_width:g} x {page_height:g} mm at ({x:g}, {y:g}) mm, "
                          f"{width:g} x {height:g} mm")
     label = QgsLayoutItemLabel(layout)

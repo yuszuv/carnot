@@ -8,6 +8,7 @@ brings both). The kanevas scripts it uses are in the folder below (set when the 
 
 Each stage builds on the ones before it, from the data, every time, and writes stages/<N>.png (a preview of the whole map at
 100 dpi, from stage 4 on of the whole sheet; or of --bbox: a probe of one area of the map at the scale of the sheet) and the project.
+The previews an earlier run of stage N left (stages/<N>.png, <N>_2.png, …) are removed first.
 
     1  floors (check_floors), the layers of data-sources.yaml in drawing order, the project CRS, the extent
        (frame.json when there is one, else project.extent of data-sources.yaml)
@@ -285,6 +286,11 @@ def credit_line(ds: dict) -> str:
     return "; ".join(str(text).strip() for text in found)
 
 
+def counted(number: int, word: str) -> str:
+    """`1 page`, `2 pages`: the number and the word, in the plural unless it is one."""
+    return f"{number} {word}" if number == 1 else f"{number} {word}s"
+
+
 def png_range(base: str, count: int) -> str:
     """`<base>.png`, or with several sheets `<base>.png to <base>_<count>.png` (the names render_layout gives them)."""
     return f"{base}.png" if count == 1 else f"{base}.png to {os.path.basename(base)}_{count}.png"
@@ -310,13 +316,13 @@ def stage4(b) -> None:
         layout = layout_kit.new_layout(b.project, PRODUCT, FORMAT, b.paper, ground=b.ground)
         drawn = b.project.mapThemeCollection().mapThemeVisibleLayers("print")
         seen = QgsRectangle(*b.extent)                                                # what the legend is made from
+        shown = b.extent                                                              # what the main map shows
         if b.atlas:                                                                   # the map is a sheet: what is left of the page
             sheet = (width - 2 * MARGIN_MM - (GAP_MM + INSET_MM[0] if rule else 0), height - 2 * MARGIN_MM - GAP_MM - BAND_MM)
             columns, rows, cells = layout_kit.grid_cells(b.extent, sheet, b.scale, OVERLAP_MM)
             seen = QgsRectangle(min(c[0] for c in cells), min(c[1] for c in cells), max(c[2] for c in cells), max(c[3] for c in cells))
-            main = layout_kit.add_main_map(layout, cells[0], b.scale, drawn, at_mm=(MARGIN_MM, MARGIN_MM), theme="print")
-        else:
-            main = layout_kit.add_main_map(layout, b.extent, b.scale, drawn, at_mm=(MARGIN_MM, MARGIN_MM), theme="print")
+            shown = cells[0]
+        main = layout_kit.add_main_map(layout, shown, b.scale, drawn, at_mm=(MARGIN_MM, MARGIN_MM), theme="print")
         size = main.sizeWithUnits()
         right = min(MARGIN_MM + size.width() + GAP_MM, width - MARGIN_MM - INSET_MM[0])
         band = min(MARGIN_MM + size.height() + GAP_MM, height - MARGIN_MM - BAND_MM)
@@ -335,7 +341,7 @@ def stage4(b) -> None:
             layout_kit.enable_atlas(layout, main, coverage, overview_box_mm=box, frame_role=FURNITURE_ROLE,
                                     text=layout_kit.furniture_format(T, b.project, "legend"))
             b.sheets = coverage.featureCount()
-            atlas = f", atlas of {b.sheets} sheets ({columns} x {rows}, overlap {OVERLAP_MM:g} mm)"
+            atlas = f", atlas of {counted(b.sheets, 'sheet')} ({columns} x {rows}, overlap {OVERLAP_MM:g} mm)"
             if rule:
                 inset = f"overview 1:{layout.itemById('inset').scale():g}"
         entries = layout_kit.legend_entries(b.project, main, seen)
@@ -380,7 +386,7 @@ def stage5(b) -> None:
                                  may_be_empty=MAY_BE_EMPTY)
     except RuntimeError as error:
         raise Stop(1, f"error: {error}") from None
-    pages = f" ({b.sheets} pages)" if b.atlas else ""
+    pages = f" ({counted(b.sheets, 'page')})" if b.atlas else ""
     b.log += [f"wrote export/{NAME}.pdf{pages}", f"wrote export/{png_range(NAME, count)} ({EXPORT_DPI} dpi)",
               *testsheet.summary(report, "export/testsheet.pdf"), "wrote export/export.log"]
     with open(os.path.join(folder, "export.log"), "w", encoding="utf-8") as f:
@@ -400,10 +406,15 @@ def build(args) -> list:
     except (OSError, SystemExit, datasources.yaml.YAMLError) as error:
         raise Stop(1, f"error: cannot read data-sources.yaml: {getattr(error, 'strerror', None) or error}") from None
     b = types.SimpleNamespace(ds=ds, tokens=args.tokens, log=[], theme=None, atlas=args.atlas, sheets=None)
+    stages = os.path.join(ROOT, "stages")
+    # the previews an earlier run of this stage left (also the sheets of a longer atlas): none beside a refusal or a shorter atlas
+    for name in os.listdir(stages) if os.path.isdir(stages) else []:
+        if re.fullmatch(re.escape(str(args.stage)) + r"(_\d+)?\.png", name):
+            os.remove(os.path.join(stages, name))
     for number in range(1, args.stage + 1):
         STAGES[number](b)
-    os.makedirs(os.path.join(ROOT, "stages"), exist_ok=True)
-    png = os.path.join(ROOT, "stages", f"{args.stage}.png")
+    os.makedirs(stages, exist_ok=True)
+    png = os.path.join(stages, f"{args.stage}.png")
     count = 1
     try:
         if args.stage >= 4 and not args.bbox:                       # the sheet (with --atlas one image per sheet)

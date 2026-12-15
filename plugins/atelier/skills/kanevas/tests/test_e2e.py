@@ -225,6 +225,9 @@ class AtlasEndToEndTest(unittest.TestCase):
             content = f.read()
         with open(path, "w", encoding="utf-8") as f:
             f.write(content.replace("scale: 1:25000", "scale: 1:10000"))
+        os.makedirs(os.path.join(out, "stages"))
+        with open(os.path.join(out, "stages", "5_12.png"), "wb") as f:      # a sheet of an earlier, longer atlas
+            f.write(b"from an earlier build")
 
     @classmethod
     def tearDownClass(cls):

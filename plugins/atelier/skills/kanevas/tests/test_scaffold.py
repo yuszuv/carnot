@@ -269,6 +269,15 @@ class ScaffoldTest(unittest.TestCase):
         scaffold_into(self.out, tokens=os.path.join(self.out, "design", "tokens.json"))
         self.assertIn('TOKENS = "design/tokens.json"', read(os.path.join(self.out, "build_project.py")))
 
+    def test_the_build_counts_pages_and_sheets_in_the_singular_and_the_plural(self):
+        import importlib.util
+        scaffold_into(self.out)
+        spec = importlib.util.spec_from_file_location("kanevas_sheet_build", os.path.join(self.out, "build_project.py"))
+        build = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(build)                     # stdlib only until QGIS starts
+        self.assertEqual([build.counted(n, "page") for n in (1, 2, 9)], ["1 page", "2 pages", "9 pages"])
+        self.assertEqual(build.counted(1, "sheet"), "1 sheet")
+
 
 class BuildRefusalTest(unittest.TestCase):
     def test_build_refuses_meine_as_out(self):
