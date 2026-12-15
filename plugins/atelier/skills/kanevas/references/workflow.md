@@ -54,8 +54,8 @@ the `--product` of `scaffold.py`, written exactly as in the brief. `scaffold.py`
 fit the template (print for `sheet-inset`, screen for `web-map`) and lists the products the tokens have.
 
 **The style check** (`build_assets.py` without `--data-sources`, into `<map>/design/build/`) is a gate before the
-projects: it refuses a 0.x file and any error of the tokens, the zoom rule or the project variables, and writes
-nothing then. Its output also serves the user directly: `qgis-symbols.xml` for QGIS's style manager, `palette.gpl`,
+projects: it refuses a 0.x file and any error of the tokens (a symbol whose form, layers or layer keys no library
+can draw among them), the zoom rule or the project variables, and writes nothing then. Its output also serves the user directly: `qgis-symbols.xml` for QGIS's style manager, `palette.gpl`,
 `fonts.md` (the families the map needs).
 
 ## 1 · Scaffold

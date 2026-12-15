@@ -124,7 +124,7 @@ def web_texts(T: tokens_io.Tokens, ds, colors: dict, sizes, sprite: bool, labels
 def portable_texts(T: tokens_io.Tokens, ds: dict = None, source: str = "tokens.json", styles: bool = False,
                    sprite: bool = False, labels: bool = True) -> dict:
     """{file name: text or bytes} of the portable assets, in the order they are written. Checks as it goes: whatever is wrong
-    goes into T.errors (a token, the palette, the zoom rule, a project variable, the data-sources file) and the caller decides
+    goes into T.errors (a token, the palette, the shape of a symbol, the zoom rule, a project variable, the data-sources file) and the caller decides
     whether to write. The zoom rule is read only when it passed its check. With `ds` and no error so far the MapLibre style
     is added; with `sprite` also the sprite (sprite.rasteriser says whether this Python can make it), with `labels` False no label layers; with `styles` (and
     QGIS's Python) the layer styles as "styles/<id>.qml" and "styles/<id>.greyscale.qml"."""
@@ -135,6 +135,7 @@ def portable_texts(T: tokens_io.Tokens, ds: dict = None, source: str = "tokens.j
     palette = T.of_type("palette.", "color")
     roles = T.of_type("role.", "color")
     hexes = map_assets.check_palette(T, palette, "")
+    map_assets.check_symbol_shapes(T)                   # a symbol the library would leave out is an error, not a gap
     errors_before = len(T.errors)
     map_assets.check_screen(T)
     screen_ok = len(T.errors) == errors_before          # maplibre-sizes.json is built only from a rule that passed

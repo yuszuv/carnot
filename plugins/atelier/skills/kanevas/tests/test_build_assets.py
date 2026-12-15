@@ -135,6 +135,26 @@ class RefusalTest(unittest.TestCase):
             self.assertIn("palette.water: status missing or unknown (guessed)", stdout)
             self.assertFalse(os.path.exists(out))
 
+    def test_a_broken_symbol_refuses_and_writes_nothing(self):          # final review minor 1: the stage-0 gate
+        def broken(edit):
+            def change(data):
+                edit(rule(data["symbol"]["water"])["symbol"])
+            return change
+        for edit, line in ((lambda symbol: symbol.update(layers=["glow"]), "symbol.water: unknown layer kind None"),
+                           (lambda symbol: symbol["layers"][0].update(kind="glow"), "symbol.water: unknown layer kind glow"),
+                           (lambda symbol: symbol["layers"][0].pop("color"), "symbol.water: fill layer needs color"),
+                           (lambda symbol: symbol.update(form="blob"), "symbol.water: form 'blob' is not one of"),
+                           (lambda symbol: symbol.update(layers="fill"), "symbol.water: layers must be a list")):
+            for no_qgis in (True, False):
+                with self.subTest(line=line, no_qgis=no_qgis), tempfile.TemporaryDirectory() as tmp:
+                    tokens, _ = copy_mini(tmp, broken(edit))
+                    out = os.path.join(tmp, "build")
+                    code, stdout, stderr = run(tokens, out, no_qgis=no_qgis)
+                    self.assertEqual(code, 1, stdout + stderr)
+                    self.assertIn(line, stdout)
+                    self.assertNotIn("Traceback", stderr)
+                    self.assertFalse(os.path.exists(out))
+
     def test_malformed_tokens_are_an_error_line_not_a_traceback(self):
         def number_role(data):
             data["role"]["map"]["water"]["$value"] = 5

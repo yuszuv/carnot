@@ -4,6 +4,7 @@ The tests run them under an ASCII locale, which is stricter than cp1252: `qgis_r
 with an umlaut and `qgis_run.py env` on a GDAL without the PMTiles driver, the warning with an em dash that map_assets writes for a special drawing it cannot read, and the
 `datasources.py --check` output (an em dash in the summary, an umlaut in an error that quotes a class name), and
 `build_assets.py` (the arrow of its summary, the em dash of the head in the files, an umlaut in a font family and in an error,
+the error of a symbol layer of an unknown kind,
 the style lines and a field name with an umlaut in the field contract comment of a QML, the MapLibre style and sprite lines:
 checked, not checked, nothing to draw, not built, the lines that name what a missing QGIS leaves out, an error of the
 validator, a symbol with an umlaut as an image name in sprite.json and in the style), and `frame_gate.py` (the line of a
@@ -846,6 +847,16 @@ class BuildAssetsAsciiLocaleTest(unittest.TestCase):
             self.assertEqual(bad.returncode, 1, bad.stderr.decode("utf-8", "replace"))
             self.assertIn("alias does not resolve: {palette.Tinte-Größe}".encode("utf-8"), bad.stdout)
             self.assertIn("nothing written — 1 errors".encode("utf-8"), bad.stdout)
+
+    def test_the_error_of_a_broken_symbol_keeps_the_umlaut_of_its_kind(self):
+        def glow(data):
+            data["symbol"]["water"]["$extensions"]["de.sternprodukt"]["symbol"]["layers"][0]["kind"] = "Gl\u00fchen"
+        with tempfile.TemporaryDirectory() as tmp:
+            out = os.path.join(tmp, "build")
+            bad = run(self.SCRIPT, self.mini_with(tmp, glow), "--out", out)
+            self.assertEqual(bad.returncode, 1, bad.stderr.decode("utf-8", "replace"))
+            self.assertIn("symbol.water: unknown layer kind Gl\u00fchen\n".encode("utf-8"), bad.stdout)
+            self.assertFalse(os.path.exists(out))
 
     @needs_qgis
     def test_styles_are_built_and_reported_in_an_ascii_locale(self):

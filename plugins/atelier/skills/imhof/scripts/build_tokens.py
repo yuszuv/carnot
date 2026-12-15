@@ -64,7 +64,7 @@ from tokens_io import (EXT, ALIAS, SOURCE, RESTORED, FORMAT_VERSIONS, LEGACY, EX
                        missing_keys, colour_of, layer_alpha, load, special_file)
 from map_assets import (rgba, opt, expand_casing, qgis_layer, font_marker, qgis_layers, qgis_xml,  # noqa: E402,F401
                         palette_gpl, tokens_typ, maplibre_colors, maplibre_sizes, STATUS, ZOOM_MIN_KEYS,
-                        check_palette, check_screen,
+                        check_palette, check_screen, check_symbol_shape, FORMS,
                         # the greyscale rule is shared with kanevas (map_assets.py); the names stay importable from here
                         LUMA_TINT_MAX, LUMA_STEP_MIN, FORM_FEATURES, mix_hex, usable_layers, area_facts, tells_apart,
                         too_light, areas_distinguishable, declared_pairs, PAPERS, print_settings)
@@ -72,7 +72,6 @@ from map_assets import (rgba, opt, expand_casing, qgis_layer, font_marker, qgis_
 DECISIONS = ("keep", "adapt", "drop", "add")
 DECIDED_BY = ("user", "assumption")
 GEOMETRIES = ("surveyed", "schematic")
-FORMS = ("line", "area", "point", "special", "label")
 # What a width step measures: the stroke itself, or the clearance on each side of a line (a casing).
 WIDTH_MEANINGS = ("stroke", "clearance-per-side")
 WIDTH_SLOTS = {"line": ("width",), "casing": ("width",), "hatch": ("width",), "fill": ("outlineWidth",),
@@ -163,17 +162,16 @@ def check_width_meaning(T: Tokens, where: str, kind: str, slot: str, value) -> N
 def check_symbols(T: Tokens, symbols: list) -> None:
     """The symbol catalogue: form, group and order, the keys of every layer, the meaning of its widths.
 
-    A wrong form, an unknown layer kind or a missing layer key is an error in every format; group, order and
-    widthMeaning are required from format 1.0 on. `symbols` is the list of (path, group) from groups_with."""
+    A wrong form, an unknown layer kind or a missing layer key is an error in every format (check_symbol_shape in
+    map_assets.py, which kanevas's build_assets.py runs too); group, order and widthMeaning are required from format 1.0 on.
+    `symbols` is the list of (path, group) from groups_with."""
     orders = {}   # group name → {order: symbol id}
     for path, group in symbols:
         where = ".".join(path)
         symbol = ext(group)["symbol"]
-        if not isinstance(symbol, dict):
-            T.errors.append(f"{where}: symbol must be an object with form and layers")
+        layers = check_symbol_shape(T, path, symbol)
+        if layers is None:
             continue
-        if symbol.get("form") not in FORMS:
-            T.errors.append(f"{where}: form {symbol.get('form')!r} is not one of {FORMS}")
         if symbol.get("form") == "special":
             check_special(T, where, path[-1], symbol)
         name, order = symbol.get("group"), symbol.get("order")
@@ -185,23 +183,7 @@ def check_symbols(T: Tokens, symbols: list) -> None:
             first = orders.setdefault(name, {}).setdefault(order, where)
             if first != where:
                 T.warnings.append(f"{where} and {first} share order {order} in group {name!r}")
-        layers = symbol.get("layers", [])
-        if not isinstance(layers, list):
-            T.errors.append(f"{where}: layers must be a list")
-            continue
-        for layer in layers:
-            kind = layer.get("kind", "line") if isinstance(layer, dict) else None
-            if kind not in LAYER_KEYS:
-                T.errors.append(f"{where}: unknown layer kind {kind}")
-                continue
-            if symbol.get("form") == "point" and kind != "marker":
-                T.errors.append(f"point symbol {path[-1]}: layer kind {kind} is not drawn in a point")
-            for key in missing_keys(layer):
-                T.errors.append(f"{where}: {kind} layer needs {key}")
-            known = LAYER_KEYS[kind]["required"] + LAYER_KEYS[kind]["optional"] + ("kind",)
-            for key in layer:
-                if key not in known:
-                    T.warnings.append(f"{where}: {kind} layer has unknown key {key}")
+        for kind, layer in layers:
             for slot in WIDTH_SLOTS[kind]:
                 check_width_meaning(T, where, kind, slot, slot_value(layer, slot))
             if kind == "pattern":

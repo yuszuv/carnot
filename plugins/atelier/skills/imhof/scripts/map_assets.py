@@ -9,10 +9,11 @@ Needs: Python 3, numpy (through colorspace.py and tokens_io.py next to it).
     T = tokens_io.load("tokens.json")
     xml = map_assets.qgis_xml(T, symbols, "ds")      # symbols: list(tokens_io.groups_with(T.data, "symbol"))
 
-Every function takes the Tokens and returns text (or a dict); none of them writes a file. Two checks live here because
-what is written depends on them: check_palette (the hex of every tone) and check_screen (the zoom rule that
-maplibre_sizes reads). A layer QGIS cannot take is left out: the checks that report it are build_tokens.py in imhof. This
-module is shared by imhof and kanevas; kanevas is where it is maintained.
+Every function takes the Tokens and returns text (or a dict); none of them writes a file. Three checks live here because
+what is written depends on them: check_palette (the hex of every tone), check_screen (the zoom rule that maplibre_sizes
+reads) and check_symbol_shape (a symbol the library and the styles can draw: its form, its layers, their kinds and keys).
+A layer QGIS cannot take is left out of what is written; check_symbol_shape reports it (imhof's build_tokens.py --check and
+kanevas's build_assets.py both run it). This module is shared by imhof and kanevas; kanevas is where it is maintained.
 
 The library holds line, area and point symbols, a `pattern` layer as a point-pattern fill over its ground, and a `special`
 symbol as an SVG marker. The SVGs are embedded as `base64:` in the symbol, cleaned by `clean_svg` first.
@@ -30,10 +31,11 @@ import xml.etree.ElementTree as ET
 from xml.sax.saxutils import quoteattr
 
 from colorspace import delta_e_ok, hex_to_oklch, hex_to_rgb, luma, normalise_hex, oklch_to_oklab, rgb_to_hex
-from tokens_io import (ALIAS, LAYER_KEYS, Tokens, colour_hex, colour_of, ext, is_number, layer_alpha, missing_keys, special_file,
-                       variable_name)
+from tokens_io import (ALIAS, LAYER_KEYS, Tokens, colour_hex, colour_of, ext, groups_with, is_number, layer_alpha, missing_keys,
+                       special_file, variable_name)
 
 STATUS = ("measured", "derived", "assumed", "adopted")
+FORMS = ("line", "area", "point", "special", "label")
 ZOOM_MIN_KEYS = ("line", "point", "text")
 
 
@@ -617,6 +619,46 @@ def check_palette(T: Tokens, palette: dict, where: str) -> dict:
             if distance > 0.01:
                 T.errors.append(f"{where}{path}: hex {value['hex']} disagrees with its OKLCH components (ΔE_OK {distance:.3f})")
     return hexes
+
+
+def check_symbol_shape(T: Tokens, path: tuple, symbol) -> list | None:
+    """The shape of one symbol (`path`: where it is, `symbol`: its $extensions symbol): an object with a form of FORMS and a
+    list of layers, each of a kind of LAYER_KEYS with its required keys; a point draws only markers. What is wrong goes to
+    T.errors (an unknown key to T.warnings); a layer that fails here is left out of every library and style, so this is the
+    check that says so. Returns [(kind, layer)] of the layers of a known kind ([] when layers is no list), None when the
+    symbol is no object."""
+    where = ".".join(path)
+    if not isinstance(symbol, dict):
+        T.errors.append(f"{where}: symbol must be an object with form and layers")
+        return None
+    if symbol.get("form") not in FORMS:
+        T.errors.append(f"{where}: form {symbol.get('form')!r} is not one of {FORMS}")
+    layers = symbol.get("layers", [])
+    if not isinstance(layers, list):
+        T.errors.append(f"{where}: layers must be a list")
+        return []
+    known = []
+    for layer in layers:
+        kind = layer.get("kind", "line") if isinstance(layer, dict) else None
+        if kind not in LAYER_KEYS:
+            T.errors.append(f"{where}: unknown layer kind {kind}")
+            continue
+        if symbol.get("form") == "point" and kind != "marker":
+            T.errors.append(f"point symbol {path[-1]}: layer kind {kind} is not drawn in a point")
+        for key in missing_keys(layer):
+            T.errors.append(f"{where}: {kind} layer needs {key}")
+        allowed = LAYER_KEYS[kind]["required"] + LAYER_KEYS[kind]["optional"] + ("kind",)
+        for key in layer:
+            if key not in allowed:
+                T.warnings.append(f"{where}: {kind} layer has unknown key {key}")
+        known.append((kind, layer))
+    return known
+
+
+def check_symbol_shapes(T: Tokens) -> None:
+    """check_symbol_shape for every symbol of the tokens (the catalogue, not the source's)."""
+    for path, group in groups_with(T.data, "symbol"):
+        check_symbol_shape(T, path, ext(group)["symbol"])
 
 
 def check_screen(T: Tokens) -> None:
