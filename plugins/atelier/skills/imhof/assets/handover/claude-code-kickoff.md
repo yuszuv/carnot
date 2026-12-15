@@ -1,6 +1,6 @@
 # Kickoff scaffold — implement the map in a fresh session
 
-The long kickoff, for a handover without kanevas; with kanevas installed, stage 7 fills `kanevas-kickoff.md`
+The long kickoff, for a handover without kanevas or without a product it builds; otherwise stage 7 fills `kanevas-kickoff.md`
 instead. Stage 7 fills this, writes it to `project/tools/handover/claude-code-kickoff.md` and hands it over as a copyable code block. The design is fixed by
 the design system, so the prompt starts the **implementation of one map**, not a groundwork phase.
 

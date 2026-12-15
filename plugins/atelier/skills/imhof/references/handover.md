@@ -12,8 +12,8 @@ grep -nE '<[^>]*$|^[^<]*>|<[^>]+>' <handover files>
 
 | target | what to hand over | template |
 |---|---|---|
-| **Claude Code with kanevas** (kanevas sits beside this skill: `<skill>/../kanevas/SKILL.md`) | the short kickoff; kanevas scaffolds `data-sources.yaml` and `.claude/rules/map-style.md` per product | `assets/handover/kanevas-kickoff.md` |
-| **Claude Code without kanevas** (build the map: QGIS project, print layout, web style) | the long kickoff prompt for a fresh session + `data-sources.yaml` + `.claude/rules/map-style.md` | `assets/handover/claude-code-kickoff.md`, `data-sources.yaml`, `map-style.md` |
+| **Claude Code with kanevas** (kanevas sits beside this skill, `<skill>/../kanevas/SKILL.md`, and the brief has a product it builds: print with QGIS, screen with MapLibre) | the short kickoff; kanevas scaffolds `data-sources.yaml` and `.claude/rules/map-style.md` per product | `assets/handover/kanevas-kickoff.md` |
+| **Claude Code otherwise** (no kanevas, or no product it builds; build the map: QGIS project, print layout, web style) | the long kickoff prompt for a fresh session + `data-sources.yaml` + `.claude/rules/map-style.md` | `assets/handover/claude-code-kickoff.md`, `data-sources.yaml`, `map-style.md` |
 | **Claude Design** (leaflet, poster, cover, screens) | a brief for `/design` (Claude Code) or a Design artifact (app) | `assets/handover/claude-design-brief.md` |
 | **Figma** | `tokens.json` + import rules (no `source`, count check, units) | `assets/handover/figma.md` |
 | **QGIS directly** | `qgis-symbols.xml` + the Style Manager steps from `references/outputs.md`; for a whole project use the Claude Code target | — |
@@ -27,7 +27,9 @@ measured, what assumed, and what to photograph or measure next.
 
 kanevas reads the contract from `tokens.json` itself (its stage 0, *Take over*): format 1.0, `tailoring.brief.products`,
 `content`, the rights. The short kickoff only points there and carries what `tokens.json` does not hold. Fill
-`assets/handover/kanevas-kickoff.md` into `project/tools/handover/kanevas-kickoff.md`, slot by slot:
+`assets/handover/kanevas-kickoff.md` into `project/tools/handover/kanevas-kickoff.md`, slot by slot. The filled file
+stays within 25 lines: the template has 22, so up to four products fit at one line each, the first on the slot's own
+line; more products share lines.
 
 | slot | filled with |
 |---|---|
@@ -43,7 +45,7 @@ kanevas reads the contract from `tokens.json` itself (its stage 0, *Take over*):
 | `<audience from tailoring.brief>` | `tailoring.brief.audience`; none recorded → `open: ask before anything is shown or published` |
 | `<data findings from probe/findings.md>` | the probe's findings about the data, not the style (an `else:` count, a layer below its floor, a class without data), each with its layer; none → remove the line |
 
-## Long kickoff (without kanevas)
+## Long kickoff (no kanevas, or no product it builds)
 
 Data sources for this target come from the brief; look them up (skill
 `geodaten-quellen`) — licence and attribution per layer — instead of writing them from memory.

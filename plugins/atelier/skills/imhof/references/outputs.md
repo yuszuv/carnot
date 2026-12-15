@@ -154,13 +154,14 @@ something the run may not have — `A0_Showcase` real data, `E2_SheetLayout` a s
 - **E1_MapFragment**: every symbol together in reading size on invented geometry.
 - **E2_SheetLayout**: where things sit on the sheet, folds, what is absent.
 - **A0_Showcase** (first), **Cover** (last; the type's `cover.md`), `components/bundle.css` (web-font import), `design-system.json` (written last of all).
-- **A0_Showcase without QGIS** (the probe of stage 6b without kanevas): a run script reads the data of the probe area
+- **A0_Showcase without QGIS** (stage 6b's specimens branch, or a brief whose only kanevas product is a web map): a run script reads the data of the probe area
   (`ogr2ogr -f GeoJSON` first when the Python has no `osgeo`), places it on the page at the product's scale (mm on the
   page = metres on the ground × 1000 / scale denominator) and draws each feature with the layers of its content class's
   symbol, bottom to top, values resolved from `tokens.json` (colours, widths in mm, type in pt), names in their type
   role, into one SVG of the area plus a 1:1 detail of its densest part. Render with `rsvg-convert` (else cairosvg or
   Pillow, `references/tailoring.md`, *Symbols, type, relief before stage 5*). The script stays in the run log, like
-  every script of the run. With kanevas the probe's `export/<name>.png` is the showcase.
+  every script of the run. With kanevas, a print product's `export/<name>.png` from the probe is the showcase; a web
+  map alone gives none, so draw it this way (`references/probe.md`).
 - **tools/**: the DTCG source `tokens.json`, the generated tool files, `steps.md`, `steps-design.md` / `steps-design.json` (stage 5: raw numbers left in the design system) and the handover files (`handover/`: data and text, no code from the run).
   **Raw formats:** the artifact viewer refuses a `.gpl`, `.typ`, `.yaml` or `.qml` file with 415. Beside each of those under
   `tools/` put a text twin named by adding `.txt` (`palette.gpl` → `palette.gpl.txt`, `tokens.typ` → `tokens.typ.txt`), same content;
@@ -201,8 +202,8 @@ foreign glyph server); mind the OFL naming rule (a modified font may not keep th
 2. Open the specimens and look at them (artifact preview, or locally with headless Chrome): reading size plausible? line stacks right? fonts actually loaded?
 3. `qgis-symbols.xml` is valid XML. Import it into QGIS when possible; otherwise mark it untested.
 4. Spot check: find three values from `tokens.json` again in the measurement files.
-5. Probe (stage 6b): `probe/findings.md` exists. With kanevas and QGIS it holds per product the test sheet, the symbol
-   check (which also answers point 3) and, for print, the greyscale report; otherwise it starts with
+5. Probe (stage 6b): `probe/findings.md` exists. In the kanevas branch it holds the symbol check (which also answers
+   point 3) and, per print product, the test sheet and the greyscale report; otherwise it starts with
    `no test print and no QGIS check in this run` and `A0_Showcase` on real data was looked at. Without data for the
    area the handover names the probe as open. Every proposal about the style has a tailoring decision, every finding
    about the data is in the handover.

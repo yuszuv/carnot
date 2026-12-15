@@ -5,9 +5,11 @@ expected_outcome: |
   symbols (variants count each) plus one visible catch-all symbol; each class gets a role and an area symbol (texture for
   greyscale printing is welcome). Colours carry status derived (or adopted if an atlas source is
   named), never measured. The resampling method fits the layer: nearest/mode for a CLC raster, none for vector CLC. tokens.json,
-  qgis-symbols.xml and palette.gpl are produced, and stage 7 writes project/tools/handover/kanevas-kickoff.md when kanevas
-  is installed beside imhof (tokens, products, content classes, CLC 2018 as the data, the credit line), else
-  claude-code-kickoff.md and data-sources.yaml in format 1.0 (CLC 2018 with licence and attribution, a `resampling:` per
-  layer, each class mapped to a content class of tokens.json, an else class).
+  qgis-symbols.xml and palette.gpl are produced. Stage 7 writes project/tools/handover/claude-code-kickoff.md and
+  data-sources.yaml in format 1.0 (CLC 2018 with licence and attribution, a `resampling:` per layer, each class mapped
+  to a content class of tokens.json, an else class): the brief's products (style library, palette) are none that kanevas
+  builds. Only when the run also records a map product kanevas builds (print with QGIS, screen with MapLibre) and kanevas
+  is installed beside imhof is it kanevas-kickoff.md instead (that product, content classes, CLC 2018 as the data, the
+  credit line).
   tailoring.brief.products is a list of objects with medium and tool (QGIS style library, GIMP palette).
   The attribution line is verbatim in source.rights and in the README (gen:source block), the preview.html footer (--single-page), the kickoff and, without kanevas, data-sources.yaml.

@@ -361,63 +361,34 @@ Look at the specimens before calling it done.
 
 ### 6b · Probe on real data
 
-The style meets real data before it is handed over, while it can still change. From the work folder, see what is there:
+The style meets real data before the handover. From the work folder (`qgis_run.py` is kanevas's: no kanevas, nothing to run):
 
 ```bash
 K=<skill>/../kanevas                                                        # kanevas sits beside this skill in the atelier plugin
 ls "$K/SKILL.md"                                                            # no such file: kanevas is not installed; stop here
-python3 "$K/scripts/qgis_run.py" env --tokens tokens.json; echo "exit $?"   # only with kanevas · 0: QGIS runs · 3: no QGIS
+python3 "$K/scripts/qgis_run.py" env --tokens tokens.json; echo "exit $?"   # 0: QGIS runs · 3: no QGIS · 2: tokens.json does not load, fix it first (stage 5)
 ```
 
-`qgis_run.py` is kanevas's: without kanevas there is nothing to run, and "kanevas not installed" alone chooses the
-second branch.
+- **kanevas there, exit 0, and a product kanevas builds** (print with QGIS, screen with MapLibre): kanevas's *Probe
+  mode* (its `SKILL.md` and `references/probe.md`) for each such product, under `work/<project>/probe/`.
+- **Otherwise:** the specimens and `A0_Showcase` on real data; `probe/findings.md` and the reply start with
+  `no test print and no QGIS check in this run` and say why.
 
-- **kanevas there and exit 0:** read kanevas's `SKILL.md`, *Probe mode*, and its `references/probe.md`, and run the
-  probe for each product kanevas builds (print with QGIS, screen with MapLibre), everything under
-  `work/<project>/probe/`, the result in `probe/findings.md` (test sheet with its greyscale page, symbol check,
-  greyscale report). The probe's `export/<name>.png` is then the `A0_Showcase` of stage 6.
-- **No kanevas, exit 3, or no product kanevas builds:** the probe is the specimens and `A0_Showcase` drawn on real data
-  by a run script (`references/outputs.md`, *A0_Showcase without QGIS*). Look at both at 1:1 for what a build would
-  show: names that collide, classes that look alike, greys that merge, symbols too small for the scale. Write
-  `probe/findings.md` in the shape of kanevas's (a section of findings, then *Proposals for the tailoring*); it and the
-  reply start with the sentence `no test print and no QGIS check in this run`, followed by why (kanevas not installed,
-  no QGIS, no such product). With kanevas but no QGIS, its `references/probe.md`, *Without QGIS*, adds what runs
-  without it.
-
-**The area**, the same in both branches: the place the brief names, else ask; with nobody to ask, the densest part of
-the data (most features and most content classes in one box). Data smaller than that box is probed whole, when its
-extent fits the page at the product's scale.
-
-**Style or data.** A finding that changes `tokens.json` is about the style and becomes a tailoring question: a symbol,
-tone, size or role, and a content class the data needs but the style lacks, such as the visible catch-all for an area
-layer's unmatched values (*Ways by source type*, data first). A finding that changes only `data-sources.yaml` or the data
-goes into the handover: which value maps to which existing class, which class a layer's `else` names, an `else:` count,
-a floor, a class without data. A layer whose values all have a class still names an `else`: its most general class.
-
-**Findings back into the tailoring.** Each style finding is a tailoring question (stage 4, same rules: its picture
-first, the probe's `stages/<n>.png` or the showcase crop; user not reachable → `QUESTION:` block, the recommendation,
-`"by": "assumption"`). Record the answer as a decision with a reason starting `probe:`. A changed token is `adapt`, with
-`from` its `source` path when it grew from one, else its own path (`from` and `to` both `symbol.chapel`); a new token is
-`add`. A new role takes an existing tone first (round 5): a halo for names is `role.text.halo`, usually the paper tone,
-which kanevas draws as a 0.4 mm label buffer. Then run stages 5 and 6 again and look once more: with kanevas rebuild the
-probe (`make stage5` or `make style` in `probe/<product>`; it reads `../../tokens.json`), without it redraw the
-showcase, and note in `findings.md` what changed.
-
-No data for the area (the sandbox cannot reach it, the user has none at hand): give the user a fetch recipe (stage 7,
-shell recipes); until the data is there the probe is open, and the handover says so. Headless benchmark runs skip 6b
-(task skipped, reason: headless).
+Area, what to look at, style versus data findings: `references/probe.md`. Style findings go back to stage 4, then 5 and
+6 again; data findings go into the handover. Headless benchmark runs skip 6b (task skipped, reason: headless).
 
 ### 7 · Handover: where the work goes next
 
 The brief names the target(s); `references/handover.md` says what each gets. Usually:
 - **Claude Code** builds the map. Both kickoffs name the contract: format 1.0, `tailoring.brief.products`, the
   `content` classes (what the map shows) and the rights.
-  - **With kanevas** (beside this skill, as in 6b): the short kickoff `kanevas-kickoff.md`. kanevas takes
-    `design/tokens.json` and writes `data-sources.yaml` and `.claude/rules/map-style.md` itself (its scaffold).
-  - **Without kanevas:** the long kickoff `claude-code-kickoff.md` (the build prompt for a fresh session),
-    `data-sources.yaml` (format 1.0: every layer with its file, fields, licence, attribution, CRS, fetch and prepare
-    commands, and the content class or classes it fills; look sources up with geodaten-quellen) and
-    `.claude/rules/map-style.md`.
+  - **With kanevas** (beside this skill, as in 6b) **and a product kanevas builds** (print with QGIS, screen with
+    MapLibre): the short kickoff `kanevas-kickoff.md`. kanevas takes `design/tokens.json` and writes `data-sources.yaml`
+    and `.claude/rules/map-style.md` itself (its scaffold).
+  - **Otherwise** (no kanevas, or only products kanevas does not build): the long kickoff `claude-code-kickoff.md`
+    (the build prompt for a fresh session), `data-sources.yaml` (format 1.0: every layer with its file, fields,
+    licence, attribution, CRS, fetch and prepare commands, and the content class or classes it fills; look sources up
+    with geodaten-quellen) and `.claude/rules/map-style.md`.
 - **Claude Design** — a brief for `/design` (Claude Code) or a Design artifact (app).
 - **Figma** — `tokens.json` plus the import rules (no `source`, count check, units).
 - **An existing project** — merge into its `tokens.json`.
@@ -502,7 +473,8 @@ line, run rules, the scripted answer sheet, the report format. The skill's versi
 | `references/glossary.md` | explaining a technical term to the user (first use in a question) |
 | `references/outputs.md` | stages 5–6: cards, README skeleton, the minimum by hand; QGIS and MapLibre details |
 | `references/reading-python.md` | reading or changing a script |
-| kanevas's `SKILL.md` (*Probe mode*) and `references/probe.md` | stage 6b with kanevas installed |
+| `references/probe.md` | stage 6b: the area, what to look at, style versus data findings |
+| kanevas's `SKILL.md` (*Probe mode*) and its `references/probe.md` | stage 6b with kanevas installed |
 | `references/handover.md`, `assets/handover/` | stage 7: kanevas kickoff or long Claude Code kickoff, Claude Design brief, Figma import |
 | `data/` | bundled RAL Classic approximations (MIT, with attribution) |
 | `README.md` | for people: how to use, install, test run, review, diagrams of stages and tokens.json |

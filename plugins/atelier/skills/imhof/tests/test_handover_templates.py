@@ -2,11 +2,14 @@
 
 Run: python3 -m unittest discover -s tests   (from the skill folder)
 
-The short kickoff is a template with `<…>` slots that stage 7 fills; references/handover.md says how each slot is
-filled, so every slot of the template must be named there verbatim. The kickoff hands the contract over to kanevas:
-token format 1.0, the products, the content classes and the rights.
+The short kickoff is a template with `<…>` slots that stage 7 fills; the slot table in references/handover.md
+(*Short kickoff*) says how each slot is filled, so the template's slots and the table's first column are the same set.
+The filled file stays within 25 lines with up to four products, one line each; the template, with its one products
+line, may therefore have at most 22. The kickoff hands the contract over to kanevas: token format 1.0, the products,
+the content classes and the rights.
 
-For a Ruby reader: `re.findall` is `String#scan`; `set(...)` is `Set.new(...)`; unittest is Minitest.
+For a Ruby reader: `re.findall` is `String#scan`; `set(...)` is `Set.new(...)`; `str.partition` splits at the first
+match like `String#partition`; unittest is Minitest.
 """
 import os
 import re
@@ -24,14 +27,21 @@ def read(path: str) -> str:
         return f.read()
 
 
+def slot_table(handover: str) -> set:
+    """The slots in the first column of the slot table under `## Short kickoff`: rows like "| `<map name>` | … |"."""
+    section = handover.partition("## Short kickoff")[2].partition("\n## ")[0]
+    return set(re.findall(r"^\| `(<[^`]+>)` \|", section, flags=re.M))
+
+
 class ShortKickoffTest(unittest.TestCase):
     def test_short_kickoff_slots(self):
-        kickoff, handover = read(KICKOFF), read(HANDOVER)
-        slots = sorted(set(SLOT.findall(kickoff)))
+        kickoff = read(KICKOFF)
+        slots = set(SLOT.findall(kickoff))
         self.assertTrue(slots, "the short kickoff has no <…> slots")
-        self.assertEqual([slot for slot in slots if slot not in handover], [],
-                         "slots of kanevas-kickoff.md that references/handover.md does not explain")
-        self.assertLessEqual(len(kickoff.splitlines()), 25, "the short kickoff is at most 25 lines")
+        self.assertEqual(sorted(slots), sorted(slot_table(read(HANDOVER))),
+                         "the slots of kanevas-kickoff.md and the first column of handover.md's slot table differ")
+        self.assertLessEqual(len(kickoff.splitlines()), 22,
+                             "the template has at most 22 lines, so the filled kickoff with four products stays within 25")
 
     def test_short_kickoff_names_contract(self):
         kickoff = read(KICKOFF)
