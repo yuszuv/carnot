@@ -285,6 +285,7 @@ except RuntimeError as error:
         self.assertAlmostEqual(int(height), 148 * 100 / 25.4, delta=1)
         self.assertEqual(inside, "#ff0000")
         self.assertEqual(error, "ERROR no layout nope")
+        self.assertNotIn("ERROR 6", err)          # rendered, not exported: GDAL never tries to georeference the PNG (final review)
 
     def test_render_layout_lays_a_page_without_fill_on_a_background(self):
         # unprinted paper is a page without fill: transparent in an image, unless a background colour is given
