@@ -1098,6 +1098,7 @@ class TokensDiffAsciiLocaleTest(unittest.TestCase):
             self.assertIn("changed tok_role_map_w\u00e4lder (role.map.w\u00e4lder): #8fb8d8 \u2192 #112233\n", text)
             self.assertIn("missing tok_size_type_xs (size.type.xs): 8pt, not in the project\n", text)
             self.assertIn("extra tok_role_map_wiese-\u00fc: #445566, in the project and not in project-variables.json\n", text)
+            self.assertIn('"from": "role.map.w\u00e4lder"', text)
             self.assertIn('"to": "role.map.w\u00e4lder"', text)
             self.assertIn('"reason": "changed in K\u00e4rtchen.qgz"', text)
             self.assertNotIn(b"Traceback", result.stderr)

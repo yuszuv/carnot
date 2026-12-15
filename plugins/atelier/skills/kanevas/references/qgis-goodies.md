@@ -37,8 +37,8 @@ python3 "$S/tokens_diff.py" meine-<name>.qgz --variables design/build/project-va
 ```
 
 prints one line per difference (`changed`, `missing`, `extra`) and the changed values as tailoring decisions in JSON
-(`"decision": "adapt"`, `"by": "user"`). They are proposals: the user takes them to imhof, which writes them into
-`tokens.json`; nothing is taken over in silence. `--check` exits 1 on any difference.
+(`"decision": "adapt"`, `"by": "user"`, `from` and `to` both the token's own path, which imhof's `--check` accepts).
+They are proposals: the user takes them to imhof, which writes them into `tokens.json`; nothing is taken over in silence. `--check` exits 1 on any difference.
 
 ## 2 · Map themes and atlas
 

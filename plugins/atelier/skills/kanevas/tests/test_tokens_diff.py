@@ -11,6 +11,7 @@ For a Ruby reader: unittest is Minitest; `self.assertEqual(a, b)` is `assert_equ
 `zipfile.ZipFile` is Zip::File; `hashlib.sha256(bytes).hexdigest` is Digest::SHA256.hexdigest.
 """
 import hashlib
+import importlib.util
 import json
 import os
 import shutil
@@ -30,6 +31,7 @@ import tokens_io  # noqa: E402
 
 MINI = os.path.join(HERE, "fixtures", "mini")
 SCRIPT = os.path.join(SCRIPTS, "tokens_diff.py")
+IMHOF_BUILD_TOKENS = os.path.join(os.path.dirname(os.path.dirname(HERE)), "imhof", "scripts", "build_tokens.py")
 
 EXPECTED = {
     "tok_role_map_water": {"token": "role.map.water", "value": "#8fb8d8", "unit": None},
@@ -119,7 +121,22 @@ class DiffTest(unittest.TestCase):
     def test_the_proposal_is_an_adapt_decision(self):
         change, = tokens_diff.diff({"tok_role_map_water": "#112233", "tok_size_stroke_regular": "0.5", "tok_size_type_xs": "8"}, EXPECTED)
         self.assertEqual(tokens_diff.proposal(change, "karte.qgz"),
-                         {"decision": "adapt", "to": "role.map.water", "value": "#112233", "by": "user", "reason": "changed in karte.qgz"})
+                         {"decision": "adapt", "from": "role.map.water", "to": "role.map.water", "value": "#112233", "by": "user",
+                          "reason": "changed in karte.qgz"})
+
+    @unittest.skipUnless(os.path.isfile(IMHOF_BUILD_TOKENS), "imhof is not beside kanevas (a packaged skill)")
+    def test_the_proposals_pass_imhofs_tailoring_check(self):
+        path = sys.path[:]
+        try:
+            spec = importlib.util.spec_from_file_location("imhof_build_tokens", IMHOF_BUILD_TOKENS)
+            imhof = importlib.util.module_from_spec(spec)
+            spec.loader.exec_module(imhof)                    # it puts imhof's scripts/ first on sys.path: put it back after
+        finally:
+            sys.path[:] = path
+        changes = tokens_diff.diff({"tok_role_map_water": "#112233", "tok_size_stroke_regular": "0.7", "tok_size_type_xs": "8"}, EXPECTED)
+        T = tokens_io.load(os.path.join(MINI, "tokens.json"))
+        imhof.check_tailoring(T, {"decisions": [tokens_diff.proposal(change, "karte.qgz") for change in changes]})
+        self.assertEqual(T.errors, [])
 
     def test_a_missing_or_extra_variable_has_no_proposal(self):
         changes = tokens_diff.diff({"tok_role_map_water": "#8fb8d8", "tok_size_stroke_regular": "0.5", "tok_role_new": "#000000"}, EXPECTED)
@@ -189,8 +206,10 @@ class CommandTest(unittest.TestCase):
         self.assertIn("proposals for imhof (tailoring decisions):", lines)
         proposals = json.loads(result.stdout.split("proposals for imhof (tailoring decisions):\n", 1)[1])
         self.assertEqual(proposals, [
-            {"decision": "adapt", "to": "role.map.water", "value": "#112233", "by": "user", "reason": "changed in karte.qgz"},
-            {"decision": "adapt", "to": "size.stroke.regular", "value": "0.7mm", "by": "user", "reason": "changed in karte.qgz"}])
+            {"decision": "adapt", "from": "role.map.water", "to": "role.map.water", "value": "#112233", "by": "user",
+             "reason": "changed in karte.qgz"},
+            {"decision": "adapt", "from": "size.stroke.regular", "to": "size.stroke.regular", "value": "0.7mm", "by": "user",
+             "reason": "changed in karte.qgz"}])
 
     def test_the_command_says_when_nothing_differs(self):
         with tempfile.TemporaryDirectory() as tmp:
