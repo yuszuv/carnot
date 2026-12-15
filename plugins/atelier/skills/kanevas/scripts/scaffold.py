@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """Create a map project from a template: its build script, README, Makefile, a data-sources.yaml and the map-style rule.
 
-Needs: Python 3 and tokens_io.py next to this file. No QGIS, no PyYAML (the project it creates needs them to build).
+Needs: Python 3 with numpy (tokens_io.py and colorspace.py next to this file read the tokens with it; QGIS's Python has it).
+No QGIS, no PyYAML (the project it creates needs them to build).
 
     scaffold.py --template sheet-inset|web-map --tokens design/tokens.json --product NAME --name SLUG --out DIR [--crs EPSG:25833]
                 [--format FORMAT] [--scale SCALE]

@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """Find QGIS's Python, start QGIS headless in a throwaway profile, and run a script with it.
 
-Needs: Python 3. `env` and `start()` need PyQGIS (QGIS's own Python); finding it and `run` do not.
+Needs: Python 3; importing it, finding QGIS's Python and `run` need nothing else. `env` and `start()` need PyQGIS (QGIS's own
+Python). `env --tokens` reads the tokens first in the Python it was started with, which then needs numpy (tokens_io.py).
 
     qgis_run.py env [--tokens tokens.json]   what this machine has: Python, QGIS, GDAL, PMTiles, the optional tools,
                                              and with --tokens each font the design names that is not installed.
