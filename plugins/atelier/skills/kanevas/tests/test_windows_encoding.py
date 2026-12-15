@@ -20,7 +20,11 @@ an umlaut, the not-checked lines of the tools that are missing, the error of a c
 lines, the not-checked lines and the refusals), and `check_symbols.py` (the import and wrote lines, a problem line and symbol-check.md
 with a symbol name with an umlaut, an output folder with an umlaut, the error line of a library that is no XML) and `greyscale_report.py` (its
 merge line with a class name with an umlaut and the suggestion for imhof, the wrote line, the not-checked line of a layer id with an umlaut,
-the line of a touches entry that names no symbol, the line of a style that opted out, the error lines), and the error line of a contact sheet that cannot be written.
+the line of a touches entry that names no symbol, the line of a style that opted out, the error lines), and the error line of a contact sheet that cannot be written, and `tokens_diff.py` (the summary, the lines of a changed, a missing and an
+extra variable with their arrow, the proposals as JSON, each with a token path or a project name with an umlaut, the error lines) and
+`andruck.py` (the built lines with a commit subject with an umlaut, the lines of a pair with their arrow: changed, identical, sizes
+that differ, the wrote line with an output folder with an umlaut, the error lines: a build that failed with a log with an umlaut,
+a commit that does not exist, a build that wrote no image).
 Run: python3 -m unittest tests.test_windows_encoding -v   (from the skill folder)
 
 For a Ruby reader: unittest is Minitest; `self.assertIn(a, b)` is `assert_includes b, a`.
@@ -38,8 +42,10 @@ sys.path.insert(0, HERE)
 from qgis_test import SCRIPTS, needs_qgis  # noqa: E402
 import make_fixture  # noqa: E402
 import qgis_run  # noqa: E402
+import test_andruck  # noqa: E402
 import test_check_symbols  # noqa: E402
 import test_greyscale_report  # noqa: E402
+import test_tokens_diff  # noqa: E402
 
 FIXTURES = os.path.join(HERE, "fixtures")
 MINI = os.path.join(FIXTURES, "mini")
@@ -992,6 +998,105 @@ class GreyscaleReportAsciiLocaleTest(unittest.TestCase):
             self.assertEqual(result.returncode, 1, result.stderr.decode("utf-8", "replace"))
             self.assertIn("error: cannot read ".encode("utf-8"), result.stdout)
             self.assertIn("fehlt-\u00e4.yaml".encode("utf-8"), result.stdout)
+            self.assertNotIn(b"Traceback", result.stderr)
+
+
+class TokensDiffAsciiLocaleTest(unittest.TestCase):
+    SCRIPT = os.path.join(SCRIPTS, "tokens_diff.py")
+
+    def test_the_lines_the_arrow_and_the_proposals_keep_an_umlaut(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            expected = {"tok_role_map_w\u00e4lder": {"token": "role.map.w\u00e4lder", "value": "#8fb8d8", "unit": None},
+                        "tok_size_stroke_dick": {"token": "size.stroke.dick", "value": 0.5, "unit": "mm"},
+                        "tok_size_type_xs": {"token": "size.type.xs", "value": 8, "unit": "pt"}}
+            project = test_tokens_diff.write_qgz(tmp, {"tok_role_map_w\u00e4lder": "#112233", "tok_size_stroke_dick": "0.5",
+                                                      "tok_role_map_wiese-\u00fc": "#445566"}, name="K\u00e4rtchen.qgz")
+            variables = test_tokens_diff.write_json(tmp, expected, name="Variablen-\u00fc.json")
+            result = run(self.SCRIPT, project, "--variables", variables, env=UTF8_ARGS_ENV)
+            self.assertEqual(result.returncode, 0, result.stdout.decode("utf-8", "replace") + result.stderr.decode("utf-8", "replace"))
+            text = result.stdout.decode("utf-8")
+            self.assertIn("tokens_diff: 3 changes in K\u00e4rtchen.qgz\n", text)
+            self.assertIn("changed tok_role_map_w\u00e4lder (role.map.w\u00e4lder): #8fb8d8 \u2192 #112233\n", text)
+            self.assertIn("missing tok_size_type_xs (size.type.xs): 8pt, not in the project\n", text)
+            self.assertIn("extra tok_role_map_wiese-\u00fc: #445566, in the project and not in project-variables.json\n", text)
+            self.assertIn('"to": "role.map.w\u00e4lder"', text)
+            self.assertIn('"reason": "changed in K\u00e4rtchen.qgz"', text)
+            self.assertNotIn(b"Traceback", result.stderr)
+
+    def test_the_one_change_the_no_change_and_the_error_lines(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            expected = {"tok_size_stroke_dick": {"token": "size.stroke.dick", "value": 0.5, "unit": "mm"}}
+            same = test_tokens_diff.write_qgs(tmp, {"tok_size_stroke_dick": "0.5"}, name="Gr\u00fc\u00dfe.qgs")
+            one = test_tokens_diff.write_qgs(tmp, {"tok_size_stroke_dick": "0.9"}, name="Gr\u00fc\u00dfe-2.qgs")
+            variables = test_tokens_diff.write_json(tmp, expected)
+            nothing = run(self.SCRIPT, same, "--variables", variables, env=UTF8_ARGS_ENV)
+            self.assertEqual(nothing.stdout.decode("utf-8"), "tokens_diff: no change in Gr\u00fc\u00dfe.qgs\n")
+            changed = run(self.SCRIPT, one, "--variables", variables, "--check", env=UTF8_ARGS_ENV)
+            self.assertEqual(changed.returncode, 1)
+            self.assertTrue(changed.stdout.decode("utf-8").startswith("tokens_diff: 1 change in Gr\u00fc\u00dfe-2.qgs\n"), changed.stdout)
+            absent = os.path.join(tmp, "fehlt-\u00e4.qgz")
+            gone = run(self.SCRIPT, absent, "--variables", variables, env=UTF8_ARGS_ENV)
+            self.assertEqual(gone.returncode, 1)
+            self.assertTrue(gone.stdout.decode("utf-8").startswith(f"error: cannot read {absent}: "), gone.stdout)
+            no_variables = os.path.join(tmp, "Variablen-fehlen-\u00fc.json")
+            lost = run(self.SCRIPT, same, "--variables", no_variables, env=UTF8_ARGS_ENV)
+            self.assertTrue(lost.stdout.decode("utf-8").startswith(f"error: cannot read {no_variables}: "), lost.stdout)
+            self.assertNotIn(b"Traceback", nothing.stderr + changed.stderr + gone.stderr + lost.stderr)
+
+
+@needs_qgis
+class AndruckAsciiLocaleTest(unittest.TestCase):
+    SCRIPT = os.path.join(SCRIPTS, "andruck.py")
+
+    def andruck(self, repo: str, *args: str):
+        return subprocess.run([sys.executable, self.SCRIPT, *args], capture_output=True, cwd=repo, env={**ASCII_ENV, **UTF8_ARGS_ENV})
+
+    def test_the_lines_of_the_commits_the_pairs_and_the_folder_keep_an_umlaut(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            repo, shorts = test_andruck.make_repo(
+                tmp, ["40 30 255 255 255", "40 30 255 255 255 10 5 8 6 255 0 0", "40 30 255 255 255 10 5 8 6 255 0 0", "40 31 255 255 255"],
+                ["Gr\u00fcn\u00e4nderung", "Gew\u00e4sser", "gleich \u00fc", "Bl\u00e4tter"])
+            out = os.path.join(tmp, "Mappe-\u00fc")
+            result = self.andruck(repo, "--commits", *shorts, "--build", "python3 make.py", "--png", "export/map.png", "--share", "data/prepared",
+                                  "--out", out)
+            self.assertEqual(result.returncode, 0, result.stdout.decode("utf-8", "replace") + result.stderr.decode("utf-8", "replace"))
+            a, b, c, d = shorts
+            self.assertEqual(result.stdout.decode("utf-8").splitlines(), [
+                f"built {a} Gr\u00fcn\u00e4nderung (40x30)", f"built {b} Gew\u00e4sser (40x30)", f"built {c} gleich \u00fc (40x30)",
+                f"built {d} Bl\u00e4tter (40x31)",
+                f"{a} \u2192 {b}: 48 of 1200 px differ (4.00 %), box 8x6+10+5", f"{b} \u2192 {c}: identical",
+                f"{c} \u2192 {d}: sizes differ (40x30, 40x31), no diff",
+                f"wrote {os.path.join(out, 'index.html')} and report.json (4 commits, 3 pairs)"])
+            with open(os.path.join(out, "index.html"), "rb") as f:
+                self.assertIn("Gr\u00fcn\u00e4nderung".encode("utf-8"), f.read())
+            self.assertNotIn(b"Traceback", result.stderr)
+
+    def test_the_error_lines_keep_an_umlaut_of_a_log_a_commit_and_a_file(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            repo, shorts = test_andruck.make_repo(tmp, ["40 30 255 255 255"])
+            out = os.path.join(tmp, "m")
+            log = ("python3 -c \"import sys; sys.stdout.buffer.write('Gr\\u00fc\\u00dfe im Log\\n'.encode('utf-8')); sys.exit(2)\"")
+            failed = self.andruck(repo, "--commits", *shorts, "--build", log, "--png", "export/map.png", "--out", out)
+            self.assertEqual(failed.returncode, 1)
+            self.assertEqual(failed.stdout.decode("utf-8").splitlines(), [f"error: the build failed for {shorts[0]} (exit 2)", "Gr\u00fc\u00dfe im Log"])
+            no_commit = self.andruck(repo, "--commits", "Gr\u00f6\u00dfe", "--build", "true", "--png", "export/map.png", "--out", out)
+            self.assertEqual((no_commit.returncode, no_commit.stdout.decode("utf-8").splitlines()), (1, ["error: no commit Gr\u00f6\u00dfe"]))
+            no_image = self.andruck(repo, "--commits", *shorts, "--build", "python3 make.py", "--png", "export/Gr\u00fcn.png", "--share", "data/prepared",
+                                    "--out", out)
+            self.assertEqual(no_image.stdout.decode("utf-8").splitlines(), [f"error: the build of {shorts[0]} wrote no export/Gr\u00fcn.png"])
+            no_share = self.andruck(repo, "--commits", *shorts, "--build", "true", "--png", "x.png", "--share", "Daten-\u00fc", "--out", out)
+            self.assertTrue(no_share.stdout.decode("utf-8").startswith("error: shared folder Daten-\u00fc not found in "), no_share.stdout)
+            self.assertNotIn(b"Traceback", failed.stderr + no_commit.stderr + no_image.stderr + no_share.stderr)
+
+    def test_the_pdf_line_without_pdftoppm(self):
+        with tempfile.TemporaryDirectory() as tmp, tempfile.TemporaryDirectory() as home:
+            repo, shorts = test_andruck.make_repo(tmp, ["x"], script=test_andruck.MAKE_PDF)
+            result = subprocess.run([sys.executable, self.SCRIPT, "--commits", *shorts, "--build", "python3 make.py", "--pdf", "export/map.pdf",
+                                     "--out", os.path.join(tmp, "m")], capture_output=True, cwd=repo,
+                                    env={**ASCII_ENV, **UTF8_ARGS_ENV, "PATH": "", "HOME": home, "USERPROFILE": home})
+            self.assertEqual(result.returncode, 3)
+            self.assertEqual(result.stdout.decode("utf-8").splitlines(), [
+                "andruck: --pdf needs pdftoppm (poppler), which is not installed; use --png with the PNG your build writes"])
             self.assertNotIn(b"Traceback", result.stderr)
 
 

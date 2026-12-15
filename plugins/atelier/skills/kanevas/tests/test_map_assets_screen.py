@@ -158,11 +158,11 @@ class ProjectVariablesTest(unittest.TestCase):
             "fontSize": {"value": 11, "unit": "px"}}, "$extensions": {"de.sternprodukt": {"printSize": "7pt"}}}}
         self.assertFalse([n for n in self.variables(data) if "typography" in n or "label" in n])
 
-    def test_a_pt_step_carries_no_mm_unit(self):
+    def test_a_pt_step_carries_its_pt_unit(self):
         data = fixture()
         data["size"]["type"] = {"xs": {"$type": "number", "$value": 8, "$extensions": {
             "de.sternprodukt": {"unit": "pt", "status": "derived", "evidence": "test"}}}}
-        self.assertEqual(self.variables(data)["tok_size_type_xs"], {"token": "size.type.xs", "value": 8, "unit": None})
+        self.assertEqual(self.variables(data)["tok_size_type_xs"], {"token": "size.type.xs", "value": 8, "unit": "pt"})
 
     def test_variable_name_replaces_dots_and_dashes(self):
         self.assertEqual(tokens_io.variable_name("size.stroke.extra-thin"), "tok_size_stroke_extra_thin")

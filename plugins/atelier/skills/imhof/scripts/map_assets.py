@@ -737,9 +737,9 @@ def maplibre_sizes(T: Tokens):
 
 def project_variables(T: Tokens) -> dict:
     """What a QGIS project carries as variables: every role and every size, as
-    {variable_name(path): {"token": path, "value": "#rrggbb" | number, "unit": "mm" | None}}.
-    A role has the colour it resolves to; a size has its number, with unit "mm" for a step in mm (None for any other,
-    a pt step). Type roles have no variable.
+    {variable_name(path): {"token": path, "value": "#rrggbb" | number, "unit": "mm" | "pt" | None}}.
+    A role has the colour it resolves to (unit None); a size has its number and the unit its token names ("mm", "pt"),
+    so a reader that has only this file (tokens_diff) can write a value the way the token does. Type roles have no variable.
 
     Two token paths can give one name (`size.a-b` and `size.a.b` are both tok_size_a_b): that is an error in T.errors,
     and the first path keeps the variable."""
@@ -757,5 +757,5 @@ def project_variables(T: Tokens) -> dict:
     for path, token in T.design("number").items():
         if path.startswith("size."):
             unit = ext(token).get("unit", "mm")
-            add(path, T.number(token["$value"], unit), "mm" if unit == "mm" else None)
+            add(path, T.number(token["$value"], unit), unit)
     return variables
