@@ -26,7 +26,7 @@ a Linux system keep theirs elsewhere).
 
 Output lines: `glyphs/<font>: <n> ranges` per face, `glyphs/<font>: licence <file> (from <folder>)` per licence copied (or the
 not-checked line), `→ <out>: <k> font(s)`. Exit 0; 1 for a missing font or a failed builder; 2 when the tokens cannot be read;
-3 without a glyph builder.
+3 without a glyph builder, or when the kanevas scripts are not in SKILL_SCRIPTS below or KANEVAS_SCRIPTS (README.md, *When kanevas moves*).
 
 Licence: the glyphs are a converted copy of the font. See README.md (the OFL rule) before you publish them.
 
@@ -43,8 +43,12 @@ import subprocess
 import sys
 import tempfile
 
-SKILL_SCRIPTS = "{{skill_scripts}}"
+SKILL_SCRIPTS = os.environ.get("KANEVAS_SCRIPTS") or "{{skill_scripts}}"   # kanevas scripts/; KANEVAS_SCRIPTS overrides it
 ROOT = os.path.dirname(os.path.abspath(__file__))
+if not os.path.isfile(os.path.join(SKILL_SCRIPTS, "qgis_run.py")):  # kanevas moved (an update): one line, not a traceback
+    sys.stdout.reconfigure(encoding="utf-8")
+    print(f"kanevas scripts not found at {SKILL_SCRIPTS}: set KANEVAS_SCRIPTS to the scripts/ folder of the installed kanevas")
+    sys.exit(3)
 sys.path.insert(0, SKILL_SCRIPTS)
 import build_assets  # noqa: E402  (its refusal of a 0.x tokens file, so every command says the same)
 import qgis_run  # noqa: E402

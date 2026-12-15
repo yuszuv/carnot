@@ -352,7 +352,7 @@ class ScaffoldWebMapTest(unittest.TestCase):
         tiles = read(os.path.join(self.out, "build_tiles.py"))
         self.assertIn('PRODUCT_ZOOM = "zoom 12 to 16"', tiles)
         self.assertIn(json.dumps(SCRIPTS), tiles)
-        self.assertIn(f"TOKENS  := {os.path.relpath(TOKENS, self.out).replace(os.sep, '/')}", read(os.path.join(self.out, "Makefile")))
+        self.assertIn(f'TOKENS  := "{os.path.relpath(TOKENS, self.out).replace(os.sep, "/")}"', read(os.path.join(self.out, "Makefile")))
         readme = read(os.path.join(self.out, "README.md"))
         for value in ("Web", "full-width page", "zoom 12 to 16", "EPSG:25833", NAME):
             self.assertIn(value, readme)

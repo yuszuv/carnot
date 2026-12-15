@@ -18,7 +18,8 @@ was made for), or --zoom. Without a range like "zoom 12 to 16" it is DEFAULT_ZOO
 
 Output lines: `<id>: <n> feature(s)` per layer (with the join: `…, <m> after joining the lines`), `→ <file>: <k> layers, zoom a to b`.
 Exit 0; 1 on an error (a layer that cannot be read, a field the contract names that the file lacks; no archive is left behind);
-2 when data-sources.yaml cannot be read; 3 when this Python has no osgeo or GDAL lacks the PMTiles driver (qgis_run.py env).
+2 when data-sources.yaml cannot be read; 3 when this Python has no osgeo or GDAL lacks the PMTiles driver (qgis_run.py env), or the kanevas scripts are not in
+SKILL_SCRIPTS below or KANEVAS_SCRIPTS (README.md, *When kanevas moves*).
 
     import build_tiles
     build_tiles.tile_zoom("zoom 12 to 16")       # (12, 16, None); anything else: (10, 16, "no zoom range in the product: …")
@@ -33,9 +34,13 @@ import sys
 import tempfile
 
 PRODUCT_ZOOM = "{{scale}}"                   # the scale of the product: "zoom 12 to 16"
-SKILL_SCRIPTS = "{{skill_scripts}}"
+SKILL_SCRIPTS = os.environ.get("KANEVAS_SCRIPTS") or "{{skill_scripts}}"   # kanevas scripts/; KANEVAS_SCRIPTS overrides it
 ROOT = os.path.dirname(os.path.abspath(__file__))
 DEFAULT_ZOOM = (10, 16)
+if not os.path.isfile(os.path.join(SKILL_SCRIPTS, "qgis_run.py")):  # kanevas moved (an update): one line, not a traceback
+    sys.stdout.reconfigure(encoding="utf-8")
+    print(f"kanevas scripts not found at {SKILL_SCRIPTS}: set KANEVAS_SCRIPTS to the scripts/ folder of the installed kanevas")
+    sys.exit(3)
 sys.path.insert(0, SKILL_SCRIPTS)
 import qgis_run  # noqa: E402  (stdlib only)
 from qgis_run import Stop  # noqa: E402  (the build stops with an exit code and the lines to say)

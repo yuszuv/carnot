@@ -67,6 +67,10 @@ nothing then. Its output also serves the user directly: `qgis-symbols.xml` for Q
   `project.crs` take it.
 - Nothing is overwritten. To start over, the user deletes the folder (never Claude, when it holds `meine-*`).
 - `scaffold.py` writes `.claude/rules/map-style.md` into the project: the rule for later sessions there.
+- The project holds the absolute path of this kanevas's `scripts/` (in the build scripts and the Makefile). After an
+  update of kanevas, or on another machine, the builds stop with `kanevas scripts not found at …: set KANEVAS_SCRIPTS to
+  the scripts/ folder of the installed kanevas`. Set `KANEVAS_SCRIPTS` to the `scripts/` folder of the kanevas running now
+  (the folder of `scaffold.py`) and say so; the project's README (*When kanevas moves*) tells the user how to make it last.
 
 **Repository.** The map folder is one git repository when a proof folder is wanted (stage 6 needs at least two
 commits): `git init` once in the map folder, then this `.gitignore`, which keeps the generated and the fetched out:

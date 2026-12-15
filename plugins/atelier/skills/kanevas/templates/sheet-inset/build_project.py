@@ -2,7 +2,8 @@
 """Build the QGIS project `{{name}}.qgz` ({{product}}, {{format}}, {{scale}}, {{crs}}) in stages. This file belongs to the project: change it.
 
 Needs: QGIS's Python (run it with any Python: it finds QGIS's and runs itself again with it), PyYAML and numpy (QGIS's Python
-brings both). The kanevas scripts it uses are in the folder below (set when the project was created).
+brings both). The kanevas scripts it uses are in SKILL_SCRIPTS below (set when the project was created; the environment variable
+KANEVAS_SCRIPTS overrides it; when neither holds them it stops with one line and exit 3: README.md, *When kanevas moves*).
 
     python3 build_project.py --stage N [--out {{name}}.qgz] [--bbox xmin,ymin,xmax,ymax] [--tokens {{tokens}}] [--atlas]
 
@@ -48,7 +49,7 @@ NAME = "{{name}}"
 PRODUCT = "{{product}}"                      # the product of the tokens: the name of the layout
 FORMAT = "{{format}}"                        # its sheet: A0 to A6 (portrait or landscape) or "<width>x<height> mm"
 TOKENS = "{{tokens}}"
-SKILL_SCRIPTS = "{{skill_scripts}}"
+SKILL_SCRIPTS = os.environ.get("KANEVAS_SCRIPTS") or "{{skill_scripts}}"   # kanevas scripts/; KANEVAS_SCRIPTS overrides it
 ROOT = os.path.dirname(os.path.abspath(__file__))
 RESERVED = "meine-"
 REEXEC = "KANEVAS_REEXEC"                    # set in the child that runs this file again with QGIS's Python
@@ -68,6 +69,10 @@ DECIMAL_MARK = "."                           # of the scale bar's numbers (0.5 k
 CREDIT_MM = 4                                # the credit line, the last line of the band
 FURNITURE_ROLE = "role.text.primary"         # the colour of the inset frame and the scale bar
 MAY_BE_EMPTY = ()                            # ids of layers that may be empty on this sheet; any other empty layer stops the export
+if not os.path.isfile(os.path.join(SKILL_SCRIPTS, "qgis_run.py")):  # kanevas moved (an update): one line, not a traceback
+    sys.stdout.reconfigure(encoding="utf-8")
+    print(f"kanevas scripts not found at {SKILL_SCRIPTS}: set KANEVAS_SCRIPTS to the scripts/ folder of the installed kanevas")
+    sys.exit(3)
 sys.path.insert(0, SKILL_SCRIPTS)
 import qgis_run  # noqa: E402  (stdlib only until QGIS starts)
 from qgis_run import Stop  # noqa: E402  (the build stops with an exit code and the lines to say)

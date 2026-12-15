@@ -10,7 +10,7 @@ validator, a symbol with an umlaut as an image name in sprite.json and in the st
 frame that passes, the refusal that names a control point with an umlaut, its frame.rejected.json, an error line), and
 `check_floors.py` (the `floor ok` line with its \u2265, the broken-floor line and the not-checked line with a layer id with an
 umlaut, the error lines), and `scaffold.py` (the product list of a refusal, the files it writes) and `build_project.py` of the
-template sheet-inset (the refusal of a meine-* output, the stage line with a project name with an umlaut, the line of build_assets
+template sheet-inset (the line of a kanevas that moved, the refusal of a meine-* output, the stage line with a project name with an umlaut, the line of build_assets
 with its arrow, the floor line of a layer id with an umlaut; the stage 4 line with a product with an umlaut, the export lines,
 export.log with an attribution with a copyright sign, the refusals of a legend without its text and of an empty layer; the
 stage 4 line without an inset, the errors of a legend, a map and a credit line that do not fit, a rule without its content class;
@@ -220,6 +220,16 @@ class ScaffoldAsciiLocaleTest(unittest.TestCase):
                 self.assertEqual(result.returncode, 1, result.stderr.decode("utf-8", "replace"))
                 self.assertIn(line.encode("utf-8"), result.stdout, line)
             self.assertFalse(os.path.exists(out))
+
+    def test_the_line_of_a_moved_kanevas_keeps_a_folder_with_an_umlaut(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            out = os.path.join(tmp, "project")
+            self.assertEqual(self.scaffold(os.path.join(MINI, "tokens.json"), out, "Sheet").returncode, 0)
+            gone = os.path.join(tmp, "f\u00fcr-kanevas", "scripts")
+            result = run(os.path.join(out, "build_project.py"), "--stage", "1", env={**UTF8_ARGS_ENV, "KANEVAS_SCRIPTS": gone})
+            self.assertEqual(result.returncode, 3, result.stderr.decode("utf-8", "replace"))
+            self.assertEqual(result.stdout, f"kanevas scripts not found at {gone}: set KANEVAS_SCRIPTS to the scripts/ folder of the "
+                                            f"installed kanevas\n".encode("utf-8"))
 
     def test_the_unreadable_tokens_keep_their_path(self):
         with tempfile.TemporaryDirectory() as tmp:

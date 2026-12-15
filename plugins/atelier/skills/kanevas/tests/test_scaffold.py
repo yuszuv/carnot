@@ -316,6 +316,48 @@ class BuildRefusalTest(unittest.TestCase):
             self.assertNotIn("Traceback", text(result))
             self.assertEqual(tree(out), before)
 
+    def test_a_moved_kanevas_stops_with_one_line_and_kanevas_scripts_finds_it(self):     # final review I1
+        import qgis_run
+        with tempfile.TemporaryDirectory(prefix="kanevas-scaffold-") as tmp:
+            gone = os.path.join(tmp, "cache", "kanevas", "0.10.0", "scripts")
+            line = f"kanevas scripts not found at {gone}: set KANEVAS_SCRIPTS to the scripts/ folder of the installed kanevas"
+            for template, product, scripts in (("sheet-inset", "Sheet", ("build_project.py",)),
+                                               ("web-map", "Web", ("build_tiles.py", "build_glyphs.py"))):
+                out = os.path.join(tmp, template)
+                scaffold.scaffold(template, TOKENS, out, product, NAME)
+                for script in scripts:
+                    with self.subTest(script=script):
+                        moved = run_script(os.path.join(out, script), cwd=out, env={"KANEVAS_SCRIPTS": gone})
+                        self.assertEqual(moved.returncode, 3, text(moved))
+                        self.assertEqual(text(moved), line + "\n")
+                        path = os.path.join(out, script)                      # the baked path is the old version's
+                        with open(path, encoding="utf-8") as f:
+                            body = f.read()
+                        with open(path, "w", encoding="utf-8") as f:
+                            f.write(body.replace(json.dumps(SCRIPTS)[1:-1], json.dumps(gone)[1:-1]))
+                        self.assertEqual(text(run_script(path, cwd=out)), line + "\n")
+                found = run_script(os.path.join(out, scripts[0]), *(("--stage", "1") if template == "sheet-inset" else ("--help",)), cwd=out,
+                                   env={"KANEVAS_SCRIPTS": SCRIPTS, "KANEVAS_NO_QGIS": "1"})
+                if template == "sheet-inset":
+                    self.assertEqual(found.returncode, qgis_run.NO_QGIS_EXIT, text(found))
+                self.assertNotIn("kanevas scripts not found", text(found))
+                self.assertNotIn("Traceback", text(found))
+
+    @unittest.skipUnless(shutil.which("make"), "make not installed")
+    def test_the_makefiles_take_kanevas_scripts_and_quote_the_tokens(self):         # final review I1, minor 4
+        with tempfile.TemporaryDirectory(prefix="kanevas-scaffold-") as tmp:
+            for template, product in (("sheet-inset", "Sheet"), ("web-map", "Web")):
+                out = os.path.join(tmp, template)
+                scaffold.scaffold(template, TOKENS, out, product, NAME)
+                makefile = read(os.path.join(out, "Makefile"))
+                self.assertIn(f"export KANEVAS_SCRIPTS ?= {SCRIPTS}\n", makefile)
+                self.assertIn('SCRIPTS ?= "$(KANEVAS_SCRIPTS)"\n', makefile)
+                self.assertRegex(makefile, r'\nTOKENS +:= "[^"\n]+"\n')
+                dry = subprocess.run(["make", "-n", "check"], capture_output=True, cwd=out,
+                                     env={**os.environ, "KANEVAS_SCRIPTS": "/new/kanevas/scripts"})
+                self.assertEqual(dry.returncode, 0, text(dry))
+                self.assertIn('"/new/kanevas/scripts"/qgis_run.py run "/new/kanevas/scripts"/datasources.py', text(dry))
+
 
 def prepare_mini(tmp: str, edit=None) -> str:
     """Scaffold the mini project into tmp/project, with its tokens in design/, its real data-sources.yaml and its GeoPackage.

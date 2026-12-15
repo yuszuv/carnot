@@ -9,10 +9,12 @@
 #   make probe          stage 3 for one area only: make probe BBOX=xmin,ymin,xmax,ymax
 #
 # The kanevas scripts are run with QGIS's Python (qgis_run.py finds it).
+# KANEVAS_SCRIPTS=<scripts/ of the installed kanevas> when kanevas has moved (an update, another machine): see README.md.
 
 PY      ?= python3
-SCRIPTS := "{{skill_scripts}}"
-TOKENS  := {{tokens}}
+export KANEVAS_SCRIPTS ?= {{skill_scripts}}
+SCRIPTS ?= "$(KANEVAS_SCRIPTS)"
+TOKENS  := "{{tokens}}"
 RUN     := $(PY) $(SCRIPTS)/qgis_run.py run
 
 .PHONY: check floors frame stage1 stage2 stage3 stage4 stage5 sheet atlas probe

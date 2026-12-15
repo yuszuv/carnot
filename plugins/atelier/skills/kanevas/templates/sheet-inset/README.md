@@ -19,6 +19,15 @@ kanevas/imhof style, format 1.0); this folder holds the data, the build and the 
 | `{{name}}.qgz` | the project the build writes |
 | `meine-{{name}}.qgz` | **yours**: the project you refine by hand. No script writes to it, and `build_project.py` refuses it as `--out` |
 
+## When kanevas moves
+
+The build scripts and the Makefile call the kanevas scripts in `{{skill_scripts}}`, the folder of the kanevas that made this project.
+An update of kanevas installs into a new folder (and may remove the old one), and another machine has its own: then a build script
+stops with `kanevas scripts not found at …: set KANEVAS_SCRIPTS to the scripts/ folder of the installed kanevas`, and a `make` target
+with `can't open file …/qgis_run.py`. Set `KANEVAS_SCRIPTS` to the `scripts/` folder of the kanevas installed now
+(`export KANEVAS_SCRIPTS=<folder>`, or `make KANEVAS_SCRIPTS=<folder> <target>`): the build scripts and the Makefile both take it.
+To make it last, write that folder into `SKILL_SCRIPTS` of the build scripts and `KANEVAS_SCRIPTS` of the Makefile.
+
 ## Data
 
 `data-sources.yaml` is the contract between the data and the map (format 1.0; the comments at its top say what each field means).
