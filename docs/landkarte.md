@@ -32,7 +32,7 @@ Die Plugins sind nach Publikum getrennt: Wer Landwirtschaft und Karten macht, be
 Entwickler-Skills mit.
 
 - **`feld`**: Fach. Geodaten, Karten, Statistik, Agrar, Botanik, Recherche.
-- **`atelier`**: Gestaltung von Karten und Bildern (imhof, bildlook, kanevas in Arbeit).
+- **`atelier`**: Gestaltung von Karten und Bildern (imhof, kanevas, bildlook).
 - **`werkbank`**: Arbeitsweise (Notizen, Commit-Serien aufräumen, Projektgrundlagen).
 
 ---
@@ -40,14 +40,14 @@ Entwickler-Skills mit.
 ## Die Landkarte auf einen Blick
 
 Status: `vorhanden` = liegt in carnot, `geplant` = steht auf der Liste und zieht per
-[Prüfliste](einzug.md) ein.
+[Prüfliste](einzug.md) ein. `Projekt` = ein Ablauf, der Skills zieht, kein Skill.
 
 | Skill / Projekt | Plugin | Status | Ergebnis-Typ und Kernquellen |
 |---|---|---|---|
 | **geodaten-quellen** | feld | vorhanden | räumliche Layer (GeoPackage/GeoJSON, QGIS/QField); BKG, LGB/Geobroker, DWD, BfN, EEA, OSM, Copernicus, GTFS/CFR, Natural Earth, Flaggen, CShapes, GEBCO … |
 | **statistik-quellen** | feld | vorhanden | Tabellen/Zeitreihen, Join an Geometrie über den Gebietsschlüssel; Regionalstatistik.de, GENESIS, Agrarstatistik, historische Jahrbücher, INS Tempo (RO), Weltbank, UN WPP, FAOSTAT |
 | **banat-recherche** | feld | geplant | Kultur-, Geschichts-, Personen- und Ortsdaten; Matricula, Ortssippenbücher, DVHH/banaterra, Staatsarchive, historische Volkszählungen |
-| **kanevas** | atelier | in Arbeit (0.10) | eine Karte in einem vorhandenen Stil gestalten |
+| **kanevas** | atelier | vorhanden (0.10) | aus einer imhof-`tokens.json` (Format 1.0) und Daten eine Karte bauen: QGIS-Projekt mit Drucklayout, PDF und Testblatt oder MapLibre-Webkarte mit PMTiles; dazu Probedruck in Farbe und Grau, Symbolprüfung, Graustufenbericht und Andruckordner; Handarbeit in QGIS kommt als Vorschlag für den Stil zurück |
 | **imhof** | atelier | vorhanden | aus einer Kartenquelle ein eigenes Stilsystem (Design-Tokens) ableiten, getrennt von `kanevas`; Quellenarten: Fotos, Scans, Vektor-SVG/-PDF, QGIS-/MapLibre-Stile, Kataloge, Textbriefing, offene Daten; verblasste Farben werden aus Referenzen im Bild restauriert; Format 1.0 mit Graustufenprüfung, Weltprojektionen für den Ausschnitt |
 | **bildlook** | atelier | vorhanden | Bildmaterial und Illustration: ob ein Bild hilft und welches, Look, Format, Bildbriefing |
 | **agrarantrag-bb-gis** | feld | vorhanden | Agrarantrag in Brandenburg mit GIS (Nutzungsnachweis, Feldblöcke, Landschaftselemente); betriebsspezifische Angaben kommen aus dem Betriebsprofil |
@@ -77,7 +77,7 @@ Status: `vorhanden` = liegt in carnot, `geplant` = steht auf der Liste und zieht
 - „Kirchenbuch/Ortssippenbuch/Familienforschung im Banat" → **banat-recherche**
 - „Mach diese Karte im Stil von …" → **kanevas**; „Leite aus dieser Karte einen Stil ab" → **imhof**
 - „Schreib einen Artbeitrag / Standorttext zu …" → **feldbotanik**; „Was bringt Direktsaat für den Humus?" → **regenerativer-ackerbau**; „Welche Hanfsorte darf ich anbauen?" → **nutzhanf**
-- „Braucht diese Seite ein Bild?", „Schreib ein Bildbriefing" → **bildlook**
+- „Braucht diese Seite ein Bild?", „Schreib ein Bildbriefing" → **bildlook**; „Übernimm die Bildsprache dieser Vorlage für eine Karte" → **imhof**
 - „Leg ein Profil für Betrieb X an", „Was fehlt noch über den Betrieb?", „Mach den Steckbrief neu" → **betriebsprofil**
 - „Was fahren wir auf den Roggen?", „Dürfen wir den Kompost noch ausbringen?" → **duengeberatung**; „Das Protein der Gerste war zu hoch" → **braugerste-beratung**
 - „Stimmt mein NN?", „Die Parzelle ragt über den Feldblock" → **agrarantrag-bb-gis**
@@ -113,11 +113,11 @@ Status: `vorhanden` = liegt in carnot, `geplant` = steht auf der Liste und zieht
   - alle Volksgruppen gleichwertig behandeln, sensibler Umgang mit Vertreibung und Verfolgung;
   - Nutzungsrechte der Quellen (Matricula, Arcanum, Archive) respektieren.
 
-### kanevas (in Arbeit, 0.10) und imhof (vorhanden)
+### kanevas und imhof (vorhanden)
 
 Zwei Skills, so trennt sie auch die Description von `imhof`:
 
-- **kanevas:** das *Aussehen* einer Karte in einem **vorhandenen** Stil. Alle Daten-Skills liefern zu, gestalten nicht.
+- **kanevas:** eine Karte in einem **vorhandenen** Stil *bauen*: aus `tokens.json` und Daten ein QGIS-Projekt mit Drucklayout und PDF oder eine MapLibre-Webkarte, mit Prüfungen (Probedruck, Symbolprüfung, Graustufen). Alle Daten-Skills liefern zu, gestalten nicht. Der Name kommt über *canevas* von lateinisch *cannabis*: die Leinwand aus Hanf, auf der das Bild entsteht.
 - **imhof:** aus einer Kartenquelle ein **neues** Stilsystem ableiten: eine `tokens.json` mit Herkunft je Wert, im Gespräch mit dem Nutzer zugeschnitten; daraus QGIS-Stilbibliothek, MapLibre-Farben, Typst-Tokens und ein Design-System-Artifact, dazu eine Übergabe an Claude Code, Claude Design oder Figma. Skripte (Python) messen Farben und Strichstärken aus Fotos und Scans und lesen sie aus Vektor-SVG/-PDF; verblasste Farben restauriert der Skill aus Referenzen im Bild, ohne die gemessenen Werte zu überschreiben. Der Name erinnert an den Kartographen Eduard Imhof; was der Skill tut, steht in seiner Description.
 
 ### feldbotanik, regenerativer-ackerbau, nutzhanf (vorhanden)

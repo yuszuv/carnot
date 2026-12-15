@@ -15,7 +15,7 @@
     {
       "name": "atelier",
       "source": "./plugins/atelier",
-      "description": "Map and image design: distil a map style from a source (imhof), choose and brief images and illustration (bildlook); map building (kanevas) follows."
+      "description": "Map and image design: distil a map style (imhof), build maps from it (kanevas), choose and brief images (bildlook)."
     },
     {
       "name": "werkbank",
