@@ -8,6 +8,21 @@ for people.
 The skill is named after Eduard Imhof (1895–1986), the Swiss cartographer whose systematic,
 rule-based approach to map design (colour, relief, lettering) it follows.
 
+## What's new in 0.10
+
+- Stage 6b, the probe: before the handover kanevas builds a small piece of real data per product; what it finds
+  about the style goes back into the tailoring rounds (`references/probe.md`). Without kanevas the probe stays at
+  specimens and showcase.
+- A short handover for a product kanevas builds (`assets/handover/kanevas-kickoff.md`); the long Claude Code kickoff
+  stays for everything else.
+- `pattern` layers and `special` symbols also reach the QGIS style library, and `maplibre-sizes.json` holds the
+  MapLibre sizes from the zoom rule.
+- **Behaviour change:** a `pattern` layer in a point symbol is now an error in `build_tokens.py --check`
+  (before: drawn as a circle). A format 1.0 file that has one turns red.
+- `tokens_io.py`, `map_assets.py` and `colorspace.py` are shared byte for byte with the new skill kanevas
+  (`tests/test_shared_copies.py` in the repo root checks it). A project that copies `build_tokens.py` into its own
+  `tools/` needs those three files next to it.
+
 ## What's new in 0.9
 
 - Format 1.0: `formatVersion`, a `group` and `order` on every symbol, `pattern` layers and `form: special`

@@ -101,7 +101,10 @@ runs away to infinity. A good motto for tooling that should do a lot with little
 The skills bundle small scripts under `scripts/`. Those of `geodaten-quellen` fetch from
 **public** data services (OpenStreetMap/Overpass, Nominatim geocoding, official WFS endpoints);
 those of `imhof` run locally on your images and token files and read and write only the paths
-you give them (plus the project folder they build), without network access. `nn_check.py` of
+you give them (plus the project folder they build), without network access; those of `kanevas` run locally
+on your data and need QGIS 4; the network is touched only by `make vendor` (MapLibre GL JS and pmtiles.js, pinned
+and checksummed), by the first `npx` call (two pinned npm packages) after asking you, and by the `fetch` commands
+you write into `data-sources.yaml`. `nn_check.py` of
 `agrarantrag-bb-gis` reads a local export folder and prints a report, without network access. No secrets, no
 credentials, and none should ever be committed. Review any skill's files before enabling it,
 especially scripts and dependencies, including the Python packages above.

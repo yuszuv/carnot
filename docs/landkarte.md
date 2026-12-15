@@ -39,16 +39,16 @@ Entwickler-Skills mit.
 
 ## Die Landkarte auf einen Blick
 
-Status: `vorhanden` = liegt in carnot, `geplant` = steht auf der Liste und zieht per
-[Prüfliste](einzug.md) ein. `Projekt` = ein Ablauf, der Skills zieht, kein Skill.
+Status: `vorhanden` = liegt in carnot, `vorhanden (0.10)` = liegt in carnot und kam mit `atelier` 0.10.0 dazu,
+`geplant` = steht auf der Liste und zieht per [Prüfliste](einzug.md) ein. `Projekt` = ein Ablauf, der Skills zieht, kein Skill.
 
 | Skill / Projekt | Plugin | Status | Ergebnis-Typ und Kernquellen |
 |---|---|---|---|
 | **geodaten-quellen** | feld | vorhanden | räumliche Layer (GeoPackage/GeoJSON, QGIS/QField); BKG, LGB/Geobroker, DWD, BfN, EEA, OSM, Copernicus, GTFS/CFR, Natural Earth, Flaggen, CShapes, GEBCO … |
 | **statistik-quellen** | feld | vorhanden | Tabellen/Zeitreihen, Join an Geometrie über den Gebietsschlüssel; Regionalstatistik.de, GENESIS, Agrarstatistik, historische Jahrbücher, INS Tempo (RO), Weltbank, UN WPP, FAOSTAT |
 | **banat-recherche** | feld | geplant | Kultur-, Geschichts-, Personen- und Ortsdaten; Matricula, Ortssippenbücher, DVHH/banaterra, Staatsarchive, historische Volkszählungen |
-| **kanevas** | atelier | vorhanden (0.10) | aus einer imhof-`tokens.json` (Format 1.0) und Daten eine Karte bauen: QGIS-Projekt mit Drucklayout, PDF und Testblatt oder MapLibre-Webkarte mit PMTiles; dazu Probedruck in Farbe und Grau, Symbolprüfung, Graustufenbericht und Andruckordner; Handarbeit in QGIS kommt als Vorschlag für den Stil zurück |
-| **imhof** | atelier | vorhanden | aus einer Kartenquelle ein eigenes Stilsystem (Design-Tokens) ableiten, getrennt von `kanevas`; Quellenarten: Fotos, Scans, Vektor-SVG/-PDF, QGIS-/MapLibre-Stile, Kataloge, Textbriefing, offene Daten; verblasste Farben werden aus Referenzen im Bild restauriert; Format 1.0 mit Graustufenprüfung, Weltprojektionen für den Ausschnitt |
+| **kanevas** | atelier | vorhanden (0.10) | aus einer imhof-`tokens.json` (Format 1.0) und Daten eine Karte bauen: QGIS-Projekt mit Drucklayout, PDF und Testblatt oder MapLibre-Webkarte mit PMTiles; dazu Probedruck in Farbe und Grau, Symbolprüfung, Graustufenbericht und Andruckordner; Handarbeit in QGIS kommt als Vorschlag für den Stil zurück; die Legende zeigt für eine reine Beschriftungsklasse das Schriftmuster `Aa` statt eines Datenwerts |
+| **imhof** | atelier | vorhanden | aus einer Kartenquelle ein eigenes Stilsystem (Design-Tokens) ableiten, getrennt von `kanevas`; Quellenarten: Fotos, Scans, Vektor-SVG/-PDF, QGIS-/MapLibre-Stile, Kataloge, Textbriefing, offene Daten; verblasste Farben werden aus Referenzen im Bild restauriert; Format 1.0 mit Graustufenprüfung, Weltprojektionen für den Ausschnitt; seit 0.10 eine Probe auf echten Daten mit kanevas (Stufe 6b) und eine kurze Übergabe an kanevas |
 | **bildlook** | atelier | vorhanden | Bildmaterial und Illustration: ob ein Bild hilft und welches, Look, Format, Bildbriefing |
 | **agrarantrag-bb-gis** | feld | vorhanden | Agrarantrag in Brandenburg mit GIS (Nutzungsnachweis, Feldblöcke, Landschaftselemente); betriebsspezifische Angaben kommen aus dem Betriebsprofil |
 | **feldbegehung** | feld | vorhanden | Begehung vorbereiten und Daten mobil mit QField erfassen, vom Erfassungsschema bis zum Rücksync; liest das Betriebsprofil, wenn die Begehung auf einem Betrieb ist |
