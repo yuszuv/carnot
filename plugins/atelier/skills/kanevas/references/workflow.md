@@ -3,13 +3,46 @@
 SKILL.md has the stages and their commands; this file has what they leave open. `S` is the skill's `scripts/`
 folder, `T` the tokens path as seen from where a command runs (`../design/tokens.json` in a product folder).
 
+## Where things go
+
+The layout is in SKILL.md (*Where things go*). Cases that do not start from it:
+
+- **The files arrive side by side** (`tokens.json`, `symbols/`, a `data-sources.yaml`, data files in one folder): make
+  that folder the map folder and sort it (bash and zsh, from the map folder):
+
+  ```bash
+  mkdir -p design data/prepared
+  mv tokens.json symbols design/          # the style: one copy, never two
+  mv <data files> data/prepared/          # by name: zsh stops on a pattern that matches nothing
+  ```
+
+  The projects reach the tokens as `../design/tokens.json` (`TOKENS` in their Makefile) and the data as
+  `../data/prepared/<file>`. Moving is safe: nothing refers to the old places except a `data-sources.yaml`, whose
+  `file:` lines you rewrite anyway (next point).
+- **A `data-sources.yaml` exists already** (imhof's long handover, an earlier project, the side-by-side folder): scaffold
+  anyway, then copy its `layers:` block over the stub's and write each `file:` relative to the product folder
+  (`../data/prepared/<file>.gpkg`). Keep the stub's `project.name`, `crs` and `scale` (scaffold filled them from the
+  product); take `project.extent` from the existing file. Keep the old file aside
+  (`design/data-sources.handover.yaml`), not in the product folder.
+- **`project.name`** is the product's name on purpose: it titles the build log and names the tiles
+  (`tiles/<project.name>.pmtiles`). For another name (two maps in one folder), change it in that product's
+  `data-sources.yaml`, then `make style` and `make tiles` again (the style points at the file by that name).
+- **`fetch` and `prepare` are required and no script runs them:** `check_floors.py` only counts, and build stage 5
+  copies `fetch` into `export/export.log` as the record of where the data came from. Replace a placeholder with the
+  real commands; when the data was handed over ready, write what produced it (the source and the command, or
+  `handed over ready: <who, when>`). A placeholder left in place is what the export log then says.
+- **Git:** needed only for the proof folder (stage 6 renders commits): `git init` and the `.gitignore` in
+  *1 · Scaffold*, *Repository*. Without a proof folder git is optional; leave the folder as it is and say so.
+- **Two products draw the same data:** the second takes the first one's `layers:` block and keeps its own `project:`
+  block. A change to a layer goes into both.
+
 ## 0 · Take over
 
 **What the tokens must say** (the contract with imhof, format 1.0), and what to ask when it is missing:
 
 | where in `$extensions["de.sternprodukt"]` | needed for | missing → |
 |---|---|---|
-| `formatVersion: "1.0"` | every script | refused (exit 1): imhof migrates the file |
+| `formatVersion: "1.0"` | `build_assets.py`, `scaffold.py`, `build_glyphs.py` and the builds that run them | refused (exit 1): imhof migrates the file |
 | `tailoring.brief.products[]`: `name`, `medium`, `tool`, `format`, `scale` | the template, the page, the scale or zoom range | ask; a print product needs a scale like `1:25000` and a format like `A4 landscape` or `420x297 mm`, a screen product a zoom range like `zoom 12 to 16` |
 | `content.<class>`: `symbol`, `legend` | the layer stubs, the legend | a class without `symbol` is refused by `build_assets.py`; a drawn class without a legend text stops build stage 4 |
 | `source.rights` / the brief's rights | the credit line, whether images may be public | ask before anything is published |
@@ -40,6 +73,7 @@ commits): `git init` once in the map folder, then this `.gitignore`, which keeps
 
 ```
 data/
+design/build/
 */design/build/
 */stages/
 */export/
@@ -110,17 +144,34 @@ stage 4. The project file `<name>.qgz` is the build's; never ask the user to edi
   `n / total`, the inset as an overview of the grid.
 - **Fonts:** `design/build/fonts.md` lists the families; `qgis_run.py env --tokens T` names those this machine lacks.
 
+**Judging the pictures.** Open each `stages/<n>.png` at full size (the map at 100 dpi; from build stage 4 on the whole
+sheet) and `export/<name>.png` (the sheet at 150 dpi), and write down what you see, each as a finding with its place:
+labels that collide or sit on a line or an edge, a class that is missing or looks like another, furniture over the
+map, a legend entry that looks wrong. Where each kind is fixed: the table in *5 · Check*. Furniture placement is
+project code (the constants at the top of `build_project.py`); label placement comes from the generated layer styles
+and has no project setting.
+
 **Web map.** `make style` (assets with the MapLibre style), `make tiles` (`tiles/<project.name>.pmtiles`, zoom range of
 the product from `PRODUCT_ZOOM` in `build_tiles.py`), `make glyphs` (one folder per font face of the typography tokens;
 `missing font: …` names a font to install). `make web` runs vendor, style, tiles and glyphs. The viewer needs
 `make vendor` once (network); then it runs offline from `make serve`. No screenshot without a browser: say that the
 viewer was not opened.
 
+Without a browser, or before `make vendor`, the viewer stays unseen. What can be checked without it:
+
+```bash
+ogrinfo -so tiles/<project.name>.pmtiles                 # GDAL reads the archive: one layer per data layer
+python3 serve.py 8765 & pid=$!; sleep 1
+curl -s -o /dev/null -w '%{http_code}\n' http://127.0.0.1:8765/design/build/maplibre-style.json   # 200
+curl -s -o /dev/null -w '%{http_code}\n' -r 0-126 http://127.0.0.1:8765/tiles/<project.name>.pmtiles   # 206: byte ranges work
+kill $pid
+```
+
+`make style` has already validated the style (`valid (MapLibre style spec)`, or `not checked: npx …`).
+
 **Glyphs and font licences.** Glyphs are a converted copy of the font. Before a web map is published, read the
 font's licence: under the SIL OFL a font with a Reserved Font Name must not keep that name in a modified copy (the
-template README, *OFL rule*); another licence has its own terms. `build_glyphs.py` does not copy the licence: put
-the font's licence file into `glyphs/` by hand before publishing, and name the font in the credits. Until then it is
-an open point of the reply.
+template README, *OFL rule*); another licence has its own terms.
 
 ## 5 · Check: refusals and findings
 
@@ -153,21 +204,11 @@ report for print products; a web map has no grey page.
 ## 6 · Proof folder
 
 - Run it from the top of the map's repository; `--png`, `--pdf` and `--share` are paths inside it.
-- `--commits`: the commits to compare, oldest first; the branch's own commits by default
-  (`$(git rev-list --reverse main..HEAD)`). Each commit is built once, so choose the few that changed the map when
-  the branch is long.
+- `--commits`: the commits to compare, oldest first, chosen explicitly: `$(git rev-list --reverse -n 5 HEAD)` for the
+  last five; a range like `main..HEAD` is empty when the map's repository works on `main`. Each commit is built once,
+  so choose the few that changed the map.
 - `--build`: the command that builds the map in a checkout (`cd sheet && python3 build_project.py --stage 5`); it must
   exit 0. `--pdf` rasters the PDF's first page (needs `pdftoppm`), `--png` takes the build's own image.
 - `--share data`: the ignored data folder, linked into each checkout (copied on Windows).
 - Output: `<n>-<commit>.png`, `diff-<n>-<m>.png`, `index.html` (one page, relative images, no script) and
   `report.json`. A pixel counts as changed above 5 % in one channel (antialiasing stays below).
-
-## The reply
-
-1. Per product what was built: the project folder, `<name>.qgz`, `export/<name>.pdf` and `.png`, or the web map's style,
-   tiles and glyphs.
-2. The findings of stage 5, each with where it is fixed (table above).
-3. What was skipped and why: a download not run (`make vendor`), a tool missing (`not checked`), no QGIS.
-4. What the user does next: fetch the viewer libraries and `make serve`; copy `<name>.qgz` to `meine-<name>.qgz` for
-   work by hand (`qgis-goodies.md`); send the proposals for the style to imhof.
-5. Open in this version: the tutorial and the handover packages (0.11), and a product without a template.

@@ -19,8 +19,9 @@ Rules:
 
 1. **Never build from literals.** Every colour, width and font comes from `tokens.json`. A foreign style (QML/SLD,
    MapLibre JSON, an official catalogue) goes through imhof first, which turns it into tokens (its ways *vector style*
-   and *official catalogue*); no style at all → imhof *data first*. A 0.x file (no `formatVersion`) is refused by every
-   script with a pointer to imhof's *Migrating a project*.
+   and *official catalogue*); no style at all → imhof *data first*. A 0.x file (no `formatVersion`) is refused by
+   `build_assets.py`, `scaffold.py` and `build_glyphs.py` (and so by every build that runs them) with a pointer to
+   imhof's *Migrating a project*.
 2. **Hand work belongs to the user.** The build writes `<name>.qgz`. The user refines `meine-<name>.qgz`, and no
    script or command of this skill writes it (`build_project.py` refuses it as `--out`, `scaffold.py` never
    overwrites). Reading it is fine (`tokens_diff.py`). The user reloads the assets there from `design/build/`
@@ -49,35 +50,8 @@ The rules behind the build, each with its reason: `references/build-rules.md`.
     meine-<name>.qgz            the user's: never written
 ```
 
-- **The files arrive side by side** (`tokens.json`, `symbols/`, a `data-sources.yaml`, data files in one folder): make
-  that folder the map folder and sort it (bash and zsh, from the map folder):
-
-  ```bash
-  mkdir -p design data/prepared
-  mv tokens.json symbols design/          # the style: one copy, never two
-  mv <data files> data/prepared/          # by name: zsh stops on a pattern that matches nothing
-  ```
-
-  The projects reach the tokens as `../design/tokens.json` (`TOKENS` in their Makefile) and the data as
-  `../data/prepared/<file>`. Moving is safe: nothing refers to the old places except a `data-sources.yaml`, whose
-  `file:` lines you rewrite anyway (next point).
-- **A `data-sources.yaml` exists already** (imhof's long handover, an earlier project, the side-by-side folder): scaffold
-  anyway, then copy its `layers:` block over the stub's and write each `file:` relative to the product folder
-  (`../data/prepared/<file>.gpkg`). Keep the stub's `project.name`, `crs` and `scale` (scaffold filled them from the
-  product); take `project.extent` from the existing file. Keep the old file aside
-  (`design/data-sources.handover.yaml`), not in the product folder.
-- **`project.name`** is the product's name on purpose: it titles the build log and names the tiles
-  (`tiles/<project.name>.pmtiles`). For another name (two maps in one folder), change it in that product's
-  `data-sources.yaml`, then `make style` and `make tiles` again (the style points at the file by that name).
-- **`fetch` and `prepare` are required and no script runs them:** `check_floors.py` only counts, and build stage 5
-  copies `fetch` into `export/export.log` as the record of where the data came from. Replace a placeholder with the
-  real commands; when the data was handed over ready, write what produced it (the source and the command, or
-  `handed over ready: <who, when>`). A placeholder left in place is what the export log then says.
-- **Git:** the proof folder (stage 6) renders commits, so it needs the map folder as a repository with at least two
-  commits: `git init` once in the map folder and the `.gitignore` of `references/workflow.md` (*Repository*). Without a
-  proof folder git is optional; then leave the folder as it is and say so.
-- **Two products draw the same data:** the second takes the first one's `layers:` block and keeps its own `project:`
-  block. A change to a layer goes into both.
+Files that arrive side by side, an existing `data-sources.yaml`, `project.name`, placeholder `fetch` commands, `git init`,
+two products on the same data: `references/workflow.md`, *Where things go*.
 
 ## Workflow
 
@@ -106,14 +80,15 @@ Windows: `references/windows.md`.
 2. **Choose the products.** The user's words name them (“das Blatt” = a print product, “die Webkarte” = a screen
    product); `--product` takes the product's `name` verbatim. Template by medium and tool: print + QGIS → `sheet-inset`;
    screen + MapLibre → `web-map`. Build only what was asked. No product fits, or two do → ask. A product no template
-   covers (Typst page, town plan with index, world map with side panel, schematic map) → name it as open (0.11).
+   covers (Typst page, town plan with index, world map with side panel, schematic map) → name it as open (0.11). An
+   atlas series is a print product too: `sheet-inset` with `make atlas`.
 3. **Check the machine:** `python3 "$S/qgis_run.py" env --tokens design/tokens.json` (from the map folder). Exit 3 =
    no QGIS (*Where this runs*). Install a missing font before building: QGIS replaces it without a word.
 4. **Check that the style builds**, before any project exists: `python3 "$S/build_assets.py" design/tokens.json --out design/build`
    (from the map folder). Exit 1 lists the errors and writes nothing: the style goes back to imhof. Exit 0 with
    `maplibre-style.json: not built, give --data-sources` and `styles/*.qml: not built, give --data-sources` is the
-   expected result here: those need the data and are built in stage 3. Note the lines `labels off: no glyph builder`
-   and `not built without QGIS: …`; they become open points.
+   expected result here: those need the data and are built in stage 3. Note a line `not built without QGIS: …`; it
+   becomes an open point.
 
 ### 1 · Scaffold one project per product
 
@@ -130,7 +105,9 @@ writes nothing, lists the files and exits 1. Read the project's `README.md` once
 ### 2 · Data
 
 Fill `data-sources.yaml` (format 1.0; its head comments say what each field means): one stub per content class; merge
-classes that share a layer into `classes`, delete what the map does not draw, set `project.extent`. `fetch` writes the
+classes that share a layer into `classes`, delete what the map does not draw, set `project.extent`. The stubs write
+`file: data/prepared/<id>.gpkg`, inside the product folder; point each at the shared folder instead,
+`file: ../data/prepared/<id>.gpkg` (it is resolved against the folder of `data-sources.yaml`). `fetch` writes the
 layer into `file`/`layer`, `prepare` changes that same file in place. First a sample with few features and one check
 line per attribute, then the full fetch. Then:
 
@@ -146,7 +123,9 @@ per upload request (`references/workflow.md`, *Commands for the user*).
 ### 3 · Assets
 
 The project builds them from the tokens and its `data-sources.yaml` into its own `design/build/`: build stage 2 of a
-sheet, `make style` for a web map. Never edit them; a token change means rebuilding.
+sheet, `make style` for a web map. Never edit them; a token change means rebuilding. `make style` prints
+`labels off: no glyph builder` when neither `build_pbf_glyphs` nor `npx` is there: an open point, like the other lines
+of `references/workflow.md`, *3 · Assets*.
 
 ### 4 · Build
 
@@ -168,12 +147,8 @@ command's code, not make's.
 | 4 | layout: main map, inset (when the tokens have an inset rule), legend of what is drawn, scale bar, credit line | furniture covering the map, a legend entry that looks wrong |
 | 5 | export: `export/<name>.pdf`, `.png`, `testsheet.pdf`, `testsheet.md`, `export.log` | `(… checked, … failed, … not checked)` |
 
-Look at each PNG at full size (`stages/3.png` shows the map at 100 dpi; `export/<name>.png` the sheet at 150 dpi)
-and write down what you see, each as a finding with its place: a collision, a class that is missing or looks like
-another, furniture over the map. Label placement comes from the generated layer styles: there is no setting for it in
-`build_project.py`, and `design/build/` is never edited. A collision is therefore a finding to report: the user can
-move the label by hand in `meine-<name>.qgz`, the style can change its type or halo (imhof), or the data can carry a
-better label field. Furniture placement is project code (the constants at the top of `build_project.py`).
+Write down what each picture shows as a finding with its place; how to judge them and where each kind is fixed:
+`references/workflow.md`, *4 · Build* and *5 · Check*.
 
 `make sheet` is build stage 5; `make atlas` a series of sheets; `make frame SHEET=297x210` fits the frame to a drawing
 from control points; `make probe BBOX=xmin,ymin,xmax,ymax` renders one area at the sheet's scale.
@@ -181,17 +156,8 @@ from control points; `make probe BBOX=xmin,ymin,xmax,ymax` renders one area at t
 **Web map** (`web-map`): `make check`, `make style`, `make tiles`, `make glyphs`. `make vendor` downloads MapLibre GL JS
 and pmtiles.js (pinned, SHA-256 checked): ask before this first download. `make serve` serves
 `http://127.0.0.1:8000/` for the user to open; `index.html` from the disk does not work. Without a browser, or
-before `make vendor`, the viewer stays unseen: say so. What can be checked without it:
-
-```bash
-ogrinfo -so tiles/<project.name>.pmtiles                 # GDAL reads the archive: one layer per data layer
-python3 serve.py 8765 & pid=$!; sleep 1
-curl -s -o /dev/null -w '%{http_code}\n' http://127.0.0.1:8765/design/build/maplibre-style.json   # 200
-curl -s -o /dev/null -w '%{http_code}\n' -r 0-126 http://127.0.0.1:8765/tiles/<project.name>.pmtiles   # 206: byte ranges work
-kill $pid
-```
-
-`make style` has already validated the style (`valid (MapLibre style spec)`, or `not checked: npx …`).
+before `make vendor`, the viewer stays unseen: say so. What can be checked without it (the archive, the server's byte
+ranges): `references/workflow.md`, *4 · Build*.
 
 ### 5 · Check
 
@@ -213,9 +179,12 @@ it is fixed: the style (a proposal for imhof), the data (`data-sources.yaml`), o
 Renders commits of the map's repository and shows, between neighbours, what changed in red. From the map folder:
 
 ```bash
-python3 "$S/andruck.py" --commits $(git rev-list --reverse main..HEAD) --build "cd sheet && python3 build_project.py --stage 5" \
+python3 "$S/andruck.py" --commits $(git rev-list --reverse -n 5 HEAD) --build "cd sheet && python3 build_project.py --stage 5" \
         --pdf sheet/export/<name>.pdf --share data --out proof
 ```
+
+Choose the commits explicitly: here the last five, oldest first. A range like `main..HEAD` is empty when the map's
+repository works on `main`.
 
 It unpacks each commit with `git archive` (no worktree), links the ignored `data/` in, and writes `proof/index.html`.
 Keep `proof/` out of git.
@@ -264,14 +233,17 @@ into tailoring questions. How, and what to write without QGIS: `references/probe
 - **Claude Code on Linux** (tested with QGIS 4.4 on Arch): QGIS's Python is found by itself (`/usr/bin/python3`).
 - **Windows 11:** set `KANEVAS_QGIS_PYTHON` to QGIS's `python-qgis.bat`; untested (`references/windows.md`).
 - **No QGIS** (Claude app, a sandbox; `qgis_run.py env` exits 3): `build_assets.py` writes the portable assets and
-  says what it could not build (`not built without QGIS: styles/*.qml, sprite`); the web style is written, tiles need
-  GDAL's `osgeo` with the PMTiles driver. No project, no test sheet, no symbol check: say so.
+  says what it could not build (`not built without QGIS: styles/*.qml, sprite`); the web style is written. `make` and
+  `qgis_run.py run` stop with exit 3 there, so call the scripts that need only GDAL directly, when the Python has
+  `osgeo` and PyYAML: `python3 build_tiles.py --data-sources data-sources.yaml --out tiles` (with the PMTiles driver),
+  `python3 "$S/check_floors.py" data-sources.yaml`, `python3 "$S/greyscale_report.py" --data-sources data-sources.yaml --tokens T`.
+  No project, no test sheet, no symbol check: say so.
 
 ## References
 
 | file | read when |
 |---|---|
-| `references/workflow.md` | stages 0–6 in detail: data commands for the user, reading the outputs, refusals and findings, the reply |
+| `references/workflow.md` | files that arrive in another shape; stages 0–6 in detail: data commands for the user, judging the pictures, the web map without a browser, refusals and findings |
 | `references/build-rules.md` | changing project code (`build_project.py`, a template's constants); arguing why a rule exists |
 | `references/tools.md` | a tool's exit codes; an optional tool is missing (`not checked: …`) |
 | `references/qgis-goodies.md` | the user works by hand in QGIS (`meine-<name>.qgz`); token variables, themes, atlas |

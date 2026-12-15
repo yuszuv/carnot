@@ -13,7 +13,7 @@ script of its own) and for what no script checks.
 - **Print sizes in mm, type in pt; screen pixels are their own decisions in the tokens** (`screen`, the zoom rule, `maplibre-sizes.json`), never mm × 3.78: a converted print width is too heavy or too thin on screen.
 - **The scale is written once: `project.scale` in `data-sources.yaml`.** The layer styles' reference scale and the layout read it; `map.scale` in the tokens is the scale of the source map, not of this one, and a number copied twice drifts.
 - **Every data class has exactly one symbol; a value without a class falls into the visible else class and is counted in the build log.** A value dropped in silence is a hole nobody sees.
-- **Furniture (scale bar, north arrow, frames) comes from the tokens' special symbols, never drawn by hand.** A drawing outside the tokens is not rebuilt and not checked.
+- **Furniture is made by the build from the tokens, never drawn by hand:** the scale bar and the inset frame are QGIS layout items in the colour of a token role (`FURNITURE_ROLE` in `build_project.py`), the scale bar's numbers in the tokens' type. A drawing outside the build is not rebuilt and not checked.
 - **Hand-drawn SVGs live in `symbols/` beside `tokens.json` and are named by it.** A file the tokens do not name is lost at the next build.
 - **The source map is reference, not asset: never trace, embed or publish it.** Its rights are not the map's.
 - **The tailoring decisions are the agreed scope.** A dropped symbol stays dropped; a decision marked `assumption` is asked about before the map relies on it.

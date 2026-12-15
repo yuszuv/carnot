@@ -19,5 +19,6 @@ Differences from Linux:
 - `python` or `py` instead of `python3`.
 - No `make`: run the command a Makefile target holds (`python build_project.py --stage 5 --tokens ..\design\tokens.json`;
   the Makefile shows each one).
-- `make vendor` is a bash script: run it in Git Bash, or download the two files by hand as `vendor/README.md` says.
+- `make vendor` is a bash script: run it in Git Bash, or download the files by hand from the URLs in `vendor/fetch.sh`
+  and compare each with the SHA-256 sum written beside it there.
 - Ghostscript is `gswin64c`; `qgis_run.py` finds it. `andruck.py --share` copies the folder instead of linking it.

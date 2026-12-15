@@ -30,8 +30,10 @@ enough; for a web map, a few tiles at the middle zoom.
 ## Per product
 
 1. **Scaffold** into `probe/<product>`.
-2. **Data** for the box only: `fetch` with the box (`ogr2ogr -spat xmin ymin xmax ymax`, an Overpass bbox, a WFS
-   `BBOX`), `project.extent` = the box, floors low (the box is small), then `make floors` and `make check`.
+2. **Data** for the box only: point each stub's `file:` at `../data/prepared/<id>.gpkg` (the stub writes
+   `data/prepared/<id>.gpkg` inside the product folder; `file:` is resolved against the folder of `data-sources.yaml`),
+   `fetch` with the box (`ogr2ogr -spat xmin ymin xmax ymax`, an Overpass bbox, a WFS `BBOX`), `project.extent` = the
+   box, floors low (the box is small), then `make floors` and `make check`.
 3. **Assets** with the build (build stage 2, `make style`).
 4. **Build.** Sheet: build stages 1–5 (`make stage1` … `make stage5`; the page is the product's format, with the box at
    its scale), and `python3 build_project.py --stage 3 --bbox xmin,ymin,xmax,ymax` (`make probe BBOX=…`) for a closer
@@ -71,8 +73,13 @@ style, says so (it is no tailoring question).
 
 When `qgis_run.py env` exits 3 (the Claude app, a sandbox), the probe does what runs without it and lists the rest:
 
-- `build_assets.py` with `--data-sources`: library, palette, MapLibre style, variables, fonts; the line
-  `not built without QGIS: …` goes into `findings.md`.
-- `greyscale_report.py` and `check_floors.py` when the Python has `osgeo` and PyYAML.
+`make` and `qgis_run.py run` stop with exit 3 there, so call the scripts directly, from the product folder:
+
+- `python3 "$S/build_assets.py" ../../tokens.json --out design/build --data-sources data-sources.yaml`: library,
+  palette, MapLibre style, variables, fonts; the line `not built without QGIS: …` goes into `findings.md`.
+- When the Python has `osgeo` and PyYAML: `python3 "$S/datasources.py" data-sources.yaml --tokens ../../tokens.json --check`,
+  `python3 "$S/check_floors.py" data-sources.yaml`,
+  `python3 "$S/greyscale_report.py" --data-sources data-sources.yaml --tokens ../../tokens.json --out greyscale-report.md`,
+  and for a web map `python3 build_tiles.py --data-sources data-sources.yaml --out tiles` (needs the PMTiles driver).
 - `findings.md` then starts with `no test print and no QGIS check in this run` and names what was not checked: the
   layer styles, the project and its stages, the test sheet, the symbol check, and the tiles when GDAL has no PMTiles driver.

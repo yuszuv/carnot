@@ -25,7 +25,7 @@ the ground the map is made on.
 - **Probe:** imhof calls kanevas on a small area of real data before it hands a style over (imhof stage 6b).
 
 Not yet (0.11): the tutorial per build stage, processing models, handover packages (`.qlr`, QGIS Resource Sharing,
-QField), the templates *town plan with index*, *atlas series*, *world map with side panel* and *schematic*, and the
+QField), the templates *town plan with index*, *world map with side panel* and *schematic*, and the
 automatic search for QGIS on Windows.
 
 ## Install
