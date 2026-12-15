@@ -309,7 +309,8 @@ order*) and number by the group's place there times 10 (Water 10, 11 …; Transp
 
 `--check` fails on a layer of another kind (`unknown layer kind glow`) and on a missing required key,
 named by its path (`tick.length`), in every format version. An unknown key is a warning. `form` is one of
-`line`, `area`, `point`, `special`, `label`; another value is an error.
+`line`, `area`, `point`, `special`, `label`; another value is an error. A `point` symbol is drawn from `marker` layers only: a layer
+of another kind in it is an error (`point symbol <id>: layer kind line is not drawn in a point`), and the specimens leave it out.
 
 ### Pattern and special symbols
 

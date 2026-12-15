@@ -225,6 +225,11 @@ def line_svg(T: Tokens, layers: list, length_mm: float, factor: float) -> str:
     return "".join(out)
 
 
+def marker_layers(layers: list) -> list:
+    """The layers of a point symbol that are drawn: its markers. Any other kind in a point is reported by `--check`."""
+    return [layer for layer in layers if layer.get("kind") == "marker"]
+
+
 def point_svg(T: Tokens, layers: list, factor: float) -> str:
     biggest = max(T.number(layer.get("size", 0)) for layer in layers) * factor + 1
     out = [f'<svg width="{biggest:.2f}mm" height="{biggest:.2f}mm" viewBox="{-biggest / 2:.2f} {-biggest / 2:.2f} {biggest:.2f} {biggest:.2f}">']
@@ -593,9 +598,9 @@ def symbol_row(T: Tokens, path: tuple, g: dict, s: dict, base_dir: str, defs: De
     elif form == "area" and layers:
         drawing = area_svg(T, layers, path[-1], base_dir=base_dir, defs=defs)
         columns, per_row = "150px 42mm 1fr", 76
-    elif form == "point" and layers:
+    elif form == "point" and marker_layers(layers):
         drawing = (f'<div style="display:flex;gap:18px;align-items:center">'
-                   f'{point_svg(T, layers, 1)}{point_svg(T, layers, 4)}</div>')
+                   f'{point_svg(T, marker_layers(layers), 1)}{point_svg(T, marker_layers(layers), 4)}</div>')
         columns, per_row = "150px 1fr 1fr", 96
     elif form == "special":
         width, height = special_extent(T, s, base_dir, path[-1], defs)
@@ -738,8 +743,8 @@ def legend_card(T: Tokens, symbols: list, group: str, base_dir: str = "") -> str
             layers = usable_layers(s)                 # without the layers `--check` reports as broken
             if s.get("form") == "line" and layers:
                 icon = line_svg(T, layers, 12, 1)
-            elif s.get("form") == "point" and layers:
-                icon = f'<div style="width:12mm;display:flex;justify-content:center">{point_svg(T, layers, 1)}</div>'
+            elif s.get("form") == "point" and marker_layers(layers):
+                icon = f'<div style="width:12mm;display:flex;justify-content:center">{point_svg(T, marker_layers(layers), 1)}</div>'
             elif s.get("form") == "area" and layers:
                 icon = area_svg(T, layers, path[-1] + "k", 12, 5, base_dir, defs)
             elif s.get("form") == "special":

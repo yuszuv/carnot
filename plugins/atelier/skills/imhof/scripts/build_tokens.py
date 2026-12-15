@@ -194,6 +194,8 @@ def check_symbols(T: Tokens, symbols: list) -> None:
             if kind not in LAYER_KEYS:
                 T.errors.append(f"{where}: unknown layer kind {kind}")
                 continue
+            if symbol.get("form") == "point" and kind != "marker":
+                T.errors.append(f"point symbol {path[-1]}: layer kind {kind} is not drawn in a point")
             for key in missing_keys(layer):
                 T.errors.append(f"{where}: {kind} layer needs {key}")
             known = LAYER_KEYS[kind]["required"] + LAYER_KEYS[kind]["optional"] + ("kind",)

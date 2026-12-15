@@ -157,6 +157,29 @@ class SymbolSchemaTest(unittest.TestCase):
         self.assertIn("unknown layer kind glow", run.stdout)
         self.assertNotIn("Traceback", run.stderr)
 
+    def test_point_symbol_with_line_layer_reported(self):
+        data = fixture("format-1-0.json")
+        data["symbol"]["well"] = {"$description": "Well", "$extensions": {"de.sternprodukt": {"symbol": {
+            "form": "point", "group": "Sights", "order": 7,
+            "layers": [{"kind": "line", "width": 0.4, "color": "{role.map.track}"},
+                       {"kind": "marker", "size": 2, "color": "{role.map.track}"}]}}}}
+        run, _ = run_build(data)
+        self.assertEqual(run.returncode, 1, run.stdout)
+        self.assertIn("point symbol well: layer kind line is not drawn in a point", run.stdout)
+        self.assertNotIn("Traceback", run.stderr)
+        self.assertNotIn("point symbol well: layer kind marker", run.stdout)    # the marker is what a point is
+        with tempfile.TemporaryDirectory() as tmp:                              # the specimens draw the marker and skip the line
+            path = os.path.join(tmp, "tokens.json")
+            with open(path, "w", encoding="utf-8") as f:
+                json.dump(data, f)
+            shutil.copytree(os.path.join(HERE, "fixtures", "symbols"), os.path.join(tmp, "symbols"))
+            specimens = subprocess.run([sys.executable, os.path.join(HERE, "..", "scripts", "build_specimens.py"), path, "--out",
+                                        os.path.join(tmp, "ds")], capture_output=True, encoding="utf-8")
+            self.assertEqual(specimens.returncode, 0, specimens.stderr)
+            self.assertNotIn("Traceback", specimens.stderr)
+            with open(os.path.join(tmp, "ds", "components", "E0_Legend", "preview.html"), encoding="utf-8") as f:
+                self.assertIn("<circle", f.read())
+
     def test_unknown_layer_key_warns(self):
         data = fixture("format-1-0.json"); symbol_of(data, "track")["layers"][1]["glow"] = 1
         code, out, _ = build(data)
