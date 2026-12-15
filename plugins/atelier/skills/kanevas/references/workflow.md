@@ -222,6 +222,8 @@ report for print products; a web map has no grey page.
   so choose the few that changed the map.
 - `--build`: the command that builds the map in a checkout (`cd sheet && python3 build_project.py --stage 5`); it must
   exit 0. `--pdf` rasters the PDF's first page (needs `pdftoppm`), `--png` takes the build's own image.
-- `--share data`: the ignored data folder, linked into each checkout (copied on Windows).
+- `--share data`: the ignored data folder, linked into each checkout (copied on Windows). It is the real folder, not
+  a copy: a build that writes into it changes the user's data. A commit that holds files in it is refused with a line
+  that says so; share the ignored folder below it then (`--share data/prepared`).
 - Output: `<n>-<commit>.png`, `diff-<n>-<m>.png`, `index.html` (one page, relative images, no script) and
   `report.json`. A pixel counts as changed above 5 % in one channel (antialiasing stays below).

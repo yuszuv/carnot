@@ -382,6 +382,42 @@ class CommandTest(unittest.TestCase):
         self.assertEqual(run.code, 0, run.out + run.err)
         self.assertEqual(run.left_over(), [])
 
+    def test_the_cleanup_leaves_the_shared_folder_as_it_was(self):                # final review minor 8: the link is removed, not followed
+        repo, shorts = self.repo(specs=["40 30 255 255 255"])
+        os.makedirs(os.path.join(repo, "data", "prepared", "roads"))
+        with open(os.path.join(repo, "data", "prepared", "roads", "roads.gpkg"), "wb") as f:
+            f.write(b"the user's data\n")
+        def files() -> dict:
+            found = {}
+            for here, _, names in os.walk(os.path.join(repo, "data")):
+                for name in names:
+                    with open(os.path.join(here, name), "rb") as f:
+                        found[os.path.relpath(os.path.join(here, name), repo)] = f.read()
+            return found
+        before = files()
+        for build in ("python3 make.py", "python3 -c \"import sys; sys.exit(4)\""):      # a build that works, one that fails
+            with self.subTest(build=build):
+                run, _ = self.andruck(repo, shorts, build=build)
+                self.assertEqual(run.code, 0 if build == "python3 make.py" else 1, run.out + run.err)
+                self.assertEqual(run.left_over(), [])
+                self.assertEqual(files(), before)
+
+    def test_a_commit_that_holds_files_in_the_shared_folder_says_what_to_share(self):    # final review minor 2
+        repo, shorts = self.repo(specs=["40 30 255 255 255"])
+        with open(os.path.join(repo, "data", "README.md"), "w", encoding="utf-8") as f:
+            f.write("where the data comes from\n")
+        git(repo, "add", "data/README.md")
+        git(repo, "commit", "-q", "-m", "data readme")
+        out = os.path.join(self.tmp, "mappe")
+        run = Run(self, repo, "--commits", "HEAD", "--build", "python3 make.py", "--png", "export/map.png", "--share", "data", "--out", out)
+        self.assertEqual(run.code, 1, run.out + run.err)
+        head = git(repo, "rev-parse", "--short", "HEAD")
+        self.assertEqual(run.lines, [f"error: commit {head} holds files in data/, so it cannot be shared: give --share the folder "
+                                     f"git ignores (data/prepared rather than data)"])
+        self.assertNotIn("Errno", run.out)
+        self.assertEqual(run.left_over(), [])
+        self.assertTrue(os.path.isfile(os.path.join(repo, "data", "prepared", "marker.txt")))
+
     @unittest.skipIf(sys.platform == "win32", "the folder is copied on Windows")
     def test_the_shared_folder_is_a_link_in_the_checkout(self):
         repo, shorts = self.repo(specs=["40 30 255 255 255"])

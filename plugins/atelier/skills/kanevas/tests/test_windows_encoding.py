@@ -26,7 +26,7 @@ extra variable with their arrow, the proposals as JSON, each with a token path o
 `andruck.py` (the built lines with a commit subject with an umlaut, the lines of a pair with their arrow: changed, identical, sizes
 that differ, the wrote line with an output folder with an umlaut, the error lines: a build that failed with a log with an umlaut,
 a commit that does not exist, a build that wrote no image, a --share or an image path that leaves the checkout, a link out of it,
-a commit that holds a link pointing out).
+a commit that holds a link pointing out, a commit that holds files in the shared folder).
 Run: python3 -m unittest tests.test_windows_encoding -v   (from the skill folder)
 
 For a Ruby reader: unittest is Minitest; `self.assertIn(a, b)` is `assert_includes b, a`.
@@ -1240,6 +1240,22 @@ class AndruckAsciiLocaleTest(unittest.TestCase):
                             unpack.stdout)
             self.assertNotIn(b"Traceback", failed.stderr + no_commit.stderr + no_image.stderr + no_share.stderr + outside.stderr
                              + bad_png.stderr + linked.stderr + unpack.stderr)
+
+    def test_the_line_of_a_commit_that_holds_files_in_the_shared_folder_keeps_its_umlaut(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            repo, _ = test_andruck.make_repo(tmp, ["40 30 255 255 255"])
+            os.makedirs(os.path.join(repo, "D\u00e4ten"))
+            with open(os.path.join(repo, "D\u00e4ten", "README.md"), "w", encoding="utf-8") as f:
+                f.write("readme\n")
+            test_andruck.git(repo, "add", "D\u00e4ten/README.md")
+            test_andruck.git(repo, "commit", "-q", "-m", "readme")
+            head = test_andruck.git(repo, "rev-parse", "--short", "HEAD")
+            result = self.andruck(repo, "--commits", "HEAD", "--build", "true", "--png", "x.png", "--share", "D\u00e4ten", "--out",
+                                  os.path.join(tmp, "m"))
+            self.assertEqual(result.returncode, 1, result.stderr.decode("utf-8", "replace"))
+            self.assertEqual(result.stdout.decode("utf-8").splitlines(), [
+                f"error: commit {head} holds files in D\u00e4ten/, so it cannot be shared: give --share the folder git ignores "
+                f"(data/prepared rather than data)"])
 
     def test_the_pdf_line_without_pdftoppm(self):
         with tempfile.TemporaryDirectory() as tmp, tempfile.TemporaryDirectory() as home:

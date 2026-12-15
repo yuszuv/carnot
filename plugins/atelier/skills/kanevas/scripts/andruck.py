@@ -9,11 +9,14 @@ so with exit 3 when there is none. git and a build command of the project. Optio
 
 Run it from inside the repository (its top is where the paths start). --share, --png and --pdf are paths inside it (relative, no `..`):
 anything else is refused, and so is an image that is a link out of the checkout. The commits unpack with tarfile's "data" filter, so a link
-that points out of the tree is an error line (a link inside it unpacks as it is); that needs Python 3.12 or 3.11.4 or newer. For each commit, in order:
+that points out of the tree is an error line (a link inside it unpacks as it is); that needs Python 3.12 or 3.11.4 or newer, and the
+filter is sound from 3.11.13, 3.12.11 and 3.13.4 on (fixes of mid-2025, CVE-2025-4517 among them). For each commit, in order:
 
   1. `git archive <commit>` is unpacked into a temporary folder: no `git worktree`, the repository's checkout and its
      worktree list stay as they are (E4). What the commit does not hold, because it is ignored (the prepared data), comes in
-     with --share: that folder of the repository is linked into the checkout as a symlink (copied on Windows).
+     with --share: that folder of the repository is linked into the checkout as a symlink (copied on Windows). It is the real
+     folder: a build that writes into it changes the repository's data. A commit that holds files in it is refused (an error line
+     that says to share the ignored folder, data/prepared rather than data).
   2. --build runs there, with the checkout as its working directory, in a shell; it must exit 0 (a failure stops andruck with
      the build's log, exit 1). The temporary folder is removed afterwards, also after a failure.
   3. --png is the image the build writes; --pdf the PDF it writes, whose first page is rastered with pdftoppm (at --dpi,
@@ -103,7 +106,9 @@ def checkout(root: str, commit: Commit, dest: str) -> None:
 
     Extracted with the "data" filter: nothing lands outside `dest`, and a link that points out of it (`ln -s /etc/passwd x`) or
     a device file is refused. A link inside the tree, with a relative target, unpacks as it is. ValueError 'cannot unpack' for what
-    the filter or the archive refuses, and when this Python has no extraction filters (3.12, and 3.11.4 or newer)."""
+    the filter or the archive refuses, and when this Python has no extraction filters (3.12, and 3.11.4 or newer). The filter had
+    ways around it until 3.11.13, 3.12.11 and 3.13.4 (CVE-2025-4517 and others, mid-2025); the input is the user's own repository,
+    so an older Python with filters still runs."""
     if not hasattr(tarfile, "data_filter"):
         raise ValueError("cannot unpack the commits safely: this Python has no tarfile extraction filters (3.12, or 3.11.4 or newer)")
     os.makedirs(dest, exist_ok=True)
@@ -275,7 +280,12 @@ def render_commit(root: str, commit: Commit, number: int, args, out: str) -> str
     try:
         checkout(root, commit, work)
         for folder in args.share:
-            share(safe_path(root, folder, "--share", resolve=False), safe_path(work, folder, "--share"))
+            dest = safe_path(work, folder, "--share")
+            if os.path.lexists(dest):                   # the commit holds files there: no link can go in its place
+                shown = folder.replace("\\", "/").rstrip("/")
+                raise ValueError(f"commit {commit.short} holds files in {shown}/, so it cannot be shared: give --share the folder "
+                                 f"git ignores (data/prepared rather than data)")
+            share(safe_path(root, folder, "--share", resolve=False), dest)
         try:
             build(args.build, work)
         except subprocess.CalledProcessError as e:
