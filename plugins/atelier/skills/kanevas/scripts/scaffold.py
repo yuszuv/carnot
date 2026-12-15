@@ -12,8 +12,9 @@ medium of the product follows the template (MEDIA): a printed sheet needs `mediu
 screen and a zoom range like "zoom 12 to 16". --name is the slug of the project (`<name>.qgz`). --crs is the project CRS (default
 EPSG:25833). --format and --scale stand in for the product's own (a brief that leaves them open, as imhof writes it when nobody
 said them: the probe of imhof's stage 6b takes the working scale from `assumptions`); they are checked like the brief's, the
-tokens are not changed, and a line names each one as not from the brief. The templates are the folders below templates/ (now: sheet-inset, a printed sheet with an inset map, build stages 1 to 5;
-web-map, PMTiles tiles, glyphs, a range server and an offline viewer).
+tokens are not changed, and a line names each one as not from the brief. The templates are the folders below templates/
+(now: sheet-inset, a printed sheet with an inset map, build stages 1 to 5; web-map, PMTiles tiles, glyphs, a range server and an
+offline viewer).
 
 It creates, in DIR: the files of the template with their slots filled ({{name}}, {{product}}, {{format}}, {{scale}}, {{crs}},
 {{tokens}}: the tokens path relative to DIR, {{skill_scripts}}: the absolute path of this folder), a `data-sources.yaml` made from
