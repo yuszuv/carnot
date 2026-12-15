@@ -802,22 +802,30 @@ def plain(markup: str) -> str:
     return html.unescape(re.sub(r"<[^>]+>", "", markup))
 
 
-def gen_markers(text: str) -> list:
-    """The gen markers of a README that are real: alone on their line and outside a fenced code block.
+def fenced_regions(text: str) -> tuple:
+    """([(start, end)] of the fenced code blocks of a README, fences included, (offset, line number) of a fence never closed or None).
 
-    A marker quoted in a fence or in running text (a sample, an explanation) is the user's text, not a block."""
-    fenced, fence, at = [], None, 0       # fenced: [(start, end)] of the lines inside fences, fences included
-    for line in text.split("\n"):
+    An unclosed fence runs to the end of the file, so it is also the last region."""
+    fenced, fence, at = [], None, 0
+    for number, line in enumerate(text.split("\n"), 1):
         bare = line.rstrip("\r")
         found = FENCE.match(bare)
         if fence is None and found and not ("`" in found.group(2) and found.group(1)[0] == "`"):
-            fence = (found.group(1)[0], len(found.group(1)), at)
+            fence = (found.group(1)[0], len(found.group(1)), at, number)
         elif fence and found and found.group(1)[0] == fence[0] and len(found.group(1)) >= fence[1] and not found.group(2).strip():
             fenced.append((fence[2], at + len(line)))
             fence = None
         at += len(line) + 1
     if fence:
-        fenced.append((fence[2], len(text)))      # an unclosed fence runs to the end of the file
+        fenced.append((fence[2], len(text)))
+    return fenced, (fence[2], fence[3]) if fence else None
+
+
+def gen_markers(text: str) -> list:
+    """The gen markers of a README that are real: alone on their line and outside a fenced code block.
+
+    A marker quoted in a fence or in running text (a sample, an explanation) is the user's text, not a block."""
+    fenced, _unclosed = fenced_regions(text)
     return [m for m in GEN_MARKER.finditer(text) if not any(a <= m.start() < b for a, b in fenced)]
 
 
@@ -917,6 +925,9 @@ def fill_readme(path: str, T: Tokens, data: dict, base_dir: str = "") -> list:
         return [f"README: cannot read {path} ({error}); {UNCHANGED}"]
     marks = gen_markers(text)
     if not marks:
+        unclosed = fenced_regions(text)[1]
+        if unclosed and GEN_MARKER.search(text, unclosed[0]):     # a marker the open fence swallowed: say so, do not call it absent
+            return [f"README: the code fence on line {unclosed[1]} is never closed, so the gen markers after it count as quoted text; {UNCHANGED}"]
         return ["README: no gen markers (see outputs.md)"]
     regions, open_mark = [], None
     for mark in marks:

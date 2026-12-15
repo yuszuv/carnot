@@ -337,12 +337,15 @@ DRAWING_ATTRIBUTES = frozenset((
 
 def safe_value(key: str, value: str) -> bool:
     """May this attribute value go onto the page? A browser reads it as CSS, where `u\\72l(` is a `url(`, so no backslash at all,
-    and no function call but url(#…) into the file and plain colours (rgb, hsl); a transform is only its own functions."""
+    and no function call but url(#…) into the file and plain colours (rgb, hsl); a transform is only its own functions.
+
+    `value` is what the page gets, param() already replaced (drawing_node does that with a plain colour first): a
+    param(fill) inside url( would be url(currentColor#a) there, a call that is no reference into the file."""
     if "\\" in value:
         return False
     if key == "transform":
         return bool(TRANSFORM.fullmatch(value))
-    return "(" not in SAFE_CALL.sub("", SVG_PARAM.sub("", value))
+    return "(" not in SAFE_CALL.sub("", value)
 
 
 def drawing_node(element, colours: dict):
@@ -362,7 +365,7 @@ def drawing_node(element, colours: dict):
         if key == "href":
             if not value.startswith("#") or "\\" in value:
                 continue
-        elif not safe_value(key, value):
+        elif not safe_value(key, SVG_PARAM.sub("currentColor", value)):   # checked as the page gets it: a plain colour stands for param()
             continue
         attributes[key] = SVG_PARAM.sub(lambda m: colours[m.group(1)], value)
     children = [node for node in (drawing_node(child, colours) for child in element) if node]

@@ -150,6 +150,39 @@ class AsciiLocaleTest(unittest.TestCase):
             self.assertEqual(result.returncode, 0, result.stderr.decode("utf-8", "replace"))
             self.assertIn(b"README: no gen markers (see outputs.md)", result.stdout)
 
+    def test_odd_input_messages_keep_umlauts(self):
+        # a point symbol with a line layer, a tile with an infinite viewBox, an empty tile and a README with an unclosed fence;
+        # the file names stay ASCII (see below), the symbol id and the README text carry the umlauts
+        # the lines that report them are printed to a pipe
+        with open(FIXTURE_1_0, encoding="utf-8") as f:
+            data = json.load(f)
+        data["symbol"]["Brünnen"] = {"$description": "Brunnen", "$extensions": {"de.sternprodukt": {"symbol": {
+            "form": "point", "group": "Sights", "order": 7, "layers": [{"kind": "line", "width": 0.4, "color": "{role.map.track}"}]}}}}
+        chapel = data["symbol"]["chapel"]["$extensions"]["de.sternprodukt"]["symbol"]
+        chapel["svg"] = "symbols/inf-box.svg"
+        data["symbol"]["heath"]["$extensions"]["de.sternprodukt"]["symbol"]["layers"][0]["tile"] = "symbols/empty.svg"
+        with tempfile.TemporaryDirectory() as tmp:
+            path = os.path.join(tmp, "tokens.json")
+            with open(path, "w", encoding="utf-8") as f:
+                json.dump(data, f, ensure_ascii=False)
+            shutil.copytree(os.path.join(HERE, "fixtures", "symbols"), os.path.join(tmp, "symbols"))
+            with open(os.path.join(tmp, "symbols", "inf-box.svg"), "w", encoding="utf-8") as f:
+                f.write('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 inf inf"><circle r="2"/></svg>')
+            with open(os.path.join(tmp, "symbols", "empty.svg"), "w", encoding="utf-8") as f:
+                f.write('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 8 8"/>')
+            readme = os.path.join(tmp, "README.md")
+            with open(readme, "w", encoding="utf-8") as f:
+                f.write("# Größe\n\n```\nnie geschlossen\n<!-- gen:roles -->\n<!-- /gen:roles -->\n")
+            check = run("build_tokens.py", path, "--out", os.path.join(tmp, "build"), "--check")
+            self.assertEqual(check.returncode, 1, check.stderr.decode("utf-8", "replace"))
+            self.assertIn("point symbol Brünnen: layer kind line is not drawn in a point".encode("utf-8"), check.stdout,
+                          check.stderr.decode("utf-8", "replace"))
+            result = run("build_specimens.py", path, "--out", os.path.join(tmp, "project"), "--readme", readme)
+            self.assertEqual(result.returncode, 1, result.stderr.decode("utf-8", "replace"))
+            for text in ("unreadable: symbols/inf-box.svg (the viewBox is not a finite number)", "empty drawing: symbols/empty.svg (nothing in it can be drawn)",
+                         "README: the code fence on line 3 is never closed, so the gen markers after it count as quoted text; file left unchanged"):
+                self.assertIn(text.encode("utf-8"), result.stdout, text)
+
     def test_restore_colors_keeps_a_reference_name_with_umlaut(self):
         with open(FIXTURE, encoding="utf-8") as f:
             data = json.load(f)

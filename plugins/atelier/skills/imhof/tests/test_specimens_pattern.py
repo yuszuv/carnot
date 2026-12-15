@@ -222,6 +222,20 @@ class OddDrawingTest(unittest.TestCase):
                 self.assertEqual(symbols, "")
                 self.assertEqual(errors, ["empty drawing: a.svg (nothing in it can be drawn)"])
 
+    def test_param_checked_after_substitution(self):
+        for name, value in (("fill", "url(param(fill)#a)"), ("outline", "url(param(outline)#a)"),
+                            ("default", "url(param(fill) #000#a)")):
+            with self.subTest(name):
+                _drawing, errors, symbols = self.draw("a.svg", self.SVG.format(
+                    'viewBox="0 0 8 8"', f'<rect id="a" width="2" height="2" stroke="red" fill="{value}"/>'))
+                self.assertEqual(errors, [])
+                self.assertNotIn("fill=", symbols)                          # the attribute is gone, not "url(currentColor#a)"
+                self.assertNotIn("url(", symbols)
+                self.assertIn('stroke="red"', symbols)
+        _drawing, _errors, symbols = self.draw("a.svg", self.SVG.format(
+            'viewBox="0 0 8 8"', '<rect width="2" height="2" fill="param(fill) #000" stroke="param(outline)"/>'))
+        self.assertIn('fill="currentColor" stroke="var(--sym-outline, currentColor)"', symbols)   # the plain use stays
+
 
 if __name__ == "__main__":
     unittest.main()
