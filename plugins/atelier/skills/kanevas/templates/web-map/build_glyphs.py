@@ -170,7 +170,7 @@ def run_builder(builder: tuple, font: str, folder: str, work: str) -> None:
     if name == "build_pbf_glyphs":
         command = [path, source, made]
     else:
-        command = [path, "--yes", "-p", "fontnik", "build-glyphs", os.path.join(source, os.path.basename(font)), made]
+        command = [path, "--yes", *web_style.FONTNIK, os.path.join(source, os.path.basename(font)), made]     # fontnik, pinned
     result = subprocess.run(command, capture_output=True)
     if result.returncode != 0:
         detail = (result.stderr or result.stdout).decode("utf-8", "replace").strip().splitlines()

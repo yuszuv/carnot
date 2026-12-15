@@ -50,7 +50,9 @@ DEFAULT_OUTLINE_MM = 0.15                    # QGIS's default outline of a fill 
 DEFAULT_MARKER_OUTLINE_MM = 0.2
 CAPS = {"flat": "butt", "square": "square", "round": "round"}      # QGIS cap style → MapLibre line-cap
 JOINS = {"miter": "miter", "bevel": "bevel", "round": "round"}
-VALIDATOR = ("-p", "@maplibre/maplibre-gl-style-spec@27", "gl-style-validate")    # pinned to a major version: a new major may judge a style anew
+# The npm packages npx fetches on its first run, pinned to an exact version: no other code runs than the one asked for (SKILL.md, stage 3)
+VALIDATOR = ("-p", "@maplibre/maplibre-gl-style-spec@27.4.0", "gl-style-validate")    # the style validator
+FONTNIK = ("-p", "fontnik@0.7.7", "build-glyphs")                                    # the glyph builder when build_pbf_glyphs is missing
 NPX_MISSING = "npx missing"                  # validate_style: not checked, there is no npx
 NPX_FAILED = "npx could not run the validator"          # … npx is there but could not fetch or start the package (offline)
 ZOOM_RANGE = re.compile(r"zoom (\d{1,2}) to (\d{1,2})")
@@ -374,7 +376,7 @@ def maplibre_style(T: tokens_io.Tokens, ds: dict, colors: dict, sizes, sprite: d
 
 
 def glyph_builder():
-    """(name, path) of the tool that makes glyph PBFs: `build_pbf_glyphs`, else `npx` (which runs fontnik); None without one.
+    """(name, path) of the tool that makes glyph PBFs: `build_pbf_glyphs`, else `npx` (which runs fontnik, FONTNIK); None without one.
     The one place that decides it, for build_assets (labels on or off) and the web-map template's build_glyphs.py."""
     for name in ("build_pbf_glyphs", "npx"):
         found = qgis_run.tool(name)

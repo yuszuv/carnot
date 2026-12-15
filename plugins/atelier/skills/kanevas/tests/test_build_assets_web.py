@@ -352,8 +352,9 @@ class ValidatorTest(unittest.TestCase):
         with mock.patch.object(qgis_run, "tool", return_value=None):
             self.assertEqual(web_style.validate_style("whatever.json"), web_style.NPX_MISSING)
 
-    def test_the_validator_package_is_pinned_to_a_major_version(self):
-        self.assertRegex(" ".join(web_style.VALIDATOR), r"@maplibre/maplibre-gl-style-spec@\d+ ")
+    def test_the_npm_packages_npx_fetches_are_pinned_to_an_exact_version(self):      # final review I3
+        self.assertEqual(web_style.VALIDATOR, ("-p", "@maplibre/maplibre-gl-style-spec@27.4.0", "gl-style-validate"))
+        self.assertEqual(web_style.FONTNIK, ("-p", "fontnik@0.7.7", "build-glyphs"))
 
     @unittest.skipUnless(os.name == "posix", "the fake npx is a shell script")
     def test_the_fake_npx_is_asked_for_the_pinned_package(self):
@@ -364,7 +365,7 @@ class ValidatorTest(unittest.TestCase):
             with mock.patch.dict(os.environ, {"PATH": bin_dir + os.pathsep + os.environ["PATH"]}):
                 self.assertEqual(web_style.validate_style("style.json"), [])
             with open(os.path.join(tmp, "args"), encoding="utf-8") as f:
-                self.assertRegex(f.read(), r"-p @maplibre/maplibre-gl-style-spec@\d+ gl-style-validate style\.json")
+                self.assertRegex(f.read(), r"^--yes -p @maplibre/maplibre-gl-style-spec@27\.4\.0 gl-style-validate style\.json\n$")
 
     @unittest.skipUnless(os.name == "posix", "the fake npx is a shell script")
     def test_validator_errors_stop_the_build_and_write_nothing(self):

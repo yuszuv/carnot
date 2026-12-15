@@ -34,6 +34,10 @@ make glyphs     # the glyphs (needs build_pbf_glyphs or npx; see below)
 make serve      # http://127.0.0.1:8000/
 ```
 
+The first `make style` and `make glyphs` on a machine with `npx` let it fetch npm packages and run them: the MapLibre style
+validator (`@maplibre/maplibre-gl-style-spec`) and, without `build_pbf_glyphs`, fontnik. Their exact versions are pinned in
+kanevas's `web_style.py`; still, as with `make vendor`, say yes to the download before the first run.
+
 `make web` does the first four. Opening `index.html` from the disk does not work: the tiles are read in byte ranges, which needs
 a server that answers them (`python3 -m http.server` does not: it sends the whole file and the viewer gives up).
 

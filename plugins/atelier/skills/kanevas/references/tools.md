@@ -60,4 +60,6 @@ sudo pacman -S mupdf-tools ghostscript poppler librsvg nodejs npm
 cargo install build_pbf_glyphs
 ```
 
-`npx` fetches the style validator from npm the first time; offline it says `not checked: npx could not run the validator`.
+`npx` fetches the style validator (and fontnik for the glyphs) from npm the first time, at the exact versions in
+`web_style.py` (`VALIDATOR`, `FONTNIK`): ask the user before that first run, as before `make vendor`. Offline it says
+`not checked: npx could not run the validator`.

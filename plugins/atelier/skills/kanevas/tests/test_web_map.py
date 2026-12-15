@@ -421,7 +421,8 @@ class ScaffoldWebMapTest(unittest.TestCase):
     def test_the_readme_names_the_ofl_rule_the_labels_line_and_the_range_server(self):
         scaffold_web(self.out)
         readme = read(os.path.join(self.out, "README.md"))
-        for part in ("OFL rule", "Reserved Font Name", "labels off: no glyph builder", "byte ranges", "make vendor"):
+        for part in ("OFL rule", "Reserved Font Name", "labels off: no glyph builder", "byte ranges", "make vendor",
+                     "fetch npm packages", "`@maplibre/maplibre-gl-style-spec`", "say yes to the download"):     # final review I3
             self.assertIn(part, readme)
 
 
@@ -810,7 +811,7 @@ class GlyphsTest(unittest.TestCase):
         result = self.glyphs("--tokens", tokens, "--out", out, "--fonts", os.path.dirname(fonts["regular"]), env=env)
         self.assertEqual(result.returncode, 0, text(result))
         self.assertEqual([name for name in os.listdir(os.path.join(out, "DejaVu Sans Regular")) if name.endswith(".pbf")], ["0-255.pbf"])
-        self.assertRegex(read(log), r"^--yes -p fontnik build-glyphs \S+DejaVuSans\.ttf \S+\n$")
+        self.assertRegex(read(log), r"^--yes -p fontnik@0\.7\.7 build-glyphs \S+DejaVuSans\.ttf \S+\n$")
 
     def test_a_legacy_tokens_file_is_refused_like_build_assets_does(self):
         data = json.loads(read(TOKENS))

@@ -125,7 +125,9 @@ per upload request (`references/workflow.md`, *Commands for the user*).
 The project builds them from the tokens and its `data-sources.yaml` into its own `design/build/`: build stage 2 of a
 sheet, `make style` for a web map. Never edit them; a token change means rebuilding. `make style` prints
 `labels off: no glyph builder` when neither `build_pbf_glyphs` nor `npx` is there: an open point, like the other lines
-of `references/workflow.md`, *3 · Assets*.
+of `references/workflow.md`, *3 · Assets*. The first `make style` and `make glyphs` on a machine with `npx` fetch npm
+packages (the style validator, and fontnik without `build_pbf_glyphs`; exact versions in `web_style.py`): ask first,
+as before `make vendor`.
 
 ### 4 · Build
 
