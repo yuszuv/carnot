@@ -1,4 +1,4 @@
-"""Skeleton checks for the kanevas skill: its frontmatter and the finished rename.
+"""Checks of the kanevas skill text: its frontmatter, its tools table, its references, and the finished rename.
 
 Run: python3 -m unittest tests.test_skeleton -v   (from the skill folder)
 
@@ -16,10 +16,25 @@ SKILL = os.path.dirname(HERE)
 REPO = os.path.abspath(os.path.join(SKILL, "..", "..", "..", ".."))
 sys.path.insert(0, os.path.join(SKILL, "scripts"))
 OLD_NAME = "kartengestaltung"   # the name the skill had while it was planned
+TRIGGERS = ("mach diese Karte im Stil von", "bau die Karte aus diesem Stil", "Karte in QGIS aus tokens.json")
+MAKE_TARGETS = ("make stage1", "make stage5", "make sheet", "make atlas", "make probe", "make frame", "make floors",
+                "make check", "make vendor", "make style", "make tiles", "make glyphs", "make serve")
+
+
+def read(path: str) -> str:
+    with open(path, encoding="utf-8") as f:
+        return f.read()
+
+
+def commands(folder: str) -> list:
+    """The scripts of a folder that run as a command (they have a `__main__` block), as `name.py`."""
+    return sorted(name for name in os.listdir(folder)
+                  if name.endswith(".py") and 'if __name__ == "__main__"' in read(os.path.join(folder, name)))
 
 
 def frontmatter(path: str) -> dict:
-    """Read the `key: value` lines between the two `---` lines of a SKILL.md (values with their quotes removed)."""
+    """Read the `key: value` lines between the two `---` lines of a SKILL.md (values with their quotes removed).
+    One line per field: a description folded over several lines would be cut here, so keep it on one line."""
     with open(path, encoding="utf-8") as f:
         text = f.read()
     block = re.match(r"---\n(.*?)\n---\n", text, re.S).group(1)
@@ -31,6 +46,36 @@ class SkeletonTest(unittest.TestCase):
         fm = frontmatter(os.path.join(SKILL, "SKILL.md"))
         self.assertEqual("kanevas", fm["name"])
         self.assertLessEqual(len(fm["description"].encode("utf-8")), 1024)
+
+    def test_description_names_the_triggers_and_the_neighbours(self):
+        description = frontmatter(os.path.join(SKILL, "SKILL.md"))["description"]
+        for trigger in TRIGGERS:
+            self.assertIn(trigger, description)
+        self.assertIn("NOT for", description)
+        for neighbour in ("imhof", "geodaten-quellen", "bildlook"):
+            self.assertIn(neighbour, description.split("NOT for", 1)[1])
+        self.assertNotIn("In development", description)
+
+    def test_skill_names_every_command(self):
+        """The tools table names every script that runs as a command, and the make targets of both templates."""
+        text = read(os.path.join(SKILL, "SKILL.md"))
+        names = commands(os.path.join(SKILL, "scripts"))
+        for template in ("sheet-inset", "web-map"):
+            names += commands(os.path.join(SKILL, "templates", template))
+        for name in names:
+            self.assertIn(name, text, f"SKILL.md does not name {name}")
+        for target in MAKE_TARGETS:
+            self.assertIn(target, text, f"SKILL.md does not name {target}")
+
+    def test_references_exist_and_are_named(self):
+        """Every references/*.md that SKILL.md names exists, and every file in references/ is named there."""
+        text = read(os.path.join(SKILL, "SKILL.md"))
+        named = set(re.findall(r"references/([\w-]+\.md)", text))
+        folder = os.path.join(SKILL, "references")
+        present = set(os.listdir(folder)) if os.path.isdir(folder) else set()
+        self.assertTrue(named, "SKILL.md names no reference")
+        self.assertEqual(set(), named - present, "named but missing")
+        self.assertEqual(set(), present - named, "present but not named in SKILL.md")
 
     def test_no_kartengestaltung_left(self):
         if not shutil.which("git") or not os.path.exists(os.path.join(REPO, ".git")):

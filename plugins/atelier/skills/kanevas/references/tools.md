@@ -1,0 +1,62 @@
+# Tools
+
+Each tool explains itself with `--help`, and its docstring has the details. `S` is the skill's `scripts/` folder,
+`T` the tokens path as seen from where the command runs. Every tool prints an `error:` line instead of a traceback
+on bad input.
+
+## Python
+
+QGIS brings its own Python with PyQGIS, `osgeo` (GDAL), PyYAML and numpy; kanevas needs nothing else and no pip
+package. `qgis_run.py` finds it: `$KANEVAS_QGIS_PYTHON`, else the running Python when it imports `qgis`, else on Linux
+`/usr/bin/python3`. Tools that need QGIS run themselves again with it (`build_assets.py` for the layer styles,
+`testsheet.py`, `check_symbols.py`, `andruck.py`, `build_project.py`); the others are run with
+`python3 "$S/qgis_run.py" run "$S/<tool>.py" …`, which the project Makefiles do. Exit 3 always means: no QGIS.
+
+## The tools
+
+| tool | command | what for | exit |
+|---|---|---|---|
+| `qgis_run.py env` | `python3 "$S/qgis_run.py" env [--tokens T]` | Python, QGIS, GDAL, PMTiles driver, the optional tools, and with `--tokens` every font the design names that is missing | 0; 3 no QGIS |
+| `qgis_run.py run` | `python3 "$S/qgis_run.py" run script.py [args]` | run a script with QGIS's Python | the script's; 3 no QGIS |
+| `build_assets.py` | `python3 "$S/build_assets.py" T --out design/build [--data-sources data-sources.yaml]` | library, palette, Typst, MapLibre colours and sizes, project variables, fonts; with `--data-sources` the MapLibre style and (with QGIS) the layer styles; the sprite | 0; 1 a 0.x file or errors (nothing written); 2 unreadable |
+| `scaffold.py` | `python3 "$S/scaffold.py" --template sheet-inset\|web-map --tokens T --product NAME --name SLUG --out DIR [--crs EPSG:25833]` | a project from a template, with slots filled, a `data-sources.yaml` stub per content class and the map-style rule | 0; 1 refused (a target exists, a 0.x file, an unknown product or medium); 2 unreadable tokens |
+| `datasources.py` | `make check` (`… run "$S/datasources.py" data-sources.yaml --tokens T --check`) | `data-sources.yaml` against the tokens: layers, classes, fields, floors | 0; 1 errors |
+| `check_floors.py` | `make floors [AFTER=fetch\|prepare]` (`… run "$S/check_floors.py" data-sources.yaml [--layer ID] [--after STEP]`) | least feature counts (non-empty geometries) per layer and step | 0; 4 a floor broken; 1 bad input |
+| `frame_gate.py` | `make frame SHEET=297x210` (`… run "$S/frame_gate.py" --points points.csv --scale 1:25000 --sheet 297x210 --out frame.json`) | the map frame from control points; refused above `--max-residual-mm` (4) or `--max-rotation-deg` (0.2) | 0; 1 refused (`frame.rejected.json`, no `frame.json`) |
+| `build_project.py` (sheet) | `make stage1` … `make stage5`, `make sheet`, `make atlas`, `make probe BBOX=…` (`python3 build_project.py --stage N [--bbox …] [--atlas]`) | the QGIS project in five build stages, layout and export | 0; 1 a stop with its `error:` line; 4 a floor broken (build stage 1); 3 no QGIS |
+| `testsheet.py` | build stage 5; by hand `python3 "$S/testsheet.py" <name>.qgz --layout PRODUCT --tokens T --out export/testsheet.pdf` | the product, a check page and a greyscale page, measured in the PDF → `testsheet.md` | 0, also with a `FAIL`; 1 no sheet; 3 no QGIS |
+| `check_symbols.py` | `python3 "$S/check_symbols.py" design/build/qgis-symbols.xml --tokens T --out export/symbol-check` | import into a fresh profile, ink, size, colours, fonts per symbol → `symbol-check.md`, `symbol-sheet.pdf` (contact sheet 1:1) | 0, also with problems; 1 import fails or a symbol draws nothing; 3 no QGIS |
+| `greyscale_report.py` | `python3 "$S/qgis_run.py" run "$S/greyscale_report.py" --data-sources data-sources.yaml --tokens T [--extent …] [--out FILE] [--check]` | which classes touch in the data and whether their greys tell them apart | 0; with `--check` 1 when a pair merges; 1 bad input |
+| `tokens_diff.py` | `python3 "$S/tokens_diff.py" meine-<name>.qgz --variables design/build/project-variables.json [--check]` | token variables changed by hand in QGIS → lines and tailoring proposals (JSON) for imhof; reads only | 0; with `--check` 1 on any difference; 1 bad input |
+| `andruck.py` | `python3 "$S/andruck.py" --commits A B … --build "CMD" --png FILE\|--pdf FILE [--dpi 100] [--share DIR] --out DIR` | proof folder: each commit built from `git archive`, red diff between neighbours, `index.html`, `report.json` | 0; 1 bad input or a failed build; 3 no QGIS, or `--pdf` without `pdftoppm` |
+| `build_tiles.py` (web) | `make tiles` | `tiles/<project.name>.pmtiles`, one layer per data layer, lines joined per name | 0; 1 error; 2 unreadable; 3 no `osgeo` or no PMTiles driver |
+| `build_glyphs.py` (web) | `make glyphs [FONTS=folder]` | glyph ranges per font face of the typography tokens; `missing font: …` names a face to install | 0; 1 a missing font or a failed builder; 3 no glyph builder |
+| `serve.py` (web) | `make serve [PORT=8000]` | the viewer at `http://127.0.0.1:8000/`, with byte ranges, local only | — |
+| `vendor/fetch.sh` (web) | `make vendor` | MapLibre GL JS 5 and pmtiles.js, pinned and SHA-256 checked (network) | 0; 1 a download or sum failed |
+
+`make style` is `build_assets.py --data-sources` into the web project's `design/build/`; `make web` runs vendor, style,
+tiles and glyphs.
+
+## Optional tools
+
+The core needs only QGIS's Python. These command-line tools sharpen the checks; a missing one skips its check with
+`not checked: <what> (<tool> missing)` in the report, never silently and never as an abort. `qgis_run.py env` lists
+which are there (it also looks in `~/.cargo/bin`, and on Windows for `gswin64c`).
+
+| tool | package (Arch) | without it, unchecked |
+|---|---|---|
+| `mutool` | `mupdf-tools` | the widths in the test sheet's PDF: control bar and stroke lines |
+| `gs` | `ghostscript` | the greys a printer makes from the test sheet (with `pdftoppm`) |
+| `pdftoppm`, `pdffonts` | `poppler` | the grey fields of the test sheet; fonts as outlines (`pdffonts`); `andruck.py --pdf` (use `--png` instead) |
+| `rsvg-convert` | `librsvg` | the sprite without QGIS (with QGIS, QtSvg draws it) |
+| `npx` | `nodejs`, `npm` | the MapLibre style validation; glyphs through fontnik when `build_pbf_glyphs` is missing |
+| `build_pbf_glyphs` | `cargo install build_pbf_glyphs` | glyphs; without it and without `npx` the web style has no labels (`labels off: no glyph builder`) |
+
+Install on Arch:
+
+```bash
+sudo pacman -S mupdf-tools ghostscript poppler librsvg nodejs npm
+cargo install build_pbf_glyphs
+```
+
+`npx` fetches the style validator from npm the first time; offline it says `not checked: npx could not run the validator`.
