@@ -80,8 +80,8 @@ class SkeletonTest(unittest.TestCase):
     def test_no_kartengestaltung_left(self):
         if not shutil.which("git") or not os.path.exists(os.path.join(REPO, ".git")):
             self.skipTest("not a git checkout")
-        # wip/ is untracked, earlier CHANGELOG entries stay as they were, this file names the old name on purpose
-        run = subprocess.run(["git", "grep", "-l", OLD_NAME, "--", ":!wip", ":!**/CHANGELOG.md", ":!**/test_skeleton.py"],
+        # wip/ is untracked, earlier CHANGELOG entries stay as they were, this file names the old name on purpose; the decision record names the old name on purpose
+        run = subprocess.run(["git", "grep", "-l", OLD_NAME, "--", ":!wip", ":!**/CHANGELOG.md", ":!**/test_skeleton.py", ":!docs/entscheidungen.md"],
                              cwd=REPO, capture_output=True, text=True, encoding="utf-8")
         self.assertEqual("", run.stdout, "old skill name still in:\n" + run.stdout)
 
