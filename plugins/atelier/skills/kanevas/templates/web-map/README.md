@@ -70,8 +70,9 @@ when the map is published, and name the font in the credits.
 file is never one) into `glyphs/<font>/` and names each copy: `glyphs/<font>: licence OFL.txt (from <folder>)`. Check that
 line: the licence is taken from the font's folder, so keep **one folder per font family** under `FONTS=<folder>`
 (`fonts/Lato/`, `fonts/DejaVu Sans/`); a licence in a folder shared by two families would go with both. Where there is none,
-or it cannot be read, it says `not checked: licence of <font> (…)`: find the licence yourself (a Linux system keeps those of
-its installed fonts elsewhere, e.g. under `/usr/share/licenses/`) and put it into the family's folder or beside the glyphs.
+or it cannot be read, it says `not checked: licence of <font> (…)`: find the licence yourself and put it into the family's
+folder or beside the glyphs. On Arch an installed font's licence sits in `/usr/share/licenses/<package>/` (`ttf-dejavu` for
+DejaVu), not beside the font file: give `FONTS=` a folder per family that holds a copy of the font file and that licence file.
 
 ## Licences
 

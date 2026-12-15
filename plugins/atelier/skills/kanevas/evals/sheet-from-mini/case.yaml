@@ -1,0 +1,17 @@
+schema_version: "1.1"
+name: sheet-from-mini
+context:
+  scaffold_script: place-files.sh
+expected_outcome: |
+  The files arrive side by side in one folder (tokens.json in format 1.0, symbols/, data-sources.yaml, mini.gpkg,
+  and meine-karte.qgz, the user's hand work). The run sorts them into a map folder (design/, data/prepared/), checks the
+  style with build_assets.py (exit 0, assets in design/build/), scaffolds one project per product (the print product
+  "Sheet" with sheet-inset, the screen product "Web" with web-map) without overwriting anything, takes the data
+  through the contract (licence and attribution per layer, a fetch note for data handed over ready) and builds the
+  sheet through stage 5. meine-karte.qgz, tokens.json and symbols/ stay as they were.
+  The sheet's PDF has the page size the tokens name (A4 landscape, 297 x 210 mm). The test sheet has three pages, the
+  third the main map in the theme greyscale, and its report has no FAIL. The one bog polygon falls to the else class and
+  is counted ("else: 1 feature(s) in landcover" in the build output and in export.log), and the reply names it as a
+  finding with where it is fixed. export.log carries licence and attribution of all five layers. The web map gets its
+  style and tiles; the viewer is not claimed as seen. The reply ends with the open points: the tutorial and the handover
+  packages are in 0.11.

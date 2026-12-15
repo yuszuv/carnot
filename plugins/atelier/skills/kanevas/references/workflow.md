@@ -176,8 +176,9 @@ the font file (names beginning with LICENSE, LICENCE, OFL or COPYING; never a fo
 names each copy with its folder (`glyphs/<font>: licence OFL.txt (from <folder>)`). The licence is taken from the
 font's folder, so `FONTS=<folder>` needs one folder per font family; check the copy lines against the fonts. Where
 there is none, or it cannot be read, it says `not checked: licence of <font> (…)`. Pass that line on: the licence is
-then to be found by hand (a Linux system keeps those of its installed fonts elsewhere, e.g. under
-`/usr/share/licenses/`) and put beside the glyphs before the map is published. Read it either way: under the SIL OFL
+then to be found by hand and put beside the glyphs before the map is published. On Arch the licence of an installed
+font sits in `/usr/share/licenses/<package>/` (`ttf-dejavu` for DejaVu), not beside the font file: give `FONTS=` a folder
+per family that holds a copy of the font file and that licence file, and `make glyphs` finds it. Read it either way: under the SIL OFL
 a font with a Reserved Font Name must not keep that name in a modified copy (the template README, *OFL rule*);
 another licence has its own terms.
 

@@ -163,7 +163,7 @@ ranges): `references/workflow.md`, *4 · Build*.
 
 | check | how | writes |
 |---|---|---|
-| test sheet: page size, 50 mm control bar, stroke widths, greyscale page, fonts as outlines | build stage 5 runs it; read `export/testsheet.md` | `export/testsheet.pdf`, `.md` |
+| test sheet: page size, 50 mm control bar, stroke widths, greyscale page, fonts as outlines | build stage 5 runs it; read `export/testsheet.md`; the reply names the greyscale page and the result | `export/testsheet.pdf`, `.md` |
 | symbols: import into a fresh profile, ink and size against the token, colours, fonts | `python3 "$S/check_symbols.py" design/build/qgis-symbols.xml --tokens ../design/tokens.json --out export/symbol-check` | `symbol-check.md`, `symbol-sheet.pdf` |
 | greyscale: which classes touch in the data, and whether their greys differ (print products) | `python3 "$S/qgis_run.py" run "$S/greyscale_report.py" --data-sources data-sources.yaml --tokens ../design/tokens.json --out export/greyscale-report.md` | the report |
 | data sources and licences | `export/export.log` (licence, attribution, fetch per layer; the `else:` counts); web: the style's source attribution | — |
@@ -173,6 +173,7 @@ The legend comes from what the map draws, and an export with a missing or empty 
 frame): fix the cause, run the stage again. **A finding is reported** (exit 0: a `FAIL` or `not checked` line, a symbol
 problem, a pair that merges in grey, an `else:` count above 0): go on, and name each finding in the reply with where
 it is fixed: the style (a proposal for imhof), the data (`data-sources.yaml`), or the layout (constants in `build_project.py`).
+Name the file and the key, not only the file: an `else:` count is fixed in `classes.map` of the layer in `data-sources.yaml`.
 
 ### 6 · Proof folder (Andruck)
 
@@ -196,9 +197,12 @@ handover packages (`.qlr`, a QGIS Resource Sharing collection, a QField package)
 
 ### The reply
 
-In this order: what was built (files, per product) → the checks' findings, each with where it is fixed → what was
+In this order: what was built (files, per product) → the checks' findings, each with where it is fixed (file and key) → what was
 skipped and why (a download not run, a tool missing → `not checked`) → what the user does next (fetch the viewer
 libraries, `make serve`, copy `<name>.qgz` to `meine-<name>.qgz` for hand work) → the open points of this version.
+
+For a print product the findings include the test sheet: the reply says that its third page is the main map in greyscale
+and what `export/testsheet.md` found (nothing off, or each `FAIL` and `not checked` line with where it is fixed).
 
 ## Tools
 
