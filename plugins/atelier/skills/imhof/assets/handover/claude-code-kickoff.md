@@ -1,6 +1,7 @@
 # Kickoff scaffold — implement the map in a fresh session
 
-Stage 7 fills this, writes it to `project/tools/handover/claude-code-kickoff.md` and hands it over as a copyable code block. The design is fixed by
+The long kickoff, for a handover without kanevas or without a product it builds; otherwise stage 7 fills `kanevas-kickoff.md`
+instead. Stage 7 fills this, writes it to `project/tools/handover/claude-code-kickoff.md` and hands it over as a copyable code block. The design is fixed by
 the design system, so the prompt starts the **implementation of one map**, not a groundwork phase.
 
 Every `<…>` slot is filled or removed; that includes `<skill folder>` in the last row of section 3,
@@ -35,18 +36,20 @@ tailoring decisions in $extensions["de.sternprodukt"]). The Design System artifa
 <artifact link>. Do not change a design value to make the map work; if something does not fit,
 stop and ask me — design changes go into tokens.json, are rebuilt with
 `python3 tools/build_tokens.py design/tokens.json --out design/build --check` (Python 3 with
-numpy; whoever started this session copied the scripts (`build_tokens.py`, `colorspace.py`) into `tools/`), and nothing else.
+numpy; whoever started this session copied the scripts (`build_tokens.py`, `tokens_io.py`, `map_assets.py`, `colorspace.py`) into `tools/`), and nothing else.
 
 The contract is token format 1.0 ("formatVersion": "1.0" in that extension). `content` there lists
 the classes the map shows, each with its symbol, legend label and legend text: data-sources.yaml
 fills these classes, and the legend shows their labels and texts. `tailoring.brief.products`
 names each product with medium, tool, format, scale and extent; build those and no others.
 
-Data: data-sources.yaml lists every layer with source, licence, attribution, CRS, extent and the
-symbol it is drawn with. Credit line for every map built from it, verbatim:
-<attribution line from source.rights>. Fetch and prepare with the commands given there into
-data/prepared/ (data/raw/ is not versioned). Every data class maps to exactly one symbol; missing values go to the
-visible catch-all class.
+Data: data-sources.yaml (format 1.0) lists every layer with its file, fields, CRS, licence and
+attribution, and the content class it fills: `content` for the whole layer, or `classes` mapping a
+field's values to content classes. Only the listed `fields` reach the map. Credit line for every map
+built from it, verbatim: <attribution line from source.rights>. Each layer's `fetch` commands write the
+data into its `file` under data/prepared/, `prepare` changes that file in place; data/ is not
+versioned. Every data value maps to exactly one content class; values without one go to the
+layer's `else` class, the visible catch-all.
 
 Deliverables:
 <- QGIS project qgis/<name>.qgz, symbols from design/build/qgis-symbols.xml (imported with tag
@@ -69,7 +72,8 @@ Ground rules (also in .claude/rules/map-style.md):
 - Fonts: <families> (free licences); QGIS needs them installed — name a fallback.
 - The source map is reference, not asset: never trace or embed it.
 
-Done when: build_tokens --check is green; every layer in data-sources.yaml is drawn with its symbol;
+Done when: build_tokens --check is green; every layer in data-sources.yaml is drawn with the symbols
+of its content classes;
 <the PDF export at 1:1 | a screenshot at <width> px of <view>> shows every legend entry; the legend
 lists exactly what the map draws. Show the evidence for each point. Summarise what is on the branch.
 ```
@@ -82,8 +86,9 @@ project.
 | file | goes to |
 |---|---|
 | `project/tools/tokens.json` (DTCG source) | `design/tokens.json` |
+| the `symbols/` folder beside the work folder's `tokens.json` (when the tokens name SVGs) | `design/symbols/` |
 | `project/tools/` build outputs | `design/build/` (regenerated, may be gitignored) |
 | `project/tools/handover/data-sources.yaml` | `data-sources.yaml` |
 | `project/tools/handover/map-style.md` | `.claude/rules/map-style.md` |
-| `<skill folder>/scripts/build_tokens.py` and `colorspace.py` (the first imports the second) | `tools/` — the new project needs no path into the skill |
+| `<skill folder>/scripts/build_tokens.py`, `tokens_io.py`, `map_assets.py` and `colorspace.py` (the first imports the other three) | `tools/` — the new project needs no path into the skill |
 ````

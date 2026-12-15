@@ -154,7 +154,18 @@ dieser Bauart.
 Verworfen: die Pipeline als Code in den Skill holen; den Skill privat lassen.
 
 ## 2026-12-13 Plugin atelier für Gestaltung
-Entscheidung: Ein drittes Plugin `atelier` für die Gestaltung von Karten und Bildern. `imhof` und `bildlook` ziehen aus `feld` um, `kartengestaltung` entsteht dort. `geodaten-quellen` und `statistik-quellen` bleiben in `feld`. „imhof 1.0“ heißt `atelier 1.0.0`. Die Version startet bei 0.7.1 und setzt damit die Nummerierung fort, unter der `imhof` zuletzt in `feld` erschien.
+Entscheidung: Ein drittes Plugin `atelier` für die Gestaltung von Karten und Bildern. `imhof` und `bildlook` ziehen aus `feld` um, `kanevas` entsteht dort. `geodaten-quellen` und `statistik-quellen` bleiben in `feld`. „imhof 1.0“ heißt `atelier 1.0.0`. Die Version startet bei 0.7.1 und setzt damit die Nummerierung fort, unter der `imhof` zuletzt in `feld` erschien.
 Warum: Das Publikum ist ein anderes. Wer Karten und Bilder gestaltet, braucht nicht Feldbegehung, Düngeberatung und Agrarantrag, und wer Landwirtschaft macht, nicht die Stilableitung. Die Daten-Skills brauchen Gestalter nur selten, `imhof` und `bildlook` brauchen sie beim Gestalten immer.
 Verworfen: alles in `feld` lassen (das Plugin wächst mit jedem Gestaltungs-Skill weiter); `geodaten-quellen` und `statistik-quellen` mitnehmen (sie bedienen auch die Agrar-Skills).
 Ergänzt: 2026-12-05 Mehrere Plugins nach Publikum. Dort stehen `feld` und `werkbank`, jetzt kommt `atelier` dazu.
+
+## 2026-12-14 Der Karten-Bau-Skill heißt kanevas
+Entscheidung: Der Skill, der aus einem Stil (`tokens.json` von `imhof`) und Daten eine Karte baut, heißt `kanevas`; der Arbeitstitel war `kartengestaltung`. Die internen Specs behalten ihn als historischen Namen; Code, Skill-Texte und Issues sagen ab 0.10 `kanevas`. Die Description nennt die deutschen Trigger („mach diese Karte im Stil von …“) wörtlich.
+Warum: Kanevas/canvas kommt über altfranzösisch *canevas* von lateinisch *cannabis* (Leinwand aus Hanf); im atelier ist er der Grund, auf dem das Bild entsteht. Wie bei `imhof` steht der Zweck in der Description, nicht im Namen.
+Verworfen: `perthes` (Kartografen-Linie wie `imhof`), `steckling`, `blaettchen`, `kartenbau`; der beschreibende Arbeitstitel `kartengestaltung`.
+Ergänzt: 2026-12-06 Kartenbau-Skill heißt imhof.
+
+## 2026-12-14 0.10 geteilt (Weg A)
+Entscheidung: `atelier 0.10` ist der Kern von `kanevas` (Skill, Produktvorlagen für Druckblatt und Webkarte, Anbindung an `imhof`, Abgrenzung von `bildlook`). Die weltweiten Quellen für `geodaten-quellen` gehen als eigener Strang in `feld` (Issue #10), alles Übrige (weitere Goodies, übrige Vorlagen, Tutorial) in 0.11 (Issue #11). Der Fahrplan steht öffentlich in Issue #1 mit Unter-Issues.
+Warum: 0.10 war etwa das Zwei- bis Dreifache von 0.9 (17 Tasks); in einem Stück wäre das Final-Review zu groß geworden. Die weltweiten Quellen sind nur für einen Probelauf mit einer Weltkarte wichtig, nicht für den Code des Kerns; die späteren Goodies und das Tutorial bauen auf einem stabilen Kern auf.
+Verworfen: ein großer 0.10-Plan mit allem in Wellen (35 bis 40 Tasks, Final-Review zu groß); ein Release mit zwei Plänen nacheinander auf einem Branch (dieselbe Review-Last am Ende).

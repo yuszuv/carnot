@@ -67,7 +67,7 @@ GISCO-NUTS; RO: geo-spatial.org UAT; Welt: Natural Earth). Verifikationsstand Au
 4. **Materialisieren:** per „Speichern als" (GeoPackage) oder Feldrechner/virtuelles
    Feld festschreiben; für Web/d3 als GeoJSON (4326) exportieren (→ geodaten-quellen
    `aufbereiten-export.md`), fürs QGIS-Paket als GPKG.
-5. **Stilisieren** (Choropleth, Klassen, Legende) → `kartengestaltung`.
+5. **Stilisieren** (Choropleth, Klassen, Legende) → `kanevas`.
 
 ## Fallstricke (die den Join lautlos zerstören)
 - **Führende Nullen:** Schlüssel als Zahl importiert → `01…`/`07141` verlieren die
@@ -90,4 +90,4 @@ GISCO-NUTS; RO: geo-spatial.org UAT; Welt: Natural Earth). Verifikationsstand Au
 1. regionalstatistik.de-Tabelle (z. B. `12411` Bevölkerung, Kreise) als CSV, AGS als Text.
 2. VG250 `vg250_krs` laden (geodaten-quellen), CRS 25832.
 3. Join `AGS` ↔ CSV-AGS (5-stellig).
-4. Als GPKG festschreiben → kartengestaltung (Choropleth) bzw. GeoJSON für d3.
+4. Als GPKG festschreiben → kanevas (Choropleth) bzw. GeoJSON für d3.

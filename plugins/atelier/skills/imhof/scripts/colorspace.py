@@ -1,3 +1,4 @@
+# shared with imhof/kanevas — maintained in kanevas; tests/test_shared_copies.py keeps the copies equal
 """Colour helpers: sRGB ↔ OKLab ↔ OKLCH, hex, WCAG contrast, luma. numpy only.
 
 Needs: Python 3, numpy.
@@ -106,6 +107,12 @@ def luma(hex_colour: str) -> float:
     serves the WCAG contrast)."""
     red, green, blue = hex_to_rgb(hex_colour)
     return float(0.2126 * red + 0.7152 * green + 0.0722 * blue)
+
+
+def grey_of_hex(hex_colour: str) -> str:
+    """'#8fb8d8' → '#aaaaaa': the grey of its Rec. 709 luma (luma above), as a hex colour."""
+    grey = round(luma(hex_colour) * 255)
+    return f"#{grey:02x}{grey:02x}{grey:02x}"
 
 
 def contrast(hex1: str, hex2: str) -> float:

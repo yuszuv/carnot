@@ -32,23 +32,23 @@ Die Plugins sind nach Publikum getrennt: Wer Landwirtschaft und Karten macht, be
 Entwickler-Skills mit.
 
 - **`feld`**: Fach. Geodaten, Karten, Statistik, Agrar, Botanik, Recherche.
-- **`atelier`**: Gestaltung von Karten und Bildern (imhof, bildlook, später kartengestaltung).
+- **`atelier`**: Gestaltung von Karten und Bildern (imhof, kanevas, bildlook).
 - **`werkbank`**: Arbeitsweise (Notizen, Commit-Serien aufräumen, Projektgrundlagen).
 
 ---
 
 ## Die Landkarte auf einen Blick
 
-Status: `vorhanden` = liegt in carnot, `geplant` = steht auf der Liste und zieht per
-[Prüfliste](einzug.md) ein.
+Status: `vorhanden` = liegt in carnot, `vorhanden (0.10)` = liegt in carnot und kam mit `atelier` 0.10.0 dazu,
+`geplant` = steht auf der Liste und zieht per [Prüfliste](einzug.md) ein. `Projekt` = ein Ablauf, der Skills zieht, kein Skill.
 
 | Skill / Projekt | Plugin | Status | Ergebnis-Typ und Kernquellen |
 |---|---|---|---|
 | **geodaten-quellen** | feld | vorhanden | räumliche Layer (GeoPackage/GeoJSON, QGIS/QField); BKG, LGB/Geobroker, DWD, BfN, EEA, OSM, Copernicus, GTFS/CFR, Natural Earth, Flaggen, CShapes, GEBCO … |
 | **statistik-quellen** | feld | vorhanden | Tabellen/Zeitreihen, Join an Geometrie über den Gebietsschlüssel; Regionalstatistik.de, GENESIS, Agrarstatistik, historische Jahrbücher, INS Tempo (RO), Weltbank, UN WPP, FAOSTAT |
 | **banat-recherche** | feld | geplant | Kultur-, Geschichts-, Personen- und Ortsdaten; Matricula, Ortssippenbücher, DVHH/banaterra, Staatsarchive, historische Volkszählungen |
-| **kartengestaltung** | atelier | geplant | eine Karte in einem vorhandenen Stil gestalten |
-| **imhof** | atelier | vorhanden | aus einer Kartenquelle ein eigenes Stilsystem (Design-Tokens) ableiten, getrennt von `kartengestaltung`; Quellenarten: Fotos, Scans, Vektor-SVG/-PDF, QGIS-/MapLibre-Stile, Kataloge, Textbriefing, offene Daten; verblasste Farben werden aus Referenzen im Bild restauriert; Format 1.0 mit Graustufenprüfung, Weltprojektionen für den Ausschnitt |
+| **kanevas** | atelier | vorhanden (0.10) | aus einer imhof-`tokens.json` (Format 1.0) und Daten eine Karte bauen: QGIS-Projekt mit Drucklayout, PDF und Testblatt oder MapLibre-Webkarte mit PMTiles; dazu Probedruck in Farbe und Grau, Symbolprüfung, Graustufenbericht und Andruckordner; Handarbeit in QGIS kommt als Vorschlag für den Stil zurück; die Legende zeigt für eine reine Beschriftungsklasse das Schriftmuster `Aa` statt eines Datenwerts |
+| **imhof** | atelier | vorhanden | aus einer Kartenquelle ein eigenes Stilsystem (Design-Tokens) ableiten, getrennt von `kanevas`; Quellenarten: Fotos, Scans, Vektor-SVG/-PDF, QGIS-/MapLibre-Stile, Kataloge, Textbriefing, offene Daten; verblasste Farben werden aus Referenzen im Bild restauriert; Format 1.0 mit Graustufenprüfung, Weltprojektionen für den Ausschnitt; seit 0.10 eine Probe auf echten Daten mit kanevas (Stufe 6b) und eine kurze Übergabe an kanevas |
 | **bildlook** | atelier | vorhanden | Bildmaterial und Illustration: ob ein Bild hilft und welches, Look, Format, Bildbriefing |
 | **agrarantrag-bb-gis** | feld | vorhanden | Agrarantrag in Brandenburg mit GIS (Nutzungsnachweis, Feldblöcke, Landschaftselemente); betriebsspezifische Angaben kommen aus dem Betriebsprofil |
 | **feldbegehung** | feld | vorhanden | Begehung vorbereiten und Daten mobil mit QField erfassen, vom Erfassungsschema bis zum Rücksync; liest das Betriebsprofil, wenn die Begehung auf einem Betrieb ist |
@@ -75,9 +75,9 @@ Status: `vorhanden` = liegt in carnot, `geplant` = steht auf der Liste und zieht
 - „Anbaufläche/Einwohner/Betriebe pro Kreis, Zeitreihe, historisch" → **statistik-quellen**
 - „Nutzhanf-Anbaufläche in den 90ern im Rhein-Lahn-Kreis" → **statistik-quellen** (+ ggf. historische Landnutzung aus geodaten-quellen)
 - „Kirchenbuch/Ortssippenbuch/Familienforschung im Banat" → **banat-recherche**
-- „Mach diese Karte im Stil von …" → **kartengestaltung**; „Leite aus dieser Karte einen Stil ab" → **imhof**
+- „Mach diese Karte im Stil von …" → **kanevas**; „Leite aus dieser Karte einen Stil ab" → **imhof**
 - „Schreib einen Artbeitrag / Standorttext zu …" → **feldbotanik**; „Was bringt Direktsaat für den Humus?" → **regenerativer-ackerbau**; „Welche Hanfsorte darf ich anbauen?" → **nutzhanf**
-- „Braucht diese Seite ein Bild?", „Schreib ein Bildbriefing" → **bildlook**
+- „Braucht diese Seite ein Bild?", „Schreib ein Bildbriefing" → **bildlook**; „Übernimm die Bildsprache dieser Vorlage für eine Karte" → **imhof**
 - „Leg ein Profil für Betrieb X an", „Was fehlt noch über den Betrieb?", „Mach den Steckbrief neu" → **betriebsprofil**
 - „Was fahren wir auf den Roggen?", „Dürfen wir den Kompost noch ausbringen?" → **duengeberatung**; „Das Protein der Gerste war zu hoch" → **braugerste-beratung**
 - „Stimmt mein NN?", „Die Parzelle ragt über den Feldblock" → **agrarantrag-bb-gis**
@@ -93,13 +93,13 @@ Status: `vorhanden` = liegt in carnot, `geplant` = steht auf der Liste und zieht
 ### geodaten-quellen (vorhanden)
 
 - **Scope:** freie Geodaten finden, beschaffen, aufbereiten, in QGIS/QField/Web einbinden.
-- **NICHT:** Kartengestaltung (→ kartengestaltung), Agrarantrag (→ agrarantrag-bb-gis), fachliche Datenbewertung, reine Statistik-Tabellen (→ statistik-quellen), Feldaufnahme mit QField (→ feldbegehung), Genealogie (→ banat-recherche).
+- **NICHT:** Kartengestaltung (→ kanevas), Agrarantrag (→ agrarantrag-bb-gis), fachliche Datenbewertung, reine Statistik-Tabellen (→ statistik-quellen), Feldaufnahme mit QField (→ feldbegehung), Genealogie (→ banat-recherche).
 - **Schwerpunkte:** Brandenburg, Rheinland-Pfalz (Loreley/Diethardt), Banat/Rumänien, global offene Daten; Katalog-/INSPIRE-Discovery, Arten/Biodiversität, Naturschutz, Humus/Boden-Kohlenstoff, Verkehr/Bahn.
 
 ### statistik-quellen (vorhanden)
 
 - **Scope:** amtliche und historische **Statistik/Regionaldaten** als Tabellen/Zeitreihen finden und nach QGIS/Analyse bringen, inklusive **Join an Geometrie** über den Amtlichen Gemeindeschlüssel (AGS); Kreise und Gemeinden liefert `geodaten-quellen` (VG250).
-- **NICHT:** Kartengestaltung (→ kartengestaltung); die Geometrie selbst (→ geodaten-quellen); fachliche Interpretation.
+- **NICHT:** Kartengestaltung (→ kanevas); die Geometrie selbst (→ geodaten-quellen); fachliche Interpretation.
 - **Beispiel:** Nutzhanf-Anbau der 90er im Rhein-Lahn-Kreis (Anbaufläche ha/Kreis/Jahr).
 - **Eigener Skill statt Referenz in geodaten-quellen**, weil Quellen und Werkzeuge (GENESIS-API, AGS-Joins) klar anders sind.
 
@@ -113,11 +113,11 @@ Status: `vorhanden` = liegt in carnot, `geplant` = steht auf der Liste und zieht
   - alle Volksgruppen gleichwertig behandeln, sensibler Umgang mit Vertreibung und Verfolgung;
   - Nutzungsrechte der Quellen (Matricula, Arcanum, Archive) respektieren.
 
-### kartengestaltung (geplant) und imhof (vorhanden)
+### kanevas und imhof (vorhanden)
 
 Zwei Skills, so trennt sie auch die Description von `imhof`:
 
-- **kartengestaltung:** das *Aussehen* einer Karte in einem **vorhandenen** Stil. Alle Daten-Skills liefern zu, gestalten nicht.
+- **kanevas:** eine Karte in einem **vorhandenen** Stil *bauen*: aus `tokens.json` und Daten ein QGIS-Projekt mit Drucklayout und PDF oder eine MapLibre-Webkarte, mit Prüfungen (Probedruck, Symbolprüfung, Graustufen). Alle Daten-Skills liefern zu, gestalten nicht. Der Name kommt über *canevas* von lateinisch *cannabis*: die Leinwand aus Hanf, auf der das Bild entsteht.
 - **imhof:** aus einer Kartenquelle ein **neues** Stilsystem ableiten: eine `tokens.json` mit Herkunft je Wert, im Gespräch mit dem Nutzer zugeschnitten; daraus QGIS-Stilbibliothek, MapLibre-Farben, Typst-Tokens und ein Design-System-Artifact, dazu eine Übergabe an Claude Code, Claude Design oder Figma. Skripte (Python) messen Farben und Strichstärken aus Fotos und Scans und lesen sie aus Vektor-SVG/-PDF; verblasste Farben restauriert der Skill aus Referenzen im Bild, ohne die gemessenen Werte zu überschreiben. Der Name erinnert an den Kartographen Eduard Imhof; was der Skill tut, steht in seiner Description.
 
 ### feldbotanik, regenerativer-ackerbau, nutzhanf (vorhanden)
@@ -134,7 +134,7 @@ mit Geltungsbereich); das gemeinsame Dach steht in `plugins/feld/skills/_landwis
 
 ### (Projekt) rumänien-reiseführer
 
-- **Kein Daten-Skill**, sondern ein Projekt/Ablauf, der komponiert: geodaten-quellen (Karten, Bahn/GTFS), banat-recherche (Geschichte), statistik-quellen (Kontextzahlen), kartengestaltung und bildlook (Darstellung), dazu Web-Recherche und Schreiben.
+- **Kein Daten-Skill**, sondern ein Projekt/Ablauf, der komponiert: geodaten-quellen (Karten, Bahn/GTFS), banat-recherche (Geschichte), statistik-quellen (Kontextzahlen), kanevas und bildlook (Darstellung), dazu Web-Recherche und Schreiben.
 - Höchstens später ein schlanker Format-Skill fürs Reiseführer-Layout (Aufbau, Ton, Kapitelraster). Das wäre ein *Schreib*-Skill, kein Daten-Skill.
 
 ---
@@ -168,8 +168,8 @@ Abgrenzung der Nachbarn:
 
 ## Komposition: wie die Skills zusammenspielen
 
-- **Nutzhanf-Karte:** statistik-quellen (ha/Kreis/Jahr) → geodaten-quellen (Kreis-Geometrie) → kartengestaltung (Choroplethen-Look).
-- **Wildbienen-/Bären-Karte:** geodaten-quellen (GBIF-Punkte + Habitat) → kartengestaltung.
+- **Nutzhanf-Karte:** statistik-quellen (ha/Kreis/Jahr) → geodaten-quellen (Kreis-Geometrie) → kanevas (Choroplethen-Look).
+- **Wildbienen-/Bären-Karte:** geodaten-quellen (GBIF-Punkte + Habitat) → kanevas.
 - **Beratung eines Betriebs:** betriebsprofil (Profil und Steckbrief) → duengeberatung, braugerste-beratung, nutzhanf oder agrarantrag-bb-gis lesen das Profil.
 - **Reiseführer-Kapitel „Banat":** banat-recherche (Geschichte/Orte) + geodaten-quellen (Karte, Bahn) + statistik-quellen (Bevölkerung damals/heute) + bildlook (Illustration) → Schreiben.
 

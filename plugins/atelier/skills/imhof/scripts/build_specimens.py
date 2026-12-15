@@ -66,6 +66,8 @@ import xml.etree.ElementTree as ET
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from build_tokens import (Tokens, ext, groups_with, css_name, expand_casing, is_number, missing_keys, special_file,  # noqa: E402
                           usable_layers)
+# The allowlist sanitising of an SVG lives in map_assets (the QGIS library embeds the same cleaned drawing).
+from map_assets import safe_value, drawing_node, node_ids, node_markup, view_box, view_box_finite  # noqa: E402,F401
 
 FOOT = "</div>\n"
 PREVIEW_LIMIT = 262_144          # bytes; the Design System page shows a larger preview.html as an empty card
@@ -223,6 +225,11 @@ def line_svg(T: Tokens, layers: list, length_mm: float, factor: float) -> str:
     return "".join(out)
 
 
+def marker_layers(layers: list) -> list:
+    """The layers of a point symbol that are drawn: its markers. Any other kind in a point is reported by `--check`."""
+    return [layer for layer in layers if layer.get("kind") == "marker"]
+
+
 def point_svg(T: Tokens, layers: list, factor: float) -> str:
     biggest = max(T.number(layer.get("size", 0)) for layer in layers) * factor + 1
     out = [f'<svg width="{biggest:.2f}mm" height="{biggest:.2f}mm" viewBox="{-biggest / 2:.2f} {-biggest / 2:.2f} {biggest:.2f} {biggest:.2f}">']
@@ -251,22 +258,6 @@ def point_svg(T: Tokens, layers: list, factor: float) -> str:
     return "".join(out)
 
 
-SVG_PARAM = re.compile(r"param\((fill|outline)\)(?:\s+#[0-9a-fA-F]{3,8})?")   # QGIS: param(fill) or param(fill) #default
-URL_REFERENCE = re.compile(r"""url\(\s*(["']?)#([^)"'\s]+)\1\s*\)""", re.IGNORECASE)
-SAFE_CALL = re.compile(r"""url\(\s*["']?#[^"')\s]+["']?\s*\)|(?:rgb|rgba|hsl|hsla)\([\d\s.,%/-]*\)""", re.IGNORECASE)
-TRANSFORM = re.compile(r"(?:\s*(?:translate|rotate|scale|skewX|skewY|matrix)\([\d\s.,eE+-]*\)[\s,]*)+")
-LENGTH = re.compile(r"\s*(\d+(?:\.\d*)?(?:[eE][+-]?\d+)?|\.\d+)\s*(?:px|mm|cm|in|pt|pc)?\s*")   # an SVG width, unit dropped
-SVG_NS = "{http://www.w3.org/2000/svg}"
-XLINK_HREF = "{http://www.w3.org/1999/xlink}href"
-# The user's tile files are embedded in the page, so only drawing is let through: these elements and attributes, nothing
-# else (no script, style, foreignObject, a, on… attribute, no reference that leaves the file).
-DRAWING_ELEMENTS = frozenset(("svg", "g", "path", "circle", "ellipse", "rect", "line", "polyline", "polygon", "use", "defs", "symbol"))
-DRAWING_ATTRIBUTES = frozenset((
-    "d", "cx", "cy", "r", "rx", "ry", "x", "y", "x1", "y1", "x2", "y2", "width", "height", "points", "transform", "viewBox",
-    "fill", "stroke", "stroke-width", "stroke-linecap", "stroke-linejoin", "stroke-dasharray", "opacity", "fill-opacity",
-    "stroke-opacity", "fill-rule", "id", "href"))
-
-
 class Defs:
     """The <symbol>s of one card: every tile and special drawing once, by id `t-<slug of its file>`.
 
@@ -288,83 +279,13 @@ class Defs:
         return f'<svg width="0" height="0" style="position:absolute"><defs>{self.markup()}</defs></svg>\n'
 
 
-def safe_value(key: str, value: str) -> bool:
-    """May this attribute value go onto the page? A browser reads it as CSS, where `u\\72l(` is a `url(`, so no backslash at all,
-    and no function call but url(#…) into the file and plain colours (rgb, hsl); a transform is only its own functions."""
-    if "\\" in value:
-        return False
-    if key == "transform":
-        return bool(TRANSFORM.fullmatch(value))
-    return "(" not in SAFE_CALL.sub("", SVG_PARAM.sub("", value))
-
-
-def drawing_node(element, colours: dict):
-    """(name, attributes, children) of an element and what is allowed below it, or None for an element that is not drawing.
-
-    A dropped element takes its whole subtree with it. An attribute stays when it is on the list, its value is `safe_value`,
-    and an href is local (#…); xlink:href becomes href. param(fill) and param(outline) are replaced by `colours` here, in the values."""
-    tag = element.tag
-    name = tag[len(SVG_NS):] if isinstance(tag, str) and tag.startswith(SVG_NS) else tag
-    if not isinstance(name, str) or name not in DRAWING_ELEMENTS:        # also an element of another namespace: "{…}script"
-        return None
-    attributes = {}
-    for key, value in element.attrib.items():
-        key = "href" if key == XLINK_HREF else key
-        if key not in DRAWING_ATTRIBUTES:
-            continue
-        if key == "href":
-            if not value.startswith("#") or "\\" in value:
-                continue
-        elif not safe_value(key, value):
-            continue
-        attributes[key] = SVG_PARAM.sub(lambda m: colours[m.group(1)], value)
-    children = [node for node in (drawing_node(child, colours) for child in element) if node]
-    return name, attributes, children
-
-
-def node_ids(node) -> set:
-    name, attributes, children = node
-    found = {attributes["id"]} if "id" in attributes else set()
-    return found.union(*(node_ids(child) for child in children))
-
-
-def node_markup(node, ids: set, prefix: str) -> str:
-    """The node as markup, its ids (and the url(#…) and href="#…" pointing at them) prefixed so tiles do not collide."""
-    name, attributes, children = node
-    out = []
-    for key, value in attributes.items():
-        if key == "id":
-            value = f"{prefix}-{value}"
-        elif key == "href":
-            value = f"#{prefix}-{value[1:]}" if value[1:] in ids else value
-        else:
-            value = URL_REFERENCE.sub(lambda m: f"url(#{prefix}-{m.group(2)})" if m.group(2) in ids else m.group(0), value)
-        out.append(f' {key}="{html.escape(value, quote=True)}"')
-    inner = "".join(node_markup(child, ids, prefix) for child in children)
-    return f"<{name}{''.join(out)}>{inner}</{name}>" if inner else f"<{name}{''.join(out)}/>"
-
-
-def view_box(attributes: dict) -> tuple:
-    """(min-x, min-y, width, height) of an SVG root: its viewBox; without a usable one its width and height (unit dropped)
-    from the origin; without those 0 0 10 10."""
-    try:
-        box = tuple(float(n) for n in re.split(r"[\s,]+", attributes.get("viewBox", "").strip()))
-    except ValueError:
-        box = ()
-    if len(box) == 4 and box[2] > 0 and box[3] > 0:
-        return box
-    sides = [LENGTH.fullmatch(attributes.get(key, "")) for key in ("width", "height")]
-    if all(sides) and all(float(side.group(1)) > 0 for side in sides):
-        return (0, 0, float(sides[0].group(1)), float(sides[1].group(1)))
-    return (0, 0, 10, 10)
-
-
 def tile_symbol(T: Tokens, path: str, base_dir: str, defs: Defs):
     """Put the drawing in the SVG file `path` (relative to base_dir) into `defs` as <symbol id="t-<slug>"> (once) and return the id.
 
     The file is parsed and only drawing elements and attributes are kept (DRAWING_ELEMENTS, DRAWING_ATTRIBUTES). param(fill) in
     it becomes currentColor and param(outline) var(--sym-outline, currentColor): the <use> sets `color` and `--sym-outline`.
-    A file that is missing, does not parse or is no SVG gives None and an error line."""
+    A file that is missing, does not parse, is no SVG, names a viewBox that is not finite or holds nothing that can be drawn
+    gives None and an error line."""
     slug_of_path = slug(os.path.splitext(path)[0]) or "tile"
     symbol_id = f"t-{slug_of_path}"
     if symbol_id in defs.symbols:
@@ -390,6 +311,14 @@ def tile_symbol(T: Tokens, path: str, base_dir: str, defs: Defs):
         defs.failed[path] = "unreadable"
         T.errors.append(f"unreadable: {path} (not a well-formed SVG)")
         return None
+    if not view_box_finite(node[1]):
+        defs.failed[path] = "unreadable"
+        T.errors.append(f"unreadable: {path} (the viewBox is not a finite number)")
+        return None
+    if not node[2]:                                   # a self-closing <svg/>, or only what the allowlist drops
+        defs.failed[path] = "empty drawing"
+        T.errors.append(f"empty drawing: {path} (nothing in it can be drawn)")
+        return None
     box = view_box(node[1])
     ids = node_ids(node)
     inner = "".join(node_markup(child, ids, slug_of_path) for child in node[2])
@@ -402,7 +331,8 @@ def tile_use(T: Tokens, path: str, size: float, base_dir: str, defs: Defs, fill:
     """The drawing in the SVG file `path` as a <use> of its <symbol>, size × height (default: size) user units, inked by `fill`
     (and `outline`, default: fill).
 
-    A file that is missing or does not parse gives a dashed placeholder box saying `missing: <path>` (or `unreadable: <path>`), and an error line."""
+    A file that is missing or does not parse gives a dashed placeholder box saying `missing: <path>` (or `unreadable: <path>`,
+    `empty drawing: <path>`), and an error line."""
     symbol_id = tile_symbol(T, path, base_dir, defs)
     if symbol_id is None:
         return (f'<svg width="{size:g}" height="{size:g}" viewBox="0 0 {size:g} {size:g}">'
@@ -654,7 +584,7 @@ def special_text(T: Tokens, symbol: dict, symbol_id: str, base_dir: str) -> str:
     return f'special {html.escape(os.path.basename(path))}{size}' if path else "special, no drawing"
 
 
-ENLARGED_MAX = 60               # mm; the enlarged view of a special symbol is ×4 or less, so its longer side fits its column
+ENLARGED_MAX = 60               # mm; the longer side of a special symbol in a card, at 1:1 or enlarged (×4 or less), fits its column
 
 
 def symbol_row(T: Tokens, path: tuple, g: dict, s: dict, base_dir: str, defs: Defs):
@@ -668,23 +598,30 @@ def symbol_row(T: Tokens, path: tuple, g: dict, s: dict, base_dir: str, defs: De
     elif form == "area" and layers:
         drawing = area_svg(T, layers, path[-1], base_dir=base_dir, defs=defs)
         columns, per_row = "150px 42mm 1fr", 76
-    elif form == "point" and layers:
+    elif form == "point" and marker_layers(layers):
         drawing = (f'<div style="display:flex;gap:18px;align-items:center">'
-                   f'{point_svg(T, layers, 1)}{point_svg(T, layers, 4)}</div>')
+                   f'{point_svg(T, marker_layers(layers), 1)}{point_svg(T, marker_layers(layers), 4)}</div>')
         columns, per_row = "150px 1fr 1fr", 96
     elif form == "special":
         width, height = special_extent(T, s, base_dir, path[-1], defs)
-        one = special_svg(T, s, 1, base_dir, path[-1], defs)
-        factor = int(min(4, ENLARGED_MAX / max(width, height, .1)) * 10) / 10 if one else 0   # ×4, or what fits the column
+        fits = ENLARGED_MAX / max(width, height, .1)
+        shown = min(1, int(fits * 1000) / 1000)                  # 1:1, or what fits the column
+        one = special_svg(T, s, shown, base_dir, path[-1], defs)
+        factor = int(min(4, fits) * 10) / 10 if one else 0       # ×4, or what fits the column
         four = special_svg(T, s, factor, base_dir, path[-1], defs) if factor > 1 else ""
         drawing = f'<div style="display:flex;flex-wrap:wrap;gap:6px 18px;align-items:center">{one}{four}</div>' if one else ""
         columns = "150px 1fr 1fr"
-        drawn = max(height, height * factor) if width * (1 + factor) <= ENLARGED_MAX else height * (1 + factor) + 1.6   # side by side, or wrapped
+        if shown < 1:
+            drawn = height * shown
+        else:
+            drawn = max(height, height * factor) if width * (1 + factor) <= ENLARGED_MAX else height * (1 + factor) + 1.6   # side by side, or wrapped
         per_row = max(76, round(drawn * 3.78) + 24) if one else 96
     else:
         return None                           # a form this script does not draw: `--check` names it
     text = layer_text(T, layers) if form != "special" else special_text(T, s, path[-1], base_dir)
-    if form == "special" and one and factor != 4:
+    if form == "special" and one and shown < 1:
+        text += f" · capped to {ENLARGED_MAX} mm (1:1 is {max(width, height):g} mm)"
+    elif form == "special" and one and factor != 4:
         text += f" · shown 1:1 and ×{factor:g}" if four else " · shown 1:1 only"
     return (f'<div class="row" style="grid-template-columns:{columns}">'
             f'<div class="n">{html.escape(str(g.get("$description", path[-1])))}</div>'
@@ -806,8 +743,8 @@ def legend_card(T: Tokens, symbols: list, group: str, base_dir: str = "") -> str
             layers = usable_layers(s)                 # without the layers `--check` reports as broken
             if s.get("form") == "line" and layers:
                 icon = line_svg(T, layers, 12, 1)
-            elif s.get("form") == "point" and layers:
-                icon = f'<div style="width:12mm;display:flex;justify-content:center">{point_svg(T, layers, 1)}</div>'
+            elif s.get("form") == "point" and marker_layers(layers):
+                icon = f'<div style="width:12mm;display:flex;justify-content:center">{point_svg(T, marker_layers(layers), 1)}</div>'
             elif s.get("form") == "area" and layers:
                 icon = area_svg(T, layers, path[-1] + "k", 12, 5, base_dir, defs)
             elif s.get("form") == "special":
@@ -865,22 +802,30 @@ def plain(markup: str) -> str:
     return html.unescape(re.sub(r"<[^>]+>", "", markup))
 
 
-def gen_markers(text: str) -> list:
-    """The gen markers of a README that are real: alone on their line and outside a fenced code block.
+def fenced_regions(text: str) -> tuple:
+    """([(start, end)] of the fenced code blocks of a README, fences included, (offset, line number) of a fence never closed or None).
 
-    A marker quoted in a fence or in running text (a sample, an explanation) is the user's text, not a block."""
-    fenced, fence, at = [], None, 0       # fenced: [(start, end)] of the lines inside fences, fences included
-    for line in text.split("\n"):
+    An unclosed fence runs to the end of the file, so it is also the last region."""
+    fenced, fence, at = [], None, 0
+    for number, line in enumerate(text.split("\n"), 1):
         bare = line.rstrip("\r")
         found = FENCE.match(bare)
         if fence is None and found and not ("`" in found.group(2) and found.group(1)[0] == "`"):
-            fence = (found.group(1)[0], len(found.group(1)), at)
+            fence = (found.group(1)[0], len(found.group(1)), at, number)
         elif fence and found and found.group(1)[0] == fence[0] and len(found.group(1)) >= fence[1] and not found.group(2).strip():
             fenced.append((fence[2], at + len(line)))
             fence = None
         at += len(line) + 1
     if fence:
-        fenced.append((fence[2], len(text)))      # an unclosed fence runs to the end of the file
+        fenced.append((fence[2], len(text)))
+    return fenced, (fence[2], fence[3]) if fence else None
+
+
+def gen_markers(text: str) -> list:
+    """The gen markers of a README that are real: alone on their line and outside a fenced code block.
+
+    A marker quoted in a fence or in running text (a sample, an explanation) is the user's text, not a block."""
+    fenced, _unclosed = fenced_regions(text)
     return [m for m in GEN_MARKER.finditer(text) if not any(a <= m.start() < b for a, b in fenced)]
 
 
@@ -980,6 +925,9 @@ def fill_readme(path: str, T: Tokens, data: dict, base_dir: str = "") -> list:
         return [f"README: cannot read {path} ({error}); {UNCHANGED}"]
     marks = gen_markers(text)
     if not marks:
+        unclosed = fenced_regions(text)[1]
+        if unclosed and GEN_MARKER.search(text, unclosed[0]):     # a marker the open fence swallowed: say so, do not call it absent
+            return [f"README: the code fence on line {unclosed[1]} is never closed, so the gen markers after it count as quoted text; {UNCHANGED}"]
         return ["README: no gen markers (see outputs.md)"]
     regions, open_mark = [], None
     for mark in marks:

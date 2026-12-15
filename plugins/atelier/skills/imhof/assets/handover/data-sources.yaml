@@ -1,40 +1,63 @@
-# data-sources.yaml — every layer of the map, where it comes from and how it is drawn.
-# Filled in stage 7 from the tailoring brief ("data") and the symbol catalogue. One entry per layer.
-# The kickoff prompt points here; the implementing session fetches and prepares from these commands.
+# data-sources.yaml — every layer of the map: where the data comes from, which fields it has, how it is drawn.
+# Format 1.0. Written by kanevas's scaffold (one stub per content class of tokens.json) or, without kanevas, by imhof's
+# handover (stage 7, from the tailoring brief's data and the content classes). The session that builds the map fills
+# it in, then fetches and prepares the data with its commands.
+# Check it with kanevas:  make check  in the project (runs datasources.py data-sources.yaml --tokens $(TOKENS) --check)
 #
 # Rules
 # - licence and attribution are required; a layer without a known licence is not used.
 # - crs is the CRS of the prepared file; the project CRS is set once under `project`.
-# - classes: every data value maps to exactly one symbol path from tokens.json; `else` names the
-#   visible catch-all class for missing or unknown values.
+# - A layer is drawn in one of two ways: `content` (the whole layer is one content class) or `classes`
+#   (a field's values are mapped to content classes). A content class is a key of `content` in tokens.json
+#   ($extensions → de.sternprodukt → content); its `symbol` says how it is drawn.
+# - classes: every data value maps to exactly one content class; `else` names the visible catch-all class for
+#   missing or unknown values. A value without a class is drawn as the else class and counted in the build log,
+#   never dropped.
+# - classes.map: write a value in quotes when YAML would read it as another type ("no", "yes", "007" become a
+#   bool or a number); the check warns about a key that is not text.
 # - resampling: required per layer. Raster layers follow the data type: categories → nearest or
 #   mode, continuous → bilinear or cubic. Vector layers say `none`.
+# - fetch and prepare both work on the one `file` / `layer`: fetch downloads and converts the data into it,
+#   prepare changes it in place (clip, select, simplify).
+# - floor: the least number of features that `file` / `layer` must hold after each data step. A layer below its
+#   floor stops the build. Run `check_floors.py data-sources.yaml --after fetch` right after the download, so an
+#   empty or broken download is noticed before it is prepared; `--after prepare` then checks the prepared layer.
+# - Layers are listed bottom to top: the first one is drawn first.
+
+formatVersion: "1.0"            # the format of this file; kanevas reads 1.0 only
 
 project:
   name: <map name>
-  crs: EPSG:25833            # ETRS89 / UTM 33N — Brandenburg; EPSG:25832 for the west
-  extent: <xmin, ymin, xmax, ymax in project CRS, or a named area>
-  scale: 1:<n>
+  crs: EPSG:25833               # the project CRS: ETRS89 / UTM 33N for Brandenburg; EPSG:25832 for the west
+  extent: [<xmin>, <ymin>, <xmax>, <ymax>]   # the map area, four numbers in the project CRS
+  scale: 1:<n>                  # the reference scale of the print sheet
 
 layers:
-  - name: <buildings>
-    source: <service or file, e.g. ALKIS via WFS https://… or OSM via Overpass>
+  - id: <buildings>             # short name, unique in this file; the build log and the checks name the layer by it
+    file: data/prepared/<buildings>.gpkg   # the prepared file, relative to this file's folder
+    layer: <buildings>          # the layer inside the file (the GeoPackage table name)
+    geometry: polygon           # polygon | line | point
+    fields:                     # the attributes the map reads: name → type (String | Integer | Real)
+      <attribute>: String
+    crs: EPSG:25833             # CRS of the prepared file
     licence: <e.g. dl-de/by-2-0, ODbL 1.0>
     attribution: <exact credit line>
-    format: <GeoPackage | GeoJSON | GeoTIFF>
-    crs: EPSG:25833
     resampling: <nearest | mode | bilinear | cubic | none>   # none for vector layers
-    fetch: |
-      <shell commands that write data/raw/…>
-    prepare: |
-      <ogr2ogr / gdalwarp commands that write data/prepared/<layer>.gpkg>
-    geometry: polygon
-    symbol: symbol.building          # a path in tokens.json
-    classes:                         # only for categorised layers
-      field: <attribute>
-      map:
-        <value>: symbol.<id>
-      else: symbol.<catch-all>
-    labels:
-      field: <attribute>
-      typography: typography.<role>
+    fetch: |                    # shell commands that download the data and write it into the `file` and `layer` above
+      <shell commands that write data/prepared/<buildings>.gpkg>
+    prepare: |                  # ogr2ogr / gdalwarp commands that work on that same `file` in place
+      <ogr2ogr / gdalwarp commands that clip, select or simplify data/prepared/<buildings>.gpkg>
+    floor:                      # the least number of features of `file` / `layer` after each step
+      fetch: <n>                # after fetch (the download, before prepare)
+      prepare: <n>              # after prepare (the file as the map reads it)
+    # Either one content class for the whole layer …
+    # content: <content-class>
+    # … or a field mapped to content classes:
+    classes:
+      field: <attribute>        # one of `fields`
+      map:                      # data value → content class
+        <value>: <content-class>
+      else: <content-class>     # the visible class for every other value
+    labels:                     # optional: label the features
+      field: <attribute>        # one of `fields`
+      typography: typography.<role>   # a typography path in tokens.json

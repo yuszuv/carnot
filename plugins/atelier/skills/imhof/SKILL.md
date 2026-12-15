@@ -1,6 +1,6 @@
 ---
 name: imhof
-description: "Distills a documented map style from a source: a DTCG tokens.json with provenance per value, tailored with the user in question rounds, then QGIS, MapLibre and Typst outputs, a Design System artifact and a handover. Sources: photos and scans of maps, vector PDF/SVG exports, drawn or schematic maps, images without a map (comic, poster) for their visual language, QGIS/MapLibre styles, official catalogues, open data (OSM, CLC, DEM), or a text brief; it can restore faded colours. Use for “mach ein Design System aus dieser Karte”, “extract the colours/symbols”, “hier sind Fotos von einem Stadtplan”, “die Karte ist ausgeblichen”, “bau den Atlas-Look in QGIS nach”, “develop a map style from the data”, “bring die tokens.json auf den aktuellen Stand”, whenever map photos arrive without explanation, and for benchmark runs (“benchmark neuruppin”). NOT for: building a map or designing one in an existing style (kartengestaltung), getting geodata (geodaten-quellen), image look (bildlook)."
+description: "Distills a documented map style from a source: a DTCG tokens.json with provenance per value, tailored with the user in question rounds, then QGIS, MapLibre and Typst outputs, a Design System artifact and a handover. Sources: photos and scans of maps, vector PDF/SVG exports, drawn or schematic maps, images without a map (comic, poster) for their visual language, QGIS/MapLibre styles, official catalogues, open data (OSM, CLC, DEM), or a text brief; it can restore faded colours. Use for “mach ein Design System aus dieser Karte”, “extract the colours/symbols”, “hier sind Fotos von einem Stadtplan”, “die Karte ist ausgeblichen”, “bau den Atlas-Look in QGIS nach”, “develop a map style from the data”, “bring die tokens.json auf den aktuellen Stand”, whenever map photos arrive without explanation, and for benchmark runs (“benchmark neuruppin”). NOT for: building a map or designing one in an existing style (kanevas), getting geodata (geodaten-quellen), image look (bildlook)."
 ---
 
 # imhof: distil a map style
@@ -34,13 +34,14 @@ Earlier systems and what they teach, with the conclusions drawn from them: `refe
              ├─ data first ───────────────► class list, merge (derived) ────────────────────────────────────► 4
              └─ existing tokens.json ─────► --check; to format 1.0 (tokens-format.md, Changes from 0.x) ───► 5
 3 source into tokens.json ─► 4 tailoring (rounds) ─► 5 build the design system and check
-  ─► 6 show (artifact) ─► 7 handover (Claude Code · Claude Design · Figma · existing project)
+  ─► 6 show (artifact) ─► 6b probe on real data (kanevas) ─► 7 handover (Claude Code · Claude Design · Figma · existing project)
+                          └─ findings about the style ─► back to 4
 ```
 
 A **mix** (palette from source A, type from source B, content from data) runs each source through its
 own way; the provenance per value (status and evidence naming the source) keeps them apart.
 
-**Task list:** set one up with one task per stage: 0, 1, 1b, 2, 3, 4, 5, 6, 7. Stage 0 settles the
+**Task list:** set one up with one task per stage: 0, 1, 1b, 2, 3, 4, 5, 6, 6b, 7. Stage 0 settles the
 way; then mark the stages that way skips (table below) as skipped, with the reason, so nothing drops
 out silently. Task 1b collects its references after stage 1 and closes with its run at the end of
 stage 3.
@@ -103,16 +104,16 @@ record each as an assumption). Settled late, each cost a rebuild; round 1 of the
 
 | source | way | stages | status of the values |
 |---|---|---|---|
-| **Photo or scan of a map** | prepare the images; restore colours if faded; analyse | 0 1 (1b) 2 3 4 5 6 7 | `measured` |
-| **Vector PDF / SVG** of a map | `read_vector.py`; stage 2 only names the values and groups them into roles | 0 2 3 4 5 6 7 | `adopted`, evidence = file + object reference |
-| **Drawn or schematic map** (Tabula Peutingeriana, mappae mundi, picture maps, a treasure map) | as photo / scan, but without `frame_fit.py`; `map.geometry: schematic` with its distortion; its visual language as well | 0 1 (1b) 2 3 4 5 6 7 | `measured`; visual-language rules `derived` |
-| **Image without a map** (comic, magazine feature, poster, book illustration) | prepare it like a scan where colour and line are measured; stage 2 is its visual language instead of a legend (`references/visual-language.md`) | 0 (1) 2 3 4 5 6 7 | `measured` for colours and lines, `derived` for visual-language rules |
-| **Vector style** (QML, SLD, MapLibre JSON) | read the values | 0 3 4 5 6 7 | `adopted`, evidence = file + layer |
-| **Official catalogue** (ATKIS, ALKIS, PlanzV) | read the catalogue; the foreign catalogue wins — tailoring touches only frame, type, paper and the legend scaffold | 0 3 4 5 6 7 | `adopted` |
-| **Text brief** (“a 1970s school atlas”) | no `source` group; draft variants and show them in a Design artifact; the user chooses | 0 3 4 5 6 7 | `assumed`; after the choice `by: user` |
-| **Data first** (OSM, CLC, DEM) | no `source` group; class list → merge (at most 7 area classes plus one visible catch-all; variants of a class count one each) → one symbol per class | 0 4 5 6 7 | `derived` |
+| **Photo or scan of a map** | prepare the images; restore colours if faded; analyse | 0 1 (1b) 2 3 4 5 6 6b 7 | `measured` |
+| **Vector PDF / SVG** of a map | `read_vector.py`; stage 2 only names the values and groups them into roles | 0 2 3 4 5 6 6b 7 | `adopted`, evidence = file + object reference |
+| **Drawn or schematic map** (Tabula Peutingeriana, mappae mundi, picture maps, a treasure map) | as photo / scan, but without `frame_fit.py`; `map.geometry: schematic` with its distortion; its visual language as well | 0 1 (1b) 2 3 4 5 6 6b 7 | `measured`; visual-language rules `derived` |
+| **Image without a map** (comic, magazine feature, poster, book illustration) | prepare it like a scan where colour and line are measured; stage 2 is its visual language instead of a legend (`references/visual-language.md`) | 0 (1) 2 3 4 5 6 6b 7 | `measured` for colours and lines, `derived` for visual-language rules |
+| **Vector style** (QML, SLD, MapLibre JSON) | read the values | 0 3 4 5 6 6b 7 | `adopted`, evidence = file + layer |
+| **Official catalogue** (ATKIS, ALKIS, PlanzV) | read the catalogue; the foreign catalogue wins — tailoring touches only frame, type, paper and the legend scaffold | 0 3 4 5 6 6b 7 | `adopted` |
+| **Text brief** (“a 1970s school atlas”) | no `source` group; draft variants and show them in a Design artifact; the user chooses | 0 3 4 5 6 6b 7 | `assumed`; after the choice `by: user` |
+| **Data first** (OSM, CLC, DEM) | no `source` group; class list → merge (at most 7 area classes plus one visible catch-all; variants of a class count one each) → one symbol per class | 0 4 5 6 6b 7 | `derived` |
 | **Mix** | each source its own way | per source | per value |
-| **Existing `tokens.json`** (an earlier run, a project's own file) | bring it up to date, then rebuild the design system: stage 5 *An existing file*; rounds only for what it lacks | 0 (4) 5 6 (7) | kept; new values `assumed` until confirmed |
+| **Existing `tokens.json`** (an earlier run, a project's own file) | bring it up to date, then rebuild the design system: stage 5 *An existing file*; rounds only for what it lacks | 0 (4) 5 6 (6b) (7) | kept; new values `assumed` until confirmed |
 
 - **Vector PDF / SVG:** `python3 $S/read_vector.py FILE --out 06-measurements [--sheet-mm WxH] [--page N]`
   → `vector.json`, `vector.md`; sizes, paper, type and the reference board: `references/sources.md`.
@@ -358,13 +359,36 @@ beside it (the folder, or a zip in a sandbox). Then show it:
 
 Look at the specimens before calling it done.
 
+### 6b · Probe on real data
+
+The style meets real data before the handover. From the work folder (`qgis_run.py` is kanevas's: no kanevas, nothing to run):
+
+```bash
+K=<skill>/../kanevas                                                        # kanevas sits beside this skill in the atelier plugin
+ls "$K/SKILL.md"                                                            # no such file: kanevas is not installed; stop here
+python3 "$K/scripts/qgis_run.py" env --tokens tokens.json; echo "exit $?"   # 0: QGIS runs · 3: no QGIS · 2: tokens.json does not load, fix it first (stage 5)
+```
+
+- **kanevas there, exit 0, and a product kanevas builds** (print with QGIS, screen with MapLibre): kanevas's *Probe
+  mode* (its `SKILL.md` and `references/probe.md`) for each such product, under `work/<project>/probe/`.
+- **Otherwise:** the specimens and `A0_Showcase` on real data; `probe/findings.md` and the reply start with
+  `no test print and no QGIS check in this run` and say why.
+
+Area, what to look at, style versus data findings: `references/probe.md`. Style findings go back to stage 4, then 5 and
+6 again; data findings go into the handover. Headless benchmark runs skip 6b (task skipped, reason: headless).
+
 ### 7 · Handover: where the work goes next
 
 The brief names the target(s); `references/handover.md` says what each gets. Usually:
-- **Claude Code** builds the map — `claude-code-kickoff.md` (the prompt for a fresh session), `data-sources.yaml` (every
-  layer with source, licence, attribution, CRS, fetch/prepare commands, class → symbol; look sources
-  up with geodaten-quellen), `.claude/rules/map-style.md`. The kickoff names the contract: format 1.0, the
-  `content` classes (what the map shows) and `tailoring.brief.products`.
+- **Claude Code** builds the map. Both kickoffs name the contract: format 1.0, `tailoring.brief.products`, the
+  `content` classes (what the map shows) and the rights.
+  - **With kanevas** (beside this skill, as in 6b) **and a product kanevas builds** (print with QGIS, screen with
+    MapLibre): the short kickoff `kanevas-kickoff.md`. kanevas takes `design/tokens.json` and writes `data-sources.yaml`
+    and `.claude/rules/map-style.md` itself (its scaffold).
+  - **Otherwise** (no kanevas, or only products kanevas does not build): the long kickoff `claude-code-kickoff.md`
+    (the build prompt for a fresh session), `data-sources.yaml` (format 1.0: every layer with its file, fields,
+    licence, attribution, CRS, fetch and prepare commands, and the content class or classes it fills; look sources up
+    with geodaten-quellen) and `.claude/rules/map-style.md`.
 - **Claude Design** — a brief for `/design` (Claude Code) or a Design artifact (app).
 - **Figma** — `tokens.json` plus the import rules (no `source`, count check, units).
 - **An existing project** — merge into its `tokens.json`.
@@ -373,16 +397,17 @@ The brief names the target(s); `references/handover.md` says what each gets. Usu
 prompt and no legend of the source: the handover names the visual language and the content from data,
 “a map of X in the visual language of Y”, never “redraw Y”.
 
-Templates in `assets/handover/`; the filled files go to `project/tools/handover/`
-(`claude-code-kickoff.md`, `data-sources.yaml`, `map-style.md`, `claude-design-brief.md`, `figma.md`).
+Templates in `assets/handover/`; the filled files go to `project/tools/handover/` (`kanevas-kickoff.md`, or
+`claude-code-kickoff.md` with `data-sources.yaml` and `map-style.md`; `claude-design-brief.md`, `figma.md`).
 Fill every slot, then check:
 
 ```bash
 grep -nE '<[^>]*$|^[^<]*>|<[^>]+>' project/tools/handover/*
 ```
 
-**The handover holds data and text, no code from the run.** The only code is the skill's own `build_tokens.py`,
-which the receiving session copies (kickoff, section 3). Scripts written during the run carry its paths and stay in
+**The handover holds data and text, no code from the run.** With kanevas there is no code to hand over. Without it,
+the only code is the skill's own `build_tokens.py` with the three modules it imports (`tokens_io.py`, `map_assets.py`,
+`colorspace.py`, shared with kanevas), which the receiving session copies (long kickoff, section 3). Scripts written during the run carry its paths and stay in
 the run log; the receiving session writes its own. Code worth reading goes separately, labelled as reading material.
 Nothing may sound like “copy this and run it” to the user.
 
@@ -393,7 +418,7 @@ page is not saved as data. OSM extracts from Geofabrik (2026) are GeoPackages, `
 the old `.shp.zip` paths redirect to the start page. Filter with `-dialect OGRSQL` and `-t_srs` (`OGR_GEOM_AREA` counts
 in source units: square degrees), then `-simplify` in metres on the projected copy.
 
-Hand over in this order: decisions and assumptions → what the checks found → one copyable block per
+Hand over in this order: decisions and assumptions → what the checks and the probe found → one copyable block per
 target → the files (`project/tools/handover/`) → where the run log is. Close with which values are measured,
 which assumed, and what to photograph or measure next to turn assumptions into measurements.
 
@@ -448,6 +473,8 @@ line, run rules, the scripted answer sheet, the report format. The skill's versi
 | `references/glossary.md` | explaining a technical term to the user (first use in a question) |
 | `references/outputs.md` | stages 5–6: cards, README skeleton, the minimum by hand; QGIS and MapLibre details |
 | `references/reading-python.md` | reading or changing a script |
-| `references/handover.md`, `assets/handover/` | stage 7: Claude Code kickoff, Claude Design brief, Figma import |
+| `references/probe.md` | stage 6b: the area, what to look at, style versus data findings |
+| kanevas's `SKILL.md` (*Probe mode*) and its `references/probe.md` | stage 6b with kanevas installed |
+| `references/handover.md`, `assets/handover/` | stage 7: kanevas kickoff or long Claude Code kickoff, Claude Design brief, Figma import |
 | `data/` | bundled RAL Classic approximations (MIT, with attribution) |
 | `README.md` | for people: how to use, install, test run, review, diagrams of stages and tokens.json |

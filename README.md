@@ -11,7 +11,7 @@ scaffolding (this README, the manifests) is in English.
 | Plugin | Status | What it is for |
 |---|---|---|
 | `feld` | available | Subject matter: `geodaten-quellen` (open geodata for QGIS and QField), `statistik-quellen` (official statistics joined to geometry), `betriebsprofil` (a farm profile and status sheet, gathered in conversation rounds, as input for farm-specific advice skills), four skills that read that profile: `duengeberatung` (fertilisation advice), `braugerste-beratung` (malting barley), `agrarantrag-bb-gis` (the Brandenburg farm subsidy application with QGIS and QField), `bodenprobenverfahren-aufnehmen` (adding a lab method to a soil sample pipeline), plus `feldbegehung` (field surveys with QField), and three writing skills with sourcing rules: `feldbotanik` (wild plants), `regenerativer-ackerbau` (arable farming and soil), `nutzhanf` (industrial hemp). |
-| `atelier` | available | Map and image design: `imhof` (distils a documented map style from a source) and `bildlook` (whether and which image, and how it looks). Map building (`kartengestaltung`) is planned. |
+| `atelier` | available | Map and image design: `imhof` (distils a documented map style from a source), `kanevas` (builds a map in that style: QGIS project with print layout, or MapLibre web map) and `bildlook` (whether and which image, and how it looks). |
 | `werkbank` | available | Ways of working: `wiggum` (capture a note verbatim before it gets lost) and `rebase-refactor` (clean up a series of AI-generated commits one by one). Project setup (`betonplatte`) is planned. |
 
 The full map of planned skills is in [docs/landkarte.md](docs/landkarte.md).
@@ -101,7 +101,10 @@ runs away to infinity. A good motto for tooling that should do a lot with little
 The skills bundle small scripts under `scripts/`. Those of `geodaten-quellen` fetch from
 **public** data services (OpenStreetMap/Overpass, Nominatim geocoding, official WFS endpoints);
 those of `imhof` run locally on your images and token files and read and write only the paths
-you give them (plus the project folder they build), without network access. `nn_check.py` of
+you give them (plus the project folder they build), without network access; those of `kanevas` run locally
+on your data and need QGIS 4; the network is touched only by `make vendor` (MapLibre GL JS and pmtiles.js, pinned
+and checksummed), by the first `npx` call (two pinned npm packages) after asking you, and by the `fetch` commands
+you write into `data-sources.yaml`. `nn_check.py` of
 `agrarantrag-bb-gis` reads a local export folder and prints a report, without network access. No secrets, no
 credentials, and none should ever be committed. Review any skill's files before enabling it,
 especially scripts and dependencies, including the Python packages above.

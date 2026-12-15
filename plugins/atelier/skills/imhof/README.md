@@ -8,6 +8,21 @@ for people.
 The skill is named after Eduard Imhof (1895–1986), the Swiss cartographer whose systematic,
 rule-based approach to map design (colour, relief, lettering) it follows.
 
+## What's new in 0.10
+
+- Stage 6b, the probe: before the handover kanevas builds a small piece of real data per product; what it finds
+  about the style goes back into the tailoring rounds (`references/probe.md`). Without kanevas the probe stays at
+  specimens and showcase.
+- A short handover for a product kanevas builds (`assets/handover/kanevas-kickoff.md`); the long Claude Code kickoff
+  stays for everything else.
+- `pattern` layers and `special` symbols also reach the QGIS style library, and `maplibre-sizes.json` holds the
+  MapLibre sizes from the zoom rule.
+- **Behaviour change:** a `pattern` layer in a point symbol is now an error in `build_tokens.py --check`
+  (before: drawn as a circle). A format 1.0 file that has one turns red.
+- `tokens_io.py`, `map_assets.py` and `colorspace.py` are shared byte for byte with the new skill kanevas
+  (`tests/test_shared_copies.py` in the repo root checks it). A project that copies `build_tokens.py` into its own
+  `tools/` needs those three files next to it.
+
 ## What's new in 0.9
 
 - Format 1.0: `formatVersion`, a `group` and `order` on every symbol, `pattern` layers and `form: special`
@@ -94,7 +109,8 @@ Claude works through the stages and asks you in rounds in between. What you get:
 | QGIS style library, `.gpl` palette, MapLibre colour table, Typst tokens, report | `07-build/` |
 | reference board: the source with every measurement located | `07-build/reference-board.jpg` (copy it to `<dir>/project/assets/` before `build_specimens.py --board assets/reference-board.jpg`) |
 | Design System: artifact (type *Design System*, which only some Claude environments offer; elsewhere one self-contained `project/preview.html` page, or `project/` stays local) | claude.ai / work folder |
-| handover: Claude Code kickoff + config, Claude Design brief, Figma import notes | `project/tools/handover/` and the last reply |
+| probe findings (stage 6b) | `work/<project>/probe/findings.md` |
+| handover: kanevas kickoff (or the long Claude Code kickoff + config), Claude Design brief, Figma import notes | `project/tools/handover/` and the last reply |
 
 ## Benchmark
 
@@ -166,8 +182,10 @@ flowchart TD
     S3 --> S4{{"4 · tailoring rounds<br/>with you"}}
     S4 --> S5["5 · design system in tokens.json<br/>build_tokens --check"]
     S5 --> S6["6 · Design System<br/>artifact or local project/"]
-    S6 --> S7["7 · handover"]
-    S7 --> MAP(["Claude Code<br/>builds the map"])
+    S6 --> S6B["6b · probe on real data<br/>kanevas, or specimens and showcase"]
+    S6B --> S7["7 · handover"]
+    S6B -. "finding about the style" .-> S4
+    S7 --> MAP(["Claude Code<br/>builds the map (kanevas)"])
     S7 --> CD(["Claude Design<br/>leaflet · poster · cover"])
     S7 --> FG(["Figma<br/>tokens import"])
     S4 -. "visual choice" .-> DA["Design artifact<br/>variants side by side"]

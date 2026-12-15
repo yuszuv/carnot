@@ -9,6 +9,77 @@ Faustregel: Jede Änderung, die bei Nutzern ankommen soll, hebt die Version in
 
 ## [Unreleased]
 
+## [0.10.0] - 2026-12-15
+
+### Added
+- **kanevas (neu):** ein Skill, der aus einer imhof-`tokens.json` (Format 1.0) und Daten eine Karte baut. Der
+  Arbeitstitel war `kartengestaltung`; die Entscheidung zum Namen steht in `docs/entscheidungen.md`.
+  - Bau: `build_assets.py` (QGIS-Stilbibliothek, Layerstile mit Feldvertrag, sichtbarer Sammelklasse und
+    Graustufenzwilling, Palette, Projektvariablen, MapLibre-Stil und Sprite, Typst-Tokens, Schriftenliste),
+    `qgis_run.py` (QGIS und seine Python finden, Start in einem Wegwerfprofil) und `scaffold.py` (Projektordner aus
+    einer Vorlage, mit `data-sources.yaml` und der Kartenregel `map-style.md`).
+  - Zwei Produktvorlagen: *sheet-inset* (Druckblatt mit Nebenkarte in fünf Bauschritten, auch als Atlasreihe mit
+    Blattraster und Seitenzahlen) und *web-map* (PMTiles, Glyphen, Sprite, ein kleiner lokaler Server mit
+    Bereichsanfragen und ein Viewer).
+  - Prüfungen: Mindestzahlen je Datenschritt (`check_floors.py`), Rahmen aus Passpunkten (`frame_gate.py`), Testblatt
+    mit Kontrollbalken, Strichproben und Graustufenseite, im PDF gemessen (`testsheet.py`), Symbolprüfung in einem
+    frischen Profil (`check_symbols.py`), Graustufenbericht auf den echten Daten (`greyscale_report.py`) und ein
+    Andruckordner, der Commits nebeneinander rendert und die Änderungen rot zeigt (`andruck.py`).
+  - Handarbeit bleibt Handarbeit: Der Bau schreibt `<name>.qgz`, der Nutzer arbeitet in `meine-<name>.qgz`, das kein
+    Skript schreibt. Farben und Breiten sind Projektvariablen (`tok_…`); `tokens_diff.py` macht aus Änderungen von
+    Hand Vorschläge für den Stil.
+  - Referenzen (`workflow.md`, `build-rules.md`, `tools.md`, `probe.md`, `qgis-goodies.md`, `windows.md`) und zwei
+    Evals (`sheet-from-mini`, `legacy-tokens`).
+  - Die Legendenzeile einer reinen Beschriftungsklasse zeigt das Schriftmuster `Aa` im Label-Stil und daneben den
+    Klassennamen, keinen Datenwert.
+  - `build_glyphs.py` legt die Lizenzdatei der Schrift neben die Glyphen, je Kopie benannt; findet sich keine,
+    steht eine Zeile `not checked: licence of …` im Bericht.
+  - `KANEVAS_SCRIPTS` überschreibt den Skillpfad, der in ein Projekt gebacken wurde. Nach einem Plugin-Update zeigt
+    der gebackene Pfad sonst auf eine alte Version; die Makefiles setzen den Tokens-Pfad in Anführungszeichen.
+  - `scaffold.py --format` und `--scale` für die Probe, wenn der Brief Format oder Maßstab offen lässt.
+- imhof: `pattern`-Ebenen und `special`-Symbole kommen jetzt auch in die QGIS-Stilbibliothek, und
+  `maplibre-sizes.json` hält die MapLibre-Größen aus der Zoomregel.
+- imhof Stufe 6b (Probe): Vor der Übergabe baut kanevas ein kleines Stück echter Daten, je Produkt; Befunde zum Stil
+  gehen als Rückfrage zurück in die Zuschnittsrunden (`references/probe.md`). Ohne kanevas bleibt es bei Specimens und
+  Showcase.
+- imhof Übergabe: eine kurze Übergabe an kanevas (`assets/handover/kanevas-kickoff.md`) für ein Produkt, das kanevas
+  baut; die lange Fassung für Claude Code bleibt für alles andere.
+- Gemeinsame Module: `tokens_io.py`, `map_assets.py` und `colorspace.py` liegen byte-gleich in imhof und kanevas, ebenso
+  die beiden Vorlagen; der Test im Repo-Wurzelordner (`tests/test_shared_copies.py`) prüft das, `make test` ruft ihn auf.
+
+### Changed
+- **Verhalten geändert:** Eine `pattern`-Ebene in einem Punktsymbol ist jetzt ein Fehler in `build_tokens.py --check`
+  (vorher wurde sie als Kreis gezeichnet). Bestehende Dateien im Format 1.0 können dadurch rot werden; die Ebene
+  gehört in ein Flächensymbol, in ein Punktsymbol gehören Marker.
+- **Verhalten geändert:** Das Tor von Stufe 0 in kanevas lehnt ein Symbol von gebrochener Gestalt ab, wie es `--check`
+  in imhof tut; beide nutzen dieselbe Formprüfung.
+- imhof: `build_tokens.py` liest und schreibt über `tokens_io.py` und `map_assets.py` (Umbau, keine neue Funktion).
+- kanevas: npx holt nur noch festgelegte Versionen (`@maplibre/maplibre-gl-style-spec@27.4.0`,
+  `fontnik@0.7.7`), und der Skill fragt vor dem ersten Abruf nach, wie vor `make vendor`.
+- kanevas: Die Halo-Rolle (`role.text.halo`) wirkt als Puffer auf jedem Text, im Druck wie am Bildschirm; die Texte
+  sagen jetzt, was der Code tut.
+
+### Fixed
+- imhof, Rückstand aus 0.9: SVG-Werte werden nach dem Einsetzen der Parameter geprüft; ein nicht geschlossener
+  Fence wird gemeldet; leere oder unbegrenzte Spezialzeichnungen werden als Platzhalter gezeichnet; ein Punktsymbol
+  mit Ebenen, die keine Marker sind, wird gemeldet; die Sätze zur Migration und zur Ausnahme der Quellenzeile sind
+  enger gefasst.
+- kanevas: Die Hauptkarte folgt dem Thema `print`, ein altes PDF bleibt bei abgelehnten Exporten nicht in `export/`
+  liegen; der Server der Webkarte ignoriert übergroße Bereiche und lehnt fremde Hosts und Punktdateien ab; Daten- und
+  Bildpfade bleiben im Checkout, Commits werden mit dem Filter `data` entpackt; `pmtiles.js` kommt mit seiner
+  Lizenz; QGIS-Starts unter Last bekommen mehr Zeit.
+
+### Noch nicht
+- Übergabepakete (`.qlr`, QGIS Resource Sharing, QField) und das Tutorial je Bauschritt kommen mit 0.11 (#11), ebenso
+  der Halo je Medium und das Knockout im Druck.
+- Die Vorlagen *Stadtplan mit Register*, *Weltkarte mit Seitenleiste* und *Schema*, Processing-Modelle und die
+  automatische Suche nach QGIS unter Windows.
+
+### Für bestehende Projekte
+Bestehende Projekte bauen weiter mit ihrer Kopie von `build_tokens.py`. Wer aus 0.10.0 kopiert, braucht zusätzlich
+`tokens_io.py`, `map_assets.py` und `colorspace.py` in `tools/`. Der Umstieg auf kanevas geht über `scaffold.py` in
+einem neuen Ordner und dann über das Übernehmen der Daten. Ein Kompatibilitätspfad im Code entfällt.
+
 ## [0.9.0] - 2026-12-14
 
 ### Added

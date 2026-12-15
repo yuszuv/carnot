@@ -4,7 +4,8 @@ Windows (Dec 2026): the scripts printed "→" and "—" to a pipe in cp1252 and 
 they read and wrote tokens.json in the locale encoding. The tests run them under an ASCII locale, which is stricter
 than cp1252: the token scripts on tokens with umlauts, restore_colors.py with an umlaut in a reference name,
 mosaic.py --deglare into a folder with umlauts, read_vector.py on an SVG with umlauts in ids and type,
-compare_variants.py printing its arrow, frame_fit.py reading a control-point CSV with umlauts, build_specimens.py writing a README between gen markers and a rights footer.
+compare_variants.py printing its arrow, frame_fit.py reading a control-point CSV with umlauts, build_specimens.py writing a README between gen markers and a rights footer,
+build_tokens.py writing the arrow of the zoom-rule report line and maplibre-sizes.json.
 Run: python3 -m unittest discover -s tests   (or python3 -m unittest tests.test_windows_encoding)
 """
 import importlib.util
@@ -60,6 +61,16 @@ class AsciiLocaleTest(unittest.TestCase):
             with open(os.path.join(tmp, "project", "tokens.json"), encoding="utf-8") as f:
                 self.assertIn("Gut Bösel", f.read())
 
+    def test_report_writes_the_zoom_rule_arrow_and_the_sizes_file(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            out = os.path.join(tmp, "build")
+            result = run("build_tokens.py", FIXTURE_1_0, "--out", out, "--check")
+            self.assertEqual(result.returncode, 0, result.stderr.decode("utf-8", "replace"))
+            with open(os.path.join(out, "report.md"), encoding="utf-8") as f:
+                self.assertIn("Screen zoom rule: present → maplibre-sizes.json", f.read())
+            with open(os.path.join(out, "maplibre-sizes.json"), encoding="utf-8") as f:
+                self.assertIn("{size.stroke.regular}", json.load(f))
+
     def test_specimens_print_card_and_drawing_messages(self):
         # a pattern area, a special symbol, a tile that is missing ("✗ missing:") and cards of the old layout
         with open(FIXTURE_1_0, encoding="utf-8") as f:
@@ -84,7 +95,7 @@ class AsciiLocaleTest(unittest.TestCase):
             self.assertTrue(os.path.isfile(os.path.join(out, "components", "D04_sights", "preview.html")))
             check = run("build_tokens.py", path, "--out", os.path.join(tmp, "build"), "--check")
             self.assertEqual(check.returncode, 1, check.stderr.decode("utf-8", "replace"))   # the missing tile is an error
-            for text in ("✗ symbol.heath: pattern tile not found", "! symbol.heath: pattern layer not in qgis-symbols.xml", " — "):
+            for text in ("✗ symbol.heath: pattern tile not found", "! symbol.heath: pattern tile symbols/none.svg not readable — marks left out of qgis-symbols.xml", " — "):
                 self.assertIn(text.encode("utf-8"), check.stdout, text)
 
     def test_specimens_write_readme_and_rights_footer_with_umlauts(self):
@@ -138,6 +149,39 @@ class AsciiLocaleTest(unittest.TestCase):
             result = run(*args, "--readme", readme)
             self.assertEqual(result.returncode, 0, result.stderr.decode("utf-8", "replace"))
             self.assertIn(b"README: no gen markers (see outputs.md)", result.stdout)
+
+    def test_odd_input_messages_keep_umlauts(self):
+        # a point symbol with a line layer, a tile with an infinite viewBox, an empty tile and a README with an unclosed fence;
+        # the file names stay ASCII (see below), the symbol id and the README text carry the umlauts
+        # the lines that report them are printed to a pipe
+        with open(FIXTURE_1_0, encoding="utf-8") as f:
+            data = json.load(f)
+        data["symbol"]["Brünnen"] = {"$description": "Brunnen", "$extensions": {"de.sternprodukt": {"symbol": {
+            "form": "point", "group": "Sights", "order": 7, "layers": [{"kind": "line", "width": 0.4, "color": "{role.map.track}"}]}}}}
+        chapel = data["symbol"]["chapel"]["$extensions"]["de.sternprodukt"]["symbol"]
+        chapel["svg"] = "symbols/inf-box.svg"
+        data["symbol"]["heath"]["$extensions"]["de.sternprodukt"]["symbol"]["layers"][0]["tile"] = "symbols/empty.svg"
+        with tempfile.TemporaryDirectory() as tmp:
+            path = os.path.join(tmp, "tokens.json")
+            with open(path, "w", encoding="utf-8") as f:
+                json.dump(data, f, ensure_ascii=False)
+            shutil.copytree(os.path.join(HERE, "fixtures", "symbols"), os.path.join(tmp, "symbols"))
+            with open(os.path.join(tmp, "symbols", "inf-box.svg"), "w", encoding="utf-8") as f:
+                f.write('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 inf inf"><circle r="2"/></svg>')
+            with open(os.path.join(tmp, "symbols", "empty.svg"), "w", encoding="utf-8") as f:
+                f.write('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 8 8"/>')
+            readme = os.path.join(tmp, "README.md")
+            with open(readme, "w", encoding="utf-8") as f:
+                f.write("# Größe\n\n```\nnie geschlossen\n<!-- gen:roles -->\n<!-- /gen:roles -->\n")
+            check = run("build_tokens.py", path, "--out", os.path.join(tmp, "build"), "--check")
+            self.assertEqual(check.returncode, 1, check.stderr.decode("utf-8", "replace"))
+            self.assertIn("point symbol Brünnen: layer kind line is not drawn in a point".encode("utf-8"), check.stdout,
+                          check.stderr.decode("utf-8", "replace"))
+            result = run("build_specimens.py", path, "--out", os.path.join(tmp, "project"), "--readme", readme)
+            self.assertEqual(result.returncode, 1, result.stderr.decode("utf-8", "replace"))
+            for text in ("unreadable: symbols/inf-box.svg (the viewBox is not a finite number)", "empty drawing: symbols/empty.svg (nothing in it can be drawn)",
+                         "README: the code fence on line 3 is never closed, so the gen markers after it count as quoted text; file left unchanged"):
+                self.assertIn(text.encode("utf-8"), result.stdout, text)
 
     def test_restore_colors_keeps_a_reference_name_with_umlaut(self):
         with open(FIXTURE, encoding="utf-8") as f:

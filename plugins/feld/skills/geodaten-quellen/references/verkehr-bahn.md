@@ -83,5 +83,5 @@ ersetzen ist, steht unter „Laufzeit & Grenzen“ in `SKILL.md`.
 
 ## Abgrenzung
 Diese Referenz liefert *Verkehrs-Geodaten*. Das **Aussehen** (Bahnsignatur mit
-Casing + Sprossen, Beschriftung) macht `kartengestaltung`. Fahrplan-/Tarif-**Fakten**
+Casing + Sprossen, Beschriftung) macht `kanevas`. Fahrplan-/Tarif-**Fakten**
 sind keine Geodaten und gehören in die Fachrecherche, nicht hierher.

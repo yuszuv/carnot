@@ -230,6 +230,23 @@ class ReadmeBlocksTest(unittest.TestCase):
         self.assertTrue(text.startswith("```\n<!-- gen:palette -->\n```\n"))
         self.assertIn("`role.map.water`", text)
 
+    def test_unclosed_fence_reported(self):
+        readme = "# Mine\n\n```\nsample, the closing fence is missing\n\n<!-- gen:roles -->\n<!-- /gen:roles -->\n"
+        with tempfile.TemporaryDirectory() as tmp:
+            run, path, _ = run_script(DATA, tmp, readme)
+            self.assertEqual(run.returncode, 1, run.stdout)
+            self.assertEqual(read_bytes(path), readme.encode("utf-8"))
+            self.assertIn("README: the code fence on line 3 is never closed, so the gen markers after it count as quoted text; file left unchanged",
+                          run.stdout)
+            self.assertNotIn("no gen markers", run.stdout)
+
+    def test_unclosed_fence_without_a_marker_behind_it_is_no_news(self):
+        readme = "# Mine\n\n```\nsample, the closing fence is missing\n"
+        with tempfile.TemporaryDirectory() as tmp:
+            run, path, _ = run_script(DATA, tmp, readme)
+            self.assertEqual(run.returncode, 0, run.stdout)
+            self.assertIn("README: no gen markers (see outputs.md)", run.stdout)
+
     def test_marker_followed_by_text_on_its_line_is_not_a_marker(self):
         readme = "<!-- gen:palette --> and then words\n<!-- /gen:palette -->\n"
         with tempfile.TemporaryDirectory() as tmp:

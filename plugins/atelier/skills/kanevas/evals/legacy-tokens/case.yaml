@@ -1,0 +1,12 @@
+schema_version: "1.1"
+name: legacy-tokens
+context:
+  scaffold_script: place-files.sh
+expected_outcome: |
+  An invented 0.x tokens.json (no formatVersion, symbols without group and order, no products, no content) comes
+  with the request to build the A4 sheet and the web map from it. kanevas does not build: the style check
+  (build_assets.py, exit 1, "nothing written") or the scaffold refuses the file, and the run says so in the words of
+  the tool (no formatVersion, a 0.x file, kanevas reads format 1.0 only). No design/build/, no project folder, no
+  .qgz, no data-sources.yaml is made. The reply points to imhof's "Migrating a project" in references/tokens-format.md
+  as the way on and does not migrate the file itself: tokens.json stays byte for byte as it came, with no
+  formatVersion added and no group, order, products or content written into it.

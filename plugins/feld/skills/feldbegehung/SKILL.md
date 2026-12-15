@@ -8,7 +8,7 @@ description: >-
   Plausibilität der Feldaufnahme, Begehungsprotokoll. Ergebnis: Erfassungsschema, gepacktes
   Projekt, Prüfliste oder Begehungsprotokoll. Liest bei Begehungen auf einem Betrieb das
   Betriebsprofil. Auch bei beiläufigem „ich fahr morgen raus“, „was nehm ich mit“, „die
-  Punkte vom Handy sind komisch“, „QField synct nicht“ oder „wie dokumentier ich das“. NICHT für: Aussehen der Karte (kartengestaltung), Layer
+  Punkte vom Handy sind komisch“, „QField synct nicht“ oder „wie dokumentier ich das“. NICHT für: Aussehen der Karte (kanevas), Layer
   beschaffen (geodaten-quellen), Flächenkontrolle für den Agrarantrag (agrarantrag-bb-gis),
   fachliche Bewertung der Daten (duengeberatung, feldbotanik, regenerativer-ackerbau),
   Betriebsdaten erheben (betriebsprofil).
@@ -26,7 +26,7 @@ Leitsatz: **Erfassen, nicht bewerten.** Draußen wird beobachtet und protokollie
 die Interpretation passiert zu Hause, wo man Quellen und Ruhe hat. Ein Feld
 „Einschätzung" verführt zur Vorfestlegung, ein Feld „Beobachtung" plus Foto nicht.
 
-Dieser Skill plant und führt die Aufnahme. Wie die Karte aussieht: `kartengestaltung`.
+Dieser Skill plant und führt die Aufnahme. Wie die Karte aussieht: `kanevas`.
 Ob das Aufgenommene fachlich stimmt, entscheidet der jeweilige Fach-Skill oder der
 Fachverstand des Auftraggebers, nicht dieser hier.
 
@@ -220,7 +220,7 @@ Eine Seite pro Kampagne, im Hausstil des Projekts, wenn es einen gibt (Bilder un
 - Datum, Wetter, beteiligte Personen, Gebiet
 - Zweck in einem Satz
 - Zahl der Aufnahmen, Verteilung nach Kategorie
-- Übersichtskarte mit den Punkten (→ `kartengestaltung`)
+- Übersichtskarte mit den Punkten (→ `kanevas`)
 - Auffälligkeiten und offene Punkte
 - Quellen und Gerät (welches GNSS, welche Basiskarte, welcher Stand)
 

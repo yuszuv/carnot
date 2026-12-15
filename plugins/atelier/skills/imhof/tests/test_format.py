@@ -11,6 +11,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
+import xml.etree.ElementTree as ET
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 SCRIPT = os.path.join(HERE, "..", "scripts", "build_tokens.py")
@@ -156,6 +157,29 @@ class SymbolSchemaTest(unittest.TestCase):
         self.assertIn("unknown layer kind glow", run.stdout)
         self.assertNotIn("Traceback", run.stderr)
 
+    def test_point_symbol_with_line_layer_reported(self):
+        data = fixture("format-1-0.json")
+        data["symbol"]["well"] = {"$description": "Well", "$extensions": {"de.sternprodukt": {"symbol": {
+            "form": "point", "group": "Sights", "order": 7,
+            "layers": [{"kind": "line", "width": 0.4, "color": "{role.map.track}"},
+                       {"kind": "marker", "size": 2, "color": "{role.map.track}"}]}}}}
+        run, _ = run_build(data)
+        self.assertEqual(run.returncode, 1, run.stdout)
+        self.assertIn("point symbol well: layer kind line is not drawn in a point", run.stdout)
+        self.assertNotIn("Traceback", run.stderr)
+        self.assertNotIn("point symbol well: layer kind marker", run.stdout)    # the marker is what a point is
+        with tempfile.TemporaryDirectory() as tmp:                              # the specimens draw the marker and skip the line
+            path = os.path.join(tmp, "tokens.json")
+            with open(path, "w", encoding="utf-8") as f:
+                json.dump(data, f)
+            shutil.copytree(os.path.join(HERE, "fixtures", "symbols"), os.path.join(tmp, "symbols"))
+            specimens = subprocess.run([sys.executable, os.path.join(HERE, "..", "scripts", "build_specimens.py"), path, "--out",
+                                        os.path.join(tmp, "ds")], capture_output=True, encoding="utf-8")
+            self.assertEqual(specimens.returncode, 0, specimens.stderr)
+            self.assertNotIn("Traceback", specimens.stderr)
+            with open(os.path.join(tmp, "ds", "components", "E0_Legend", "preview.html"), encoding="utf-8") as f:
+                self.assertIn("<circle", f.read())
+
     def test_unknown_layer_key_warns(self):
         data = fixture("format-1-0.json"); symbol_of(data, "track")["layers"][1]["glow"] = 1
         code, out, _ = build(data)
@@ -246,7 +270,7 @@ class ExtensionPathTest(unittest.TestCase):
 
 
 class ContractTest(unittest.TestCase):
-    """Products, content classes, print settings and the screen zoom rule (the contract kartengestaltung reads)."""
+    """Products, content classes, print settings and the screen zoom rule (the contract kanevas reads)."""
 
     def test_report_lists_products_one_per_line(self):
         code, out, report = build(fixture("format-1-0.json"))
@@ -291,7 +315,7 @@ class ContractTest(unittest.TestCase):
             del ext_of(data)["tailoring"]["brief"]["products"][1][key]
         code, out, _ = build(data)
         self.assertEqual(code, 0, out)
-        self.assertIn("tailoring.brief.products[Web map]: format, scale missing — kartengestaltung asks for it", out)
+        self.assertIn("tailoring.brief.products[Web map]: format, scale missing — kanevas asks for it", out)
 
     def test_content_symbol_must_exist(self):
         data = fixture("format-1-0.json"); ext_of(data)["content"]["farm-track"]["symbol"] = "{symbol.railway}"
@@ -357,6 +381,7 @@ class ContractTest(unittest.TestCase):
         code, out, _ = build(data)
         self.assertEqual(code, 1, out)
         self.assertIn("screen.zoom.pxPerMm: 0 must be a number above 0", out)
+        self.assertEqual(build(data, "maplibre-sizes.json")[2], "")      # a rule that failed its check builds no sizes
 
     def test_screen_zoom_rejects_bad_types(self):
         data = fixture("format-1-0.json")
@@ -373,7 +398,22 @@ class ContractTest(unittest.TestCase):
         self.assertIn("Products: Farm map, Web map", report)
         self.assertIn("Content classes: 3", report)
         self.assertIn("Print: paper unprinted, ground #f6f5f2, greyscale on", report)
-        self.assertIn("Screen zoom rule: present (MapLibre sizes are built by kartengestaltung)", report)
+        self.assertIn("Screen zoom rule: present → maplibre-sizes.json", report)
+
+    def test_zoom_rule_writes_maplibre_sizes(self):
+        code, out, text = build(fixture("format-1-0.json"), "maplibre-sizes.json")
+        self.assertEqual(code, 0, out)
+        sizes = json.loads(text)
+        self.assertEqual(sizes["{size.stroke.regular}"][:3], ["interpolate", ["exponential", 1.41], ["zoom"]])
+
+    def test_no_zoom_rule_no_file(self):
+        data = fixture("format-1-0.json")
+        del ext_of(data)["screen"]
+        code, out, text = build(data, "maplibre-sizes.json")
+        self.assertEqual(code, 0, out)
+        self.assertEqual(text, "")                      # run_build gives "" for a file that was not written
+        _code, _out, report = build(data)
+        self.assertIn("Screen zoom rule: none", report)
 
 
 class GreyscaleTest(unittest.TestCase):
@@ -539,7 +579,7 @@ class GreyscaleTest(unittest.TestCase):
 class PatternTest(unittest.TestCase):
     """Layer kind `pattern`, symbols of form `special`, and the QGIS writer's way with layers it cannot draw."""
 
-    def test_pattern_layer_passes_check_and_is_left_out_of_qgis_with_warning(self):
+    def test_pattern_layer_passes_check_and_is_written_into_qgis(self):
         with tempfile.TemporaryDirectory() as tmp:
             path = os.path.join(tmp, "tokens.json")
             with open(path, "w", encoding="utf-8") as f:
@@ -550,18 +590,22 @@ class PatternTest(unittest.TestCase):
             with open(os.path.join(tmp, "build", "qgis-symbols.xml"), encoding="utf-8") as f:
                 xml = f.read()
         self.assertEqual(run.returncode, 0, run.stdout)
-        self.assertIn("symbol.heath: pattern layer not in qgis-symbols.xml — kartengestaltung builds it (0.10)", run.stdout)
-        self.assertNotIn("dot.svg", xml)
-        self.assertEqual(xml.count("Heath"), 1)             # the ground is still there, as a plain fill
-        self.assertIn('class="SimpleFill"', xml)
-        self.assertNotIn("Chapel", xml)                     # a special symbol is not a QGIS symbol either
+        self.assertNotIn("pattern layer not in qgis-symbols.xml", run.stdout)
+        self.assertEqual(xml.count("Heath"), 1)
+        self.assertIn('class="SimpleFill"', xml)            # the ground, under the marks
+        self.assertIn('class="PointPatternFill"', xml)      # kanevas has the library draw the marks
+        self.assertIn('class="SvgMarker"', xml)
+        self.assertEqual(xml.count("Chapel"), 1)            # a special symbol is a QGIS symbol too
 
-    def test_pattern_without_ground_leaves_no_empty_symbol(self):
+    def test_pattern_without_ground_is_written_without_a_fill_below(self):
         data = fixture("format-1-0.json"); del symbol_of(data, "heath")["layers"][0]["ground"]
         run, xml = run_build(data, "qgis-symbols.xml")
         self.assertEqual(run.returncode, 0, run.stdout)
-        self.assertIn("symbol.heath: pattern layer not in qgis-symbols.xml", run.stdout)
-        self.assertNotIn("Heath", xml)
+        self.assertNotIn("pattern layer not in qgis-symbols.xml", run.stdout)
+        self.assertEqual(xml.count("Heath"), 1)
+        self.assertIn('class="PointPatternFill"', xml)
+        heath = [x for x in ET.fromstring(xml).iter("symbol") if x.get("name", "").endswith("Heath")][0]
+        self.assertEqual(["PointPatternFill"], [x.get("class") for x in heath.findall("layer")])
 
     def test_missing_tile_is_an_error_naming_the_path(self):
         data = fixture("format-1-0.json"); symbol_of(data, "heath")["layers"][0]["tile"] = "symbols/none.svg"

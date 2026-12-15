@@ -309,7 +309,8 @@ order*) and number by the group's place there times 10 (Water 10, 11 …; Transp
 
 `--check` fails on a layer of another kind (`unknown layer kind glow`) and on a missing required key,
 named by its path (`tick.length`), in every format version. An unknown key is a warning. `form` is one of
-`line`, `area`, `point`, `special`, `label`; another value is an error.
+`line`, `area`, `point`, `special`, `label`; another value is an error. A `point` symbol is drawn from `marker` layers only: a layer
+of another kind in it is an error (`point symbol <id>: layer kind line is not drawn in a point`), and the specimens leave it out.
 
 ### Pattern and special symbols
 
@@ -331,9 +332,14 @@ when it shows one, else 40 mm, and write to `assumptions` "scale bar <n> mm: pla
 The specimens draw both from the files: a pattern in its group card and the legend, a special symbol in its group card
 (1:1 and ×4, or less where ×4 would not fit the column; the row says so) and the legend. A special symbol keeps the aspect
 of its drawing: `size` on the longer side, the other side from the SVG's viewBox (without one, its `width` and
-`height`). A missing file leaves a dashed placeholder `missing: <path>` and an error line, no abort. `qgis-symbols.xml` holds no
-pattern layer (a warning names it, only its `ground` is written as a plain fill), and no special symbol; QGIS and
-MapLibre output for both is built by kartengestaltung.
+`height`). A missing file leaves a dashed placeholder `missing: <path>` and an error line, no abort.
+
+`qgis-symbols.xml` carries both. A pattern layer is a point-pattern fill (`spacing` as the distance in both directions,
+`angle` as written) whose mark is the tile, embedded in the library after the same cleaning the specimens apply (only
+drawing is kept: no script, style, image or reference that leaves the file), over a plain fill from `ground` when
+there is one. A special symbol is one SVG marker, `size` on its longer side. A tile or drawing that cannot be read is
+left out with a warning (`symbol.heath: pattern tile … not readable`), and the pattern keeps its ground. The `density`
+spacings for other scales are not in the library: kanevas builds the project, the layer styles and the MapLibre style.
 
 ## Brief and products
 
@@ -352,7 +358,7 @@ list); a 0.x file gets a warning.
 
 `name`, `medium` (`print` or `screen`) and `tool` are required in every format; a missing one or another
 `medium` is an error. `format`, `scale` and `extent` are free text; a product without them gives a warning,
-because kartengestaltung asks for them when it builds the map. Fill them from the brief, or from the source's sheet
+because kanevas asks for them when it builds the map. Fill them from the brief, or from the source's sheet
 and `map.scale` where the user confirmed those; never invent a sheet format, scale or extent. A finished 1.0 run may
 keep this warning only when the user could not be asked: leave the fields out, and name them as an open question in
 the reply and in `findings.md`.
@@ -360,7 +366,7 @@ the reply and in `findings.md`.
 ## Content classes
 
 `content` in the root extension lists what the maps show, one entry per class. It is the bridge to
-kartengestaltung (0.10): that skill chooses data over these classes and draws each with its symbol. imhof
+kanevas (0.10): that skill chooses data over these classes and draws each with its symbol. imhof
 writes no data source into the file; `data` is a hint in words, nothing more.
 
 ```jsonc
@@ -446,7 +452,7 @@ for a style that need not read in grey.
 ## Screen zoom rule
 
 The optional `screen.zoom` in the root extension says how sizes grow with the zoom level on screen. imhof
-checks it and reports it; the MapLibre sizes are built by kartengestaltung.
+checks it and builds `maplibre-sizes.json` from it; without the rule there is no such file.
 
 ```jsonc
 "screen": {"zoom": {
@@ -459,6 +465,20 @@ checks it and reports it; the MapLibre sizes are built by kartengestaltung.
 
 Once `screen.zoom` is there, `reference`, `pxPerMm` and `perZoom` are required: a missing one, a wrong type or a value
 out of range is an error. `minPx` is optional; an unknown `minPx` key is a warning.
+
+**What is built from it.** Every size step (`size.*`) and every type role with a `printSize` in pt gets one
+MapLibre expression under its alias, `"{size.stroke.thin}"` or `"{typography.label}"`:
+`["interpolate", ["exponential", perZoom], ["zoom"], z, px, …]`. The stops are whole zoom levels from
+`reference − 6` to `reference + 6`, kept inside 0 to 24, and
+
+```
+px(z) = max(minPx[kind], mm × pxPerMm × perZoom ** (z − reference))      rounded to 0.01
+```
+
+A step in pt (a type size) is taken as mm × 25.4 / 72 first. `kind` is `line` for `size.stroke.*` and
+`size.clearance.*`, `point` for `size.symbol.*` and `text` for a size in pt and for a type role; any other step has
+no floor, and so has a kind without a `minPx` entry. A type role is sized by its `printSize`, the print size the rule
+scales; its `fontSize` is already a screen size in px and is not used.
 
 ## Rules under $extensions
 
@@ -494,7 +514,7 @@ catalogue and the tailoring rounds say when to fill them.
 - **status** is required on palette tones, sizes and type roles: `measured` (on the source, name the measurement file) · `derived` (concluded from measured values, name the rule) · `assumed` (set, give the reason) · `adopted` (from a foreign style or catalogue, name file/page).
 - **Colours in symbols and type roles are role aliases**, never palette names or hex — recolouring then never touches a symbol.
 - Palette `hex` must agree with the OKLCH components; `build_tokens.py --check` fails otherwise.
-- Special symbols (form `special`) and pattern tiles live as SVG next to `tokens.json` (`symbols/<id>.svg`, colours as `param(fill)`/`param(outline)`) and are named by `svg` and `tile`; the specimens and the legend draw them from there (*Pattern and special symbols*). QGIS and MapLibre output for them is built by kartengestaltung.
+- Special symbols (form `special`) and pattern tiles live as SVG next to `tokens.json` (`symbols/<id>.svg`, colours as `param(fill)`/`param(outline)`) and are named by `svg` and `tile`; the specimens and the legend draw them from there, and `qgis-symbols.xml` embeds them (*Pattern and special symbols*). kanevas builds the project, the layer styles and the MapLibre style from them.
 - The Design System artifact needs its own list-format `project/tokens.json`. That file is a generated view (`build_specimens.py`); the DTCG source travels as `project/tools/tokens.json`.
 
 ## Changes from 0.x
@@ -534,19 +554,20 @@ and a warning it gives is named in the row. Rows marked "every format" or "the v
    the brief already says, the rest stays an open question (*Brief and products*).
    **Rights:** a file without `source.rights` gets the rights question of stage 0 (`sources.md`, *Rights before
    technique*). Never write a licence nobody gave you for a source the user brought; for open data the provider publishes the licence and credit line (`sources.md`, *Rights before technique*, *data*). Until it is answered, the README's `gen:source` block shows only
-   what `source` holds (with nothing, the line "source not described yet"), `--single-page` writes no footer (`no source.rights: no footer`), and the rights are the first
+   what `source` holds (a file with a `source` group but no title, publisher, year or rights gets the line "source not described yet", one
+   without any source "no source recorded (a style built from data)"), `--single-page` writes no footer (`no source.rights: no footer`), and the rights are the first
    open question in the reply.
 3. Read `## Greyscale` in `report.md` and resolve each finding (row *greyscale check*).
 4. When `--check` runs without a migration warning, set `formatVersion` to `"1.0"` and run `--check` once more. From then on the same gaps are errors.
 5. Re-run `build_specimens.py` into the existing design-system folder, with `--readme` once the README has its `gen` markers.
 
-A project with its own copy of `build_tokens.py` stays on that copy, or sets `formatVersion` only after the new script runs `--check` without a migration warning. An old script does not know the field and ignores it.
+A project with its own copy of `build_tokens.py` stays on that copy, or sets `formatVersion` only after the new script runs `--check` without a migration warning. An old script does not know the field and ignores it. From 0.10 the script imports three sibling modules shared with kanevas (`tokens_io.py`, `map_assets.py`, `colorspace.py`): a new copy takes all four files.
 
 ## Example: a format 1.0 file
 
 Built on `tests/fixtures/format-1-0.json`, with orders numbered by catalogue place (Land use 30 …, Transport 50 …).
-Beside the fixture's `symbols/` folder (`chapel.svg`, `dot.svg`) it passes `--check` with one warning, the pattern
-layer left out of `qgis-symbols.xml`. The source group holds one tone and one symbol, each with a decision.
+Beside the fixture's `symbols/` folder (`chapel.svg`, `dot.svg`) it passes `--check` without a warning, and `qgis-symbols.xml`
+holds the heath (ground and marks) and the chapel. The source group holds one tone and one symbol, each with a decision.
 
 ```json
 {
