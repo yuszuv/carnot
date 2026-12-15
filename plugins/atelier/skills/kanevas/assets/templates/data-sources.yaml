@@ -1,7 +1,8 @@
 # data-sources.yaml — every layer of the map: where the data comes from, which fields it has, how it is drawn.
-# Format 1.0. Filled in stage 7 from the tailoring brief ("data") and the content classes of tokens.json.
-# The kickoff prompt points here; the implementing session fetches and prepares from these commands.
-# Check it:  datasources.py data-sources.yaml --tokens design/tokens.json --check
+# Format 1.0. Written by kanevas's scaffold (one stub per content class of tokens.json) or, without kanevas, by imhof's
+# handover (stage 7, from the tailoring brief's data and the content classes). The session that builds the map fills
+# it in, then fetches and prepares the data with its commands.
+# Check it with kanevas:  make check  in the project (runs datasources.py data-sources.yaml --tokens $(TOKENS) --check)
 #
 # Rules
 # - licence and attribution are required; a layer without a known licence is not used.

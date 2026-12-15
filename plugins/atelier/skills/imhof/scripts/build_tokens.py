@@ -491,7 +491,7 @@ def check_tailoring(T: Tokens, tailoring: dict) -> list:
         source = d.get("from")
         target = d.get("to")
         if kind in ("keep", "adapt", "drop") and not source:
-            T.errors.append(f"{label}: {kind} needs 'from' (a path under source)")
+            T.errors.append(f"{label}: {kind} needs 'from' (a path under source, or the design token it changes)")
         if kind == "add" and source:
             T.errors.append(f"{label}: add has no 'from' — use adapt if it grows out of a source element")
         if kind in ("keep", "adapt", "add") and not target:

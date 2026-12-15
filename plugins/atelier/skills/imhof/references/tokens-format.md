@@ -559,7 +559,7 @@ and a warning it gives is named in the row. Rows marked "every format" or "the v
 4. When `--check` runs without a migration warning, set `formatVersion` to `"1.0"` and run `--check` once more. From then on the same gaps are errors.
 5. Re-run `build_specimens.py` into the existing design-system folder, with `--readme` once the README has its `gen` markers.
 
-A project with its own copy of `build_tokens.py` stays on that copy, or sets `formatVersion` only after the new script runs `--check` without a migration warning. An old script does not know the field and ignores it.
+A project with its own copy of `build_tokens.py` stays on that copy, or sets `formatVersion` only after the new script runs `--check` without a migration warning. An old script does not know the field and ignores it. From 0.10 the script imports three sibling modules shared with kanevas (`tokens_io.py`, `map_assets.py`, `colorspace.py`): a new copy takes all four files.
 
 ## Example: a format 1.0 file
 

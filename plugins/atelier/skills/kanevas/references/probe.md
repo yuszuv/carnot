@@ -25,7 +25,8 @@ the project then reaches the tokens as `../../tokens.json`.
 Per product one bounding box `xmin,ymin,xmax,ymax` in the project CRS, chosen where the map is hardest: the densest
 part (a town centre with its roads, names and water), and where the most content classes meet. Ask the user for the
 place when imhof's brief does not name one. For a sheet, a box about a quarter of the page at the product's scale is
-enough; for a web map, a few tiles at the middle zoom.
+enough; for a web map, a few tiles at the middle zoom. With nobody to ask, take the densest part of the data (most
+features and most content classes in one box); data smaller than that box is probed whole, when its extent fits the page.
 
 ## Per product
 

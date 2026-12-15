@@ -94,7 +94,8 @@ Claude works through the stages and asks you in rounds in between. What you get:
 | QGIS style library, `.gpl` palette, MapLibre colour table, Typst tokens, report | `07-build/` |
 | reference board: the source with every measurement located | `07-build/reference-board.jpg` (copy it to `<dir>/project/assets/` before `build_specimens.py --board assets/reference-board.jpg`) |
 | Design System: artifact (type *Design System*, which only some Claude environments offer; elsewhere one self-contained `project/preview.html` page, or `project/` stays local) | claude.ai / work folder |
-| handover: Claude Code kickoff + config, Claude Design brief, Figma import notes | `project/tools/handover/` and the last reply |
+| probe findings (stage 6b) | `work/<project>/probe/findings.md` |
+| handover: kanevas kickoff (or the long Claude Code kickoff + config), Claude Design brief, Figma import notes | `project/tools/handover/` and the last reply |
 
 ## Benchmark
 
@@ -166,8 +167,10 @@ flowchart TD
     S3 --> S4{{"4 · tailoring rounds<br/>with you"}}
     S4 --> S5["5 · design system in tokens.json<br/>build_tokens --check"]
     S5 --> S6["6 · Design System<br/>artifact or local project/"]
-    S6 --> S7["7 · handover"]
-    S7 --> MAP(["Claude Code<br/>builds the map"])
+    S6 --> S6B["6b · probe on real data<br/>kanevas, or specimens and showcase"]
+    S6B --> S7["7 · handover"]
+    S6B -. "finding about the style" .-> S4
+    S7 --> MAP(["Claude Code<br/>builds the map (kanevas)"])
     S7 --> CD(["Claude Design<br/>leaflet · poster · cover"])
     S7 --> FG(["Figma<br/>tokens import"])
     S4 -. "visual choice" .-> DA["Design artifact<br/>variants side by side"]
