@@ -67,7 +67,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from build_tokens import (Tokens, ext, groups_with, css_name, expand_casing, is_number, missing_keys, special_file,  # noqa: E402
                           usable_layers)
 # The allowlist sanitising of an SVG lives in map_assets (the QGIS library embeds the same cleaned drawing).
-from map_assets import safe_value, drawing_node, node_ids, node_markup, view_box  # noqa: E402,F401
+from map_assets import safe_value, drawing_node, node_ids, node_markup, view_box, view_box_finite  # noqa: E402,F401
 
 FOOT = "</div>\n"
 PREVIEW_LIMIT = 262_144          # bytes; the Design System page shows a larger preview.html as an empty card
@@ -279,7 +279,8 @@ def tile_symbol(T: Tokens, path: str, base_dir: str, defs: Defs):
 
     The file is parsed and only drawing elements and attributes are kept (DRAWING_ELEMENTS, DRAWING_ATTRIBUTES). param(fill) in
     it becomes currentColor and param(outline) var(--sym-outline, currentColor): the <use> sets `color` and `--sym-outline`.
-    A file that is missing, does not parse or is no SVG gives None and an error line."""
+    A file that is missing, does not parse, is no SVG, names a viewBox that is not finite or holds nothing that can be drawn
+    gives None and an error line."""
     slug_of_path = slug(os.path.splitext(path)[0]) or "tile"
     symbol_id = f"t-{slug_of_path}"
     if symbol_id in defs.symbols:
@@ -305,6 +306,14 @@ def tile_symbol(T: Tokens, path: str, base_dir: str, defs: Defs):
         defs.failed[path] = "unreadable"
         T.errors.append(f"unreadable: {path} (not a well-formed SVG)")
         return None
+    if not view_box_finite(node[1]):
+        defs.failed[path] = "unreadable"
+        T.errors.append(f"unreadable: {path} (the viewBox is not a finite number)")
+        return None
+    if not node[2]:                                   # a self-closing <svg/>, or only what the allowlist drops
+        defs.failed[path] = "empty drawing"
+        T.errors.append(f"empty drawing: {path} (nothing in it can be drawn)")
+        return None
     box = view_box(node[1])
     ids = node_ids(node)
     inner = "".join(node_markup(child, ids, slug_of_path) for child in node[2])
@@ -317,7 +326,8 @@ def tile_use(T: Tokens, path: str, size: float, base_dir: str, defs: Defs, fill:
     """The drawing in the SVG file `path` as a <use> of its <symbol>, size × height (default: size) user units, inked by `fill`
     (and `outline`, default: fill).
 
-    A file that is missing or does not parse gives a dashed placeholder box saying `missing: <path>` (or `unreadable: <path>`), and an error line."""
+    A file that is missing or does not parse gives a dashed placeholder box saying `missing: <path>` (or `unreadable: <path>`,
+    `empty drawing: <path>`), and an error line."""
     symbol_id = tile_symbol(T, path, base_dir, defs)
     if symbol_id is None:
         return (f'<svg width="{size:g}" height="{size:g}" viewBox="0 0 {size:g} {size:g}">'
@@ -569,7 +579,7 @@ def special_text(T: Tokens, symbol: dict, symbol_id: str, base_dir: str) -> str:
     return f'special {html.escape(os.path.basename(path))}{size}' if path else "special, no drawing"
 
 
-ENLARGED_MAX = 60               # mm; the enlarged view of a special symbol is ×4 or less, so its longer side fits its column
+ENLARGED_MAX = 60               # mm; the longer side of a special symbol in a card, at 1:1 or enlarged (×4 or less), fits its column
 
 
 def symbol_row(T: Tokens, path: tuple, g: dict, s: dict, base_dir: str, defs: Defs):
@@ -589,17 +599,24 @@ def symbol_row(T: Tokens, path: tuple, g: dict, s: dict, base_dir: str, defs: De
         columns, per_row = "150px 1fr 1fr", 96
     elif form == "special":
         width, height = special_extent(T, s, base_dir, path[-1], defs)
-        one = special_svg(T, s, 1, base_dir, path[-1], defs)
-        factor = int(min(4, ENLARGED_MAX / max(width, height, .1)) * 10) / 10 if one else 0   # ×4, or what fits the column
+        fits = ENLARGED_MAX / max(width, height, .1)
+        shown = min(1, int(fits * 1000) / 1000)                  # 1:1, or what fits the column
+        one = special_svg(T, s, shown, base_dir, path[-1], defs)
+        factor = int(min(4, fits) * 10) / 10 if one else 0       # ×4, or what fits the column
         four = special_svg(T, s, factor, base_dir, path[-1], defs) if factor > 1 else ""
         drawing = f'<div style="display:flex;flex-wrap:wrap;gap:6px 18px;align-items:center">{one}{four}</div>' if one else ""
         columns = "150px 1fr 1fr"
-        drawn = max(height, height * factor) if width * (1 + factor) <= ENLARGED_MAX else height * (1 + factor) + 1.6   # side by side, or wrapped
+        if shown < 1:
+            drawn = height * shown
+        else:
+            drawn = max(height, height * factor) if width * (1 + factor) <= ENLARGED_MAX else height * (1 + factor) + 1.6   # side by side, or wrapped
         per_row = max(76, round(drawn * 3.78) + 24) if one else 96
     else:
         return None                           # a form this script does not draw: `--check` names it
     text = layer_text(T, layers) if form != "special" else special_text(T, s, path[-1], base_dir)
-    if form == "special" and one and factor != 4:
+    if form == "special" and one and shown < 1:
+        text += f" · capped to {ENLARGED_MAX} mm (1:1 is {max(width, height):g} mm)"
+    elif form == "special" and one and factor != 4:
         text += f" · shown 1:1 and ×{factor:g}" if four else " · shown 1:1 only"
     return (f'<div class="row" style="grid-template-columns:{columns}">'
             f'<div class="n">{html.escape(str(g.get("$description", path[-1])))}</div>'

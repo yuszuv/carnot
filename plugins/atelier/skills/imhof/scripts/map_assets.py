@@ -391,14 +391,25 @@ def node_markup(node, ids: set, prefix: str) -> str:
     return f"<{name}{''.join(out)}>{inner}</{name}>" if inner else f"<{name}{''.join(out)}/>"
 
 
+def view_box_numbers(attributes: dict) -> tuple:
+    """The numbers of an SVG root's viewBox as written (inf and nan included), () when it has none or they are no numbers."""
+    try:
+        return tuple(float(n) for n in re.split(r"[\s,]+", attributes.get("viewBox", "").strip()))
+    except ValueError:
+        return ()
+
+
+def view_box_finite(attributes: dict) -> bool:
+    """False for a viewBox that names a number that is not finite (inf, nan, 1e999): view_box then falls back, the specimens
+    refuse the drawing."""
+    return all(math.isfinite(n) for n in view_box_numbers(attributes))
+
+
 def view_box(attributes: dict) -> tuple:
     """(min-x, min-y, width, height) of an SVG root: its viewBox; without a usable one its width and height (unit dropped)
     from the origin; without those 0 0 10 10."""
-    try:
-        box = tuple(float(n) for n in re.split(r"[\s,]+", attributes.get("viewBox", "").strip()))
-    except ValueError:
-        box = ()
-    if len(box) == 4 and box[2] > 0 and box[3] > 0:
+    box = view_box_numbers(attributes)
+    if len(box) == 4 and all(math.isfinite(n) for n in box) and box[2] > 0 and box[3] > 0:
         return box
     sides = [LENGTH.fullmatch(attributes.get(key, "")) for key in ("width", "height")]
     if all(sides) and all(float(side.group(1)) > 0 for side in sides):

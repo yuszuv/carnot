@@ -55,7 +55,7 @@ limit and cannot be split (the legend) is reported as `! components/<name>: … 
 stay empty in the artifact, which is why the script checks. Tile and special SVG files are parsed and only drawing is embedded
 (svg, g, path, circle, ellipse, rect, line, polyline, polygon, use, defs, symbol, with geometry and presentation attributes,
 references only into the file); script, style, `<a>`, `foreignObject`, `on…` attributes and external references are dropped, and the
-inner ids are prefixed with the file's slug. A file that does not parse is drawn as a dashed `unreadable: <path>` box and reported.
+inner ids are prefixed with the file's slug. A file that does not parse, or whose viewBox is not a finite number, is drawn as a dashed `unreadable: <path>` box and reported; a file with nothing left to draw (a self-closing `<svg/>`) as `empty drawing: <path>`. In a group card a special symbol is shown at 1:1 up to 60 mm on its longer side; a longer one is shown at 60 mm and the row says `capped to 60 mm (1:1 is n mm)`.
 
 A re-run in a folder of the old layout (`Palette`, `LineSymbols`, `AreaSymbols`, `PointSymbols`, `Legend` …) removes the
 old cards this script wrote, and `D…` cards of groups that no longer exist. A hand-written card under an old name stays,

@@ -163,5 +163,65 @@ class SpecialShapeTest(unittest.TestCase):
         self.assertGreaterEqual(cells.pop(), 40)                          # the cell holds the whole scale bar
 
 
+NOT_A_NUMBER = r"(?<![a-z-])-?(nan|inf)(?![a-z])"       # "nanmm", "height=\"nan\"" (not "dominant-baseline")
+
+
+class OddDrawingTest(unittest.TestCase):
+    """A hand-made odd tile or special drawing gets a placeholder and an error line, never a traceback or "nanmm"."""
+
+    SVG = '<svg xmlns="http://www.w3.org/2000/svg" {}>{}</svg>'
+
+    def draw(self, name: str, markup: str, size: float = 4, factor: float = 1) -> tuple:
+        """(the special drawing's markup, the error lines, the card's <symbol> block) of one tile file holding `markup`."""
+        with tempfile.TemporaryDirectory() as tmp:
+            with open(os.path.join(tmp, name), "w", encoding="utf-8") as f:
+                f.write(markup)
+            T = Tokens(fixture())
+            defs = build_specimens.Defs()
+            drawing = build_specimens.special_svg(T, {"svg": name, "size": size}, factor, tmp, "x", defs)
+            return drawing, T.errors, defs.markup()
+
+    def test_view_box_nan_draws_placeholder(self):
+        for box in ("0 0 inf inf", "0 0 nan nan", "nan 0 8 8", "0 0 8 -inf", "0 0 1e999 1e999"):
+            with self.subTest(box=box):
+                drawing, errors, symbols = self.draw("a.svg", self.SVG.format(f'viewBox="{box}"', '<circle r="2"/>'))
+                self.assertNotRegex(drawing, NOT_A_NUMBER)
+                self.assertIn("unreadable: a.svg", drawing)              # the placeholder says why
+                self.assertIn("stroke-dasharray", drawing)
+                self.assertEqual(symbols, "")
+                self.assertEqual(errors, ["unreadable: a.svg (the viewBox is not a finite number)"])
+
+    def test_view_box_nan_in_a_group_card_row(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            with open(os.path.join(tmp, "a.svg"), "w", encoding="utf-8") as f:
+                f.write(self.SVG.format('viewBox="0 0 inf inf"', '<circle r="2"/>'))
+            T = Tokens(fixture())
+            row, _height = build_specimens.symbol_row(T, ("symbol", "x"), {"$description": "X"}, {"form": "special", "svg": "a.svg", "size": 4},
+                                                      tmp, build_specimens.Defs())
+        self.assertNotRegex(row, NOT_A_NUMBER)
+
+    def test_large_special_capped_at_1_to_1(self):
+        T = Tokens(fixture())
+        bar = dict(symbol_of(fixture(), "scale-bar"), size=100)             # 100 × 20 mm
+        row, height = build_specimens.symbol_row(T, ("symbol", "scale-bar"), {"$description": "Scale bar"}, bar, FIXTURES, build_specimens.Defs())
+        self.assertEqual(drawn_boxes(row), [(60, 12)])                      # one drawing, its longer side at the cap …
+        self.assertIn("capped to 60 mm (1:1 is 100 mm)", row)               # … and the row says so
+        self.assertLess(height, 200)
+        small, _ = build_specimens.symbol_row(T, ("symbol", "scale-bar"), {"$description": "Scale bar"}, dict(bar, size=30), FIXTURES,
+                                              build_specimens.Defs())
+        self.assertNotIn("capped", small)                                   # what fits is shown as before
+        self.assertEqual(drawn_boxes(small)[0], (30, 6))
+
+    def test_self_closing_svg_draws_placeholder(self):
+        for name, markup in (("self", '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 8 8"/>'),
+                             ("nothing left", self.SVG.format('viewBox="0 0 8 8"', '<script>alert(1)</script>'))):
+            with self.subTest(name):
+                drawing, errors, symbols = self.draw("a.svg", markup)
+                self.assertIn("empty drawing: a.svg", drawing)
+                self.assertIn("stroke-dasharray", drawing)
+                self.assertEqual(symbols, "")
+                self.assertEqual(errors, ["empty drawing: a.svg (nothing in it can be drawn)"])
+
+
 if __name__ == "__main__":
     unittest.main()
