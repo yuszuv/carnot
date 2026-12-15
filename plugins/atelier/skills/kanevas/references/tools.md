@@ -31,7 +31,7 @@ or the tool the row names (`osgeo` with the PMTiles driver, a glyph builder, `pd
 | `tokens_diff.py` | `python3 "$S/tokens_diff.py" meine-<name>.qgz --variables design/build/project-variables.json [--check]` | token variables changed by hand in QGIS → lines and tailoring proposals (JSON) for imhof; reads only | 0; with `--check` 1 on any difference; 1 bad input |
 | `andruck.py` | `python3 "$S/andruck.py" --commits A B … --build "CMD" --png FILE\|--pdf FILE [--dpi 100] [--share DIR] --out DIR` | proof folder: each commit built from `git archive`, red diff between neighbours, `index.html`, `report.json` | 0; 1 bad input or a failed build; 3 no QGIS, or `--pdf` without `pdftoppm` |
 | `build_tiles.py` (web) | `make tiles` | `tiles/<project.name>.pmtiles`, one layer per data layer, lines joined per name | 0; 1 error; 2 unreadable; 3 no `osgeo` or no PMTiles driver |
-| `build_glyphs.py` (web) | `make glyphs [FONTS=folder]` | glyph ranges per font face of the typography tokens; `missing font: …` names a face to install | 0; 1 a missing font or a failed builder; 2 unreadable tokens; 3 no glyph builder |
+| `build_glyphs.py` (web) | `make glyphs [FONTS=folder]` | glyph ranges per font face of the typography tokens, with the font's licence files from beside the font file (`not checked: licence of …` when there are none); `missing font: …` names a face to install | 0; 1 a missing font or a failed builder; 2 unreadable tokens; 3 no glyph builder |
 | `serve.py` (web) | `make serve [PORT=8000]` | the viewer at `http://127.0.0.1:8000/`, with byte ranges, local only | — |
 | `vendor/fetch.sh` (web) | `make vendor` | MapLibre GL JS 5 and pmtiles.js, pinned and SHA-256 checked (network) | 0; 1 a download or sum failed |
 

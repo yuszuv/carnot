@@ -535,8 +535,8 @@ print(len(QgsDatumTransform.operations(QgsCoordinateReferenceSystem("EPSG:25833"
 class WebMapAsciiLocaleTest(unittest.TestCase):
     """The template web-map: scaffold.py's lines for it (also the refusal of a scale that is no zoom range), build_tiles.py (the arrow,
     a missing field, the line of a layer whose lines are joined, the warning of an empty layer, the refusal of a project name),
-    build_glyphs.py (the ranges and fonts lines, a missing font, no builder) and serve.py. A product, a field, a layer id and a font
-    with an umlaut come in through files and, where the line quotes an argument, through UTF8_ARGS_ENV."""
+    build_glyphs.py (the ranges and fonts lines, a licence not found, a missing font, no builder) and serve.py. A product, a field,
+    a layer id and a font with an umlaut come in through files and, where the line quotes an argument, through UTF8_ARGS_ENV."""
     PRODUCT = "Gr\u00f6\u00dfenkarte"
 
     def project(self, tmp: str, product: str = "Web") -> str:
@@ -671,7 +671,7 @@ class WebMapAsciiLocaleTest(unittest.TestCase):
                           "(the archive is named after it)\n".encode("utf-8"), bad.stdout)
 
     @unittest.skipUnless(os.name == "posix", "the fake tool is a shell script")
-    def test_build_glyphs_lines_of_the_ranges_and_the_fonts_keep_an_umlaut(self):
+    def test_build_glyphs_lines_of_the_ranges_the_fonts_and_the_licence_keep_an_umlaut(self):
         import test_web_map
         fonts = test_web_map.dejavu_files()
         if fonts is None:
@@ -690,6 +690,7 @@ class WebMapAsciiLocaleTest(unittest.TestCase):
                          env={**UTF8_ARGS_ENV, "PATH": bins + os.pathsep + os.environ["PATH"]})
             self.assertEqual(result.returncode, 0, result.stdout.decode("utf-8", "replace") + result.stderr.decode("utf-8", "replace"))
             self.assertIn("glyphen-\u00fc/DejaVu Sans Regular: 2 ranges\n".encode("utf-8"), result.stdout)
+            self.assertIn(b"not checked: licence of DejaVu Sans Regular (not found next to the font file)\n", result.stdout)
             self.assertIn(f"\u2192 {glyphs}: 1 font(s)\n".encode("utf-8"), result.stdout)
 
     @needs_qgis

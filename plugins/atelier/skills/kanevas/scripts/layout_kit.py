@@ -22,7 +22,8 @@ module is a library: the project templates call it (sheet-inset, stage 4), they 
 Every item lives in the layout of the project, so the layout's expression context has the project scope: the var('tok_…')
 colours of the layer styles resolve on the sheet as on the map (a bare QgsMapSettings has no project scope, qgis_run.render_map
 adds it). The legend is read from the renderer, not from a table beside it: a content class appears when a rule of a layer the
-map draws takes a feature inside the map's extent (a label class: when its labels are on), and its patch is that rule's symbol.
+map draws takes a feature inside the map's extent (a label class: when its labels are on), and its patch is that rule's symbol
+(a label class has none: its legend text is set in the type of its labels, never a name from the data).
 The rule's description is its content class and its label the legend text (layer_styles writes both); a drawn class without a
 legend text is a KeyError, so the sheet never shows a class the legend does not explain. The scale bar is placed by its ink:
 QGIS's item is larger than what it draws (padding, room for the labels), so the offset of the ink inside the item is measured
@@ -538,9 +539,10 @@ def add_scale_bar(layout, map_item, length_mm: float, role: str, *, at_mm: tuple
 # ---------------------------------------------------------------- legend from what is drawn
 
 class Entry(tuple):
-    """A legend entry: the pair (content class, legend text), which also carries what add_legend draws its patch from:
-    `symbol` (a copy of the rule's symbol; None for a label class) and `label` ((text format, a label text the map shows) of
-    a label class, else None)."""
+    """A legend entry: the pair (content class, legend text), which also carries what add_legend draws it with: `symbol` (a
+    copy of the rule's symbol, drawn as the patch; None for a label class) and `label` (the text format of a label class's
+    labels, which its legend text is set in; else None). A label class shows no data value: no name of the map stands in
+    the legend for it."""
     def __new__(cls, content_class: str, text: str, symbol=None, label=None):
         entry = super().__new__(cls, (content_class, text))
         entry.symbol, entry.label = symbol, label
@@ -560,17 +562,6 @@ def label_format(layer):
             bound.setProperty(key, settings.dataDefinedProperties().property(key))
     fmt.setDataDefinedProperties(bound)
     return fmt
-
-
-def label_text(layer, feature) -> str:
-    """The text the layer's labels give `feature` (its label field, or its label expression)."""
-    from qgis.core import QgsExpression, QgsExpressionContext, QgsExpressionContextUtils
-    settings = layer.labeling().settings()
-    if not settings.isExpression:
-        return str(feature[settings.fieldName])
-    context = QgsExpressionContext(QgsExpressionContextUtils.globalProjectLayerScopes(layer))
-    context.setFeature(feature)
-    return str(QgsExpression(settings.fieldName).evaluate(context))
 
 
 def legend_entries(project, map_item, extent=None) -> list:
@@ -599,8 +590,7 @@ def legend_entries(project, map_item, extent=None) -> list:
             request = QgsFeatureRequest(QgsExpression(qgis_project.rule_filter(rules, rule)))
             request.setFilterRect(area)
             request.setFlags(Qgis.FeatureRequestFlag.ExactIntersect)
-            feature = next(iter(layer.getFeatures(request)), None)
-            if feature is None:
+            if next(iter(layer.getFeatures(request)), None) is None:
                 continue
             content_class, text = rule.description(), rule.label()
             if not content_class:
@@ -612,7 +602,7 @@ def legend_entries(project, map_item, extent=None) -> list:
                 continue
             seen.add(content_class)
             if label_only:
-                entries.append(Entry(content_class, text, label=(label_format(layer), label_text(layer, feature))))
+                entries.append(Entry(content_class, text, label=label_format(layer)))
             else:
                 entries.append(Entry(content_class, text, symbol=rule.symbol().clone()))
     return entries
@@ -695,20 +685,17 @@ def legend_columns(rows: list, height: float, width: float) -> tuple:
 
 def add_legend(layout, entries: list, box_mm: tuple, T: tokens_io.Tokens) -> None:
     """The legend as layout items, a patch and a text per entry, in the catalogue's order (legend_order), in as few columns
-    as fit `box_mm` (x, y, width, height), filled top to bottom. The text is set in the type role of the legend (type_role).
-    RuntimeError with what is missing when the entries do not fit; nothing is added then."""
+    as fit `box_mm` (x, y, width, height), filled top to bottom. The text is set in the type role of the legend (type_role);
+    a label class has no patch, its legend text is set in the type of its labels instead (no name from the data stands in
+    for it). RuntimeError with what is missing when the entries do not fit; nothing is added then."""
     qgis_run.start()
     if not entries:
         return
     x, y, width, height = box_mm
     fmt = furniture_format(T, layout.project(), "legend")
     ordered = legend_order(T, entries)
-    texts = [text_item(layout, entry[1], fmt) for entry in ordered]
-    samples = [text_item(layout, entry.label[1], entry.label[0]) if entry.label else None for entry in ordered]
-    rows = []
-    for text, sample in zip(texts, samples):
-        patch_width, patch_height = item_mm(sample) if sample else PATCH_MM
-        rows.append((max(PATCH_MM[0], patch_width), item_mm(text)[0], max(PATCH_MM[1], patch_height, item_mm(text)[1])))
+    texts = [text_item(layout, entry[1], fmt if entry.label is None else entry.label) for entry in ordered]
+    rows = [(PATCH_MM[0], item_mm(text)[0], max(PATCH_MM[1], item_mm(text)[1])) for text in texts]
     per, need_width, need_height = legend_columns(rows, height, width)
     if per is None:
         short = [f"{need_width - width:.1f} mm in width"] if need_width > width + FIT_MM else []
@@ -722,11 +709,7 @@ def add_legend(layout, entries: list, box_mm: tuple, T: tokens_io.Tokens) -> Non
         top = y
         for i in chunk:
             row_height = rows[i][2]
-            if samples[i] is not None:
-                sample_width, sample_height = item_mm(samples[i])
-                place(samples[i], left, top + (row_height - sample_height) / 2)
-                layout.addLayoutItem(samples[i])
-            else:
+            if ordered[i].label is None:
                 item = patch_item(layout, ordered[i], left, top + (row_height - PATCH_MM[1]) / 2, *PATCH_MM)
                 layout.addLayoutItem(item)
             place(texts[i], left + patch_column + PATCH_GAP_MM, top + (row_height - item_mm(texts[i])[1]) / 2)

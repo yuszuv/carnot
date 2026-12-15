@@ -63,7 +63,10 @@ and names a font that is missing (`missing font: <family> <weight>`). Install it
 passed on, but a modified version must not carry a Reserved Font Name that the font declares in its copyright line (open the font's
 own licence file and look for "Reserved Font Name"). For such a font name the folder differently, or ask its author. Fonts without a
 Reserved Font Name (most Google Fonts) need nothing. In both cases keep the font's licence text with the glyphs when the map is
-published, and name the font in the credits.
+published, and name the font in the credits. `make glyphs` copies the licence files it finds beside the font file (a name beginning
+with LICENSE, LICENCE, OFL or COPYING) into `glyphs/<font>/`. Where there are none it says `not checked: licence of <font> (not found
+next to the font file)`: find the licence yourself (a Linux system keeps those of its installed fonts elsewhere, e.g. under
+`/usr/share/licenses/`) and put it beside the glyphs, or give `FONTS=<folder>` with the font and its licence file.
 
 ## Licences
 

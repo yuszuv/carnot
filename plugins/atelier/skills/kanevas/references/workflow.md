@@ -171,9 +171,13 @@ kill $pid
 
 `make style` has already validated the style (`valid (MapLibre style spec)`, or `not checked: npx …`).
 
-**Glyphs and font licences.** Glyphs are a converted copy of the font. Before a web map is published, read the
-font's licence: under the SIL OFL a font with a Reserved Font Name must not keep that name in a modified copy (the
-template README, *OFL rule*); another licence has its own terms.
+**Glyphs and font licences.** Glyphs are a converted copy of the font. `make glyphs` copies the licence files beside
+the font file (names beginning with LICENSE, LICENCE, OFL or COPYING) into `glyphs/<font>/`; where there are none
+it says `not checked: licence of <font> (not found next to the font file)`. Pass that line on: the licence is then
+to be found by hand (a Linux system keeps those of its installed fonts elsewhere, e.g. under `/usr/share/licenses/`)
+and put beside the glyphs before the map is published. Read it either way: under the SIL OFL a font with a Reserved
+Font Name must not keep that name in a modified copy (the template README, *OFL rule*); another licence has its own
+terms.
 
 ## 5 · Check: refusals and findings
 

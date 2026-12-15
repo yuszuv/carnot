@@ -177,7 +177,7 @@ print(grey.red() == grey.green() == grey.blue(), grey.name() != colour.name())
         lines = self.run_snippet('''
 layout, main = sheet()
 layout_kit.add_legend(layout, layout_kit.legend_entries(project, main), (10, 175, 222, 20), T)
-sample = next(item for item in layout.items() if isinstance(item, QgsLayoutItemLabel) and item.text() == "Kieselbach")
+sample = next(item for item in layout.items() if isinstance(item, QgsLayoutItemLabel) and item.text() == "Village name")
 x, y = sample.positionWithUnits().x(), sample.positionWithUnits().y()
 width, height = sample.sizeWithUnits().width(), sample.sizeWithUnits().height()
 def reds():
@@ -190,6 +190,26 @@ QgsExpressionContextUtils.setProjectVariable(project, "tok_role_text_primary", "
 print(before, reds() > 20)
 ''')
         self.assertEqual(lines[0], "0 True")
+
+    def test_the_legend_of_a_label_class_shows_its_legend_text_in_its_label_type_and_no_data_value(self):          # R26b
+        lines = self.run_snippet('''
+settings = layers["places"].labeling().settings()
+place = settings.format()
+place.setSize(12)                                       # the mini's labels and legend share 8 pt: the labels get their own size
+settings.setFormat(place)
+layers["places"].labeling().setSettings(settings)
+layout, main = sheet()
+layout_kit.add_legend(layout, layout_kit.legend_entries(project, main), (10, 175, 222, 20), T)
+texts = [item for item in layout.items() if isinstance(item, QgsLayoutItemLabel)]
+print(json.dumps(sorted(item.text() for item in texts)))
+legend = layout_kit.furniture_format(T, project, "legend")
+row = next(item for item in texts if item.text() == "Village name")
+fmt = row.textFormat()
+print(fmt.size() == 12, fmt.font().family() == place.font().family(), legend.size() != 12)
+''')
+        self.assertEqual(json.loads(lines[0]), sorted(["Wood and copse", "Open heath", "Lake and pond", "Road open to traffic",
+                                                       "Farm or forest track", "Chapel or wayside shrine", "Village name"]))
+        self.assertEqual(lines[1], "True True True")       # the place label's type, not the legend's
 
     def test_the_legend_sample_of_a_label_class_follows_the_halo_variable(self):
         # The mini tokens have no halo: a copy with role.text.halo labels the places with a buffer bound to var('tok_role_text_halo').
@@ -268,7 +288,7 @@ def entries_in(xmin, ymin, xmax, ymax):
 print(json.dumps(entries_in(400, 2900, 900, 3300)))       # inside the wood only
 print(json.dumps(entries_in(4500, 3100, 4650, 3400)))     # inside the bog: no class of its own, drawn as heath by the else rule
 entries = layout_kit.legend_entries(project, main)
-print(type(entries[0].symbol).__name__, entries[-1].symbol, entries[-1].label[1])
+print(type(entries[0].symbol).__name__, entries[-1].symbol, type(entries[-1].label).__name__)
 layers["places"].setLabelsEnabled(False)
 print(json.dumps([name for name, _ in layout_kit.legend_entries(project, main)]))
 layers["landcover"].renderer().rootRule().children()[0].setLabel("")
@@ -282,7 +302,7 @@ except KeyError as error:
                                                 ["chapel", "Chapel or wayside shrine"], ["place", "Village name"]])
         self.assertEqual(json.loads(lines[1]), [["wood", "Wood and copse"]])
         self.assertEqual(json.loads(lines[2]), [["heath", "Open heath"]])
-        self.assertEqual(lines[3], "QgsFillSymbol None Kieselbach")       # a patch from the rule's symbol; a label class shows a name
+        self.assertEqual(lines[3], "QgsFillSymbol None QgsTextFormat")    # a patch from the rule's symbol; a label class its type
         self.assertEqual(json.loads(lines[4]), ["wood", "heath", "water", "road", "track", "chapel"])    # labels off: no names drawn
         self.assertEqual(lines[5], "ERROR layer landcover: class wood is drawn but has no legend text (content.wood.legend of the tokens)")
 
@@ -298,7 +318,7 @@ except RuntimeError as error:
 print(len(layout.items()) == count)
 layout_kit.add_legend(layout, entries, (10, 175, 222, 20), T)
 texts = [item for item in layout.items() if isinstance(item, QgsLayoutItemLabel)]
-print(len(texts), len({round(item.positionWithUnits().x(), 3) for item in texts if item.text() != "Kieselbach"}))
+print(len(texts), len({round(item.positionWithUnits().x(), 3) for item in texts}))
 print(all(10 - 0.01 <= item.positionWithUnits().x() and item.positionWithUnits().x() + item.sizeWithUnits().width() <= 232 + 0.01
           and 175 - 0.01 <= item.positionWithUnits().y() and item.positionWithUnits().y() + item.sizeWithUnits().height() <= 195 + 0.01
           for item in texts))
@@ -308,7 +328,7 @@ print([item.text() for item in sorted(texts, key=lambda i: (round(i.positionWith
         self.assertIn("the box is 60.0 x 20.0 mm (", lines[0])
         self.assertTrue(lines[0].endswith("mm in width short)"), lines[0])
         self.assertEqual(lines[1], "True")                                 # nothing added when it does not fit
-        self.assertEqual(lines[2], "8 3")                                  # 7 texts and the sample name of the label class; 3 columns
+        self.assertEqual(lines[2], "7 3")                                  # 7 texts, the label class's in its own type; 3 columns
         self.assertEqual(lines[3], "True")                                 # every text inside the box
         self.assertEqual(lines[4], ["Lake and pond", "Wood and copse", "Open heath"].__repr__())    # the catalogue's order
 

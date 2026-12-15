@@ -667,7 +667,7 @@ class GlyphsTest(unittest.TestCase):
                 self.assertEqual(result.returncode, 0, text(result))
                 self.assertEqual(sorted(os.listdir(out)), ["DejaVu Sans Bold Italic", "DejaVu Sans Regular"], "one folder for each stack, once")
                 for stack in ("DejaVu Sans Bold Italic", "DejaVu Sans Regular"):
-                    ranges = os.listdir(os.path.join(out, stack))
+                    ranges = [name for name in os.listdir(os.path.join(out, stack)) if name.endswith(".pbf")]    # a licence may lie beside them
                     self.assertEqual(len(ranges), 256, stack)
                     self.assertIn("0-255.pbf", ranges)
                     self.assertGreater(os.path.getsize(os.path.join(out, stack, "0-255.pbf")), 100)
@@ -712,6 +712,33 @@ class GlyphsTest(unittest.TestCase):
         self.assertEqual(os.listdir(out), ["DejaVu Sans Regular"], "the font that was found is made")
 
     @posix_only
+    def test_the_font_licence_goes_next_to_the_glyphs_or_is_named_as_not_checked(self):          # R27
+        fonts = dejavu_files()
+        if fonts is None:
+            self.skipTest("DejaVu Sans not installed (or no fc-list)")
+        bins, folder = os.path.join(self.tmp, "bin"), os.path.join(self.tmp, "fonts")
+        os.makedirs(bins)
+        os.makedirs(folder)
+        fake_tool(bins, "build_pbf_glyphs", 'mkdir -p "$2/Made" && echo x > "$2/Made/0-255.pbf"\n')
+        shutil.copy(fonts["regular"], folder)
+        tokens = tokens_with_faces(self.tmp, [("DejaVu Sans", 400, None)])
+        out = os.path.join(self.tmp, "glyphs")
+        env = {"PATH": bins + os.pathsep + os.environ["PATH"]}
+        alone = self.glyphs("--tokens", tokens, "--out", out, "--fonts", folder, env=env)
+        self.assertEqual(alone.returncode, 0, text(alone))
+        self.assertIn("not checked: licence of DejaVu Sans Regular (not found next to the font file)", alone.stdout.decode("utf-8").splitlines())
+        self.assertEqual(os.listdir(os.path.join(out, "DejaVu Sans Regular")), ["0-255.pbf"])
+        write(os.path.join(folder, "OFL.txt"), "SIL Open Font License 1.1\n")
+        write(os.path.join(folder, "license"), "the font's own terms\n")
+        write(os.path.join(folder, "README.md"), "not a licence\n")
+        os.makedirs(os.path.join(folder, "LICENSES"))                           # a folder is no licence file
+        found = self.glyphs("--tokens", tokens, "--out", out, "--fonts", folder, env=env)
+        self.assertEqual(found.returncode, 0, text(found))
+        self.assertNotIn(b"not checked: licence", found.stdout)
+        self.assertEqual(sorted(os.listdir(os.path.join(out, "DejaVu Sans Regular"))), ["0-255.pbf", "OFL.txt", "license"])
+        self.assertEqual(read(os.path.join(out, "DejaVu Sans Regular", "OFL.txt")), "SIL Open Font License 1.1\n")
+
+    @posix_only
     def test_the_default_tokens_are_the_ones_the_project_was_made_for(self):
         bins = os.path.join(self.tmp, "bin")
         os.makedirs(bins)
@@ -754,7 +781,7 @@ class GlyphsTest(unittest.TestCase):
         tokens = tokens_with_faces(self.tmp, [("DejaVu Sans", 400, None)])
         result = self.glyphs("--tokens", tokens, "--out", out, "--fonts", os.path.dirname(fonts["regular"]), env=env)
         self.assertEqual(result.returncode, 0, text(result))
-        self.assertEqual(os.listdir(os.path.join(out, "DejaVu Sans Regular")), ["0-255.pbf"])
+        self.assertEqual([name for name in os.listdir(os.path.join(out, "DejaVu Sans Regular")) if name.endswith(".pbf")], ["0-255.pbf"])
         self.assertRegex(read(log), r"^--yes -p fontnik build-glyphs \S+DejaVuSans\.ttf \S+\n$")
 
     def test_a_legacy_tokens_file_is_refused_like_build_assets_does(self):

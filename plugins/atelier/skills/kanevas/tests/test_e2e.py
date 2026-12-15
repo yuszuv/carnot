@@ -138,8 +138,9 @@ class EndToEndTest(unittest.TestCase):
         self.assertEqual(found["theme"], "print")                              # the main map follows the theme, not a frozen layer set
         self.assertEqual(found["bars"], 1)
         for text in ("Wood and copse", "Open heath", "Lake and pond", "Road open to traffic", "Farm or forest track",
-                     "Chapel or wayside shrine", "Village name", "Kieselbach"):
+                     "Chapel or wayside shrine", "Village name"):
             self.assertIn(text, found["texts"])
+        self.assertNotIn("Kieselbach", found["texts"], "the legend shows no data value (R26b)")
         self.assertEqual(found["credit"], "Synthetic test data from the carnot repository")    # the attribution, verbatim
         self.assertIn("stage 4: layout Sheet (A4 landscape, 297 x 210 mm), 7 legend entries, inset 1:200000", self.lines)
 

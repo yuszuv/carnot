@@ -67,6 +67,7 @@ script of its own) and for what no script checks.
 - **QGIS does not draw a clip-source item: draw the visible frame as a second item above it.** Otherwise the inset has no frame.
 - **A scale bar item is larger than its ink: place it by the ink.** The page is planned around what is drawn.
 - **The legend comes from what the map draws, read from the renderer.** A table kept beside it drifts from the sheet.
+- **A class drawn only as labels shows its legend text in its label type, never a data value.** A name from the map in the legend reads as a place, not as a kind of thing.
 - **Unprinted paper is transparent in an image export: lay the image on the paper colour.** Otherwise previews show a checkerboard or black.
 - **A layer missing from the drawing order stops the build.** Leaving it out quietly hides data.
 - **A marker's frame is not its ink: compare a size with the measured ink as well** (`check_symbols.py`). A small dot in a large frame passes a frame check.

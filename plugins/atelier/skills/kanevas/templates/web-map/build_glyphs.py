@@ -15,10 +15,12 @@ slant are read from the file itself (the name table and OS/2 of the font): a con
 (.ttc) is not read.
 
 A face that is not found is named (`missing font: DejaVu Sans Bold Italic`, exit 1) and the others are made anyway. A folder that is there
-is made again. Without a glyph builder it makes nothing and exits 3: build_assets.py then writes the style without labels
+is made again. The licence of the font goes into its folder too: every file beside the font file whose name begins with LICENSE,
+LICENCE, OFL or COPYING (case ignored). When there is none, a line says so: `not checked: licence of <font> (not found next to the
+font file)`; the font's licence is then yours to find (the installed fonts of a Linux system keep theirs elsewhere). Without a glyph builder it makes nothing and exits 3: build_assets.py then writes the style without labels
 (`labels off: no glyph builder`).
 
-Output lines: `glyphs/<font>: <n> ranges` per face, `→ <out>: <k> font(s)`. Exit 0; 1 for a missing font or a failed builder;
+Output lines: `glyphs/<font>: <n> ranges` per face (and the not-checked line of its licence), `→ <out>: <k> font(s)`. Exit 0; 1 for a missing font or a failed builder;
 2 when the tokens cannot be read; 3 without a glyph builder.
 
 Licence: the glyphs are a converted copy of the font. See README.md (the OFL rule) before you publish them.
@@ -48,6 +50,7 @@ import web_style  # noqa: E402  (font_face, face_name, glyph_builder)
 NO_BUILDER = ("no glyph builder: install build_pbf_glyphs (cargo install build_pbf_glyphs) or npx (it runs fontnik); "
               "without one the web style has no labels")
 FONT_SUFFIXES = (".ttf", ".otf")
+LICENCE_NAMES = ("licence", "license", "ofl", "copying")     # how a licence file next to a font begins (LICENSE.txt, OFL.txt, COPYING)
 NORMAL_WIDTH = 5                               # OS/2 usWidthClass of a face that is not condensed or expanded
 SYSTEM_FONTS = {                               # where fonts are installed when there is no fc-list
     "win32": [os.path.join(os.environ.get("WINDIR", r"C:\Windows"), "Fonts"),
@@ -117,6 +120,13 @@ def font_file(family: str, weight: int, italic: bool, fonts: str | None):
     return min(found, key=lambda path: (len(os.path.basename(path)), path)) if found else None
 
 
+def licence_files(font: str) -> list:
+    """The licence files in the folder of the font file: a name that begins with licence, license, ofl or copying (case ignored)."""
+    folder = os.path.dirname(font)
+    return sorted(os.path.join(folder, name) for name in os.listdir(folder)
+                  if name.lower().startswith(LICENCE_NAMES) and os.path.isfile(os.path.join(folder, name)))
+
+
 def faces(T: tokens_io.Tokens) -> list:
     """[(family, weight, italic)] the typography tokens ask for, each once, in the order of the tokens."""
     wanted = (web_style.font_face(token) for token in T.design("typography").values())
@@ -168,6 +178,11 @@ def build(T: tokens_io.Tokens, out: str, fonts: str | None, log=print) -> int:
             run_builder(builder, font, folder, work)
             made += 1
             log(f"{os.path.basename(out)}/{stack}: {len([e for e in os.listdir(folder) if e.endswith('.pbf')])} ranges")
+            licences = licence_files(font)
+            for path in licences:                                      # the glyphs are a copy of the font: its licence goes with them
+                shutil.copy(path, folder)
+            if not licences:
+                log(f"not checked: licence of {stack} (not found next to the font file)")
     if missing:
         raise Stop(1, f"error: {len(missing)} font(s) not found, no glyphs for them: install them or give --fonts DIR with their files")
     return made
