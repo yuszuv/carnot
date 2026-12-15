@@ -503,6 +503,11 @@ print(len(QgsDatumTransform.operations(QgsCoordinateReferenceSystem("EPSG:25833"
         self.assertEqual(lines[first:first + 3], ["wrote export/mini-sheet.pdf (9 pages)", "wrote export/mini-sheet.png to mini-sheet_9.png (150 dpi)",
                                                   "wrote export/testsheet.pdf (3 pages)"])
         self.assertEqual(lines[-3:], ["wrote export/export.log", "wrote stages/5.png to 5_9.png", "wrote mini-sheet.qgz"])
+        code, lines = atlas(5, scale="1:50000")                          # the whole extent on one sheet: the singular
+        self.assertEqual(code, 0, lines)
+        self.assertTrue(any(line.startswith(f"stage 4: layout {self.UMLAUT_PRODUCT} ")
+                            and line.endswith(", atlas of 1 sheet (1 x 1, overlap 10 mm)") for line in lines), lines)
+        self.assertIn("wrote export/mini-sheet.pdf (1 page)", lines)
 
         def no_inset(out):
             path = os.path.join(out, "design", "tokens.json")
@@ -534,9 +539,12 @@ print(len(QgsDatumTransform.operations(QgsCoordinateReferenceSystem("EPSG:25833"
 
 class WebMapAsciiLocaleTest(unittest.TestCase):
     """The template web-map: scaffold.py's lines for it (also the refusal of a scale that is no zoom range), build_tiles.py (the arrow,
-    a missing field, the line of a layer whose lines are joined, the warning of an empty layer, the refusal of a project name),
-    build_glyphs.py (the ranges and fonts lines, a licence not found, a missing font, no builder) and serve.py. A product, a field,
-    a layer id and a font with an umlaut come in through files and, where the line quotes an argument, through UTF8_ARGS_ENV."""
+    a missing field, the line of a layer whose lines are joined, the warning of an empty layer, the refusal of a project name and of
+    a --zoom argument), build_glyphs.py (the ranges and fonts lines, a licence copied or not found, a missing font, no builder) and
+    serve.py. A product, a field, a layer id, a folder and a font with an umlaut come in through files and, where the line quotes an
+    argument, through UTF8_ARGS_ENV. Some lines are ASCII by nature and are covered only for being printed at all: the font name
+    of the licence lines (a real font is needed, and DejaVu Sans has no umlaut) and `PMTiles driver missing: …` of qgis_run.py env
+    (a fixed text)."""
     PRODUCT = "Gr\u00f6\u00dfenkarte"
 
     def project(self, tmp: str, product: str = "Web") -> str:
@@ -643,6 +651,16 @@ class WebMapAsciiLocaleTest(unittest.TestCase):
             self.assertIn(f"error: product '{self.PRODUCT}': scale 'Zoom n\u00e4her' is not a zoom range like 'zoom 12 to 16' "
                           f"(0 to 22, low to high)\n".encode("utf-8"), result.stdout)
 
+    def test_the_build_tiles_refusal_of_a_zoom_argument_keeps_its_umlaut(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            out = self.project(tmp)
+            result = run(os.path.join(out, "build_tiles.py"), "--zoom", "Zoom n\u00e4her", "--data-sources", "data-sources.yaml",
+                         "--out", "tiles", env=UTF8_ARGS_ENV)
+            self.assertEqual(result.returncode, 1, result.stderr.decode("utf-8", "replace"))
+            self.assertIn("error: --zoom 'Zoom n\u00e4her' is not a zoom range like 'zoom 12 to 16' (0 to 22, low to high)\n".encode("utf-8"),
+                          result.stdout)
+            self.assertFalse(os.path.exists(os.path.join(out, "tiles")))
+
     @unittest.skipUnless(make_fixture.OSGEO and qgis_run.pmtiles_driver(), "no osgeo with the PMTiles driver")
     def test_build_tiles_lines_of_a_join_an_empty_layer_and_a_bad_name_keep_an_umlaut(self):
         empty = ("\n  - id: leer-\u00e4\n    file: mini.gpkg\n    layer: empty\n    geometry: polygon\n    fields:\n      name: String\n"
@@ -692,6 +710,12 @@ class WebMapAsciiLocaleTest(unittest.TestCase):
             self.assertIn("glyphen-\u00fc/DejaVu Sans Regular: 2 ranges\n".encode("utf-8"), result.stdout)
             self.assertIn(b"not checked: licence of DejaVu Sans Regular (not found next to the font file)\n", result.stdout)
             self.assertIn(f"\u2192 {glyphs}: 1 font(s)\n".encode("utf-8"), result.stdout)
+            with open(os.path.join(folder, "OFL.txt"), "w", encoding="utf-8") as f:     # now the copy path, from a folder with an umlaut
+                f.write("SIL Open Font License 1.1\n")
+            copied = run(os.path.join(out, "build_glyphs.py"), "--tokens", os.path.join(tmp, "tokens.json"), "--out", glyphs, "--fonts", folder,
+                         env={**UTF8_ARGS_ENV, "PATH": bins + os.pathsep + os.environ["PATH"]})
+            self.assertEqual(copied.returncode, 0, copied.stdout.decode("utf-8", "replace") + copied.stderr.decode("utf-8", "replace"))
+            self.assertIn(f"glyphen-\u00fc/DejaVu Sans Regular: licence OFL.txt (from {folder})\n".encode("utf-8"), copied.stdout)
 
     @needs_qgis
     def test_env_names_a_missing_pmtiles_driver(self):

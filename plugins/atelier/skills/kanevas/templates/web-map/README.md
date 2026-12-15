@@ -53,20 +53,25 @@ a server that answers them (`python3 -m http.server` does not: it sends the whol
 ## Labels and fonts
 
 Labels need glyphs, and glyphs need a glyph builder: `build_pbf_glyphs` (`cargo install build_pbf_glyphs`) or `npx` (which runs
-fontnik). Without either, `make style` writes the style without labels and says `labels off: no glyph builder`; `make glyphs` stops
-with exit 3. `npx` counts as a builder without being tried: on a machine with `npx` but no network the style has its labels, and
-`make glyphs` then fails loudly (`error: npx failed for <font file>: …`, exit 1) because npx cannot fetch fontnik. Run it again
-with the network, or install `build_pbf_glyphs`; until then the viewer draws no text. The fonts are those of the typography tokens: `make glyphs` finds them among the installed fonts, or in `FONTS=<folder>`,
-and names a font that is missing (`missing font: <family> <weight>`). Install it first: a label in the wrong face is a wrong map.
+fontnik). Without either, `make style` writes the style without labels and says `labels off: no glyph builder`; `make glyphs`
+stops with exit 3. `npx` counts as a builder without being tried: on a machine with `npx` but no network the style has its
+labels, and `make glyphs` then fails loudly (`error: npx failed for <font file>: …`, exit 1) because npx cannot fetch fontnik.
+Run it again with the network, or install `build_pbf_glyphs`; until then the viewer draws no text. The fonts are those of the
+typography tokens: `make glyphs` finds them among the installed fonts, or in `FONTS=<folder>`, and names a font that is missing
+(`missing font: <family> <weight>`). Install it first: a label in the wrong face is a wrong map.
 
 **OFL rule.** The glyph files are a converted copy of the font. A font under the SIL Open Font License 1.1 may be converted and
-passed on, but a modified version must not carry a Reserved Font Name that the font declares in its copyright line (open the font's
-own licence file and look for "Reserved Font Name"). For such a font name the folder differently, or ask its author. Fonts without a
-Reserved Font Name (most Google Fonts) need nothing. In both cases keep the font's licence text with the glyphs when the map is
-published, and name the font in the credits. `make glyphs` copies the licence files it finds beside the font file (a name beginning
-with LICENSE, LICENCE, OFL or COPYING) into `glyphs/<font>/`. Where there are none it says `not checked: licence of <font> (not found
-next to the font file)`: find the licence yourself (a Linux system keeps those of its installed fonts elsewhere, e.g. under
-`/usr/share/licenses/`) and put it beside the glyphs, or give `FONTS=<folder>` with the font and its licence file.
+passed on, but a modified version must not carry a Reserved Font Name that the font declares in its copyright line (open the
+font's own licence file and look for "Reserved Font Name"). For such a font name the folder differently, or ask its author.
+Fonts without a Reserved Font Name (most Google Fonts) need nothing. In both cases keep the font's licence text with the glyphs
+when the map is published, and name the font in the credits.
+
+`make glyphs` copies the licence files beside the font file (a name beginning with LICENSE, LICENCE, OFL or COPYING; a font
+file is never one) into `glyphs/<font>/` and names each copy: `glyphs/<font>: licence OFL.txt (from <folder>)`. Check that
+line: the licence is taken from the font's folder, so keep **one folder per font family** under `FONTS=<folder>`
+(`fonts/Lato/`, `fonts/DejaVu Sans/`); a licence in a folder shared by two families would go with both. Where there is none,
+or it cannot be read, it says `not checked: licence of <font> (…)`: find the licence yourself (a Linux system keeps those of
+its installed fonts elsewhere, e.g. under `/usr/share/licenses/`) and put it into the family's folder or beside the glyphs.
 
 ## Licences
 

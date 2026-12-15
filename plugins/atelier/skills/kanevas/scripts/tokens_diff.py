@@ -17,7 +17,8 @@ each variable whose value changed:
     extra tok_role_map_wood: #445566, in the project and not in project-variables.json
     proposals for imhof (tailoring decisions):
     [
-      {"decision": "adapt", "from": "role.map.water", "to": "role.map.water", "value": "#112233", "by": "user", "reason": "changed in karte.qgz"}
+      {"decision": "adapt", "from": "role.map.water", "to": "role.map.water", "value": "#112233", "by": "user",
+       "reason": "changed in karte.qgz"}
     ]
 
 A size is written with its unit as its token has it (0.7mm, 9pt); a colour is #rrggbb. A variable that is missing or extra has
@@ -29,8 +30,8 @@ extra: the project may have its own. Exit 0; with --check 1 when anything differ
     tokens_diff.proposal(changes[0], "karte.qgz")      # the decision, or None for a missing or extra variable
 
 The diff is keyed on the token path, not on the unit: a variable name alone loses the unit (`size.type.xs` is in pt, and
-`size.a-b` and `size.a.b` have one variable name), so the Change names the token and the proposal's "from" and "to" are that path (imhof's `build_tokens.py --check` wants a "from"
-for every adapt: a path under source, or the design token it changes).
+`size.a-b` and `size.a.b` have one variable name), so the Change names the token and the proposal's "from" and "to" are that
+path (imhof's `build_tokens.py --check` wants a "from" for every adapt: a path under source, or the design token it changes).
 
 For a Ruby reader: a NamedTuple is a Struct; `zipfile.ZipFile` is Zip::File; `ET.fromstring` is `Nokogiri::XML(...)`; `for x in xs:`
 is `xs.each`; `sys.exit(n)` is `exit n`; `main(argv)` returns the exit code.

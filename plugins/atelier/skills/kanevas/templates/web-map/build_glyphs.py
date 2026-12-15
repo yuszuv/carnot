@@ -14,14 +14,19 @@ it, among the installed fonts (fc-list when there is one, else the usual font fo
 slant are read from the file itself (the name table and OS/2 of the font): a condensed face is not a regular one. A font collection
 (.ttc) is not read.
 
-A face that is not found is named (`missing font: DejaVu Sans Bold Italic`, exit 1) and the others are made anyway. A folder that is there
-is made again. The licence of the font goes into its folder too: every file beside the font file whose name begins with LICENSE,
-LICENCE, OFL or COPYING (case ignored). When there is none, a line says so: `not checked: licence of <font> (not found next to the
-font file)`; the font's licence is then yours to find (the installed fonts of a Linux system keep theirs elsewhere). Without a glyph builder it makes nothing and exits 3: build_assets.py then writes the style without labels
-(`labels off: no glyph builder`).
+A face that is not found is named (`missing font: DejaVu Sans Bold Italic`, exit 1) and the others are made anyway. A folder
+that is there is made again. Without a glyph builder it makes nothing and exits 3: build_assets.py then writes the style
+without labels (`labels off: no glyph builder`).
 
-Output lines: `glyphs/<font>: <n> ranges` per face (and the not-checked line of its licence), `→ <out>: <k> font(s)`. Exit 0; 1 for a missing font or a failed builder;
-2 when the tokens cannot be read; 3 without a glyph builder.
+The licence of the font goes into its glyph folder too: every file beside the font file whose name begins with LICENSE, LICENCE,
+OFL or COPYING (case ignored; a font file is never one), each copy named in a line with the folder it came from. So keep one
+folder per font family in --fonts: a licence in a shared folder would go with every font in it. Without one, or with one that
+cannot be read, a line says so: `not checked: licence of <font> (…)`; the licence is then yours to find (the installed fonts of
+a Linux system keep theirs elsewhere).
+
+Output lines: `glyphs/<font>: <n> ranges` per face, `glyphs/<font>: licence <file> (from <folder>)` per licence copied (or the
+not-checked line), `→ <out>: <k> font(s)`. Exit 0; 1 for a missing font or a failed builder; 2 when the tokens cannot be read;
+3 without a glyph builder.
 
 Licence: the glyphs are a converted copy of the font. See README.md (the OFL rule) before you publish them.
 
@@ -50,7 +55,7 @@ import web_style  # noqa: E402  (font_face, face_name, glyph_builder)
 NO_BUILDER = ("no glyph builder: install build_pbf_glyphs (cargo install build_pbf_glyphs) or npx (it runs fontnik); "
               "without one the web style has no labels")
 FONT_SUFFIXES = (".ttf", ".otf")
-LICENCE_NAMES = ("licence", "license", "ofl", "copying")     # how a licence file next to a font begins (LICENSE.txt, OFL.txt, COPYING)
+LICENCE_NAMES = ("licence", "license", "ofl", "copying")     # how a licence file beside a font begins (LICENSE.txt, OFL.txt)
 NORMAL_WIDTH = 5                               # OS/2 usWidthClass of a face that is not condensed or expanded
 SYSTEM_FONTS = {                               # where fonts are installed when there is no fc-list
     "win32": [os.path.join(os.environ.get("WINDIR", r"C:\Windows"), "Fonts"),
@@ -121,10 +126,27 @@ def font_file(family: str, weight: int, italic: bool, fonts: str | None):
 
 
 def licence_files(font: str) -> list:
-    """The licence files in the folder of the font file: a name that begins with licence, license, ofl or copying (case ignored)."""
+    """The licence files in the folder of the font file: a name that begins with licence, license, ofl or copying (case ignored),
+    not a font file itself (LicensePlate.otf). The folder is taken to hold one family: its licences are that font's."""
     folder = os.path.dirname(font)
     return sorted(os.path.join(folder, name) for name in os.listdir(folder)
-                  if name.lower().startswith(LICENCE_NAMES) and os.path.isfile(os.path.join(folder, name)))
+                  if name.lower().startswith(LICENCE_NAMES) and not name.lower().endswith(FONT_SUFFIXES + (".ttc",))
+                  and os.path.isfile(os.path.join(folder, name)))
+
+
+def copy_licences(font: str, folder: str, label: str, stack: str, log) -> None:
+    """Copy the licence files of the font file into the glyph folder, a line for each (`<label>: licence OFL.txt (from
+    <folder>)`); a not-checked line when there is none or one cannot be read."""
+    licences = licence_files(font)
+    if not licences:
+        log(f"not checked: licence of {stack} (not found next to the font file)")
+    for path in licences:                                          # the glyphs are a copy of the font: its licence goes with them
+        try:
+            shutil.copy(path, folder)
+        except OSError as error:
+            log(f"not checked: licence of {stack} ({os.path.basename(path)} cannot be read: {error.strerror or error})")
+            continue
+        log(f"{label}: licence {os.path.basename(path)} (from {os.path.dirname(path)})")
 
 
 def faces(T: tokens_io.Tokens) -> list:
@@ -177,12 +199,9 @@ def build(T: tokens_io.Tokens, out: str, fonts: str | None, log=print) -> int:
             os.makedirs(out, exist_ok=True)
             run_builder(builder, font, folder, work)
             made += 1
-            log(f"{os.path.basename(out)}/{stack}: {len([e for e in os.listdir(folder) if e.endswith('.pbf')])} ranges")
-            licences = licence_files(font)
-            for path in licences:                                      # the glyphs are a copy of the font: its licence goes with them
-                shutil.copy(path, folder)
-            if not licences:
-                log(f"not checked: licence of {stack} (not found next to the font file)")
+            label = f"{os.path.basename(out)}/{stack}"
+            log(f"{label}: {len([e for e in os.listdir(folder) if e.endswith('.pbf')])} ranges")
+            copy_licences(font, folder, label, stack, log)
     if missing:
         raise Stop(1, f"error: {len(missing)} font(s) not found, no glyphs for them: install them or give --fonts DIR with their files")
     return made

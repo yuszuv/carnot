@@ -732,11 +732,39 @@ class GlyphsTest(unittest.TestCase):
         write(os.path.join(folder, "license"), "the font's own terms\n")
         write(os.path.join(folder, "README.md"), "not a licence\n")
         os.makedirs(os.path.join(folder, "LICENSES"))                           # a folder is no licence file
+        shutil.copy(fonts["regular"], os.path.join(folder, "LicensePlate.otf"))       # a font file is no licence, whatever its name
         found = self.glyphs("--tokens", tokens, "--out", out, "--fonts", folder, env=env)
         self.assertEqual(found.returncode, 0, text(found))
         self.assertNotIn(b"not checked: licence", found.stdout)
+        lines = found.stdout.decode("utf-8").splitlines()
+        for name in ("OFL.txt", "license"):                                     # each copy is named, with where it came from
+            self.assertIn(f"glyphs/DejaVu Sans Regular: licence {name} (from {folder})", lines)
         self.assertEqual(sorted(os.listdir(os.path.join(out, "DejaVu Sans Regular"))), ["0-255.pbf", "OFL.txt", "license"])
         self.assertEqual(read(os.path.join(out, "DejaVu Sans Regular", "OFL.txt")), "SIL Open Font License 1.1\n")
+
+    @posix_only
+    @unittest.skipIf(hasattr(os, "geteuid") and os.geteuid() == 0, "root reads every file")
+    def test_a_licence_file_that_cannot_be_read_is_named_as_not_checked(self):
+        fonts = dejavu_files()
+        if fonts is None:
+            self.skipTest("DejaVu Sans not installed (or no fc-list)")
+        bins, folder = os.path.join(self.tmp, "bin"), os.path.join(self.tmp, "fonts")
+        os.makedirs(bins)
+        os.makedirs(folder)
+        fake_tool(bins, "build_pbf_glyphs", 'mkdir -p "$2/Made" && echo x > "$2/Made/0-255.pbf"\n')
+        shutil.copy(fonts["regular"], folder)
+        write(os.path.join(folder, "OFL.txt"), "SIL Open Font License 1.1\n")
+        os.chmod(os.path.join(folder, "OFL.txt"), 0)
+        try:
+            result = self.glyphs("--tokens", tokens_with_faces(self.tmp, [("DejaVu Sans", 400, None)]),
+                                 "--out", os.path.join(self.tmp, "glyphs"), "--fonts", folder,
+                                 env={"PATH": bins + os.pathsep + os.environ["PATH"]})
+        finally:
+            os.chmod(os.path.join(folder, "OFL.txt"), 0o644)
+        self.assertEqual(result.returncode, 0, text(result))
+        self.assertNotIn(b"Traceback", result.stderr)
+        self.assertIn("not checked: licence of DejaVu Sans Regular (OFL.txt cannot be read: Permission denied)",
+                      result.stdout.decode("utf-8").splitlines())
 
     @posix_only
     def test_the_default_tokens_are_the_ones_the_project_was_made_for(self):

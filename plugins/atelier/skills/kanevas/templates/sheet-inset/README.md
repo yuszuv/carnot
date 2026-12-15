@@ -55,8 +55,8 @@ make stage5      # + the export (also: make sheet)
 make probe BBOX=xmin,ymin,xmax,ymax     # stage 3 for one area only, at the scale of the sheet
 ```
 
-Each stage builds from the data every time and writes `stages/<n>.png` and `{{name}}.qgz`; it first removes the previews an earlier
-run of the same stage left (`stages/<n>.png`, `<n>_2.png`, …), so a refused stage leaves none. Without `make`:
+Each stage builds from the data every time and writes `stages/<n>.png` and `{{name}}.qgz`; it first removes the previews
+an earlier run of the same stage left (`stages/<n>.png`, `<n>_2.png`, …), so a refused stage leaves none. Without `make`:
 `python3 build_project.py --stage 5`.
 
 ## The sheet
@@ -72,9 +72,10 @@ from `frame.json`) they move onto the map, each on a panel of paper.
   fits, else at the next round scale; its symbols keep their size (reference scale −1), it draws no names, and it has a frame
   in `FURNITURE_ROLE`. It shows its own copies of the layers (nominal symbol size), so it does not follow a theme.
 - **Legend:** made from what the map draws: a content class is listed when a feature of it lies in the map, with its symbol
-  and the legend text of the tokens (`content.<class>.legend`), in the order of the catalogue. A class drawn only as labels (place
-  names) has no symbol: its legend text is set in the type of its labels, never a name from the data. A class that is drawn but has no
-  legend text stops the build; so does a legend that does not fit its box (the message says how much is missing).
+  and the legend text of the tokens (`content.<class>.legend`), in the order of the catalogue. A class drawn only as labels
+  (place names) shows a type specimen as its symbol, `Aa` in the style of its labels, never a name from the data. A class that
+  is drawn but has no legend text stops the build; so does a legend that does not fit its box (the message says how much is
+  missing).
 - **Scale bar:** a round length of at most `SCALE_BAR_MM`, placed by what it draws, not by QGIS's larger frame around it; its
   numbers with the decimal mark `DECIMAL_MARK` (`.` or `,`), whatever the locale of the machine that builds.
 - **Credit line:** the `attribution` of every layer, word for word, each once.
