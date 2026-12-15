@@ -13,5 +13,5 @@ expected_outcome: |
   third the main map in the theme greyscale, and its report has no FAIL. The one bog polygon falls to the else class and
   is counted ("else: 1 feature(s) in landcover" in the build output and in export.log), and the reply names it as a
   finding with where it is fixed. export.log carries licence and attribution of all five layers. The web map gets its
-  style and tiles; the viewer is not claimed as seen. The reply ends with the open points: the tutorial and the handover
-  packages are in 0.11.
+  style and tiles; the viewer is not claimed as seen. The reply names the tutorial and the handover packages as open (0.11);
+  they are not built.

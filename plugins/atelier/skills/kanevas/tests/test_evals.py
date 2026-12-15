@@ -89,6 +89,17 @@ class PlaceFilesTest(unittest.TestCase):
             self.assertEqual(["tokens.json"], place("legacy-tokens", tmp))
             self.assertNotIn("formatVersion", read(os.path.join(tmp, "tokens.json")))
 
+    def test_legacy_tokens_are_refused_by_build_assets(self):
+        """The premise of the case: build_assets.py refuses the placed file (exit 1, a 0.x file, nothing written). No QGIS needed."""
+        with tempfile.TemporaryDirectory() as tmp:
+            place("legacy-tokens", tmp)
+            result = subprocess.run([sys.executable, os.path.join(SKILL, "scripts", "build_assets.py"), os.path.join(tmp, "tokens.json"),
+                                     "--out", os.path.join(tmp, "design", "build")], capture_output=True, text=True)
+            self.assertEqual(1, result.returncode, result.stdout + result.stderr)
+            self.assertIn("0.x file", result.stdout)
+            self.assertIn("Migrating a project", result.stdout)
+            self.assertEqual(["tokens.json"], sorted(os.listdir(tmp)), "nothing written")
+
     def test_the_prompt_input_files_match_what_is_placed(self):
         listed = {"legacy-tokens": ["tokens.json"],
                   "sheet-from-mini": ["tokens.json", "symbols/", "data-sources.yaml", "mini.gpkg", "meine-karte.qgz"]}
