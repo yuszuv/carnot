@@ -160,8 +160,8 @@ Verworfen: alles in `feld` lassen (das Plugin wächst mit jedem Gestaltungs-Skil
 Ergänzt: 2026-12-05 Mehrere Plugins nach Publikum. Dort stehen `feld` und `werkbank`, jetzt kommt `atelier` dazu.
 
 ## 2026-12-14 Der Karten-Bau-Skill heißt kanevas
-Entscheidung: Der Skill, der aus einem Stil (`tokens.json` von `imhof`) und Daten eine Karte baut, heißt `kanevas`; der Arbeitstitel war `kartengestaltung`. Die Specs behalten den alten Namen als historischen, Code, Skill-Texte und Issues sagen ab 0.10 `kanevas`. Die Description nennt die deutschen Trigger („mach diese Karte im Stil von …“) wörtlich.
-Warum: Kanevas/canvas kommt über altfranzösisch *canevas* von lateinisch *cannabis* (Leinwand aus Hanf); im atelier ist er der Grund, auf dem das Bild entsteht. Wie bei `imhof` steht der Zweck in der Description, nicht im Namen. „Gestaltung“ im alten Namen verwischte außerdem die Grenze: den Stil leitet `imhof` ab, `kanevas` baut mit ihm.
+Entscheidung: Der Skill, der aus einem Stil (`tokens.json` von `imhof`) und Daten eine Karte baut, heißt `kanevas`; der Arbeitstitel war `kartengestaltung`. Die internen Specs behalten ihn als historischen Namen; Code, Skill-Texte und Issues sagen ab 0.10 `kanevas`. Die Description nennt die deutschen Trigger („mach diese Karte im Stil von …“) wörtlich.
+Warum: Kanevas/canvas kommt über altfranzösisch *canevas* von lateinisch *cannabis* (Leinwand aus Hanf); im atelier ist er der Grund, auf dem das Bild entsteht. Wie bei `imhof` steht der Zweck in der Description, nicht im Namen.
 Verworfen: `perthes` (Kartografen-Linie wie `imhof`), `steckling`, `blaettchen`, `kartenbau`; der beschreibende Arbeitstitel `kartengestaltung`.
 Ergänzt: 2026-12-06 Kartenbau-Skill heißt imhof.
 
