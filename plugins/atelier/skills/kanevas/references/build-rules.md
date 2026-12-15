@@ -29,7 +29,7 @@ script of its own) and for what no script checks.
 - **The graphic scale bar is the authority; a scale number only as “1:10 000 at 100 % print”.** A shrunk print keeps the bar right and the number wrong.
 - **Paper stays unprinted in print** (the screen ground is a tint, print paper white; `print.paper`). A printed ground is the user's decision, not a default.
 - **Test sheets have exactly the page size and a 50 mm control bar, measured in the PDF.** The layout says what QGIS meant; the PDF is what the printer gets.
-- **Street names sit inside the band; print without halo, screen with a paper halo; area, place and water names with a knockout of about 0.4 mm per side.** A halo in print eats the lines beneath it.
+- **Street names sit inside the band; print without halo, screen with a paper halo; area, place and water names with a knockout of about 0.4 mm per side.** A halo in print eats the lines beneath it. kanevas does not build this split yet: when the tokens have `role.text.halo`, every text it draws (labels and layout text, print and screen) gets a 0.4 mm buffer in that colour, and without the role none does. A halo per medium and a print knockout come with 0.11; until then a sheet that needs them is finished by hand in `meine-<name>.qgz`.
 - **At most two insets per sheet.** More compete with the map.
 - **An inset shows its area at the map's scale where it fits, else at the next round scale, with symbols at nominal size** (reference scale −1). Symbols scaled with the inset look wrong.
 - **Atlas pages use few colours.** A series reads as one work only when its pages agree.
