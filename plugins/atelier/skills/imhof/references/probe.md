@@ -9,6 +9,15 @@ share.
 The place the brief names; else ask. With nobody to ask, the densest part of the data: most features and most content
 classes in one box. Data smaller than that box is probed whole, when its extent fits the page at the product's scale.
 
+## A product without format or scale
+
+A product's `format` and `scale` stay empty when nobody said them (SKILL.md, stage 0, *Products*), and kanevas's `scaffold.py`
+refuses such a product. Ask first: it is the round-1 brief question. With nobody to ask, probe that product with the
+working format and scale from `assumptions`, given to the scaffold as `--format` and `--scale` (never written into the
+product), and record them in `findings.md` as an assumption. When `assumptions` has none either, skip the product with
+`probe: <product> skipped, no format/scale in the brief` in `findings.md` and the reply. kanevas's `references/probe.md`
+has the commands.
+
 ## What the probe looks at
 
 - **kanevas branch:** per print product the test sheet with its greyscale page and the greyscale report; per product

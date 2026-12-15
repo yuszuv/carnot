@@ -9,7 +9,7 @@ checked, not checked, nothing to draw, not built, the lines that name what a mis
 validator, a symbol with an umlaut as an image name in sprite.json and in the style), and `frame_gate.py` (the line of a
 frame that passes, the refusal that names a control point with an umlaut, its frame.rejected.json, an error line), and
 `check_floors.py` (the `floor ok` line with its \u2265, the broken-floor line and the not-checked line with a layer id with an
-umlaut, the error lines), and `scaffold.py` (the product list of a refusal, the files it writes) and `build_project.py` of the
+umlaut, the error lines), and `scaffold.py` (the product list of a refusal, the files it writes, a format and a scale not from the brief) and `build_project.py` of the
 template sheet-inset (the line of a kanevas that moved, the refusal of a meine-* output, the stage line with a project name with an umlaut, the line of build_assets
 with its arrow, the floor line of a layer id with an umlaut; the stage 4 line with a product with an umlaut, the export lines,
 export.log with an attribution with a copyright sign, the refusals of a legend without its text and of an empty layer; the
@@ -220,6 +220,17 @@ class ScaffoldAsciiLocaleTest(unittest.TestCase):
                 self.assertEqual(result.returncode, 1, result.stderr.decode("utf-8", "replace"))
                 self.assertIn(line.encode("utf-8"), result.stdout, line)
             self.assertFalse(os.path.exists(out))
+
+    def test_the_lines_of_a_format_and_a_scale_not_from_the_brief_keep_an_umlaut(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            out = os.path.join(tmp, "project")
+            result = run(self.SCRIPT, "--template", "sheet-inset", "--tokens", os.path.join(MINI, "tokens.json"), "--product", "Sheet",
+                         "--name", "blatt", "--out", out, "--format", "420x297 mm Querformat f\u00fcr", "--scale", "1:10000",
+                         env=UTF8_ARGS_ENV)
+            self.assertEqual(result.returncode, 0, result.stdout.decode("utf-8", "replace") + result.stderr.decode("utf-8", "replace"))
+            self.assertIn('format "420x297 mm Querformat f\u00fcr" from --format, not from the brief: record it as an assumption\n'
+                          .encode("utf-8"), result.stdout)
+            self.assertIn(b'scale "1:10000" from --scale, not from the brief: record it as an assumption\n', result.stdout)
 
     def test_the_line_of_a_moved_kanevas_keeps_a_folder_with_an_umlaut(self):
         with tempfile.TemporaryDirectory() as tmp:

@@ -237,6 +237,52 @@ class ScaffoldTest(unittest.TestCase):
                     scaffold.product_named(T, "Web", "web-map")
                 self.assertIn(word, "\n".join(raised.exception.lines))
 
+    def brief_without_format_and_scale(self) -> str:
+        data = json.loads(read(TOKENS))
+        for product in data["$extensions"]["de.sternprodukt"]["tailoring"]["brief"]["products"]:
+            if product["name"] == "Sheet":
+                product.pop("format")
+                product["scale"] = "open"                     # as imhof writes what nobody said (probe.md)
+        path = os.path.join(self.tmp, "tokens.json")
+        with open(path, "w", encoding="utf-8") as f:
+            json.dump(data, f)
+        return path
+
+    def test_format_and_scale_from_the_command_line_scaffold_a_product_the_brief_leaves_open(self):    # final review I2
+        tokens = self.brief_without_format_and_scale()
+        with self.assertRaises(scaffold.Refused) as raised:
+            scaffold_into(self.out, tokens=tokens)
+        self.assertIn("has no format", "\n".join(raised.exception.lines))
+        self.assertFalse(os.path.exists(self.out))
+        with self.assertRaises(scaffold.Refused) as raised:
+            scaffold_into(self.out, tokens=tokens, format="A3 portrait", scale="25000")
+        self.assertIn("scale '25000' is not a scale like 1:25000", "\n".join(raised.exception.lines))
+        self.assertFalse(os.path.exists(self.out))
+        scaffold_into(self.out, tokens=tokens, format="A3 portrait", scale="1:10000")
+        self.assertIn('FORMAT = "A3 portrait"', read(os.path.join(self.out, "build_project.py")))
+        self.assertIn("scale: \"1:10000\"", read(os.path.join(self.out, "data-sources.yaml")))
+        self.assertIn("A3 portrait, scale 1:10000", read(os.path.join(self.out, "README.md")))
+        self.assertNotIn("FORMAT", read(tokens))                        # the tokens stay as they were
+        self.assertNotIn("1:10000", read(tokens))
+
+    def test_the_probe_says_what_to_do_with_a_product_without_format_or_scale(self):
+        section = read(os.path.join(SKILL, "references", "probe.md")).partition("## A product without format or scale")[2]
+        section = section.partition("\n## ")[0]
+        for part in ("Ask first", "round-1", "`assumptions`", "--format", "--scale", "not from the brief", "`findings.md`",
+                     "`probe: <product> skipped, no format/scale in the brief`"):
+            self.assertIn(part, section)
+
+    def test_the_cli_names_a_format_and_a_scale_that_are_not_from_the_brief(self):
+        tokens = self.brief_without_format_and_scale()
+        result = run_script(os.path.join(SCRIPTS, "scaffold.py"), "--template", "sheet-inset", "--tokens", tokens, "--product", "Sheet",
+                            "--name", NAME, "--out", self.out, "--format", "A4 landscape", "--scale", "1:25000")
+        self.assertEqual(result.returncode, 0, text(result))
+        self.assertIn('format "A4 landscape" from --format, not from the brief: record it as an assumption\n', text(result))
+        self.assertIn('scale "1:25000" from --scale, not from the brief: record it as an assumption\n', text(result))
+        plain = run_script(os.path.join(SCRIPTS, "scaffold.py"), "--template", "sheet-inset", "--tokens", TOKENS, "--product", "Sheet",
+                           "--name", NAME, "--out", os.path.join(self.tmp, "plain"))
+        self.assertNotIn("not from the brief", text(plain))
+
     def test_an_unknown_template_lists_the_templates(self):
         with self.assertRaises(scaffold.Refused) as raised:
             scaffold.scaffold("atlas", TOKENS, self.out, "Sheet", NAME)

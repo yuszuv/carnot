@@ -20,6 +20,17 @@ work/<project>/probe/
 From `work/<project>/`: `python3 "$S/scaffold.py" --template … --tokens tokens.json --product <name> --name probe-<product> --out probe/<product>`;
 the project then reaches the tokens as `../../tokens.json`.
 
+## A product without format or scale
+
+imhof writes a product's `format` and `scale` only as the user or the data said them, so a brief can leave them empty
+or `open`, and `scaffold.py` refuses such a product (`product '<name>' has no format: …`). Ask first: format and scale
+are the round-1 brief question (imhof's `references/tailoring.md`, *Round rules*). With nobody to ask, take the working
+format and scale from `assumptions` of the tokens and give them to the scaffold: `--format "A4 landscape" --scale 1:25000`
+(a screen product: `--scale "zoom 12 to 16"`). The tokens stay as they are; the scaffold names each value
+(`format "…" from --format, not from the brief: record it as an assumption`), and that line goes into `findings.md` as an
+assumption, with the product's heading showing the values. When `assumptions` has none either, skip the product and write
+`probe: <product> skipped, no format/scale in the brief` into `findings.md` and the reply.
+
 ## The area
 
 Per product one bounding box `xmin,ymin,xmax,ymax` in the project CRS, chosen where the map is hardest: the densest

@@ -4,11 +4,14 @@
 Needs: Python 3 and tokens_io.py next to this file. No QGIS, no PyYAML (the project it creates needs them to build).
 
     scaffold.py --template sheet-inset|web-map --tokens design/tokens.json --product NAME --name SLUG --out DIR [--crs EPSG:25833]
+                [--format FORMAT] [--scale SCALE]
 
 --product is the `name` of a product in `tailoring.brief.products` of the tokens: its `format` and `scale` fill the project. The
 medium of the product follows the template (MEDIA): a printed sheet needs `medium` print and a scale like 1:25000, a web map `medium`
 screen and a zoom range like "zoom 12 to 16". --name is the slug of the project (`<name>.qgz`). --crs is the project CRS (default
-EPSG:25833). The templates are the folders below templates/ (now: sheet-inset, a printed sheet with an inset map, build stages 1 to 5;
+EPSG:25833). --format and --scale stand in for the product's own (a brief that leaves them open, as imhof writes it when nobody
+said them: the probe of imhof's stage 6b takes the working scale from `assumptions`); they are checked like the brief's, the
+tokens are not changed, and a line names each one as not from the brief. The templates are the folders below templates/ (now: sheet-inset, a printed sheet with an inset map, build stages 1 to 5;
 web-map, PMTiles tiles, glyphs, a range server and an offline viewer).
 
 It creates, in DIR: the files of the template with their slots filled ({{name}}, {{product}}, {{format}}, {{scale}}, {{crs}},
@@ -94,9 +97,10 @@ def read_text(path: str) -> str:
         return f.read()
 
 
-def product_named(T, name: str, template: str) -> dict:
+def product_named(T, name: str, template: str, overrides: dict = None) -> dict:
     """The product `name` of tailoring.brief.products, as a dict with a `format` and a `scale`, for `template`: its medium is the
     one the template is made for (MEDIA), its scale like 1:25000 for a print sheet and like "zoom 12 to 16" for a screen map.
+    `overrides` ({"format": …, "scale": …}, a None value is no override) replaces the product's values in the copy returned.
     Refused with the list of products when there is no such one, or it does not fit the template."""
     brief = (ext(T.data).get("tailoring") or {}).get("brief")
     products = brief.get("products") if isinstance(brief, dict) else None
@@ -108,6 +112,7 @@ def product_named(T, name: str, template: str) -> dict:
     medium = MEDIA[template]
     if found.get("medium") != medium:
         raise Refused(f"product {name!r} has medium {found.get('medium')!r}: {template} is for a {medium} product")
+    found = {**found, **{key: value for key, value in (overrides or {}).items() if value is not None}}
     for key in ("format", "scale"):
         if not isinstance(found.get(key), str) or not found[key].strip():
             raise Refused(f"product {name!r} has no {key}: a {template} project needs one (tailoring.brief.products)")
@@ -242,8 +247,10 @@ def conflicts(out: str, targets: list) -> list:
     return found
 
 
-def scaffold(template: str, tokens: str, out: str, product: str, name: str, crs: str = "EPSG:25833") -> list:
-    """Create the project of `template` in `out` and return the paths written (see the module text).
+def scaffold(template: str, tokens: str, out: str, product: str, name: str, crs: str = "EPSG:25833", format: str = None,
+             scale: str = None) -> list:
+    """Create the project of `template` in `out` and return the paths written (see the module text). `format` and `scale`
+    stand in for the product's own (--format, --scale).
 
     Everything is made in memory and checked first; the files are written only when none of them exists. Refused (nothing
     written) for an unknown template, a name that is no slug, a product that does not fit the template (print for sheet-inset, screen for web-map), or any existing target;
@@ -256,7 +263,7 @@ def scaffold(template: str, tokens: str, out: str, product: str, name: str, crs:
     T = tokens_io.load(tokens)
     if not T.strict:
         raise LegacyTokens(T)
-    sheet = product_named(T, product, template)
+    sheet = product_named(T, product, template, {"format": format, "scale": scale})
     scale = sheet["scale"].strip()                   # "1:25000" of a sheet, "zoom 12 to 16" of a screen map
     web = MEDIA[template] == "screen"
     values = {"name": name, "product": product, "format": sheet["format"].strip(), "scale": scale, "crs": crs,
@@ -298,9 +305,11 @@ def main(argv: list = None) -> int:
     parser.add_argument("--name", required=True, help="the slug of the project: <name>.qgz")
     parser.add_argument("--out", required=True, help="the project folder, made when needed")
     parser.add_argument("--crs", default="EPSG:25833", help="the project CRS (default EPSG:25833)")
+    parser.add_argument("--format", help="the format instead of the product's (a brief that leaves it open): an assumption")
+    parser.add_argument("--scale", help="the scale or zoom range instead of the product's (a brief that leaves it open): an assumption")
     args = parser.parse_args(argv)
     try:
-        written = scaffold(args.template, args.tokens, args.out, args.product, args.name, args.crs)
+        written = scaffold(args.template, args.tokens, args.out, args.product, args.name, args.crs, args.format, args.scale)
     except Refused as refusal:
         print(f"error: {refusal.lines[0]}")
         for line in refusal.lines[1:]:
@@ -315,6 +324,9 @@ def main(argv: list = None) -> int:
         return build_assets.malformed(args.tokens, error)
     for path in written:
         print(f"wrote {os.path.relpath(path, args.out).replace(os.sep, '/')}")
+    for key in ("format", "scale"):
+        if getattr(args, key) is not None:
+            print(f"{key} {quoted(getattr(args, key))} from --{key}, not from the brief: record it as an assumption")
     print(f"scaffolded {args.template} for \"{args.product}\" into {args.out}: {len(written)} files")
     return 0
 

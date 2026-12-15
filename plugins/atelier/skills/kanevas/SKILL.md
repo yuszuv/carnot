@@ -210,7 +210,7 @@ and what `export/testsheet.md` found (nothing off, or each `FAIL` and `not check
 |---|---|---|
 | `qgis_run.py` | `python3 "$S/qgis_run.py" env [--tokens T]` · `… run script.py …` | QGIS, GDAL, PMTiles, optional tools, missing fonts · run a script with QGIS's Python |
 | `build_assets.py` | `python3 "$S/build_assets.py" T --out design/build [--data-sources data-sources.yaml]` | the assets from the tokens; refuses a 0.x or broken file |
-| `scaffold.py` | `python3 "$S/scaffold.py" --template sheet-inset\|web-map --tokens T --product NAME --name SLUG --out DIR` | a project from a template; never overwrites |
+| `scaffold.py` | `python3 "$S/scaffold.py" --template sheet-inset\|web-map --tokens T --product NAME --name SLUG --out DIR [--format F] [--scale S]` | a project from a template; never overwrites; `--format`/`--scale` stand in for a brief that leaves them open |
 | `datasources.py` | `make check` | `data-sources.yaml` against the tokens |
 | `check_floors.py` | `make floors [AFTER=fetch\|prepare]` | least feature counts after each data step |
 | `frame_gate.py` | `make frame SHEET=WxH` (`points.csv`) | the frame from control points; refused above 4 mm / 0.2° |
