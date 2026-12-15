@@ -406,4 +406,3 @@ def styles_texts(T: tokens_io.Tokens, ds: dict, library: str, variables: dict) -
                 continue
             texts[f"styles/{layer['id']}{'.greyscale' if greyscale else ''}.qml"] = text
     return texts
-
