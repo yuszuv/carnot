@@ -471,6 +471,7 @@ class KnockoutTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.tmp = tempfile.mkdtemp(prefix="kanevas-knockout-")
+        cls.addClassCleanup(shutil.rmtree, cls.tmp, True)          # also when the build below fails
         cls.assets, cls.data = os.path.join(cls.tmp, "assets"), os.path.join(cls.tmp, "data")
         tokens = os.path.join(cls.tmp, "mini", "tokens.json")
         shutil.copytree(MINI, os.path.dirname(tokens))
@@ -484,10 +485,6 @@ class KnockoutTest(unittest.TestCase):
         assert built.returncode == 0, built.stdout.decode("utf-8", "replace") + built.stderr.decode("utf-8", "replace")
         code, out, err = run_qgis("import make_fixture; make_fixture.make(sys.argv[1])", cls.data)
         assert code == 0, err
-
-    @classmethod
-    def tearDownClass(cls):
-        shutil.rmtree(cls.tmp, ignore_errors=True)
 
     def run_snippet(self, code: str):
         """Run `code` after SETUP and KNOCKOUT in QGIS's Python; the last printed line is JSON → its value."""

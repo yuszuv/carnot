@@ -20,7 +20,8 @@ The halo goes by medium (tokens_io.halo_media): a QML is for print, so its label
 when the halo's media include print. A type role with `knockout: true` (tokens_io.knockout_roles) knocks its labels out
 of the lines beneath them instead: a label mask of KNOCKOUT_MM (QGIS's selective masking) on every symbol layer of a
 line layer and on every symbol layer of a polygon layer that is no solid fill (a hatch, a pattern, a boundary line); a
-solid fill is never masked, as a hole in the wood would be a white halo. The mask names the layers by id, so every
+solid fill is never masked, as a hole in the wood would be a white halo, and a label never masks its own layer (a street
+name does not cut its own road band). The mask names the layers by id, so every
 layer has a fixed id in the project (layer_id) and every symbol layer a fixed id in its style (name_symbol_layers): a
 style loaded again into a copy of the project (meine-<name>.qgz) still finds what it masks. In a project with other
 ids the mask finds nothing: no knockout and no error.
@@ -364,7 +365,8 @@ def text_format(T: tokens_io.Tokens, path: str, greyscale: bool = False, *, halo
 def label_settings(T: tokens_io.Tokens, layer: dict, variables: dict, greyscale: bool, targets=()):
     """The QgsPalLayerSettings of a layer's `labels`: the typography token as text format (text_format), its colour and, when
     it has a buffer, the buffer colour bound to var('tok_…') (not in a greyscale style). When the type role asks for a print
-    knockout (tokens_io.knockout_roles), a mask of KNOCKOUT_MM on `targets`, the [(layer id, symbol-layer id)] of knockout_targets."""
+    knockout (tokens_io.knockout_roles), a mask of KNOCKOUT_MM on `targets`, the [(layer id, symbol-layer id)] of knockout_targets,
+    but never on the layer's own symbol layers: a street name does not cut its own road band, a water name not its river."""
     from qgis.core import Qgis, QgsPalLayerSettings, QgsProperty, QgsSymbolLayerReference, QgsTextMaskSettings
     path = layer["labels"]["typography"]
     settings = QgsPalLayerSettings()
@@ -375,6 +377,8 @@ def label_settings(T: tokens_io.Tokens, layer: dict, variables: dict, greyscale:
         dynamic.setProperty(QgsPalLayerSettings.Property.Color, QgsProperty.fromExpression(colour_expression(ink, variables)))
     if fmt.buffer().enabled() and not greyscale and variable_call("{role.text.halo}", variables):
         dynamic.setProperty(QgsPalLayerSettings.Property.BufferColor, QgsProperty.fromExpression(variable_call("{role.text.halo}", variables)))
+    own = layer_id(layer["id"])
+    targets = [(layer_ref, symbol_layer) for layer_ref, symbol_layer in targets if layer_ref != own]
     if targets and path in tokens_io.knockout_roles(T):
         mask = QgsTextMaskSettings()
         mask.setEnabled(True)

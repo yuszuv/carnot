@@ -732,6 +732,23 @@ class LayerQmlTest(unittest.TestCase):
         label = web_style.maplibre_style(T, ds, colors, map_assets.maplibre_sizes(T))["layers"][-1]
         self.assertEqual(label["paint"]["text-halo-color"], "#f4f1e6")
 
+    def test_a_knockout_never_masks_its_own_layer(self):              # R14: a street name does not cut its own road band
+        text = self.run_snippet(
+            "tokens_io.ext(T.data['typography']['place'])['knockout'] = True\n"
+            "roads = dict(layers['roads']); roads['labels'] = {'field': 'class', 'typography': 'typography.place'}\n"
+            "ds['layers'] = [roads if layer['id'] == 'roads' else layer for layer in ds['layers']]\n"
+            "library = map_assets.qgis_xml(T, list(tokens_io.groups_with(T.data, 'symbol')), layer_styles.symbol_prefix(T))\n"
+            "texts = layer_styles.styles_texts(T, ds, library, variables)\n"
+            "print(json.dumps([texts['styles/roads.qml'], texts['styles/roads.greyscale.qml'],\n"
+            "                  layer_styles.layer_id('roads'), layer_styles.layer_id('landcover')]))\n")
+        *qmls, roads, landcover = json.loads(text)
+        for qml in qmls:
+            mask = ET.fromstring(qml).find("labeling/settings/text-style/text-mask")
+            self.assertEqual(mask.get("maskEnabled"), "1")
+            named = mask.get("maskedSymbolLayers")
+            self.assertNotIn(roads, named)
+            self.assertIn(landcover, named)                                   # the heath's pattern is still knocked out
+
     def test_screen_only_halo_not_in_qml(self):
         text = self.run_snippet(
             "T.flat['role.text.halo'] = {'$type': 'color', '$value': '{palette.paper}',\n"

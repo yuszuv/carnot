@@ -277,7 +277,6 @@ class AtlasEndToEndTest(unittest.TestCase):
 
 
 @needs_e2e
-@needs_e2e
 @unittest.skipUnless(QGIS, "QGIS not installed")
 @unittest.skipUnless(make_fixture.OSGEO, "osgeo not installed")
 class KnockoutEndToEndTest(unittest.TestCase):
@@ -286,6 +285,7 @@ class KnockoutEndToEndTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.tmp = tempfile.mkdtemp(prefix="kanevas-e2e-")
+        cls.addClassCleanup(shutil.rmtree, cls.tmp, True)          # also when the build below fails
         cls.out = test_scaffold.prepare_mini(cls.tmp, lambda out: cls.edit(out))
         cls.run5 = test_scaffold.build(cls.out, 5)
         assert cls.run5.returncode == 0, test_scaffold.text(cls.run5)
@@ -300,10 +300,6 @@ class KnockoutEndToEndTest(unittest.TestCase):
         with open(path, "w", encoding="utf-8") as f:
             json.dump(data, f)
 
-    @classmethod
-    def tearDownClass(cls):
-        shutil.rmtree(cls.tmp, ignore_errors=True)
-
     def test_stage_3_names_the_knocked_out_layers(self):
         self.assertIn("knockout: 1 layer(s)", self.lines)
         self.assertEqual(self.lines.index("knockout: 1 layer(s)"), self.lines.index("labels: 1 layer(s)") + 1)
@@ -313,6 +309,7 @@ class KnockoutEndToEndTest(unittest.TestCase):
             self.assertNotIn(b"/Subtype /Image", f.read(), "vector, not a picture")
 
 
+@needs_e2e
 @unittest.skipUnless(QGIS, "QGIS not installed")
 @unittest.skipUnless(make_fixture.OSGEO, "osgeo not installed")
 class EmptyLayerTest(unittest.TestCase):
