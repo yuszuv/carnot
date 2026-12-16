@@ -198,7 +198,7 @@ another licence has its own terms.
 | a frame refused | `make frame`, exit 1 | yes | the control points |
 | a symbol library QGIS cannot import | `check_symbols.py`, exit 1 | yes | imhof |
 | values without a class | `else: <n> feature(s) in <layer>` | no | ask: map the value to a class in `classes.map`, or keep it in the else class |
-| a label that collides with another or sits on a line | `stages/3.png`, `export/<name>.png` | no | report: by hand in `meine-<name>.qgz`, the style's type or `role.text.halo` (imhof: one 0.4 mm buffer on every text, print and screen alike; a halo per medium or a print knockout is not built, 0.11), or a better label field in the data; no project setting |
+| a label that collides with another or sits on a line | `stages/3.png`, `export/<name>.png` | no | report: by hand in `meine-<name>.qgz`; the style's type, the `media` of `role.text.halo` or `knockout: true` on the type role (imhof; the print knockout frees the label from the lines below it, `knockout: <n> layer(s)` in stage 3); or a better label field in the data; no project setting |
 | a `FAIL` in the test sheet | `export/testsheet.md` | no | page size or bar: the layout; a stroke width or grey: the style (imhof) |
 | `not checked: <what> (<tool> missing)` | `testsheet.md`, other reports | no | install the tool (`tools.md`), or name it as unchecked |
 | a symbol problem (ink smaller than its token, a colour outside the palette, an unknown font) | `export/symbol-check/symbol-check.md` | no | imhof (the symbol or its SVG) |

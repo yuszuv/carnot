@@ -214,6 +214,21 @@ class StyleTest(unittest.TestCase):
         self.assertEqual(label["layout"]["text-letter-spacing"], 0.1)
         self.assertEqual(label["layout"]["text-font"], ["DejaVu Sans Bold Italic"])
 
+    def test_screen_only_halo_in_maplibre(self):
+        T, ds = mini()
+        T.flat["role.text.halo"] = {"$type": "color", "$value": "{palette.paper}",
+                                    "$extensions": {"de.sternprodukt": {"media": ["screen"]}}}
+        label = style_of(T, ds)["layers"][-1]
+        self.assertEqual(label["paint"]["text-halo-color"], "#f4f1e6")
+        self.assertIsInstance(label["paint"]["text-halo-width"], list)
+
+    def test_print_only_halo_not_in_maplibre(self):
+        T, ds = mini()
+        T.flat["role.text.halo"] = {"$type": "color", "$value": "{palette.paper}",
+                                    "$extensions": {"de.sternprodukt": {"media": ["print"]}}}
+        label = style_of(T, ds)["layers"][-1]
+        self.assertEqual(label["paint"], {"text-color": "#2d2a3e"})
+
     def test_pattern_without_sprite_falls_back_to_ground(self):                # no QGIS needed
         T, ds = mini()
         colors, _ = web_inputs(T)

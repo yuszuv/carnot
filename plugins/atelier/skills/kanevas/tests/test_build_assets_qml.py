@@ -31,6 +31,7 @@ import layer_styles  # noqa: E402
 import qgis_run  # noqa: E402
 import datasources  # noqa: E402
 import make_fixture  # noqa: E402
+import map_assets  # noqa: E402
 import colorspace  # noqa: E402
 import tokens_io  # noqa: E402
 
@@ -518,6 +519,21 @@ class PureTest(unittest.TestCase):
         self.assertEqual(ids[0], str(uuid.uuid5(uuid.NAMESPACE_URL, "kanevas/0")))
         self.assertEqual(ids[1], str(uuid.uuid5(uuid.NAMESPACE_URL, "kanevas/1")))
 
+    def test_stable_ids_keep_a_uuid5(self):
+        # a symbol-layer id layer_styles names (and a label mask's reference to it) is a uuid5 already: it stays as it is
+        import uuid
+        named = str(uuid.uuid5(uuid.NAMESPACE_URL, "kanevas/roads/0/0"))
+        first = str(uuid.uuid5(uuid.NAMESPACE_URL, "kanevas/0"))
+        text = f'id="{named}" key="{{aaaaaaaa-0000-4000-8000-000000000001}}" ref="roads_x;{named}"'
+        self.assertEqual(layer_styles.stable_ids(text), f'id="{named}" key="{{{first}}}" ref="roads_x;{named}"')
+
+    def test_layer_id_is_the_data_sources_id_and_long_enough_to_be_kept(self):
+        # QGIS 4.4 gives a layer a new id when it reads a project and the stored id has ten characters or fewer
+        self.assertEqual(layer_styles.layer_id("roads"), layer_styles.layer_id("roads"))
+        self.assertTrue(layer_styles.layer_id("roads").startswith("roads_"))
+        self.assertGreater(len(layer_styles.layer_id("a")), 10)
+        self.assertNotEqual(layer_styles.layer_id("roads"), layer_styles.layer_id("water"))
+
     def test_grey_of_hex_is_rec_709_luma_of_the_gamma_coded_values(self):
         self.assertEqual(colorspace.grey_of_hex("#ffffff"), "#ffffff")
         self.assertEqual(colorspace.grey_of_hex("#000000"), "#000000")
@@ -699,6 +715,32 @@ class LayerQmlTest(unittest.TestCase):
             "print(json.dumps(layer_styles.layer_qml(T, layers['water'], variables, scale=25000)))\n")
         expressions = [e for name, e in data_defined(json.loads(text)) if name == "fillColor"]
         self.assertEqual(expressions, ["set_color_part(var('tok_role_map_water'), 'alpha', 128)"])
+
+    def test_tokens_without_media_keep_halo_everywhere(self):              # Review Focus 1: tokens of 0.10 draw as 0.10 did
+        text = self.run_snippet(
+            "T.flat['role.text.halo'] = {'$type': 'color', '$value': '{palette.paper}'}\n"
+            "variables = map_assets.project_variables(T)\n"
+            "print(json.dumps(layer_styles.layer_qml(T, layers['places'], variables, scale=25000)))\n")
+        buffer = ET.fromstring(json.loads(text)).find("labeling/settings/text-style/text-buffer")
+        self.assertEqual(buffer.get("bufferDraw"), "1")
+        import web_style
+        T = tokens_io.load(os.path.join(MINI, "tokens.json"))
+        T.flat["role.text.halo"] = {"$type": "color", "$value": "{palette.paper}"}
+        ds = datasources.load(os.path.join(MINI, "data-sources.yaml"))
+        role_hex = {path: T.resolve(token["$value"])[1] for path, token in T.of_type("role.", "color").items()}
+        colors = map_assets.maplibre_colors(map_assets.check_palette(T, T.of_type("palette.", "color"), ""), role_hex)
+        label = web_style.maplibre_style(T, ds, colors, map_assets.maplibre_sizes(T))["layers"][-1]
+        self.assertEqual(label["paint"]["text-halo-color"], "#f4f1e6")
+
+    def test_screen_only_halo_not_in_qml(self):
+        text = self.run_snippet(
+            "T.flat['role.text.halo'] = {'$type': 'color', '$value': '{palette.paper}',\n"
+            "                            '$extensions': {'de.sternprodukt': {'media': ['screen']}}}\n"
+            "variables = map_assets.project_variables(T)\n"
+            "print(json.dumps(layer_styles.layer_qml(T, layers['places'], variables, scale=25000)))\n")
+        root = ET.fromstring(json.loads(text))
+        self.assertEqual(root.find("labeling/settings/text-style/text-buffer").get("bufferDraw"), "0")
+        self.assertNotIn("BufferColor", [name for name, _ in data_defined_of(root.find("labeling"))])
 
 
 if __name__ == "__main__":

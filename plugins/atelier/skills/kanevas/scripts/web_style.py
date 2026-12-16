@@ -1,3 +1,4 @@
+#!/usr/bin/env python3
 """The web side of a map: a MapLibre base style (style spec 8), made from tokens.json and data-sources.yaml. Its sprite is sprite.py's.
 
 Needs: Python 3, numpy, PyYAML. The style needs no QGIS. `validate_style` runs the optional `npx` (the MapLibre style spec's own
@@ -23,7 +24,8 @@ Sizes: a width is the zoom rule's expression of its size alias (`sizes`); a numb
 without a zoom rule a width is mm × pxPerMm, fixed (warning `no zoom rule: fixed px`). A road's edge is its own line below
 the band, as wide as band + 2 × edge: the stops of both are added, because MapLibre allows `zoom` only at the top of an
 expression. A pattern is a `fill-pattern` of the sprite (its ground a fill of its own below); a `special` symbol an icon.
-Labels use the print size of the typography token (printSize, pt → mm) through the same zoom rule.
+Labels use the print size of the typography token (printSize, pt → mm) through the same zoom rule. They get the halo of
+role.text.halo when its media include screen (tokens_io.halo_media); a print knockout has no part here.
 
 For a Ruby reader: a dict is a Hash, a list an Array, `for x in xs:` is `xs.each do |x|`, an f-string f"{x}" is "#{x}",
 `x or y` is `x || y`, `def f(x: str) -> int:` only annotates types (nothing is enforced), `yield` makes a lazy Enumerator,
@@ -291,7 +293,7 @@ def label_layers(b: Build, ds: dict) -> list:
         paint = {}
         if isinstance(extension.get("color"), str) and extension["color"]:
             paint["text-color"] = b.colour(extension["color"])
-        if "role.text.halo" in b.T.flat:
+        if "screen" in tokens_io.halo_media(b.T):                 # a web map is for the screen
             paint["text-halo-color"] = b.colour("{role.text.halo}")
             paint["text-halo-width"] = b.px(layer_styles.HALO_MM, None)
         found.append({"id": f"{layer['id']}.label", "type": "symbol", "source": SOURCE, "source-layer": layer["id"],

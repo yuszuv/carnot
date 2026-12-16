@@ -247,6 +247,23 @@ print(len(samples), before, reds() > 20)
 ''')
         self.assertEqual(lines[0], "1 0 True")
 
+    def test_furniture_format_has_no_buffer(self):
+        # E3: legend, scale bar and credit line never get the halo, even when the tokens give the labels one in print
+        lines = self.run_snippet('''
+import layer_styles
+data = json.loads(json.dumps(T.data))
+data["role"]["text"]["halo"] = {"$type": "color", "$value": "{palette.paper}"}
+path = os.path.join(FOLDER, "tokens.json")
+with open(path, "w", encoding="utf-8") as f:
+    json.dump(data, f)
+haloed = tokens_io.load(path)
+def buffered(fmt):                                     # fmt held here: its buffer() is a reference into it
+    return fmt.buffer().enabled()
+print([buffered(layout_kit.furniture_format(haloed, project, kind)) for kind in ("legend", "credit")],
+      buffered(layer_styles.text_format(haloed, "typography.place")))
+''')
+        self.assertEqual(lines[-1], "[False, False] True")
+
     def test_inset_clip_source_hidden_and_frame_drawn(self):
         lines = self.run_snippet('''
 from qgis.core import QgsFillSymbol

@@ -146,10 +146,11 @@ def type_role(T: tokens_io.Tokens, kind: str) -> str:
 
 def furniture_format(T: tokens_io.Tokens, project, kind: str):
     """The QgsTextFormat of the furniture text `kind` (type_role): the type role's font and print size, its colour bound to
-    the colour's project variable when the project has it."""
+    the colour's project variable when the project has it, and never a buffer: the text of the legend, the scale bar, the
+    credit line and the page number sits on paper, where a halo would only eat the lines of a neighbour."""
     from qgis.core import QgsExpressionContextUtils, QgsPalLayerSettings, QgsProperty
     path = type_role(T, kind)
-    fmt = layer_styles.text_format(T, path)
+    fmt = layer_styles.text_format(T, path, halo=False)
     colour = ext(T.flat[path]).get("color")
     match = ALIAS.match(colour) if isinstance(colour, str) else None
     if match and QgsExpressionContextUtils.projectScope(project).hasVariable(variable_name(match.group(1))):
@@ -687,8 +688,9 @@ def legend_columns(rows: list, height: float, width: float) -> tuple:
 def add_legend(layout, entries: list, box_mm: tuple, T: tokens_io.Tokens) -> None:
     """The legend as layout items, a patch and a text per entry, in the catalogue's order (legend_order), in as few columns
     as fit `box_mm` (x, y, width, height), filled top to bottom. The text is set in the type role of the legend (type_role).
-    The patch of a label class is a type specimen: LABEL_SAMPLE in the style of its labels (font, size, colour, halo), never
-    a name from the data. RuntimeError with what is missing when the entries do not fit; nothing is added then."""
+    The patch of a label class is a type specimen: LABEL_SAMPLE in the style of its labels (font, size, colour, and the halo
+    when the labels have one), never a name from the data. RuntimeError with what is missing when the entries do not fit;
+    nothing is added then."""
     qgis_run.start()
     if not entries:
         return

@@ -12,7 +12,7 @@ The build writes `<name>.qgz` from the data every time. Work by hand goes into `
 2. After a token change the project is rebuilt (`make stage2` or later); `meine-<name>.qgz` keeps its state. The user
    reloads what changed from `design/build/`:
    - layer styles: *Layer Properties ▸ Symbology ▸ Style ▸ Load Style…* → `design/build/styles/<id>.qml` (the
-     greyscale twin is `<id>.greyscale.qml`);
+     greyscale twin is `<id>.greyscale.qml`); a print knockout comes along (below);
    - the symbol library: *Settings ▸ Style Manager ▸ Import/Export ▸ Import Item(s)…* → `design/build/qgis-symbols.xml`;
    - the token variables: *Project ▸ Properties ▸ Variables*, values from `design/build/project-variables.json`.
 3. What the user changed in the token variables comes back with `tokens_diff.py` (below).
@@ -54,6 +54,17 @@ Themes* button of the Layers panel):
 
 The layout's main map follows the theme `print`; switch the theme there and the map follows (the legend is made at
 the build, from `print`). The inset has its own copies of the layers and follows no theme.
+
+The theme `screen` shows the labels of print: the QGIS styles are made for paper, so they have the halo only when the
+`media` of `role.text.halo` include `print`, and the print knockout. The halo of the screen is in the MapLibre style.
+
+**Print knockout in `meine-<name>.qgz`:** a type role with `knockout: true` gets a label mask of 0.4 mm in the style of
+the labelled layer, in both named styles. The mask names what it cuts by layer id and symbol-layer id: every data layer
+has a fixed id (`<id>_` and a fixed suffix, the same in every build), every symbol layer a fixed id in its style. A copy
+of the project has the same ids, so a style loaded again keeps the knockout. It is lost when the cut layer is removed and
+added again (a new id), and a style loaded into another project finds nothing to cut: no knockout, no error. Then set it
+by hand: *Layer Properties ▸ Labels ▸ Mask*, tick *Enable mask*, size 0.4 mm; then in the properties of each layer to cut,
+*Masks*, tick the label mask for its line and pattern symbol layers, never for a solid fill.
 
 **Atlas:** `make atlas` builds a series of sheets from one layout: a grid of sheets over the extent
 (`stages/sheets.gpkg`, layer `sheets`, field `page`), overlapping by `OVERLAP_MM`, one PDF page per sheet with

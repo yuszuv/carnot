@@ -419,6 +419,188 @@ print(json.dumps({"result": qgis_project.pin_datum_shift(project, src, dst),
         self.assertIsNone(found["result"])
         self.assertEqual(found["pinned"], {})                          # nothing was pinned
 
+    def test_layer_ids_are_fixed_and_survive_a_read(self):
+        # a label mask names the layers it knocks out by id: the id must be the same in every build and after a read
+        found = self.run_snippet('''
+import layer_styles
+project, ds, layers, ground = assemble()
+out = os.path.join(DATA, "ids.qgz")
+project.write(out)
+again = QgsProject()
+again.read(out)
+print(json.dumps({"ids": {i: l.id() for i, l in layers.items()}, "expected": {i: layer_styles.layer_id(i) for i in layers},
+                  "read": sorted(again.mapLayers()), "knockout": qgis_project.knockout_count(layers)}))
+''')
+        self.assertEqual(found["ids"], found["expected"])
+        self.assertLessEqual(set(found["ids"].values()), set(found["read"]))
+        self.assertEqual(found["knockout"], 0)                         # the mini tokens ask for no knockout
+
+
+# Run after SETUP in the knockout tests. mask(layer) → [on, size, in mm, sorted [layer id, symbol-layer id]] of the label mask
+# of the layer's current style; drawn(layer) → [(class, id)] of every symbol layer (sub-symbols too) of its rules.
+KNOCKOUT = '''
+import shutil
+from qgis.PyQt.QtGui import QColor, QImage
+
+
+def symbol_layers(symbol):
+    found = []
+    for symbol_layer in symbol.symbolLayers():
+        found.append((symbol_layer.layerType(), symbol_layer.id()))
+        if symbol_layer.subSymbol() is not None:
+            found += symbol_layers(symbol_layer.subSymbol())
+    return found
+
+
+def drawn(layer):
+    return [found for rule in layer.renderer().rootRule().descendants() if rule.symbol() for found in symbol_layers(rule.symbol())]
+
+
+def mask(layer):
+    fmt = layer.labeling().settings().format()              # held here: mask() is a reference into it
+    settings = fmt.mask()
+    return [settings.enabled(), settings.size(), settings.sizeUnit() == Qgis.RenderUnit.Millimeters,
+            sorted([ref.layerId(), ref.symbolLayerIdV2()] for ref in settings.maskedSymbolLayers())]
+'''
+
+
+@needs_qgis
+class KnockoutTest(unittest.TestCase):
+    """The mini project with `knockout: true` on typography.place (the labels of places): its label mask in print."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.tmp = tempfile.mkdtemp(prefix="kanevas-knockout-")
+        cls.assets, cls.data = os.path.join(cls.tmp, "assets"), os.path.join(cls.tmp, "data")
+        tokens = os.path.join(cls.tmp, "mini", "tokens.json")
+        shutil.copytree(MINI, os.path.dirname(tokens))
+        with open(tokens, encoding="utf-8") as f:
+            data = json.load(f)
+        data["typography"]["place"]["$extensions"]["de.sternprodukt"]["knockout"] = True
+        with open(tokens, "w", encoding="utf-8") as f:
+            json.dump(data, f)
+        built = subprocess.run([sys.executable, os.path.join(SCRIPTS, "build_assets.py"), tokens, "--out", cls.assets,
+                                "--data-sources", os.path.join(MINI, "data-sources.yaml")], capture_output=True)
+        assert built.returncode == 0, built.stdout.decode("utf-8", "replace") + built.stderr.decode("utf-8", "replace")
+        code, out, err = run_qgis("import make_fixture; make_fixture.make(sys.argv[1])", cls.data)
+        assert code == 0, err
+
+    @classmethod
+    def tearDownClass(cls):
+        shutil.rmtree(cls.tmp, ignore_errors=True)
+
+    def run_snippet(self, code: str):
+        """Run `code` after SETUP and KNOCKOUT in QGIS's Python; the last printed line is JSON → its value."""
+        status, out, err = run_qgis(SETUP + KNOCKOUT + code, self.assets, self.data)
+        self.assertEqual(status, 0, err)
+        return json.loads(out.strip().splitlines()[-1])
+
+    def test_knockout_masks_lines_not_solid_fills(self):
+        found = self.run_snippet('''
+project, ds, layers, ground = assemble()
+print(json.dumps({"mask": mask(layers["places"]), "count": qgis_project.knockout_count(layers),
+                  "drawn": {i: drawn(l) for i, l in layers.items()}, "ids": {i: l.id() for i, l in layers.items()}}))
+''')
+        on, size, in_mm, refs = found["mask"]
+        self.assertEqual([on, size, in_mm], [True, 0.4, True])
+        self.assertEqual(found["count"], 1)
+        ids, drawn = found["ids"], found["drawn"]
+        road_layers = sorted([ids["roads"], symbol_layer] for _, symbol_layer in drawn["roads"])
+        self.assertEqual([ref for ref in refs if ref[0] == ids["roads"]], road_layers)     # the casing and the band of every road class
+        self.assertNotIn(ids["water"], [ref[0] for ref in refs])                            # the lake is a solid fill
+        by_id = {(layer, symbol_layer): kind for layer, found_layers in drawn.items() for kind, symbol_layer in found_layers}
+        kinds = {by_id[(next(i for i, q in ids.items() if q == layer), symbol_layer)] for layer, symbol_layer in refs}
+        self.assertNotIn("SimpleFill", kinds)                                               # every reference exists, none is a solid fill
+        self.assertIn("PointPatternFill", kinds)                                            # the marks of the heath are knocked out too
+
+    def test_knockout_set_in_greyscale_style_too(self):
+        found = self.run_snippet('''
+project, ds, layers, ground = assemble()
+default = mask(layers["places"])
+for layer in layers.values():
+    layer.styleManager().setCurrentStyle("greyscale")
+print(json.dumps({"default": default, "greyscale": mask(layers["places"]), "roads": layers["roads"].id(),
+                  "grey roads": [i for _, i in drawn(layers["roads"])]}))
+''')
+        self.assertEqual(found["greyscale"], found["default"])
+        self.assertTrue(found["greyscale"][0])
+        road_refs = [symbol_layer for layer, symbol_layer in found["greyscale"][3] if layer == found["roads"]]
+        self.assertEqual(sorted(road_refs), sorted(found["grey roads"]))            # the grey roads have the same symbol-layer ids
+
+    def test_knockout_survives_a_copy_of_the_project(self):
+        # way b: the masks are in the QML; meine-<name>.qgz is a copy with the same layer ids, so a QML loaded again there keeps them
+        found = self.run_snippet('''
+project, ds, layers, ground = assemble()
+out = os.path.join(DATA, "knockout.qgz")
+project.write(out)
+copy = os.path.join(DATA, "meine-knockout.qgz")
+shutil.copy(out, copy)
+again = QgsProject()
+again.read(copy)
+roads, places = again.mapLayer(layers["roads"].id()), again.mapLayer(layers["places"].id())
+for layer, name in ((roads, "roads"), (places, "places")):
+    layer.loadNamedStyle(os.path.join(ASSETS, "styles", name + ".qml"))
+refs = mask(places)[3]
+print(json.dumps({"on": mask(places)[0], "roads": [ref[1] for ref in refs if ref[0] == roads.id()],
+                  "drawn": [i for _, i in drawn(roads)]}))
+''')
+        self.assertTrue(found["on"])
+        self.assertTrue(found["roads"])
+        self.assertEqual(sorted(found["roads"]), sorted(found["drawn"]))
+
+    def test_knockout_render_shows_paper_around_label(self):
+        # Kieselbach's label lies over the road east of the village, where the road lies on bare paper (unprinted: white).
+        # A pixel 0.2 mm beside a glyph over that road is paper, not road. Three renders of the theme print: with the labels,
+        # without them (where the road is) and without labels and roads (what lies under the road).
+        found = self.run_snippet('''
+project, ds, layers, ground = assemble()
+themes = project.mapThemeCollection()
+for name, drop in (("bare", [layers["places"]]), ("under", [layers["places"], layers["roads"]])):
+    record = themes.mapThemeState("print")
+    for layer in drop:
+        record.removeLayerRecord(layer)
+    themes.insert(name, record)
+X0, Y0, DPI = 400000, 5800000, 600
+area = QgsRectangle(X0 + 1000, Y0 + 900, X0 + 1800, Y0 + 1400)
+
+
+def image(theme):
+    png = os.path.join(DATA, theme + ".png")
+    qgis_run.render_map(project, area, 32, 20, DPI, png, theme)
+    return QImage(png)
+
+
+label, bare, under = image("print"), image("bare"), image("under")
+ink, road, paper = QColor(VARIABLES["tok_role_text_primary"]["value"]), QColor(VARIABLES["tok_role_map_road"]["value"]), QColor("#ffffff")
+
+
+def near(colour, other, tolerance):
+    return max(abs(colour.red() - other.red()), abs(colour.green() - other.green()), abs(colour.blue() - other.blue())) <= tolerance
+
+
+def on_glyph(colour):
+    """Whether `colour` is ink or the edge of a glyph: ink over paper in some share (the smoothed edge), not paper itself."""
+    share = (paper.red() - colour.red()) / (paper.red() - ink.red())
+    blend = QColor(*(round(p + share * (i - p)) for p, i in ((paper.red(), ink.red()), (paper.green(), ink.green()), (paper.blue(), ink.blue()))))
+    return share > 0.02 and near(colour, blend, 12)
+
+
+step = round(0.2 / 25.4 * DPI)
+beside = paper_beside = 0
+for x in range(step, label.width() - step):
+    for y in range(step, label.height() - step):
+        if not near(label.pixelColor(x, y), ink, 30) or near(bare.pixelColor(x, y), ink, 30):
+            continue                                       # not a glyph of the label
+        for nx, ny in ((x + step, y), (x - step, y), (x, y + step), (x, y - step)):
+            if near(bare.pixelColor(nx, ny), road, 3) and near(under.pixelColor(nx, ny), paper, 3) and not on_glyph(label.pixelColor(nx, ny)):
+                beside += 1
+                paper_beside += near(label.pixelColor(nx, ny), paper, 3)
+print(json.dumps([beside, paper_beside]))
+''')
+        beside, paper_beside = found
+        self.assertGreater(beside, 20, "the label lies over the road on paper")
+        self.assertGreaterEqual(paper_beside / beside, 0.9, found)
+
 
 if __name__ == "__main__":
     unittest.main()
