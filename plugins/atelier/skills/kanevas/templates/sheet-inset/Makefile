@@ -12,7 +12,10 @@
 # KANEVAS_SCRIPTS=<scripts/ of the installed kanevas> when kanevas has moved (an update, another machine): see README.md.
 
 PY      ?= python3
-export KANEVAS_SCRIPTS ?= {{skill_scripts}}
+ifeq ($(strip $(KANEVAS_SCRIPTS)),)
+override KANEVAS_SCRIPTS := {{skill_scripts}}
+endif
+export KANEVAS_SCRIPTS
 SCRIPTS ?= "$(KANEVAS_SCRIPTS)"
 TOKENS  := "{{tokens}}"
 RUN     := $(PY) $(SCRIPTS)/qgis_run.py run

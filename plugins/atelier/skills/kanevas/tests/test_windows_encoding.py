@@ -208,6 +208,20 @@ class ScaffoldAsciiLocaleTest(unittest.TestCase):
             self.assertEqual(again.returncode, 1)
             self.assertIn(b"error: 5 file(s) exist already, nothing written (scaffold never overwrites):\n", again.stdout)
 
+    def test_the_kept_map_rule_line_keeps_an_umlaut_in_the_path(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            design = os.path.join(tmp, "Gr\u00f6\u00dfe", "design")
+            os.makedirs(design)
+            tokens = os.path.join(design, "tokens.json")
+            shutil.copy(os.path.join(MINI, "tokens.json"), tokens)
+            rule = os.path.join(tmp, "Gr\u00f6\u00dfe", ".claude", "rules", "map-style.md")
+            os.makedirs(os.path.dirname(rule))
+            with open(rule, "w", encoding="utf-8") as f:
+                f.write("my own rule\n")
+            result = self.scaffold(tokens, os.path.join(tmp, "Gr\u00f6\u00dfe", "blatt"), "Sheet")
+            self.assertEqual(result.returncode, 0, result.stdout.decode("utf-8", "replace") + result.stderr.decode("utf-8", "replace"))
+            self.assertIn(f"kept {rule} (exists)\n".encode("utf-8"), result.stdout)
+
     def test_the_refusals_of_a_product_keep_its_name(self):
         extra = ({"name": "\u00dcbersicht", "medium": "screen", "format": "A4", "scale": "1:5000"},
                  {"name": "Gr\u00f6\u00dfe", "medium": "print", "scale": "1:5000"},

@@ -12,7 +12,7 @@ grep -nE '<[^>]*$|^[^<]*>|<[^>]+>' <handover files>
 
 | target | what to hand over | template |
 |---|---|---|
-| **Claude Code with kanevas** (kanevas sits beside this skill, `<skill>/../kanevas/SKILL.md`, and the brief has a product it builds: print with QGIS, screen with MapLibre) | the short kickoff; kanevas scaffolds `data-sources.yaml` and `.claude/rules/map-style.md` per product | `assets/handover/kanevas-kickoff.md` |
+| **Claude Code with kanevas** (kanevas sits beside this skill, `<skill>/../kanevas/SKILL.md`, and the brief has a product it builds: print with QGIS, screen with MapLibre) | the short kickoff; kanevas scaffolds `data-sources.yaml` and `.claude/rules/map-style.md` per product, and the rule once more in the map folder when the tokens lie in its `design/` (an existing one stays) | `assets/handover/kanevas-kickoff.md` |
 | **Claude Code otherwise** (no kanevas, or no product it builds; build the map: QGIS project, print layout, web style) | the long kickoff prompt for a fresh session + `data-sources.yaml` + `.claude/rules/map-style.md` | `assets/handover/claude-code-kickoff.md`, `data-sources.yaml`, `map-style.md` |
 | **Claude Design** (leaflet, poster, cover, screens) | a brief for `/design` (Claude Code) or a Design artifact (app) | `assets/handover/claude-design-brief.md` |
 | **Figma** | `tokens.json` + import rules (no `source`, count check, units) | `assets/handover/figma.md` |

@@ -20,6 +20,10 @@ It creates, in DIR: the files of the template with their slots filled ({{name}},
 {{tokens}}: the tokens path relative to DIR, {{skill_scripts}}: the absolute path of this folder), a `data-sources.yaml` made from
 assets/templates/data-sources.yaml with one layer stub per content class of the tokens (bottom to top: areas, lines, points), and
 `.claude/rules/map-style.md`, copied from assets/templates/map-style.md (the one source of that rule: no copy is kept in a template).
+The same rule goes into the map folder too when the tokens lie in a folder called `design`: the map folder is its parent, so a session
+that reads a .qml or design/ file there loads the rule as well (a path-scoped rule is documented for the folder that holds `.claude`;
+its globs are relative, so the one file fits both places). A rule that exists there already is not a conflict: it stays, and the
+command says `kept <path> (exists)`.
 
 It never overwrites. If any target exists (or a file stands where a folder is needed) it writes nothing at all, lists the
 files and exits 1. A tokens file without formatVersion "1.0" is refused like build_assets.py does (exit 1, nothing written,
@@ -27,6 +31,7 @@ a pointer to *Migrating a project* in imhof's references/tokens-format.md). Exit
 
     import scaffold
     scaffold.scaffold("sheet-inset", "design/tokens.json", "my-map", "Sheet", "sheet")    # the paths written
+    scaffold.map_rule_target("design/tokens.json")      # <cwd>/.claude/rules/map-style.md; None when the folder is not `design`
     # raises scaffold.Refused (.lines: what to tell the user) or scaffold.LegacyTokens (a 0.x file)
 
 For a Ruby reader: a dict is a Hash, a list an Array; an f-string f"{x}" is "#{x}"; `raise X(...)` in a function and
@@ -123,6 +128,15 @@ def product_named(T, name: str, template: str, overrides: dict = None) -> dict:
     if medium == "screen" and web_style.zoom_range(found["scale"]) is None:
         raise Refused(f"product {name!r}: scale {found['scale']!r} is not {web_style.ZOOM_HINT}")
     return found
+
+
+def map_rule_target(tokens: str) -> str | None:
+    """Where the map-style rule goes in the map folder: `<map>/.claude/rules/map-style.md` when the tokens file lies in a folder
+    called `design` (the map folder is its parent), else None."""
+    folder = os.path.dirname(os.path.abspath(tokens))
+    if os.path.basename(folder) != "design":
+        return None
+    return os.path.join(os.path.dirname(folder), *MAP_STYLE[0].split("/"))
 
 
 def symbol_form(T, entry) -> str | None:
@@ -276,16 +290,22 @@ def scaffold(template: str, tokens: str, out: str, product: str, name: str, crs:
             files.append((rel, fill(read_text(source), values, python=rel.endswith(".py")), source))
         files.append(("data-sources.yaml", data_sources_text(T, product, WEB_REFERENCE_SCALE if web else scale, crs, web), None))
         target, shared = MAP_STYLE
-        files.append((target, fill(read_text(os.path.join(SHARED, shared)), values), None))
+        rule = fill(read_text(os.path.join(SHARED, shared)), values)
+        files.append((target, rule, None))
     except ValueError as error:                      # a slot no one fills
         raise Refused(f"template {template}: {error}") from None
     clash = conflicts(out, [rel for rel, _, _ in files])
+    outside = []                                     # (path, content, source) beyond the project folder: the rule in the map folder
+    in_map = map_rule_target(tokens)
+    if in_map and in_map != os.path.join(os.path.abspath(out), *target.split("/")) and not os.path.lexists(in_map):
+        map_folder = os.path.dirname(os.path.dirname(os.path.dirname(in_map)))
+        clash += [path for path in conflicts(map_folder, [target]) if path not in clash]      # a file where a folder is needed
+        outside.append((in_map, rule, None))
     if clash:
         raise Refused(f"{len(clash)} file(s) exist already, nothing written (scaffold never overwrites):", *[f"  {path}" for path in clash])
     written = []
     try:
-        for rel, content, source in files:
-            path = os.path.join(out, *rel.split("/"))
+        for path, content, source in [(os.path.join(out, *rel.split("/")), content, source) for rel, content, source in files] + outside:
             os.makedirs(os.path.dirname(path), exist_ok=True)
             with open(path, "x", encoding="utf-8", newline="\n") as f:      # "x": fails when the file exists, even if it appeared just now
                 f.write(content)
@@ -326,6 +346,9 @@ def main(argv: list = None) -> int:
         return build_assets.malformed(args.tokens, error)
     for path in written:
         print(f"wrote {os.path.relpath(path, args.out).replace(os.sep, '/')}")
+    in_map = map_rule_target(args.tokens)
+    if in_map and os.path.lexists(in_map) and in_map not in map(os.path.abspath, written):
+        print(f"kept {in_map} (exists)")
     for key in ("format", "scale"):
         if getattr(args, key) is not None:
             print(f"{key} {quoted(getattr(args, key))} from --{key}, not from the brief: record it as an assumption")

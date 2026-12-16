@@ -43,6 +43,7 @@ The rules behind the build, each with its reason: `references/build-rules.md`.
   data/prepared/                fetched and prepared data, shared by the products; keep it out of git
   <product>/                    one project folder per product, made by scaffold.py
     data-sources.yaml  Makefile  README.md  .claude/rules/map-style.md
+  .claude/rules/map-style.md    the same rule once more, written by scaffold.py when the tokens lie in design/ (kept when it exists)
     build_project.py                                         (sheet-inset)
     build_tiles.py  build_glyphs.py  serve.py  index.html  vendor/   (web-map)
     design/build/  stages/  export/  tiles/  glyphs/         generated

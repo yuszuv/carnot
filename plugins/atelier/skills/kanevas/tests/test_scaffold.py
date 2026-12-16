@@ -180,6 +180,68 @@ class ScaffoldTest(unittest.TestCase):
                   if name == "map-style.md"]
         self.assertEqual(stored, [])                                       # R17: one source, no drift
 
+    def tokens_in_design_folder(self) -> tuple:
+        """(tokens path, map folder): the tokens copied to <tmp>/map/design/tokens.json."""
+        map_folder = os.path.join(self.tmp, "map")
+        os.makedirs(os.path.join(map_folder, "design"))
+        tokens = os.path.join(map_folder, "design", "tokens.json")
+        shutil.copy(TOKENS, tokens)
+        return tokens, map_folder
+
+    def test_map_rule_also_in_map_folder(self):                                # E5
+        tokens, map_folder = self.tokens_in_design_folder()
+        out = os.path.join(map_folder, "sheet")
+        written = scaffold_into(out, tokens=tokens)
+        in_map = os.path.join(map_folder, ".claude", "rules", "map-style.md")
+        self.assertEqual(scaffold.map_rule_target(tokens), in_map)
+        self.assertIn(in_map, written)
+        with open(in_map, "rb") as a, open(os.path.join(out, ".claude", "rules", "map-style.md"), "rb") as b:
+            self.assertEqual(a.read(), b.read())
+
+    def test_map_rule_kept_when_present(self):                                # E5: no refusal, a line
+        tokens, map_folder = self.tokens_in_design_folder()
+        in_map = os.path.join(map_folder, ".claude", "rules", "map-style.md")
+        os.makedirs(os.path.dirname(in_map))
+        with open(in_map, "wb") as f:
+            f.write(b"my own rule\n")
+        out = os.path.join(map_folder, "sheet")
+        result = run_script(os.path.join(SCRIPTS, "scaffold.py"), "--template", "sheet-inset", "--tokens", tokens, "--product", "Sheet",
+                            "--name", NAME, "--out", out)
+        self.assertEqual(result.returncode, 0, text(result))
+        self.assertIn(f"kept {in_map} (exists)\n", text(result))
+        self.assertNotIn("wrote ../.claude", text(result))
+        with open(in_map, "rb") as f:
+            self.assertEqual(f.read(), b"my own rule\n")
+        self.assertTrue(os.path.isfile(os.path.join(out, ".claude", "rules", "map-style.md")))
+        self.assertNotIn(in_map, scaffold_into(os.path.join(map_folder, "second"), tokens=tokens))     # kept: not among the paths written
+
+    def test_a_file_where_the_map_rule_needs_a_folder_is_a_conflict(self):
+        tokens, map_folder = self.tokens_in_design_folder()
+        with open(os.path.join(map_folder, ".claude"), "w", encoding="utf-8") as f:
+            f.write("a file, not a folder\n")
+        out = os.path.join(map_folder, "sheet")
+        with self.assertRaises(scaffold.Refused) as raised:
+            scaffold_into(out, tokens=tokens)
+        self.assertIn(os.path.join(map_folder, ".claude"), "\n".join(raised.exception.lines))
+        self.assertFalse(os.path.exists(out))
+
+    def test_no_map_rule_outside_design_folder(self):                          # E5
+        other = os.path.join(self.tmp, "map", "style")
+        os.makedirs(other)
+        tokens = os.path.join(other, "tokens.json")
+        shutil.copy(TOKENS, tokens)
+        self.assertIsNone(scaffold.map_rule_target(tokens))
+        out = os.path.join(self.tmp, "map", "sheet")
+        written = scaffold_into(out, tokens=tokens)
+        self.assertEqual(sorted(tree(self.tmp)), sorted(os.path.relpath(p, self.tmp) for p in
+                                                        [tokens, *written]))
+        self.assertFalse(os.path.exists(os.path.join(self.tmp, "map", ".claude")))
+
+    def test_the_map_rule_of_a_project_inside_the_map_folder_is_written_once(self):
+        tokens, map_folder = self.tokens_in_design_folder()
+        written = scaffold_into(map_folder, tokens=tokens)                      # out is the map folder: one rule, not a conflict
+        self.assertEqual(written.count(os.path.join(map_folder, ".claude", "rules", "map-style.md")), 1)
+
     def test_the_slots_of_a_template_are_the_known_ones(self):
         for here, _, names in os.walk(os.path.join(SKILL, "templates")):
             for name in names:
@@ -396,13 +458,26 @@ class BuildRefusalTest(unittest.TestCase):
                 out = os.path.join(tmp, template)
                 scaffold.scaffold(template, TOKENS, out, product, NAME)
                 makefile = read(os.path.join(out, "Makefile"))
-                self.assertIn(f"export KANEVAS_SCRIPTS ?= {SCRIPTS}\n", makefile)
+                self.assertIn(f"ifeq ($(strip $(KANEVAS_SCRIPTS)),)\noverride KANEVAS_SCRIPTS := {SCRIPTS}\nendif\nexport KANEVAS_SCRIPTS\n", makefile)
                 self.assertIn('SCRIPTS ?= "$(KANEVAS_SCRIPTS)"\n', makefile)
                 self.assertRegex(makefile, r'\nTOKENS +:= "[^"\n]+"\n')
                 dry = subprocess.run(["make", "-n", "check"], capture_output=True, cwd=out,
                                      env={**os.environ, "KANEVAS_SCRIPTS": "/new/kanevas/scripts"})
                 self.assertEqual(dry.returncode, 0, text(dry))
                 self.assertIn('"/new/kanevas/scripts"/qgis_run.py run "/new/kanevas/scripts"/datasources.py', text(dry))
+
+
+    @unittest.skipUnless(shutil.which("make"), "make not installed")
+    def test_empty_kanevas_scripts_uses_baked_path(self):                    # as the Python scripts: empty is unset
+        with tempfile.TemporaryDirectory(prefix="kanevas-scaffold-") as tmp:
+            for template, product in (("sheet-inset", "Sheet"), ("web-map", "Web")):
+                out = os.path.join(tmp, template)
+                scaffold.scaffold(template, TOKENS, out, product, NAME)
+                for how, env, argv in (("environment", {"KANEVAS_SCRIPTS": ""}, []), ("command line", {}, ["KANEVAS_SCRIPTS="])):
+                    with self.subTest(template=template, how=how):
+                        dry = subprocess.run(["make", "-n", "check", *argv], capture_output=True, cwd=out, env={**os.environ, **env})
+                        self.assertEqual(dry.returncode, 0, text(dry))
+                        self.assertIn(f'"{SCRIPTS}"/qgis_run.py run "{SCRIPTS}"/datasources.py', text(dry))
 
 
 def prepare_mini(tmp: str, edit=None) -> str:
@@ -628,9 +703,9 @@ print(len(QgsDatumTransform.operations(QgsCoordinateReferenceSystem("EPSG:25833"
         os.makedirs(run_folder)
         shutil.copy(TOKENS, os.path.join(run_folder, "tokens.json"))
         shutil.copytree(os.path.join(MINI, "symbols"), os.path.join(run_folder, "symbols"))
-        before = tree(os.path.join(self.tmp, "run"))
         out = os.path.join(self.tmp, "project")
         scaffold_into(out, tokens=os.path.join(run_folder, "tokens.json"))
+        before = tree(os.path.join(self.tmp, "run"))                                  # the scaffold adds the map rule there (E5): the build adds nothing
         self.assertIn('TOKENS = "../run/design/tokens.json"', read(os.path.join(out, "build_project.py")))
         shutil.copy(os.path.join(MINI, "data-sources.yaml"), os.path.join(out, "data-sources.yaml"))
         make_fixture.make(out)

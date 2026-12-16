@@ -14,7 +14,10 @@
 
 PY      ?= python3
 PORT    ?= 8000
-export KANEVAS_SCRIPTS ?= {{skill_scripts}}
+ifeq ($(strip $(KANEVAS_SCRIPTS)),)
+override KANEVAS_SCRIPTS := {{skill_scripts}}
+endif
+export KANEVAS_SCRIPTS
 SCRIPTS ?= "$(KANEVAS_SCRIPTS)"
 TOKENS  := "{{tokens}}"
 RUN     := $(PY) $(SCRIPTS)/qgis_run.py run
