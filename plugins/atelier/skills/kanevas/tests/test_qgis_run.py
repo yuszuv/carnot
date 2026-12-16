@@ -11,6 +11,7 @@ For a Ruby reader: unittest is Minitest; `self.assertEqual(a, b)` is `assert_equ
 import glob
 import json
 import os
+import shutil
 import stat
 import subprocess
 import sys
@@ -24,11 +25,28 @@ from qgis_test import SCRIPTS, needs_qgis, run_qgis  # noqa: E402
 import qgis_run  # noqa: E402
 
 CLI = os.path.join(SCRIPTS, "qgis_run.py")
-TOOLS = ("mutool", "gs", "pdffonts", "pdftoppm", "rsvg-convert", "npx", "build_pbf_glyphs")
+TOOLS = ("mutool", "gs", "pdffonts", "pdftoppm", "rsvg-convert", "npx", "build_pbf_glyphs", "chromium", "tippecanoe", "pdfunite")
 
 
-def find(env=None, platform="linux", exists=lambda p: False, probe=lambda p: False, find_spec=lambda name: None):
-    return qgis_run.find_qgis_python(env if env is not None else {}, platform, exists, glob.glob, probe=probe, find_spec=find_spec)
+def find(env=None, platform="linux", exists=lambda p: False, probe=lambda p: False, find_spec=lambda name: None, glob=glob.glob):
+    return qgis_run.find_qgis_python(env if env is not None else {}, platform, exists, glob, probe=probe, find_spec=find_spec)
+
+
+OSGEO = "C:\\OSGeo4W\\bin\\python-qgis.bat"
+OSGEO64 = "C:\\OSGeo4W64\\bin\\python-qgis.bat"
+OSGEO_LTR = "C:\\OSGeo4W\\bin\\python-qgis-ltr.bat"
+INSTALLER = "C:\\Program Files\\QGIS {}\\bin\\python-qgis.bat"
+INSTALLER_ENV = {"ProgramFiles": "C:\\Program Files"}
+
+
+def windows(present, env=None, importable=None, **kwargs):
+    """find() on a faked Windows where the files in `present` exist (the installer's are what glob finds) and the
+    batch files in `importable` (default: all) can import qgis; also returns what was probed, in order."""
+    probed = []
+    found = find({**INSTALLER_ENV, **(env or {})}, platform="win32", exists=lambda p: p in present,
+                 glob=lambda pattern: [p for p in present if p.startswith("C:\\Program Files\\QGIS ")],
+                 probe=lambda p: probed.append(p) or importable is None or p in importable, **kwargs)
+    return found, probed
 
 
 def cli(*args, env=None):
@@ -75,9 +93,52 @@ class FindQgisPythonTest(unittest.TestCase):
         self.assertIn("KANEVAS_QGIS_PYTHON", qgis_run.missing_message("linux"))
         self.assertIn("install QGIS", qgis_run.missing_message("linux"))
 
-    def test_windows_without_env_names_the_variable(self):
-        self.assertIsNone(find(platform="win32", exists=lambda p: True, probe=lambda p: True))
-        self.assertIn("set KANEVAS_QGIS_PYTHON to QGIS's python-qgis.bat", qgis_run.missing_message("win32"))
+    def test_windows_osgeo4w_root_first(self):
+        mine = "D:\\OSGeo4W\\bin\\python-qgis.bat"
+        found, probed = windows({OSGEO, OSGEO64, INSTALLER.format("4.4"), mine}, env={"OSGEO4W_ROOT": "D:\\OSGeo4W"})
+        self.assertEqual((found, probed), ([mine], [mine]))
+        self.assertEqual(windows({OSGEO64, OSGEO})[0], [OSGEO], "C:\\OSGeo4W before C:\\OSGeo4W64")
+        self.assertEqual(windows({OSGEO64, INSTALLER.format("4.4")})[0], [OSGEO64], "OSGeo4W before the installer")
+
+    def test_windows_after_the_variable_and_the_running_python(self):
+        self.assertEqual(windows({OSGEO}, env={"KANEVAS_QGIS_PYTHON": "C:\\mine\\py.bat"}), ([ "C:\\mine\\py.bat"], []))
+        self.assertEqual(windows({OSGEO}, find_spec=lambda name: object()), ([sys.executable], []))
+
+    def test_windows_installer_highest_version(self):
+        present = {INSTALLER.format(v) for v in ("4.4", "4.10", "3.40")}
+        found, probed = windows(present)
+        self.assertEqual((found, probed), ([INSTALLER.format("4.10")], [INSTALLER.format("4.10")]))
+        self.assertEqual(windows(present, importable={INSTALLER.format("4.4")})[1],
+                         [INSTALLER.format(v) for v in ("4.10", "4.4")], "next lower version when the highest fails")
+        self.assertLess(qgis_run.qgis_version_key(INSTALLER.format("4.4")), qgis_run.qgis_version_key(INSTALLER.format("4.10")))
+        self.assertLess(qgis_run.qgis_version_key(INSTALLER.format("3.40")), qgis_run.qgis_version_key(INSTALLER.format("4.4")))
+
+    def test_windows_ltr_after_regular(self):
+        found, probed = windows({OSGEO_LTR, OSGEO64, INSTALLER.format("4.4")})
+        self.assertEqual((found, probed), ([OSGEO64], [OSGEO64]), "a regular OSGeo4W64 before an ltr in OSGeo4W")
+        found, probed = windows({OSGEO_LTR, INSTALLER.format("4.4")})
+        self.assertEqual((found, probed), ([OSGEO_LTR], [OSGEO_LTR]), "ltr before the installer")
+        ltr_in_installer = "C:\\Program Files\\QGIS 4.4\\bin\\python-qgis-ltr.bat"
+        self.assertEqual(windows({ltr_in_installer, INSTALLER.format("4.4")})[1][0], INSTALLER.format("4.4"))
+
+    def test_windows_probe_failure_skips_candidate(self):
+        found, probed = windows({OSGEO, OSGEO64, INSTALLER.format("4.4")}, importable={OSGEO64})
+        self.assertEqual((found, probed), ([OSGEO64], [OSGEO, OSGEO64]))
+        self.assertEqual(windows({OSGEO}, importable=set()), (None, [OSGEO]))
+
+    def test_windows_does_not_probe_the_same_file_twice(self):
+        self.assertEqual(windows({OSGEO}, env={"OSGEO4W_ROOT": "C:\\OSGeo4W"}, importable=set()), (None, [OSGEO]))
+
+    def test_windows_nothing_found_message_names_variable(self):
+        self.assertEqual(windows(set()), (None, []))
+        message = qgis_run.missing_message("win32")
+        self.assertIn("set KANEVAS_QGIS_PYTHON to QGIS's python-qgis.bat", message)
+        for place in ("OSGEO4W_ROOT", "C:\\OSGeo4W", "QGIS *"):
+            self.assertIn(place, message)
+
+    def test_windows_search_is_only_for_windows(self):
+        self.assertIsNone(find(platform="linux", exists=lambda p: True, glob=lambda pattern: [INSTALLER.format("4.4")],
+                               probe=lambda p: p != "/usr/bin/python3", env=INSTALLER_ENV))
 
     def test_no_qgis_variable_makes_every_step_say_no(self):
         env = {"KANEVAS_NO_QGIS": "1", "KANEVAS_QGIS_PYTHON": "/x/py"}
@@ -92,7 +153,69 @@ class FindQgisPythonTest(unittest.TestCase):
         self.assertTrue(qgis_run.qgis_available({"KANEVAS_QGIS_PYTHON": "/x/py"}))
 
 
+class QgisProcessCommandTest(unittest.TestCase):
+    def test_qgis_process_command_linux(self):
+        self.assertEqual(qgis_run.qgis_process_command({}, "linux", which=lambda name: "/usr/bin/" + name), ["/usr/bin/qgis_process"])
+        self.assertIsNone(qgis_run.qgis_process_command({}, "linux", which=lambda name: None))
+
+    def test_windows_takes_the_batch_file_next_to_python_qgis(self):
+        for python, process in ((OSGEO, "C:\\OSGeo4W\\bin\\qgis_process-qgis.bat"),
+                                (OSGEO_LTR, "C:\\OSGeo4W\\bin\\qgis_process-qgis-ltr.bat"),
+                                (INSTALLER.format("4.4"), "C:\\Program Files\\QGIS 4.4\\bin\\qgis_process-qgis.bat")):
+            command = qgis_run.qgis_process_command({"KANEVAS_QGIS_PYTHON": python}, "win32", which=lambda name: None,
+                                                    exists=lambda p: p == process)
+            self.assertEqual(command, [process])
+
+    def test_windows_falls_back_to_path_and_then_to_none(self):
+        env = {"KANEVAS_QGIS_PYTHON": OSGEO}
+        self.assertEqual(qgis_run.qgis_process_command(env, "win32", which=lambda name: "C:\\x\\" + name + ".bat",
+                                                       exists=lambda p: False), ["C:\\x\\qgis_process.bat"])
+        self.assertIsNone(qgis_run.qgis_process_command(env, "win32", which=lambda name: None, exists=lambda p: False))
+
+    def test_none_when_qgis_is_switched_off(self):
+        self.assertIsNone(qgis_run.qgis_process_command({"KANEVAS_NO_QGIS": "1"}, "linux", which=lambda name: "/usr/bin/qgis_process"))
+
+
+class DisposableEnvTest(unittest.TestCase):
+    def test_a_new_profile_folder_each_time_and_the_users_is_overridden(self):
+        users = {"QGIS_CUSTOM_CONFIG_PATH": "/home/me/.local/share/QGIS", "HOME": "/home/me"}
+        with mock.patch.dict(os.environ, users):
+            first, second = qgis_run.disposable_env(), qgis_run.disposable_env()
+            self.assertEqual(os.environ["QGIS_CUSTOM_CONFIG_PATH"], users["QGIS_CUSTOM_CONFIG_PATH"], "this process is left alone")
+        for profile in (first["QGIS_CUSTOM_CONFIG_PATH"], second["QGIS_CUSTOM_CONFIG_PATH"]):
+            self.addCleanup(shutil.rmtree, profile, True)
+            self.assertTrue(os.path.basename(profile).startswith("kanevas-profile-"), profile)
+            self.assertTrue(os.path.isdir(profile))
+        self.assertNotEqual(first["QGIS_CUSTOM_CONFIG_PATH"], second["QGIS_CUSTOM_CONFIG_PATH"])
+        self.assertEqual((first["HOME"], first["QT_QPA_PLATFORM"]), ("/home/me", "offscreen"))
+
+    def test_platform_of_the_caller_stays_and_a_given_profile_is_used(self):
+        with mock.patch.dict(os.environ, {"QT_QPA_PLATFORM": "xcb"}), tempfile.TemporaryDirectory() as folder:
+            env = qgis_run.disposable_env(folder)
+        self.assertEqual((env["QT_QPA_PLATFORM"], env["QGIS_CUSTOM_CONFIG_PATH"]), ("xcb", folder))
+
+
 class ToolTest(unittest.TestCase):
+    def test_tool_chromium_aliases(self):
+        asked = []
+        found = qgis_run.tool("chromium", which=lambda name: asked.append(name) or (name if name == "google-chrome" else None))
+        self.assertEqual((found, asked), ("google-chrome", ["chromium", "chromium-browser", "google-chrome"]))
+        asked.clear()
+        with tempfile.TemporaryDirectory() as home, mock.patch.dict(os.environ, {"HOME": home, "USERPROFILE": home}):
+            self.assertIsNone(qgis_run.tool("chromium", which=lambda name: asked.append(name)))
+        self.assertEqual(asked, ["chromium", "chromium-browser", "google-chrome", "google-chrome-stable"])
+
+    def test_tool_chromium_on_windows_also_looks_for_chrome_exe(self):
+        chrome = "C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe"
+        found = qgis_run.tool("chromium", platform="win32", which=lambda name: None, env=INSTALLER_ENV, isfile=lambda p: p == chrome)
+        self.assertEqual(found, chrome)
+        self.assertIsNone(qgis_run.tool("chromium", platform="linux", which=lambda name: None, env=INSTALLER_ENV,
+                                        isfile=lambda p: p == chrome))
+
+    def test_the_new_optional_tools_are_listed(self):
+        for name in ("chromium", "tippecanoe", "pdfunite"):
+            self.assertIn(name, qgis_run.OPTIONAL_TOOLS)
+
     def test_on_path(self):
         self.assertEqual(qgis_run.tool("x", which=lambda name: "/bin/x"), "/bin/x")
 

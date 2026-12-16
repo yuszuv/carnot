@@ -53,7 +53,7 @@ sudo pacman -S mupdf-tools ghostscript poppler librsvg nodejs npm
 cargo install build_pbf_glyphs
 ```
 
-**Windows 11:** set `KANEVAS_QGIS_PYTHON` to QGIS's `python-qgis.bat` (`references/windows.md`). Untested so far.
+**Windows 11:** QGIS's `python-qgis.bat` is searched for in the OSGeo4W and installer folders; set `KANEVAS_QGIS_PYTHON` to it when none is found (`references/windows.md`). Untested so far.
 
 **Claude app:** without QGIS, kanevas writes the portable assets and the web style and says what it could not build.
 

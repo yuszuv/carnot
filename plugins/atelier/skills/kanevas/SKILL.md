@@ -238,7 +238,7 @@ into tailoring questions. How, and what to write without QGIS: `references/probe
 ## Where this runs
 
 - **Claude Code on Linux** (tested with QGIS 4.4 on Arch): QGIS's Python is found by itself (`/usr/bin/python3`).
-- **Windows 11:** set `KANEVAS_QGIS_PYTHON` to QGIS's `python-qgis.bat`; untested (`references/windows.md`).
+- **Windows 11:** QGIS's `python-qgis.bat` is searched in the OSGeo4W and installer folders; set `KANEVAS_QGIS_PYTHON` to it when that finds none; untested (`references/windows.md`).
 - **No QGIS** (Claude app, a sandbox; `qgis_run.py env` exits 3): `build_assets.py` writes the portable assets and
   says what it could not build (`not built without QGIS: styles/*.qml, sprite`); the web style is written. `make` and
   `qgis_run.py run` stop with exit 3 there, so call the scripts that need only GDAL directly, when the Python has
