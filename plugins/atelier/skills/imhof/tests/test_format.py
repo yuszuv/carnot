@@ -692,3 +692,41 @@ def add_line(data: dict, name: str, hex_colour: str) -> None:
 
 if __name__ == "__main__":
     unittest.main()
+
+
+def with_halo(data: dict, extension: dict = None) -> dict:
+    """A copy of the 1.0 fixture with a role.text.halo (a tone of the palette) whose extension is `extension`."""
+    data["role"]["text"]["halo"] = {"$type": "color", "$value": "{palette.paper}"}
+    if extension is not None:
+        data["role"]["text"]["halo"]["$extensions"] = {"de.sternprodukt": extension}
+    return data
+
+
+class HaloAndKnockoutTest(unittest.TestCase):
+    """role.text.halo may name its media, a type role may ask for a print knockout (tokens_io reads both)."""
+
+    MEDIA_ERROR = "role.text.halo: media must be a non-empty list of print and screen without repeats"
+
+    def test_check_accepts_halo_media_and_knockout(self):
+        data = with_halo(fixture("format-1-0.json"), {"media": ["screen"]})
+        data["typography"] = {"area": {"$type": "typography", "$value": {"fontFamily": ["Fira Sans"], "fontWeight": 400,
+                              "fontSize": {"value": 11, "unit": "px"}, "lineHeight": 1.25, "letterSpacing": {"value": 0, "unit": "px"}},
+                              "$extensions": {"de.sternprodukt": {"printSize": "6.5pt", "status": "derived", "knockout": True}}}}
+        code, out, _ = build(data)
+        self.assertEqual(code, 0, out)
+
+    def test_check_rejects_bad_media(self):
+        for media in ([], ["paper"], ["screen", "screen"], "screen"):
+            with self.subTest(media=media):
+                code, out, _ = build(with_halo(fixture("format-1-0.json"), {"media": media}))
+                self.assertEqual(code, 1, out)
+                self.assertIn(self.MEDIA_ERROR, out)
+
+    def test_check_rejects_non_bool_knockout(self):
+        data = fixture("format-1-0.json")
+        data["typography"] = {"area": {"$type": "typography", "$value": {"fontFamily": ["Fira Sans"], "fontWeight": 400,
+                              "fontSize": {"value": 11, "unit": "px"}, "lineHeight": 1.25, "letterSpacing": {"value": 0, "unit": "px"}},
+                              "$extensions": {"de.sternprodukt": {"printSize": "6.5pt", "status": "derived", "knockout": "yes"}}}}
+        code, out, _ = build(data)
+        self.assertEqual(code, 1, out)
+        self.assertIn("typography.area: knockout must be true or false", out)

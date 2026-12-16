@@ -1,11 +1,14 @@
 # shared with imhof/kanevas — maintained in kanevas; tests/test_shared_copies.py keeps the copies equal
-"""Reading a tokens.json: the token tree, alias resolution, the format version and the layer keys of a symbol.
+"""Reading a tokens.json: the token tree, alias resolution, the format version, the layer keys of a symbol,
+the media of the text halo and the type roles with a print knockout.
 
 Needs: Python 3, numpy (through colorspace.py next to it).
 
     import tokens_io
     T = tokens_io.load("tokens.json")         # a Tokens: T.flat, T.resolve("{role.map.water}"), T.errors, T.warnings
     tokens_io.variable_name("role.map.water") # "tok_role_map_water", the QGIS project variable of a token
+    tokens_io.halo_media(T)                   # ("print", "screen"), ("screen",) … or () without role.text.halo
+    tokens_io.knockout_roles(T)               # ["typography.water", …]: the roles with knockout: true
 
 The tokens.json format is in imhof's references/tokens-format.md. This module only reads: the checks that
 report on a file (build_tokens.py in imhof) and the files that are written from it (map_assets.py) live elsewhere.
@@ -26,6 +29,8 @@ ALIAS = re.compile(r"^\{([^{}]+)\}$")
 SOURCE = "source"
 RESTORED = "restored"
 FORMAT_VERSIONS = ("1.0",)
+MEDIA = ("print", "screen")        # the media a style is made for; a text halo may name some of them (halo_media)
+HALO_ROLE = "role.text.halo"
 LEGACY = "0.x"     # a file without formatVersion
 EXTENSIONS_PATH = "$extensions."   # a tailoring path that starts here points into the root extension
 # Keys of a symbol layer by kind. The "tick" object of `ticks` has its own required keys (TICK_KEYS).
@@ -55,6 +60,24 @@ def ext(node: dict) -> dict:
 def is_number(value) -> bool:
     """True for an int or float; a bool is not a number here (JSON true is not a width)."""
     return isinstance(value, (int, float)) and not isinstance(value, bool)
+
+
+def halo_media(T: "Tokens") -> tuple:
+    """The media that draw the text halo: () without a role.text.halo, else its `media` in the order of MEDIA.
+
+    `media` is optional in the role's extension and defaults to both media, which is what 0.10 drew. A `media` that
+    is not a list of print and screen is the check's to report (build_tokens.py); it reads as the default here."""
+    if HALO_ROLE not in T.flat:
+        return ()
+    media = ext(T.flat[HALO_ROLE]).get("media", MEDIA)
+    if not isinstance(media, list) or any(m not in MEDIA for m in media):
+        return MEDIA
+    return tuple(m for m in MEDIA if m in media)
+
+
+def knockout_roles(T: "Tokens") -> list:
+    """The paths of the type roles that ask for a print knockout (`knockout: true` in their extension), sorted."""
+    return sorted(path for path, token in T.design("typography").items() if ext(token).get("knockout") is True)
 
 
 def format_version(T: "Tokens") -> str:

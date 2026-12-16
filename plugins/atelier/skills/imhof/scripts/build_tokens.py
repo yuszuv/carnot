@@ -31,7 +31,9 @@ generated from it, and it needs no tailoring decision. A design tone may alias i
          that disagrees with its OKLCH components, an alias that does not resolve, a source element
          without a tailoring decision, a malformed decision, a restored tone without `from` (an existing
          source.palette.*) or without evidence.method, or a malformed `map` (geometry surveyed|schematic,
-         schematic needs a distortion text). Both `restored` and `map` are optional.
+         schematic needs a distortion text). Both `restored` and `map` are optional. Also an error: a `media` of
+         role.text.halo that is not a non-empty list of print and screen without repeats, and a `knockout` of a type
+         role that is not true or false (both optional, references/tokens-format.md, *Text halo and knockout*).
 
 The greyscale check (unless print.greyscale is false) reads every area as its fill mixed with the ground: a tint with
 meaning must have Rec. 709 luma <= 0.88, and two areas named in a symbol's `touches` must differ by 0.05 or have a hatch,
@@ -61,7 +63,7 @@ from colorspace import hex_to_oklch, contrast, oklch_to_oklab, delta_e_ok, hex_t
 # What moved out keeps its name here: the other scripts and the tests import it from build_tokens.
 from tokens_io import (EXT, ALIAS, SOURCE, RESTORED, FORMAT_VERSIONS, LEGACY, EXTENSIONS_PATH, LAYER_KEYS, TICK_KEYS,  # noqa: E402,F401
                        Tokens, ext, walk, groups_with, colour_hex, css_name, format_version, require, is_number,
-                       missing_keys, colour_of, layer_alpha, load, special_file)
+                       missing_keys, colour_of, layer_alpha, load, special_file, MEDIA, HALO_ROLE)
 from map_assets import (rgba, opt, expand_casing, qgis_layer, font_marker, qgis_layers, qgis_xml,  # noqa: E402,F401
                         palette_gpl, tokens_typ, maplibre_colors, maplibre_sizes, STATUS, ZOOM_MIN_KEYS,
                         check_palette, check_screen, check_symbol_shape, FORMS,
@@ -77,7 +79,6 @@ WIDTH_MEANINGS = ("stroke", "clearance-per-side")
 WIDTH_SLOTS = {"line": ("width",), "casing": ("width",), "hatch": ("width",), "fill": ("outlineWidth",),
                "marker": ("outlineWidth",), "ticks": ("tick.width",), "pattern": ()}
 GROUP_STYLES = ("geometric", "pictogram", "code-in-shape", "source-language", "pattern")
-MEDIA = ("print", "screen")
 RELIEF_KINDS = ("hillshade", "contours", "hachures", "tints", "none")
 DRAWN_FORMS = ("line", "area", "point")   # the forms a QGIS style is generated for
 
@@ -299,6 +300,21 @@ def check_brief(T: Tokens) -> None:
         missing = [key for key in ("format", "scale", "extent") if not non_empty(product.get(key))]
         if missing:
             T.warnings.append(f"{where}: {', '.join(missing)} missing — kanevas asks for it")
+
+
+def check_text_extensions(T: Tokens) -> None:
+    """The optional halo and knockout of text (tokens-format.md, *Text halo and knockout*): errors in every format.
+
+    `media` of role.text.halo is a non-empty list of print and screen without repeats; `knockout` of a type role is true or false."""
+    if HALO_ROLE in T.flat:
+        media = ext(T.flat[HALO_ROLE]).get("media")
+        valid = isinstance(media, list) and media and all(m in MEDIA for m in media) and len(set(media)) == len(media)
+        if media is not None and not valid:
+            T.errors.append(f"{HALO_ROLE}: media must be a non-empty list of print and screen without repeats")
+    for path, token in T.design("typography").items():
+        knockout = ext(token).get("knockout")
+        if knockout is not None and not isinstance(knockout, bool):
+            T.errors.append(f"{path}: knockout must be true or false")
 
 
 def symbol_objects(symbols: list, forms: tuple = None) -> list:
@@ -673,6 +689,7 @@ def main() -> None:
     check_extension_rules(T, symbols)
     check_brief(T)
     check_content(T, symbols)
+    check_text_extensions(T)
     print_ = print_settings(T)
     errors_before = len(T.errors)
     check_screen(T)
