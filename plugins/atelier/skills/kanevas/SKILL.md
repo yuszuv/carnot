@@ -212,15 +212,14 @@ place, so a name in the index but not on the map is a label finding (stage 3). T
 An empty strip under the town plan's grid is the extent, not a constant (`project.extent`); a near-empty index page is
 a short index. Both: `references/workflow.md`, *4 · Build*.
 
-**Web map** (`web-map`): `make check`, `make style`, `make tiles` (tippecanoe when installed, else GDAL), `make glyphs`.
-`make vendor` downloads MapLibre GL JS and pmtiles.js (pinned, SHA-256 checked): ask before this first download. Then
-`make evidence`: headless Chromium screenshots the viewer at the lowest, middle and highest zoom into
-`evidence/z<zoom>.png` with `evidence/evidence.md`, each `drawn` or `looks blank` (exit 1). **Open the pictures**; the reply
-names them, or `not checked: chromium missing`. A viewer from kanevas 0.10 is refused (no `hash: true`; the fix:
-`references/workflow.md`, *Evidence*). `make serve` serves
-`http://127.0.0.1:8000/` for the user to open; `index.html` from the disk does not work. Before `make vendor` the viewer
-stays unseen: say so. What can be checked without it (the archive, the server's byte ranges): `references/workflow.md`,
-*4 · Build*.
+**Web map** (`web-map`): `make check`, `make style`, `make tiles` (tippecanoe when installed, else GDAL),
+`make glyphs`. `make vendor` downloads MapLibre GL JS and pmtiles.js (pinned, SHA-256 checked): ask before this first
+download. Then `make evidence`: headless Chromium screenshots the viewer at the lowest, middle and highest zoom into
+`evidence/z<zoom>.png` with `evidence/evidence.md`, each `drawn` or `looks blank` (exit 1). **Open the pictures**; the
+reply names them, or `not checked: chromium missing`. A viewer from kanevas 0.10 is refused (no `hash: true`; the fix:
+`references/workflow.md`, *Evidence*). `make serve` serves `http://127.0.0.1:8000/` for the user to open; `index.html`
+from the disk does not work. Before `make vendor` the viewer stays unseen: say so. What can be checked without it (the
+archive, the server's byte ranges): `references/workflow.md`, *4 · Build*.
 
 ### 5 · Check
 

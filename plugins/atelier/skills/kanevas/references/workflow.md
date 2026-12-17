@@ -10,9 +10,9 @@ The layout is in SKILL.md (*Where things go*). Cases that do not start from it:
 - **The files arrive side by side** (`tokens.json`, `symbols/`, a `data-sources.yaml`, data files in one folder): make
   that folder the map folder and sort it with the commands in SKILL.md, *Where things go* (bash and zsh): the style
   into `design/` (one copy, never two), the data by name into `data/prepared/` (zsh stops on a pattern that matches
-  nothing), an existing `data-sources.yaml` aside. The projects reach the tokens as `../design/tokens.json` (`TOKENS` in their Makefile) and the data as
-  `../data/prepared/<file>`. Moving is safe: nothing refers to the old places except a `data-sources.yaml`, whose
-  `file:` lines you rewrite anyway (next point).
+  nothing), an existing `data-sources.yaml` aside. The projects reach the tokens as `../design/tokens.json` (`TOKENS`
+  in their Makefile) and the data as `../data/prepared/<file>`. Moving is safe: nothing refers to the old places
+  except a `data-sources.yaml`, whose `file:` lines you rewrite anyway (next point).
 - **A `data-sources.yaml` exists already** (imhof's long handover, an earlier project, the side-by-side folder):
   scaffold anyway, then merge by hand in an editor (no tool merges two files): replace the stub's whole `layers:` list
   with the old file's and write each `file:` relative to the product folder (`../data/prepared/<file>.gpkg`). Keep the
