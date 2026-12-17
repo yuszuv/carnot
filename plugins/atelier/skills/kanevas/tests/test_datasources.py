@@ -316,11 +316,12 @@ class PrepareModelTest(unittest.TestCase):
         errors, _ = datasources.validate(self.with_model({}, model=""), tokens(), root=self.root)
         self.assertIn("layer roads: prepare needs a model (the path of a .model3)", errors)
 
-    def test_validate_rejects_input_parameter(self):
+    def test_validate_rejects_input_parameter_and_not_output(self):
         ds = self.with_model({"INPUT": "roads.gpkg", "OUTPUT": "out.gpkg", "filter": "true", "EXTENT": [0, 0, 1, 1]})
         errors, _ = datasources.validate(ds, tokens(), root=self.root)
         self.assertIn("layer roads: prepare parameter INPUT is set by run_steps.py; leave it out", errors)
-        self.assertIn("layer roads: prepare parameter OUTPUT is set by run_steps.py; leave it out", errors)
+        self.assertFalse([error for error in errors if "parameter OUTPUT" in error],
+                         "OUTPUT is a name like any other: the output of a model is named after its description (R17)")
         self.assertIn("layer roads: prepare parameter 'filter' must be an upper-case name like FILTER", errors)
         self.assertIn("layer roads: prepare parameter EXTENT must be text, a number or true/false", errors)
 

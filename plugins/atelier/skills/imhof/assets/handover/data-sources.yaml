@@ -23,7 +23,8 @@
 # - prepare is shell text or a QGIS processing model:
 #     prepare:
 #       model: models/prepare_layer.model3   # a .model3, relative to this file's folder
-#       parameters:                          # NAME: value; run_steps.py sets INPUT (this layer) and the output itself
+#       parameters:                          # NAME: value; run_steps.py sets INPUT (this layer) and the output
+#                                            # (named by the model: never a parameter here); a date goes in quotes
 #         CRS: EPSG:25833
 #         EXTENT: 400000,406000,5800000,5804000 [EPSG:25833]   # xmin,xmax,ymin,ymax [CRS]
 #         FILTER: "\"kind\" = 'track'"        # optional, default true (keep everything)

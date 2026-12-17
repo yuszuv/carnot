@@ -130,7 +130,8 @@ proof/
 (the path relative to the YAML) and `parameters:`. `prepare_layer.model3` takes `CRS` and `EXTENT` (both required, never
 taken from `project`: write the project's own values), `FILTER` (an expression, default true) and `SIMPLIFY` (map units,
 default 0). A model of the project's own needs a parameter `INPUT` and exactly one output (QGIS names it after its
-description; `run_steps.py` asks `qgis_process` for it). The result replaces the layer in `file` only when the model
+description; `run_steps.py` asks `qgis_process` for it). Both are set by `run_steps.py`: neither goes under
+`parameters` (`make check` refuses `INPUT`, `make prepare` the output's name), and a date there goes in quotes. The result replaces the layer in `file` only when the model
 succeeded; a failed model leaves the file byte for byte and names the layer and the first error line (exit 1); without
 `qgis_process` a model step stops with exit 3 before anything runs. `fetch` is always shell text.
 

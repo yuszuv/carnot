@@ -46,7 +46,7 @@ RESAMPLINGS = ("nearest", "mode", "bilinear", "cubic", "none")
 SCALE = re.compile(r"1:[1-9]\d*")   # "1:25000"; YAML reads an unquoted 1:25 as a number (base 60)
 USES = ("any", "private", "non-commercial")   # `use` of a layer: who may see its data outside the map (E11); any is the default
 PARAMETER_NAME = re.compile(r"[A-Z][A-Z0-9_]*")   # a parameter of a prepare model: FILTER, SIMPLIFY
-RUN_STEPS_PARAMETERS = ("INPUT", "OUTPUT")    # run_steps.py sets these for every model
+RUN_STEPS_PARAMETERS = ("INPUT",)            # run_steps.py sets it for every model; the output's name comes from the model (R17)
 
 
 def load(path: str) -> dict:
@@ -110,7 +110,8 @@ def validate(ds: dict, T: tokens_io.Tokens, root: str | None = None) -> tuple:
     symbol) as `content` or as `classes.else` of a layer without `labels`: its features, or the values no class knows,
     would vanish from the map; a content class whose `symbol` names no symbol group of tokens.json; a missing `fetch` or `prepare`;
     a `fetch` that is no text; a `prepare` that is neither text nor a mapping with `model` (a file that exists under `root`)
-    and `parameters` (upper-case names other than INPUT and OUTPUT, each a text, number or bool); a `use` other than any,
+    and `parameters` (upper-case names other than INPUT, each a text, number or bool; the name of the model's
+    output is checked by run_steps.py, which asks qgis_process for it); a `use` other than any,
     private, non-commercial;
     a `floor` that is no mapping or whose `fetch` or `prepare` is not a whole number of 0 or more; a `classes.map` value
     that is a label class on a layer without `labels`.

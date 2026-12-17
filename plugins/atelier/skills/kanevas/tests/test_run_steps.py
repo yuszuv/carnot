@@ -177,6 +177,44 @@ class RunStepsTest(unittest.TestCase):
                     self.assertEqual(self.run_steps("prepare"), 1)
                 self.assertEqual(self.lines, [f"prepare ways: {'shell' if isinstance(prepare, str) else 'model models/prepare_layer.model3'}", line])
 
+    def run_model_without_qgis(self, output: str = "prepared_layer") -> list:
+        """run_steps prepare of `ways` with qgis_process faked: the model's output is `output`, and every call is recorded and
+        succeeds without running anything. → the argv of the calls."""
+        ran = []
+
+        def recorded(argv, **options):
+            ran.append(argv)
+            return subprocess.CompletedProcess(argv, 0, b"", b"")
+
+        with mock.patch.object(qgis_run, "qgis_process_command", lambda: ["qgis_process"]), \
+                mock.patch.object(run_steps, "model_output", lambda command, model, env: output), \
+                mock.patch.object(run_steps, "call", recorded):
+            self.assertEqual(self.run_steps("prepare", "ways"), 1)
+        return ran
+
+    @needs_osgeo
+    def test_a_parameter_named_like_the_models_output_is_refused(self):     # the output name comes from the model (R17)
+        path = self.add_ways("true")
+        before = sha256(path)
+        self.layer("ways")["prepare"]["parameters"]["prepared_layer"] = "elsewhere.gpkg"
+        ran = self.run_model_without_qgis()
+        self.assertEqual(self.lines[-1], "error: layer ways: prepare failed: parameter prepared_layer is the output of the model, "
+                                         "which run_steps.py sets: leave it out")
+        self.assertFalse([argv for argv in ran if "run" in argv], "the model does not run")
+        self.assertEqual(sha256(path), before)
+
+    @needs_osgeo
+    def test_a_parameter_yaml_reads_as_a_date_is_an_error_line(self):
+        import datetime
+        path = self.add_ways("true")
+        before = sha256(path)
+        self.layer("ways")["prepare"]["parameters"]["SINCE"] = datetime.date(2026, 12, 17)    # SINCE: 2026-12-17 in the YAML
+        ran = self.run_model_without_qgis()
+        self.assertEqual(self.lines[-1], "error: layer ways: prepare failed: parameter SINCE: YAML reads 2026-12-17 as a date, "
+                                         "which qgis_process cannot take: put it in quotes")
+        self.assertFalse([argv for argv in ran if "run" in argv], "the model does not run")
+        self.assertEqual(sha256(path), before)
+
     def test_shell_text_runs_in_bash_with_pipefail(self):
         self.ds["layers"] = [{"id": "ways", "file": "ways.gpkg", "layer": "ways", "prepare": "false | true"}]
         self.assertEqual(self.run_steps("prepare"), 1)

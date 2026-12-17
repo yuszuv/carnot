@@ -20,14 +20,14 @@ A step is either shell text or, for `prepare`, a processing model (E6):
   NAME: value, …, <output>: "<temp>.gpkg"}}`: no parameter goes through a shell (on Windows qgis_process is a .bat, and
   cmd.exe would read `|`, `<`, `>` and `%` in a FILTER as its own). The model needs a
   parameter INPUT and exactly one output; run_steps asks `qgis_process help --json` for its name (QGIS names a model's
-  output after its description). The result is written to a temp folder next to `file` and replaces the layer in
+  output after its description), and a parameter of that name in `parameters` is an error, as INPUT is. The result is written to a temp folder next to `file` and replaces the layer in
   `file` only after the model succeeded; on failure `file` stays as it was, byte for byte. The temp folder is removed
   either way. qgis_process runs in a throwaway QGIS profile (qgis_run.disposable_env), never the user's.
 
 Lines: `<step> <id>: shell` or `<step> <id>: model <path>` before a step, then the floor line of check_floors.py for that
 layer and step. Exit 0; 1 when a step fails (`error: layer <id>: <step> failed: <reason>`, for a model the first error
 line of qgis_process; also a folder of `file` that does not exist yet, a shell that is not installed, `parameters` that
-are no mapping); 2 when the data-sources.yaml cannot be read or --layer names no layer; 3 when a model step is
+are no mapping, a parameter named like the model's output, a value JSON cannot hold such as a date); 2 when the data-sources.yaml cannot be read or --layer names no layer; 3 when a model step is
 selected and there is no qgis_process (nothing runs then); 4 when a floor is broken (as check_floors.py). The run stops at
 the first failure.
 
@@ -125,6 +125,14 @@ def run_model(entry: dict, step: dict, root: str, command: list, env: dict) -> N
     if not os.path.isdir(os.path.dirname(target)):
         raise StepFailed(f"the folder of {entry['file']} does not exist; run fetch first")
     output_name = model_output(command, model, env)
+    if output_name in parameters:                            # it would be overwritten below: the output is the temp file
+        raise StepFailed(f"parameter {output_name} is the output of the model, which run_steps.py sets: leave it out")
+    for name, value in parameters.items():                   # YAML reads 2026-12-17 as a date, and JSON has none
+        try:
+            json.dumps(value)
+        except TypeError:
+            raise StepFailed(f"parameter {name}: YAML reads {value} as a {type(value).__name__}, which qgis_process cannot take: "
+                             "put it in quotes") from None
     work = tempfile.mkdtemp(prefix=".run_steps-", dir=os.path.dirname(target))
     try:
         result_path = os.path.join(work, f"{entry['layer']}.gpkg")
