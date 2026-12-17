@@ -12,7 +12,7 @@ with it. Three kinds of things, kept apart:
 | kind | what | how often |
 |---|---|---|
 | **assets from the tokens** (`build_assets.py`) | style library, layer styles (`.qml`, with a greyscale twin), palette, token project variables, MapLibre style and sprite, Typst tokens, font list | every build, into `design/build/` of the project; never edited |
-| **scaffold** (`scaffold.py`, one template per product) | the project folder: build script, Makefile, README, `data-sources.yaml`, `.claude/rules/map-style.md` | once; then it is the project's own code |
+| **scaffold** (`scaffold.py`, one template per product) | the project folder: build script, Makefile, README, `data-sources.yaml`, `models/prepare_layer.model3`, `.claude/rules/map-style.md` | once; then it is the project's own code |
 | **toolbox** (`scripts/`) | floors, frame gate, test sheet, symbol check, greyscale report, tokens diff, proof folder | stays in the skill |
 
 Rules:
@@ -43,6 +43,7 @@ The rules behind the build, each with its reason: `references/build-rules.md`.
   data/prepared/                fetched and prepared data, shared by the products; keep it out of git
   <product>/                    one project folder per product, made by scaffold.py
     data-sources.yaml  Makefile  README.md  .claude/rules/map-style.md
+    models/prepare_layer.model3   the prepare model (make prepare)
   .claude/rules/map-style.md    the same rule once more, written by scaffold.py when the tokens lie in design/ (kept when it exists)
     build_project.py                                         (sheet-inset)
     build_tiles.py  build_glyphs.py  serve.py  index.html  vendor/   (web-map)
@@ -110,7 +111,9 @@ classes that share a layer into `classes`, delete what the map does not draw, se
 `file: data/prepared/<id>.gpkg`, inside the product folder; point each at the shared folder instead,
 `file: ../data/prepared/<id>.gpkg` (it is resolved against the folder of `data-sources.yaml`). `fetch` writes the
 layer into `file`/`layer`, `prepare` changes that same file in place. First a sample with few features and one check
-line per attribute, then the full fetch. Then:
+line per attribute, then the full fetch. `make fetch` and `make prepare` (`LAYER=<id>` for one layer) run the steps; a `prepare` can
+name the model `models/prepare_layer.model3` (reproject, clip, filter, simplify; `CRS` and `EXTENT` under `parameters`, they are
+not taken from `project`) instead of shell text. Then:
 
 ```bash
 make floors AFTER=fetch      # right after the download: an empty or cut-short layer shows here, not on the sheet
@@ -215,7 +218,7 @@ and what `export/testsheet.md` found (nothing off, or each `FAIL` and `not check
 | `build_assets.py` | `python3 "$S/build_assets.py" T --out design/build [--data-sources data-sources.yaml]` | the assets from the tokens; refuses a 0.x or broken file |
 | `scaffold.py` | `python3 "$S/scaffold.py" --template sheet-inset\|web-map --tokens T --product NAME --name SLUG --out DIR [--format F] [--scale S]` | a project from a template; never overwrites; `--format`/`--scale` stand in for a brief that leaves them open |
 | `datasources.py` | `make check` | `data-sources.yaml` against the tokens |
-| `run_steps.py` | `python3 "$S/qgis_run.py" run "$S/run_steps.py" data-sources.yaml fetch\|prepare [--layer ID]` | runs `fetch` or `prepare` of each layer (shell text, or a processing model through `qgis_process`), then its floor |
+| `run_steps.py` | `make fetch` · `make prepare` (`LAYER=<id>` for one layer) (`python3 "$S/qgis_run.py" run "$S/run_steps.py" data-sources.yaml fetch\|prepare [--layer ID]`) | runs `fetch` or `prepare` of each layer (shell text, or a processing model through `qgis_process`: scaffold copies `models/prepare_layer.model3` into every project), then its floor |
 | `check_floors.py` | `make floors [AFTER=fetch\|prepare]` | least feature counts after each data step |
 | `frame_gate.py` | `make frame SHEET=WxH` (`points.csv`) | the frame from control points; refused above 4 mm / 0.2° |
 | `build_project.py` (sheet) | `make stage1` … `make stage5` · `make sheet` · `make atlas` · `make probe BBOX=…` | the QGIS project, layout and export |

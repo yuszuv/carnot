@@ -341,6 +341,56 @@ class EmptyLayerTest(unittest.TestCase):
 
 @needs_e2e
 @unittest.skipUnless(QGIS, "QGIS not installed")
+@unittest.skipUnless(make_fixture.OSGEO and qgis_run.qgis_process_command(), "no osgeo or qgis_process")
+@unittest.skipUnless(shutil.which("make"), "make not installed")
+class ModelPrepareEndToEndTest(unittest.TestCase):
+    """The data step of a project the way a user runs it: `make prepare` runs the model of the roads layer (the mini data-sources
+    keeps the roads only: no track), then `make stage5` builds the sheet from what the model left, and its export.log names the model."""
+    BOTH = "FILTER: '\"class\" IN (''road'', ''track'')'"           # the FILTER of the mini data-sources, as YAML writes it
+    ROADS = "FILTER: '\"class\" = ''road'''"
+
+    @classmethod
+    def setUpClass(cls):
+        def only_roads(out):
+            path = os.path.join(out, "data-sources.yaml")
+            with open(path, encoding="utf-8") as f:
+                content = f.read()
+            floors = "fetch: 4\n      prepare: 4\n"                      # both floors count the file the model leaves: two roads
+            assert content.count(cls.BOTH) == 1 and content.count(floors) == 1
+            with open(path, "w", encoding="utf-8", newline="\n") as f:
+                f.write(content.replace(cls.BOTH, cls.ROADS).replace(floors, "fetch: 2\n      prepare: 2\n"))
+        cls.tmp = tempfile.mkdtemp(prefix="kanevas-e2e-model-")
+        cls.out = test_scaffold.prepare_mini(cls.tmp, only_roads)
+        cls.prepare = subprocess.run(["make", "prepare"], cwd=cls.out, capture_output=True)
+        cls.stage5 = subprocess.run(["make", "stage5"], cwd=cls.out, capture_output=True)
+
+    @classmethod
+    def tearDownClass(cls):
+        shutil.rmtree(cls.tmp, ignore_errors=True)
+
+    def test_e2e_prepare_by_model_then_stage5(self):
+        self.assertEqual(self.prepare.returncode, 0, test_scaffold.text(self.prepare))
+        lines = test_scaffold.text(self.prepare).splitlines()
+        self.assertIn("prepare roads: model models/prepare_layer.model3", lines)
+        self.assertIn("floor ok: roads 2 \u2265 2", lines)
+        from osgeo import ogr
+        source = ogr.Open(os.path.join(self.out, "mini.gpkg"))
+        roads = source.GetLayerByName("roads")
+        self.assertEqual(sorted(feature.GetField("class") for feature in roads), ["road", "road"])    # the model dropped the tracks
+        self.assertEqual(source.GetLayerByName("water").GetFeatureCount(), 2)                       # the other layers stay
+        source = None
+        self.assertEqual(self.stage5.returncode, 0, test_scaffold.text(self.stage5))
+        with open(os.path.join(self.out, "export", "export.log"), encoding="utf-8") as f:
+            log = f.read()
+        self.assertIn("layer roads\n", log)
+        self.assertRegex(log, r"(?m)^  prepare: model models/prepare_layer\.model3 .*CRS.*EPSG:25833.*EXTENT.*FILTER.*class.* = .road")
+        self.assertIn("  use: any\n", log)
+        self.assertEqual(log.count("  prepare: model"), 1)                                           # only the roads run a model
+        self.assertEqual(log.count("  use: "), 5)                                                    # every layer says its use
+
+
+@needs_e2e
+@unittest.skipUnless(QGIS, "QGIS not installed")
 @unittest.skipUnless(make_fixture.OSGEO and qgis_run.pmtiles_driver(), "no osgeo with the PMTiles driver")
 @unittest.skipUnless(shutil.which("make"), "make not installed")
 class WebMapEndToEndTest(unittest.TestCase):

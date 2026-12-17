@@ -2,6 +2,8 @@
 #
 #   make check     data-sources.yaml against the tokens (layers, classes, fields, floors given)
 #   make floors    the feature counts of every layer against its floor (AFTER=fetch|prepare for one step)
+#   make fetch     the `fetch` step of every layer of data-sources.yaml (LAYER=<id> for one), then its floor
+#   make prepare   the `prepare` step the same way: shell text or the processing model models/prepare_layer.model3 (LAYER=<id> for one)
 #   make vendor    fetch MapLibre GL JS and pmtiles.js into vendor/ (pinned versions, SHA-256 checked)
 #   make style     design/build/: the MapLibre style maplibre-style.json, the sprite, the palette, the variables
 #   make tiles     tiles/<project.name>.pmtiles from the prepared data (zoom of the product: PRODUCT_ZOOM in build_tiles.py)
@@ -22,13 +24,16 @@ SCRIPTS ?= "$(KANEVAS_SCRIPTS)"
 TOKENS  := "{{tokens}}"
 RUN     := $(PY) $(SCRIPTS)/qgis_run.py run
 
-.PHONY: check floors vendor style tiles glyphs web serve
+.PHONY: check floors fetch prepare vendor style tiles glyphs web serve
 
 check:
 	$(RUN) $(SCRIPTS)/datasources.py data-sources.yaml --tokens $(TOKENS) --check
 
 floors:
 	$(RUN) $(SCRIPTS)/check_floors.py data-sources.yaml $(if $(AFTER),--after $(AFTER))
+
+fetch prepare:
+	$(RUN) $(SCRIPTS)/run_steps.py data-sources.yaml $@ $(if $(LAYER),--layer $(LAYER))
 
 vendor:
 	bash vendor/fetch.sh

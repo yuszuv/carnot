@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Create a map project from a template: its build script, README, Makefile, a data-sources.yaml and the map-style rule.
+"""Create a map project from a template: its build script, README, Makefile, a data-sources.yaml, the prepare model and the map-style rule.
 
 Needs: Python 3 with numpy (tokens_io.py and colorspace.py next to this file read the tokens with it; QGIS's Python has it).
 No QGIS, no PyYAML (the project it creates needs them to build).
@@ -19,7 +19,8 @@ offline viewer).
 It creates, in DIR: the files of the template with their slots filled ({{name}}, {{product}}, {{format}}, {{scale}}, {{crs}},
 {{tokens}}: the tokens path relative to DIR, {{skill_scripts}}: the absolute path of this folder), a `data-sources.yaml` made from
 assets/templates/data-sources.yaml with one layer stub per content class of the tokens (bottom to top: areas, lines, points), and
-`.claude/rules/map-style.md`, copied from assets/templates/map-style.md (the one source of that rule: no copy is kept in a template).
+`models/prepare_layer.model3`, copied byte for byte from assets/models/ (the processing model a `prepare` step can name; make_models.py
+builds it), and `.claude/rules/map-style.md`, copied from assets/templates/map-style.md (the one source of that rule: no copy is kept in a template).
 The same rule goes into the map folder too when the tokens lie in a folder called `design`: the map folder is its parent, so a session
 that reads a .qml or design/ file there loads the rule as well (a path-scoped rule is documented for the folder that holds `.claude`;
 its globs are relative, so the one file fits both places). A rule that exists there already is not a conflict: it stays, and the
@@ -65,6 +66,7 @@ RESERVED = "meine-"                                  # the hand-made project of 
 FORMS = {"area": "polygon", "line": "line", "point": "point", "special": "point", "label": "point"}   # symbol form → data geometry
 RANK = {"polygon": 0, "line": 1, "point": 2}        # bottom to top
 MAP_STYLE = (".claude/rules/map-style.md", "map-style.md")      # (target in the project, file in assets/templates)
+MODELS = ("models/prepare_layer.model3", os.path.join(SKILL, "assets", "models", "prepare_layer.model3"))      # (target, source): in every project
 
 
 class Refused(Exception):
@@ -292,6 +294,7 @@ def scaffold(template: str, tokens: str, out: str, product: str, name: str, crs:
         target, shared = MAP_STYLE
         rule = fill(read_text(os.path.join(SHARED, shared)), values)
         files.append((target, rule, None))
+        files.append((MODELS[0], read_text(MODELS[1]), None))     # as it is: a model has no slots
     except ValueError as error:                      # a slot no one fills
         raise Refused(f"template {template}: {error}") from None
     clash = conflicts(out, [rel for rel, _, _ in files])

@@ -27,9 +27,10 @@ The layout is in SKILL.md (*Where things go*). Cases that do not start from it:
 - **`project.name`** is the product's name on purpose: it titles the build log and names the tiles
   (`tiles/<project.name>.pmtiles`). For another name (two maps in one folder), change it in that product's
   `data-sources.yaml`, then `make style` and `make tiles` again (the style points at the file by that name).
-- **`fetch` and `prepare` are required:** `run_steps.py` runs them (shell text, or a processing model for `prepare`)
-  and checks the floor after each; build stage 5 copies `fetch` into `export/export.log` as the record of where the
-  data came from. Replace a placeholder with the real commands; when the data was handed over ready, write what produced it (the source and the command, or
+- **`fetch` and `prepare` are required:** `make fetch` and `make prepare` (`LAYER=<id>` for one layer; `run_steps.py`) run them
+  (shell text, or a processing model for `prepare`: scaffold copies `models/prepare_layer.model3` into every project, and a
+  model layer names `CRS` and `EXTENT` under `parameters`) and check the floor after each; build stage 5 copies `fetch`, the `use` of each layer and a model `prepare` (path and parameters) into
+  `export/export.log` as the record of where the data came from. Replace a placeholder with the real commands; when the data was handed over ready, write what produced it (the source and the command, or
   `handed over ready: <who, when>`). A placeholder left in place is what the export log then says.
 - **Git:** needed only for the proof folder (stage 6 renders commits): `git init` and the `.gitignore` in
   *1 · Scaffold*, *Repository*. Without a proof folder git is optional; leave the folder as it is and say so.
@@ -66,7 +67,8 @@ can draw among them), the zoom rule or the project variables, and writes nothing
 - `--crs`: the CRS of the area, metric (EPSG:25832 or 25833 in Germany, the national grid elsewhere). The stubs and
   `project.crs` take it.
 - Nothing is overwritten. To start over, the user deletes the folder (never Claude, when it holds `meine-*`).
-- `scaffold.py` writes `.claude/rules/map-style.md` into the project: the rule for later sessions there.
+- `scaffold.py` writes `.claude/rules/map-style.md` into the project: the rule for later sessions there. It also writes
+  `models/prepare_layer.model3`, the model a `prepare` step can name (`make prepare`).
 - The project holds the absolute path of this kanevas's `scripts/` (in the build scripts and the Makefile). After an
   update of kanevas, or on another machine, the builds stop with `kanevas scripts not found at …: set KANEVAS_SCRIPTS to
   the scripts/ folder of the installed kanevas`. Set `KANEVAS_SCRIPTS` to the `scripts/` folder of the kanevas running now
@@ -111,8 +113,8 @@ proof/
   (build stage 4 stops when it does not); `make frame` fits it to a drawing instead.
 
 **Order of the data work:** a sample first (a small bounding box, few features), with one check line per attribute
-(e.g. `ogrinfo -so -al <file>` and a count per class value), then the full fetch, then `make floors AFTER=fetch`,
-`prepare`, `make floors AFTER=prepare`, `make check`. A broken floor stops here (exit 4), not on the sheet.
+(e.g. `ogrinfo -so -al <file>` and a count per class value), then the full fetch (`make fetch`), then `make floors AFTER=fetch`,
+`make prepare`, `make floors AFTER=prepare`, `make check`. A broken floor stops here (exit 4), not on the sheet.
 
 **Commands for the user** (data the sandbox cannot reach, a download that needs their account):
 

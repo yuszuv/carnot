@@ -10,6 +10,7 @@ For a Ruby reader: unittest is Minitest; `self.assertEqual(a, b)` is `assert_equ
 `assert_includes b, a`; `{x for …}` is a Set built with a block.
 """
 import os
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -221,10 +222,14 @@ class ContractValueTest(unittest.TestCase):
 
     def test_the_mini_fetch_and_prepare_are_marked_as_placeholders_that_are_never_run(self):
         # `file:` is resolved against the folder of the YAML; a command that depends on the working directory would only
-        # work from the right folder. The mini project's data is written by tests/make_fixture.py instead.
+        # work from the right folder. The mini project's data is written by tests/make_fixture.py instead. The one step that
+        # is not a placeholder is the model of the roads (the end-to-end test runs it).
         for entry in mini()["layers"]:
             for step in ("fetch", "prepare"):
-                self.assertTrue(entry[step].startswith("echo placeholder, never run"), f"{entry['id']}.{step}")
+                if (entry["id"], step) == ("roads", "prepare"):
+                    self.assertEqual(entry[step]["model"], "models/prepare_layer.model3")
+                else:
+                    self.assertTrue(entry[step].startswith("echo placeholder, never run"), f"{entry['id']}.{step}")
 
     def test_a_map_key_that_yaml_turned_into_a_bool_or_number_is_warned_about(self):
         import yaml
@@ -408,10 +413,13 @@ class CliTest(unittest.TestCase):
     def run_cli(self, *args, ds: dict | None = None):
         argv = [sys.executable, os.path.join(SCRIPTS, "datasources.py")]
         with tempfile.TemporaryDirectory() as tmp:
-            path = os.path.join(MINI, "data-sources.yaml")
-            if ds is not None:
+            path = os.path.join(tmp, "data-sources.yaml")          # a copy, with the model of the roads next to it (as scaffold puts it)
+            os.makedirs(os.path.join(tmp, "models"))
+            shutil.copy(os.path.join(os.path.dirname(HERE), "assets", "models", "prepare_layer.model3"), os.path.join(tmp, "models"))
+            if ds is None:
+                shutil.copy(os.path.join(MINI, "data-sources.yaml"), path)
+            else:
                 import yaml
-                path = os.path.join(tmp, "data-sources.yaml")
                 with open(path, "w", encoding="utf-8") as f:
                     yaml.safe_dump(ds, f, allow_unicode=True)
             return subprocess.run([*argv, path, "--tokens", os.path.join(MINI, "tokens.json"), *args],

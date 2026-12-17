@@ -14,7 +14,7 @@ umlaut, the error lines), and `run_steps.py` (the step line, the floor line and 
 umlaut), and `scaffold.py` (the product list of a refusal, the files it writes, a format and a scale not from the brief) and `build_project.py` of the
 template sheet-inset (the line of a kanevas that moved, the refusal of a meine-* output, the stage line with a project name with an umlaut, the line of build_assets
 with its arrow, the floor line of a layer id with an umlaut; the stage 4 line with a product with an umlaut, the export lines,
-export.log with an attribution with a copyright sign, the refusals of a legend without its text and of an empty layer; the
+export.log with an attribution with a copyright sign and the parameters of a prepare model with an umlaut, the refusals of a legend without its text and of an empty layer; the
 stage 4 line without an inset, the errors of a legend, a map and a credit line that do not fit, a rule without its content class;
 with --atlas the stage 4 line with its overview and sheets, the export lines of the pages and PNGs, the errors of an overlap
 and of a page number that do not fit), and the test sheet of its stage 5 (the export lines and testsheet.md with a product with
@@ -108,11 +108,15 @@ class AsciiLocaleTest(unittest.TestCase):
         tokens = os.path.join(MINI, "tokens.json")
         with open(os.path.join(MINI, "data-sources.yaml"), encoding="utf-8") as f:
             text = f.read()
-        ok = run(script, os.path.join(MINI, "data-sources.yaml"), "--tokens", tokens, "--check")
-        self.assertEqual(ok.returncode, 0, ok.stderr.decode("utf-8", "replace"))
-        self.assertIn(" — 5 layers, 0 errors, 0 warnings".encode("utf-8"), ok.stdout)
         with tempfile.TemporaryDirectory() as tmp:
-            path = os.path.join(tmp, "data-sources.yaml")
+            path = os.path.join(tmp, "data-sources.yaml")           # the model of the roads layer is a file next to the YAML
+            os.makedirs(os.path.join(tmp, "models"))
+            shutil.copy(os.path.join(os.path.dirname(HERE), "assets", "models", "prepare_layer.model3"), os.path.join(tmp, "models"))
+            with open(path, "w", encoding="utf-8") as f:
+                f.write(text)
+            ok = run(script, path, "--tokens", tokens, "--check")
+            self.assertEqual(ok.returncode, 0, ok.stderr.decode("utf-8", "replace"))
+            self.assertIn(" — 5 layers, 0 errors, 0 warnings".encode("utf-8"), ok.stdout)
             with open(path, "w", encoding="utf-8") as f:
                 f.write(text.replace("content: chapel", "content: Kapellenfläche"))
             bad = run(script, path, "--tokens", tokens, "--check")
@@ -198,7 +202,7 @@ class ScaffoldAsciiLocaleTest(unittest.TestCase):
             ok = self.scaffold(tokens, out, self.UMLAUT_PRODUCT)
             self.assertEqual(ok.returncode, 0, ok.stdout.decode("utf-8", "replace") + ok.stderr.decode("utf-8", "replace"))
             self.assertIn(b"wrote data-sources.yaml\n", ok.stdout)
-            self.assertIn(f'scaffolded sheet-inset for "{self.UMLAUT_PRODUCT}" into {out}: 5 files\n'.encode("utf-8"), ok.stdout)
+            self.assertIn(f'scaffolded sheet-inset for "{self.UMLAUT_PRODUCT}" into {out}: 6 files\n'.encode("utf-8"), ok.stdout)
             with open(os.path.join(out, "data-sources.yaml"), "rb") as f:
                 data_sources = f.read()
             self.assertIn('content: "Kapellenfl\u00e4che"'.encode("utf-8"), data_sources)
@@ -207,7 +211,7 @@ class ScaffoldAsciiLocaleTest(unittest.TestCase):
                 self.assertIn(f"# blatt: {self.UMLAUT_PRODUCT}".encode("utf-8"), f.read())
             again = self.scaffold(tokens, out, self.UMLAUT_PRODUCT)
             self.assertEqual(again.returncode, 1)
-            self.assertIn(b"error: 5 file(s) exist already, nothing written (scaffold never overwrites):\n", again.stdout)
+            self.assertIn(b"error: 6 file(s) exist already, nothing written (scaffold never overwrites):\n", again.stdout)
 
     def test_the_kept_map_rule_line_keeps_an_umlaut_in_the_path(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -360,6 +364,7 @@ print(len(QgsDatumTransform.operations(QgsCoordinateReferenceSystem("EPSG:25833"
             self.assertEqual(made.returncode, 0, made.stdout.decode("utf-8", "replace"))
             shutil.copy(os.path.join(MINI, "data-sources.yaml"), os.path.join(out, "data-sources.yaml"))
             self.edit(out, "data-sources.yaml", lambda text: text.replace("content: chapel", f"content: {chapel}").replace(
+                "''track'')'", "''track'', ''Stra\u00dfe'')'").replace(          # a FILTER of the roads model with an umlaut
                 "attribution: Synthetic test data from the carnot repository\n    resampling: none\n    fetch: echo placeholder, never run - tests/make_fixture.py writes mini.gpkg\n    prepare: echo placeholder, never run - the synthetic data is written ready\n    floor:\n      fetch: 1",
                 f"attribution: {credit}\n    resampling: none\n    fetch: echo placeholder, never run - tests/make_fixture.py writes mini.gpkg\n    prepare: echo placeholder, never run - the synthetic data is written ready\n    floor:\n      fetch: 1"))
             make_fixture.make(out)
@@ -375,7 +380,10 @@ print(len(QgsDatumTransform.operations(QgsCoordinateReferenceSystem("EPSG:25833"
             with open(os.path.join(out, "export", "testsheet.md"), "rb") as f:                # the note names the product, umlauts and all
                 self.assertIn(f"# Test sheet: {self.UMLAUT_PRODUCT}\n\n- product: {self.UMLAUT_PRODUCT}\n".encode("utf-8"), f.read())
             with open(os.path.join(out, "export", "export.log"), "rb") as f:
-                self.assertIn(f"layer sights\n  licence: CC0-1.0\n  attribution: {credit}\n".encode("utf-8"), f.read())
+                log = f.read()
+            self.assertIn(f"layer sights\n  licence: CC0-1.0\n  attribution: {credit}\n".encode("utf-8"), log)
+            self.assertIn("  use: any\n  prepare: model models/prepare_layer.model3 ".encode("utf-8"), log)
+            self.assertIn('"FILTER": "\\"class\\" IN (\'road\', \'track\', \'Stra\u00dfe\')"'.encode("utf-8"), log)      # the umlaut stays an umlaut, as UTF-8
             # an empty layer stops the export with its id (ids are ASCII: the styles are files of that name)
             self.edit(out, "data-sources.yaml", lambda text: text.replace("  - id: roads", "  - id: leere-felder\n    file: mini.gpkg\n"
                       "    layer: empty\n    geometry: polygon\n    fields:\n      name: String\n    crs: EPSG:25833\n    licence: CC0-1.0\n"
@@ -597,7 +605,7 @@ class WebMapAsciiLocaleTest(unittest.TestCase):
         result = run(os.path.join(SCRIPTS, "scaffold.py"), "--template", "web-map", "--tokens", tokens, "--product", product, "--name", "karte",
                      "--out", out, env=UTF8_ARGS_ENV)
         self.assertEqual(result.returncode, 0, result.stdout.decode("utf-8", "replace") + result.stderr.decode("utf-8", "replace"))
-        self.assertIn(f'scaffolded web-map for "{product}" into {out}: 10 files\n'.encode("utf-8"), result.stdout)
+        self.assertIn(f'scaffolded web-map for "{product}" into {out}: 11 files\n'.encode("utf-8"), result.stdout)
         self.assertIn(b"wrote vendor/fetch.sh\n", result.stdout)
         shutil.copy(os.path.join(MINI, "data-sources.yaml"), os.path.join(out, "data-sources.yaml"))
         return out

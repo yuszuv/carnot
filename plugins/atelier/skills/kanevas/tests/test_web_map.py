@@ -354,7 +354,7 @@ class TemplateFilesTest(unittest.TestCase):
 
 class ScaffoldWebMapTest(unittest.TestCase):
     FILES = {"build_tiles.py", "build_glyphs.py", "serve.py", "index.html", "vendor/README.md", "vendor/fetch.sh", "README.md",
-             "Makefile", "data-sources.yaml", ".claude/rules/map-style.md"}
+             "Makefile", "data-sources.yaml", ".claude/rules/map-style.md", "models/prepare_layer.model3"}
 
     def setUp(self):
         self.tmp = tempfile.mkdtemp(prefix="kanevas-webmap-")
@@ -432,7 +432,7 @@ class ScaffoldWebMapTest(unittest.TestCase):
                      "--out", self.out)
         self.assertEqual(result.returncode, 0, text(result))
         self.assertIn(b"wrote vendor/fetch.sh\n", result.stdout)
-        self.assertIn(f'scaffolded web-map for "Web" into {self.out}: 10 files\n'.encode("utf-8"), result.stdout)
+        self.assertIn(f'scaffolded web-map for "Web" into {self.out}: 11 files\n'.encode("utf-8"), result.stdout)
 
     def test_the_build_scripts_share_one_stop(self):                  # R12: the exception of a build is defined once
         scaffold_web(self.out)

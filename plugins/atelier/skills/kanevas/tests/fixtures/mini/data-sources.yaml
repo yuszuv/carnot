@@ -3,6 +3,8 @@
 # The `empty` layer of the GeoPackage is not listed: the floor tests add it to a copy of this file.
 # `fetch` and `prepare` are placeholders that are never run: the commands of a real project run in the folder of this
 # file (where `file:` is resolved), and the geodata of this one is written by tests/make_fixture.py instead.
+# The one exception is the `prepare` of `roads`: a model (models/prepare_layer.model3, which scaffold.py copies into the
+# project), so the end-to-end test can run `make prepare` for real. It keeps every road, so it leaves the data as it is.
 
 formatVersion: "1.0"
 
@@ -63,7 +65,12 @@ layers:
     attribution: Synthetic test data from the carnot repository
     resampling: none
     fetch: echo placeholder, never run - tests/make_fixture.py writes mini.gpkg
-    prepare: echo placeholder, never run - the synthetic data is written ready
+    prepare:
+      model: models/prepare_layer.model3
+      parameters:               # CRS and EXTENT are named here: they are not taken from `project`
+        CRS: EPSG:25833
+        EXTENT: 400000,406000,5800000,5804000 [EPSG:25833]    # xmin,xmax,ymin,ymax of project.extent
+        FILTER: '"class" IN (''road'', ''track'')'
     floor:
       fetch: 4
       prepare: 4

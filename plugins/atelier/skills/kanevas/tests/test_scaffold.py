@@ -78,7 +78,8 @@ class ScaffoldTest(unittest.TestCase):
         for path in written:
             self.assertNotIn("{{", read(path), path)
         files = {os.path.relpath(path, self.out).replace(os.sep, "/") for path in written}
-        self.assertEqual(files, {"build_project.py", "README.md", "Makefile", "data-sources.yaml", ".claude/rules/map-style.md"})
+        self.assertEqual(files, {"build_project.py", "README.md", "Makefile", "data-sources.yaml", ".claude/rules/map-style.md",
+                                 "models/prepare_layer.model3"})
         build = read(os.path.join(self.out, "build_project.py"))
         self.assertIn(json.dumps(SCRIPTS), build)                       # the absolute path of the skill's scripts/
         self.assertIn(f'"{NAME}"', build)
@@ -362,13 +363,13 @@ class ScaffoldTest(unittest.TestCase):
         self.assertEqual(first.returncode, 0, text(first))
         again = run_script(os.path.join(SCRIPTS, "scaffold.py"), *argv, cwd=self.tmp)
         self.assertEqual(again.returncode, 1, text(again))
-        self.assertIn("5 file(s) exist already", text(again))
+        self.assertIn("6 file(s) exist already", text(again))
 
     def test_the_cli_reports_what_it_wrote(self):
         result = run_script(os.path.join(SCRIPTS, "scaffold.py"), "--template", "sheet-inset", "--tokens", TOKENS, "--product", "Sheet",
                             "--name", NAME, "--out", self.out)
         self.assertEqual(result.returncode, 0, text(result))
-        self.assertIn(f"scaffolded sheet-inset for \"Sheet\" into {self.out}: 5 files", text(result))
+        self.assertIn(f"scaffolded sheet-inset for \"Sheet\" into {self.out}: 6 files", text(result))
         self.assertIn("wrote data-sources.yaml", text(result))
 
     def test_the_tokens_path_in_the_build_is_relative_to_the_project(self):
@@ -410,7 +411,8 @@ class BuildRefusalTest(unittest.TestCase):
                 self.assertIn("meine-", text(result))
             self.assertEqual(read(mine), "hand work\n")
             self.assertEqual(sorted(tree(out)), sorted(["build_project.py", "README.md", "Makefile", "data-sources.yaml",
-                                                         os.path.join(".claude", "rules", "map-style.md"), "meine-mini-sheet.qgz"]))
+                                                         os.path.join(".claude", "rules", "map-style.md"), os.path.join("models", "prepare_layer.model3"),
+                                                         "meine-mini-sheet.qgz"]))
 
     def test_build_without_qgis_exits_3_with_the_message(self):            # E7
         import qgis_run
@@ -478,6 +480,45 @@ class BuildRefusalTest(unittest.TestCase):
                         dry = subprocess.run(["make", "-n", "check", *argv], capture_output=True, cwd=out, env={**os.environ, **env})
                         self.assertEqual(dry.returncode, 0, text(dry))
                         self.assertIn(f'"{SCRIPTS}"/qgis_run.py run "{SCRIPTS}"/datasources.py', text(dry))
+
+
+    def test_scaffold_copies_model(self):                                      # E6: every project gets the prepare model
+        model = os.path.join(SKILL, "assets", "models", "prepare_layer.model3")
+        with tempfile.TemporaryDirectory(prefix="kanevas-scaffold-") as tmp:
+            for template, product in (("sheet-inset", "Sheet"), ("web-map", "Web")):
+                out = os.path.join(tmp, template)
+                written = scaffold.scaffold(template, TOKENS, out, product, NAME)
+                target = os.path.join(out, "models", "prepare_layer.model3")
+                self.assertIn(target, written, template)
+                with open(model, "rb") as source, open(target, "rb") as copy:
+                    self.assertEqual(copy.read(), source.read(), template)         # byte for byte: it is not a template
+                self.assertNotIn("{{", read(target))
+
+    def test_the_readmes_name_make_fetch_make_prepare_and_the_model_parameters(self):
+        with tempfile.TemporaryDirectory(prefix="kanevas-scaffold-") as tmp:
+            for template, product in (("sheet-inset", "Sheet"), ("web-map", "Web")):
+                out = os.path.join(tmp, template)
+                scaffold.scaffold(template, TOKENS, out, product, NAME)
+                readme = read(os.path.join(out, "README.md"))
+                for text_ in ("make fetch", "make prepare", "LAYER=", "models/prepare_layer.model3", "`CRS`", "`EXTENT`"):
+                    self.assertIn(text_, readme, f"{template}: {text_}")
+
+    @unittest.skipUnless(shutil.which("make"), "make not installed")
+    def test_make_prepare_target_runs_run_steps(self):
+        with tempfile.TemporaryDirectory(prefix="kanevas-scaffold-") as tmp:
+            for template, product in (("sheet-inset", "Sheet"), ("web-map", "Web")):
+                out = os.path.join(tmp, template)
+                scaffold.scaffold(template, TOKENS, out, product, NAME)
+                for step in ("fetch", "prepare"):
+                    with self.subTest(template=template, step=step):
+                        every = subprocess.run(["make", "-n", step], capture_output=True, cwd=out)
+                        self.assertEqual(every.returncode, 0, text(every))
+                        self.assertRegex(text(every), re.escape(f'"{SCRIPTS}"/qgis_run.py run "{SCRIPTS}"/run_steps.py data-sources.yaml {step}') + " ?\n")
+                        self.assertNotIn("--layer", text(every))
+                        one = subprocess.run(["make", "-n", step, "LAYER=roads"], capture_output=True, cwd=out)
+                        self.assertEqual(one.returncode, 0, text(one))
+                        self.assertIn(f'run_steps.py data-sources.yaml {step} --layer roads\n', text(one))
+                        self.assertRegex(read(os.path.join(out, "Makefile")), rf"(?m)^#   make {step} ")      # listed in the head
 
 
 def prepare_mini(tmp: str, edit=None) -> str:
@@ -601,7 +642,7 @@ class StagesTest(unittest.TestCase):
         self.assertIn("design/build/project-variables.json", files)
         top = {f for f in files if "/" not in f}
         self.assertEqual(top, {f"{NAME}.qgz", "build_project.py", "README.md", "Makefile", "data-sources.yaml", "mini.gpkg"})
-        self.assertEqual({f.split("/")[0] for f in files if "/" in f}, {"stages", "design", ".claude"})
+        self.assertEqual({f.split("/")[0] for f in files if "/" in f}, {"stages", "design", ".claude", "models"})
 
 
 @needs_qgis
