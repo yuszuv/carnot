@@ -2,7 +2,8 @@
 
 Run: python3 -m unittest tests.test_models -v   (from the skill folder)
 
-The model file is generated and checked in: a rebuild must give the same bytes, so a change to make_models.py that is not
+The model file is generated and checked in: a rebuild must give the same bytes (except the QGIS version that wrote
+it), so a change to make_models.py that is not
 followed by `make_models.py --out assets/models` fails here. Skips without QGIS. What the model does to data is tested
 through run_steps.py in test_run_steps.py.
 
@@ -10,6 +11,7 @@ For a Ruby reader: unittest is Minitest; `self.assertEqual(a, b)` is `assert_equ
 `Open3.capture3`; `with tempfile.TemporaryDirectory() as tmp:` is `Dir.mktmpdir { |tmp| … }`.
 """
 import os
+import re
 import subprocess
 import sys
 import tempfile
@@ -21,6 +23,13 @@ from qgis_test import QGIS_TIMEOUT, SCRIPTS, needs_qgis  # noqa: E402
 import qgis_run  # noqa: E402
 
 MODEL = os.path.join(os.path.dirname(HERE), "assets", "models", "prepare_layer.model3")
+QGIS_VERSION = re.compile(rb'(<Option name="qgis_version" type="QString" value=")[^"]*(")')
+
+
+def without_qgis_version(data: bytes) -> bytes:
+    """The model file with the QGIS version that wrote it blanked: toFile writes it, and a point release must not fail
+    the rebuild test."""
+    return QGIS_VERSION.sub(rb"\1\2", data)
 
 
 class ModelFileTest(unittest.TestCase):
@@ -35,7 +44,11 @@ class ModelFileTest(unittest.TestCase):
             with open(os.path.join(tmp, "prepare_layer.model3"), "rb") as f:
                 built = f.read()
         with open(MODEL, "rb") as f:
-            self.assertEqual(built, f.read(), "run make_models.py --out assets/models and check the file in")
+            checked_in = f.read()
+        for data in (built, checked_in):                                # the line is there, so the blanking is not a no-op
+            self.assertEqual(len(QGIS_VERSION.findall(data)), 1)
+        self.assertEqual(without_qgis_version(built), without_qgis_version(checked_in),
+                         "run make_models.py --out assets/models and check the file in")
 
     def test_the_checked_in_model_names_its_parameters_and_steps(self):
         with open(MODEL, encoding="utf-8") as f:

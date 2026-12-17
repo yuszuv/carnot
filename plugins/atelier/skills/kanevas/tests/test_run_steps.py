@@ -12,8 +12,10 @@ sets environment variables for the block and restores them after; `log=lines.app
 `log: lines.method(:push)`.
 """
 import hashlib
+import json
 import os
 import shutil
+import subprocess
 import sys
 import tempfile
 import unittest
@@ -132,6 +134,71 @@ class RunStepsTest(unittest.TestCase):
         self.assertEqual(source.GetLayerByName("other").GetFeatureCount(), 1)  # the other layer of the file is untouched
         source = None
         self.assertEqual(sorted(os.listdir(os.path.dirname(path))), ["ways.gpkg"])   # the temp folder is gone
+
+    @needs_qgis_process
+    def test_model_parameters_go_on_stdin_not_into_the_argv(self):
+        # cmd.exe (qgis_process is a .bat on Windows) would read | < > " % in an argument as its own: nothing follows "-"
+        path = self.add_ways("\"kind\" = 'track' and \"kind\" > 'a|b' and \"kind\" <> '%PATH%'")
+        calls = []
+        real_call = run_steps.call
+
+        def spy(argv, **options):
+            calls.append((argv, options.get("input")))
+            return real_call(argv, **options)
+
+        with mock.patch.object(run_steps, "call", spy):
+            self.assertEqual(self.run_steps("prepare", "ways"), 0, self.lines)
+        argv, stdin = next((argv, stdin) for argv, stdin in calls if "run" in argv)
+        self.assertEqual(argv[-3:], ["run", os.path.join(self.root, "models/prepare_layer.model3"), "-"])
+        inputs = json.loads(stdin)["inputs"]
+        self.assertEqual(inputs["INPUT"], f"{path}|layername=ways")
+        self.assertEqual(inputs["FILTER"], "\"kind\" = 'track' and \"kind\" > 'a|b' and \"kind\" <> '%PATH%'")
+        self.assertEqual(sorted(inputs), ["CRS", "EXTENT", "FILTER", "INPUT", "prepared_layer"])
+        self.assertEqual(self.lines[-1], "floor ok: ways 2 ≥ 1")
+
+    def test_step_problems_are_error_lines_not_tracebacks(self):
+        os.makedirs(os.path.join(self.root, "models"))
+        shutil.copy(MODEL, os.path.join(self.root, "models"))
+        model = {"model": "models/prepare_layer.model3", "parameters": {"CRS": "EPSG:25833"}}
+        cases = (
+            ("no data folder yet", {**model}, "data/not-fetched/ways.gpkg", None,
+             "error: layer ways: prepare failed: the folder of data/not-fetched/ways.gpkg does not exist; run fetch first"),
+            ("parameters no mapping", {**model, "parameters": ["CRS"]}, "ways.gpkg", None,
+             "error: layer ways: prepare failed: parameters must be a mapping (NAME: value)"),
+            ("no bash", "echo hi", "ways.gpkg", {"PATH": os.path.join(self.root, "empty")},
+             "error: layer ways: prepare failed: cannot start bash: No such file or directory"),
+        )
+        for name, prepare, file, environment, line in cases:
+            with self.subTest(name):
+                self.lines.clear()
+                self.ds["layers"] = [{"id": "ways", "file": file, "layer": "ways", "prepare": prepare}]
+                with mock.patch.object(qgis_run, "qgis_process_command", lambda: ["qgis_process"]), \
+                        mock.patch.dict(os.environ, environment or {}):
+                    self.assertEqual(self.run_steps("prepare"), 1)
+                self.assertEqual(self.lines, [f"prepare ways: {'shell' if isinstance(prepare, str) else 'model models/prepare_layer.model3'}", line])
+
+    def test_shell_text_runs_in_bash_with_pipefail(self):
+        self.ds["layers"] = [{"id": "ways", "file": "ways.gpkg", "layer": "ways", "prepare": "false | true"}]
+        self.assertEqual(self.run_steps("prepare"), 1)
+        self.assertEqual(self.lines[-1], "error: layer ways: prepare failed: exit 1")
+
+    def test_windows_runs_the_whole_text_from_a_temporary_cmd_file(self):
+        text = "ogr2ogr -f GPKG a.gpkg b.gpkg\nogr2ogr -update a.gpkg c.gpkg\n"
+        seen = []
+
+        def runner(argv, **options):
+            with open(argv[2], encoding="utf-8", newline="") as f:
+                seen.append((argv, options, f.read()))
+            return subprocess.CompletedProcess(argv, 0)
+
+        self.assertEqual(run_steps.run_shell(text, self.root, platform="win32", runner=runner), 0)
+        (argv, options, content), = seen
+        self.assertEqual(argv[:2], ["cmd", "/c"])
+        self.assertEqual(os.path.dirname(argv[2]), self.root)
+        self.assertTrue(argv[2].endswith(".cmd"))
+        self.assertEqual(content, text.replace("\n", "\r\n"))
+        self.assertEqual(options, {"cwd": self.root})
+        self.assertEqual(os.listdir(self.root), [])                         # the .cmd is gone
 
     @needs_qgis_process
     def test_failed_model_leaves_file_unchanged(self):

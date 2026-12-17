@@ -11,10 +11,14 @@ Needs: Python 3, PyYAML, datasources.py and check_floors.py next to this file. A
 
 A step is either shell text or, for `prepare`, a processing model (E6):
 
-- Shell text runs with `bash -e -c` (Windows: `cmd /c`) in the folder of the data-sources.yaml, where `file` is resolved;
-  `-e` stops a script of several lines at its first failing command. Its output goes straight to the terminal.
+- Shell text runs with `bash -e -o pipefail -c` in the folder of the data-sources.yaml, where `file` is resolved: a script
+  of several lines stops at its first failing command, also one inside a pipe. On Windows the text is written to a
+  temporary `.cmd` in that folder and run with `cmd /c` (so every line runs, not only the first); the file is removed
+  afterwards. The output goes straight to the terminal.
 - A model, `prepare: {model: models/prepare_layer.model3, parameters: {CRS: …, EXTENT: …}}`, runs as
-  `qgis_process run <model> -- INPUT=<file>|layername=<layer> NAME=value … <output>=<temp>.gpkg`. The model needs a
+  `qgis_process run <model> -` with the parameters as JSON on stdin, `{"inputs": {"INPUT": "<file>|layername=<layer>",
+  NAME: value, …, <output>: "<temp>.gpkg"}}`: no parameter goes through a shell (on Windows qgis_process is a .bat, and
+  cmd.exe would read `|`, `<`, `>` and `%` in a FILTER as its own). The model needs a
   parameter INPUT and exactly one output; run_steps asks `qgis_process help --json` for its name (QGIS names a model's
   output after its description). The result is written to a temp folder next to `file` and replaces the layer in
   `file` only after the model succeeded; on failure `file` stays as it was, byte for byte. The temp folder is removed
@@ -22,7 +26,8 @@ A step is either shell text or, for `prepare`, a processing model (E6):
 
 Lines: `<step> <id>: shell` or `<step> <id>: model <path>` before a step, then the floor line of check_floors.py for that
 layer and step. Exit 0; 1 when a step fails (`error: layer <id>: <step> failed: <reason>`, for a model the first error
-line of qgis_process); 2 when the data-sources.yaml cannot be read or --layer names no layer; 3 when a model step is
+line of qgis_process; also a folder of `file` that does not exist yet, a shell that is not installed, `parameters` that
+are no mapping); 2 when the data-sources.yaml cannot be read or --layer names no layer; 3 when a model step is
 selected and there is no qgis_process (nothing runs then); 4 when a floor is broken (as check_floors.py). The run stops at
 the first failure.
 
@@ -52,9 +57,27 @@ class StepFailed(Exception):
     """A step that did not succeed; the message is what follows `<step> failed: ` in the error line."""
 
 
-def shell_command(text: str, platform: str = sys.platform) -> list:
-    """The command that runs a step's shell text: bash -e -c, or cmd /c on Windows."""
-    return ["cmd", "/c", text] if platform == "win32" else ["bash", "-e", "-c", text]
+def call(argv: list, **options) -> subprocess.CompletedProcess:
+    """subprocess.run, with a program that cannot be started (not installed) as StepFailed instead of a traceback."""
+    try:
+        return subprocess.run(argv, **options)
+    except OSError as error:
+        raise StepFailed(f"cannot start {argv[0]}: {error.strerror or error}") from None
+
+
+def run_shell(text: str, root: str, platform: str = sys.platform, runner=call) -> int:
+    """Run a step's shell text in `root` and return its exit code: `bash -e -o pipefail -c <text>`; on Windows a temporary
+    .cmd in `root` that holds the text (`cmd /c <text>` would run only its first line), removed afterwards. `runner` is
+    `call` (a test passes its own)."""
+    if platform != "win32":
+        return runner(["bash", "-e", "-o", "pipefail", "-c", text], cwd=root).returncode
+    handle, script = tempfile.mkstemp(prefix=".run_steps-", suffix=".cmd", dir=root)
+    try:
+        with os.fdopen(handle, "w", encoding="utf-8", newline="\r\n") as f:
+            f.write(text)
+        return runner(["cmd", "/c", script], cwd=root).returncode
+    finally:
+        os.remove(script)
 
 
 def first_error(output: str) -> str:
@@ -71,7 +94,7 @@ def first_error(output: str) -> str:
 def model_output(command: list, model: str, env: dict) -> str:
     """The name of the one output of `model` (a .model3) as qgis_process knows it. StepFailed when qgis_process cannot read
     the model, or the model has no parameter INPUT or not exactly one output."""
-    result = subprocess.run([*command, "help", model, "--json"], capture_output=True, env=env)
+    result = call([*command, "help", model, "--json"], capture_output=True, env=env)
     try:
         parameters = json.loads(result.stdout.decode("utf-8", "replace"))["parameters"]
     except (ValueError, KeyError, TypeError):
@@ -84,16 +107,14 @@ def model_output(command: list, model: str, env: dict) -> str:
     return outputs[0]
 
 
-def text_value(value) -> str:
-    """A parameter value as qgis_process reads it: true/false for a bool, else the value as text."""
-    return ("true" if value else "false") if isinstance(value, bool) else str(value)
-
-
 def run_model(entry: dict, step: dict, root: str, command: list, env: dict) -> None:
     """Run the model mapping `step` ({model, parameters}) on the `file` / `layer` of `entry` and put the result in place of
     that layer. StepFailed with the first error line of qgis_process; `file` is untouched then."""
     if any(datasources.blank(value) for value in (step.get("model"), entry.get("file"), entry.get("layer"))):
         raise StepFailed("a model step needs a model, and the layer a file and a layer")
+    parameters = step.get("parameters") or {}
+    if not isinstance(parameters, dict):
+        raise StepFailed("parameters must be a mapping (NAME: value)")
     try:
         from osgeo import gdal
     except ImportError:
@@ -101,14 +122,15 @@ def run_model(entry: dict, step: dict, root: str, command: list, env: dict) -> N
     gdal.UseExceptions()
     model = os.path.join(root, step["model"])
     target = os.path.join(root, entry["file"])
+    if not os.path.isdir(os.path.dirname(target)):
+        raise StepFailed(f"the folder of {entry['file']} does not exist; run fetch first")
     output_name = model_output(command, model, env)
     work = tempfile.mkdtemp(prefix=".run_steps-", dir=os.path.dirname(target))
     try:
         result_path = os.path.join(work, f"{entry['layer']}.gpkg")
-        parameters = [f"{name}={text_value(value)}" for name, value in (step.get("parameters") or {}).items()]
-        argv = [*command, "run", model, "--", f"INPUT={target}|layername={entry['layer']}", *parameters,
-                f"{output_name}={result_path}"]
-        result = subprocess.run(argv, capture_output=True, env=env)
+        inputs = {**parameters, "INPUT": f"{target}|layername={entry['layer']}", output_name: result_path}
+        result = call([*command, "run", model, "-"], input=json.dumps({"inputs": inputs}).encode("utf-8"),
+                      capture_output=True, env=env)
         if result.returncode != 0 or not os.path.exists(result_path):
             raise StepFailed(first_error(result.stderr.decode("utf-8", "replace") or result.stdout.decode("utf-8", "replace")))
         try:
@@ -160,7 +182,7 @@ def run(ds_path: str, step: str, layer: str | None = None, *, log=print) -> int:
             elif isinstance(value, str) and value.strip():
                 log(f"{step} {layer_id}: shell")
                 sys.stdout.flush()                                    # the line before what the shell writes to the terminal
-                code = subprocess.run(shell_command(value), cwd=root).returncode
+                code = run_shell(value, root)
                 if code != 0:
                     raise StepFailed(f"exit {code}")
             else:
