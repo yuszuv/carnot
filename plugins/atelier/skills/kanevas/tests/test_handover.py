@@ -436,6 +436,20 @@ class QFieldCommandTest(unittest.TestCase):
         self.assertNotIn("Fix the findings", readme)
         self.assertNotIn("Install the fonts", readme)
 
+    def test_a_layer_in_the_shared_data_folder_gets_advice_that_fixes_it(self):
+        """The layout SKILL.md recommends, `file: ../data/prepared/<id>.gpkg`, flags every layer; building again would not move
+        it. QFieldSync copies a file layer into the package (its action Copy), or the data goes into the product folder."""
+        write_project(self.tmp, maplayer("water", source="../data/prepared/water.gpkg|layername=water", svg="base64:PHN2Zz48L3N2Zz4="))
+        self.assertEqual(qfield(self.tmp, env={"KANEVAS_NO_QGIS": "1"}).returncode, 0)
+        readme = self.read("handover", "qfield", "README.md")
+        self.assertIn("path outside the project: water", readme)
+        self.assertNotIn("a path: build the project again", readme)
+        self.assertIn("a layer outside the project folder: QFieldSync copies its file into the package when the layer's action in "
+                      "the QFieldSync layer settings is *Copy*", readme)
+        self.assertIn("check that action, or copy the data into the product folder, point `file:` in data-sources.yaml at it and build the project "
+                      "again", readme)
+        self.assertNotIn("an SVG", readme, "advice only for the findings there are")
+
     def test_the_readme_asks_for_the_fonts_only_when_there_are_some(self):
         write_project(self.tmp, maplayer("water", svg="symbols/pond.svg"))
         self.assertEqual(qfield(self.tmp, env={"KANEVAS_NO_QGIS": "1"}).returncode, 0)

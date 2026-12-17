@@ -49,8 +49,9 @@ am Schreibtisch*: *Basiskarte offline und klein*, *Packen und auf dem Desktop ö
 checks whether the project is ready, reading the project file (a .qgz or .qgs), and says what it finds, one line each:
 `svg not embedded: <layer>/<file>` for an SVG marker or fill that names a file, not `base64:` (a file on the device is not
 there); `path outside the project: <layer>` for a file layer whose path is absolute or leaves the project folder (QField takes
-the project folder as a whole; `file://` and /vsizip/ paths count too); `fonts to install on the device: A, B` for the font
-families of the labels that are on and of the glyph (FontMarker) symbols (the device has its own fonts). Then it writes <out>/qfield/README.md: the findings, the way over the cable in short (QFieldSync
+the project folder as a whole, so QFieldSync must copy that file into the package, or the data moves into the folder; `file://`
+and /vsizip/ paths count too); `fonts to install on the device: A, B` for the font
+families of the labels that are on and of the glyph (FontMarker) symbols (the device has its own fonts). Then it writes <out>/qfield/README.md: the findings with what fixes each kind (QFIELD_ADVICE), the way over the cable in short (QFieldSync
 packs the project, the packed folder is copied to the device) and the pointer to feldbegehung. Findings are no error: exit 0.
 
 The folders put in place take the mode the umask gives (a staging folder made by tempfile is 0700 until then).
@@ -563,18 +564,28 @@ def qfield_findings(project: str) -> list:
     return found + ([f"fonts to install on the device: {', '.join(families)}"] if families else [])
 
 
+QFIELD_ADVICE = (                          # (the start of a finding, what fixes it) for qfield/README.md
+    ("svg not embedded", "an SVG file: build the project again"),
+    ("path outside the project", "a layer outside the project folder: QFieldSync copies its file into the package when the "
+                                 "layer's action in the QFieldSync layer settings is *Copy* (see feldbegehung on packing): check "
+                                 "that action, or copy the data into the product folder, point `file:` in data-sources.yaml at it "
+                                 "and build the project again"),
+    ("fonts to install", "a font: install it on the device"),
+)
+
+
 def qfield_readme(name: str, findings: list) -> str:
     """The text of qfield/README.md for the project file `name`: the findings, the cable way in short, the pointer."""
     checked = ("\n".join(f"- {line}" for line in findings) if findings else
                "No findings: the SVG symbols are embedded, the layers lie inside the project folder and no fonts are named "
                "that the device might lack.")
     fonts = any(line.startswith("fonts to install") for line in findings)
+    advice = [text for prefix, text in QFIELD_ADVICE if any(line.startswith(prefix) for line in findings)]
     return (f"# {name} for QField\n\n"
             f"kanevas does not pack a project for QField; that is done with {FELDBEGEHUNG} (QFieldSync, the base map, the "
             "device). This folder holds what kanevas checked beforehand.\n\n"
             f"## Check of {name}\n\n{checked}\n\n"
-            + ("Fix the findings in the project (an SVG file or a path: build the project again; a font: install it on the "
-               "device), then pack.\n\n" if findings else "") +
+            + ("Fix the findings, then pack:\n\n" + "".join(f"- {text}.\n" for text in advice) + "\n" if findings else "") +
             "## The way over the cable, in short\n\n"
             "1. In QGIS, with the plugin *QFieldSync*, package the project for QField into a new folder of its own. The packed "
             "folder is the copy for the device; the project stays where it is.\n"
