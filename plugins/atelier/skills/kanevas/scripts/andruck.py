@@ -63,6 +63,7 @@ if __name__ == "__main__":                       # first: numpy and PyQGIS may n
 
 THRESHOLD = 0.05 * 255          # a channel must differ by more than this (12.75, so 13 or more)
 FADE = 0.35                     # the later image under the red diff keeps this much of its colour, the rest is paper white
+NO_SUBJECT = "(no subject)"     # shown for a commit whose message is empty
 PDFTOPPM_MISSING = "andruck: --pdf needs pdftoppm (poppler), which is not installed; use --png with the PNG your build writes"
 
 
@@ -97,8 +98,8 @@ def resolve(root: str, rev: str) -> Commit:
         full = git(root, "rev-parse", "--verify", "--quiet", f"{rev}^{{commit}}")
     except ValueError as e:
         raise ValueError(f"no commit {rev}") from e
-    short, subject = git(root, "log", "-1", "--format=%h%n%s", full).split("\n", 1)
-    return Commit(full, short, subject)
+    short, _, subject = git(root, "log", "-1", "--format=%h%n%s", full).partition("\n")     # git() strips: no subject leaves no second line
+    return Commit(full, short, subject or NO_SUBJECT)
 
 
 def checkout(root: str, commit: Commit, dest: str) -> None:

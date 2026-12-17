@@ -92,7 +92,7 @@ def make_repo(folder: str, specs: list, subjects: list | None = None, script: st
         with open(os.path.join(repo, "spec.txt"), "w", encoding="utf-8") as f:
             f.write(spec + "\n")
         git(repo, "add", ".gitignore", "make.py", "spec.txt")
-        git(repo, "commit", "-q", "--allow-empty", "-m", subjects[number] if subjects else f"commit {number}")
+        git(repo, "commit", "-q", "--allow-empty", "--allow-empty-message", "-m", subjects[number] if subjects else f"commit {number}")
         shorts.append(git(repo, "rev-parse", "--short", "HEAD"))
     return repo, shorts
 
@@ -261,6 +261,16 @@ class CommandTest(unittest.TestCase):
         self.assertEqual(run.code, 1)
         self.assertEqual(run.lines, ["error: no commit nicht-da"])
         self.assertFalse(os.path.exists(out))
+
+    def test_a_commit_without_a_subject_is_built_and_shown(self):
+        repo, shorts = self.repo(subjects=["first", "", "third"])
+        run, out = self.andruck(repo, shorts)
+        self.assertEqual(run.code, 0, run.out + run.err)
+        self.assertIn(f"built {shorts[1]} (no subject) (40x30)", run.lines)
+        with open(os.path.join(out, "report.json"), encoding="utf-8") as f:
+            self.assertEqual([commit["subject"] for commit in json.load(f)["commits"]], ["first", "(no subject)", "third"])
+        with open(os.path.join(out, "index.html"), encoding="utf-8") as f:
+            self.assertIn(f"<code>{shorts[1]}</code> (no subject)", f.read())
 
     def test_not_a_repository_is_an_error(self):
         folder = os.path.join(self.tmp, "kein-git")
