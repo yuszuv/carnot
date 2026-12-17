@@ -62,10 +62,8 @@ mv <data files> data/prepared/                         # by name
 mv data-sources.yaml design/data-sources.handover.yaml # an existing one: its layers go into the scaffolded file (stage 2)
 ```
 
-An existing `data-sources.yaml` is merged by hand; no tool does it: after scaffolding, replace the stub's `layers:` list
-with the old file's, rewrite each `file:` to `../data/prepared/<file>`, keep the stub's `project:` block and take only
-`project.extent` from the old file. More cases (`project.name`, `git init`, two products on the same data):
-`references/workflow.md`, *Where things go*.
+An existing `data-sources.yaml` is merged by hand after scaffolding (no tool does it), and the other cases
+(`project.name`, `git init`, two products on the same data): `references/workflow.md`, *Where things go*.
 
 ## Workflow
 
@@ -142,11 +140,20 @@ layer into `file`/`layer`, `prepare` changes that same file in place. First a sa
 line per attribute, then the full fetch. `make fetch` and `make prepare` (`LAYER=<id>` for one layer) run the steps, each
 followed by its floor; a `prepare` is shell text or names the model `models/prepare_layer.model3` (reproject, clip, filter,
 simplify): every model layer names `CRS` and `EXTENT` under `parameters`, they are not taken from `project` (the project
-README, *The data steps and the prepare model*). A placeholder `fetch` (`echo …`) is what `export/export.log` then reports:
-replace it with the real command, or with `handed over ready: <who, when>` when the user says where the data came from;
-otherwise leave it. A placeholder runs without an error and its floor line says `ok`, but nothing was fetched: the floor
-only counts what already lay in the file. The reply says so in plain words, per layer: “`fetch` of <id> is a placeholder:
-nothing was downloaded; the data is the file that was there”, and asks where the data came from. Then:
+README, *The data steps and the prepare model*). `fetch` is shell text that `make fetch` runs, and `export/export.log`
+records it per layer:
+
+- **real:** the commands that download and convert the data;
+- **handed over:** the data came ready and the user said from whom: `fetch: echo handed over ready: <who>, <when>`
+  (`echo handed over ready: Jan, 2026-12-17, as mini.gpkg`; only letters, digits, spaces, commas, colons, dots and
+  hyphens, so bash and Windows' cmd both just print it);
+- **placeholder:** any other `fetch` that writes nothing (`echo placeholder …`): unknown origin. The stub's own
+  `<shell commands …>` is no command at all and fails in `make fetch`: replace it with one of the three.
+
+A placeholder or handed-over `fetch` writes nothing: with the file in place its floor line says `ok` (the floor counts what
+already lay there), without it the step stops (`error: layer <id>: cannot open …`, exit 1), and a file that is too short
+breaks the floor (exit 4). The reply says per placeholder layer in plain words: “`fetch` of <id> is a placeholder: nothing
+was downloaded; the data is the file that was there”, and asks where the data came from. Then:
 
 ```bash
 make floors AFTER=fetch      # right after the download: an empty or cut-short layer shows here, not on the sheet
@@ -173,7 +180,10 @@ builds from the data again, writes `stages/<n>.png` and `<name>.qgz`; from stage
 plan's index page, an atlas's sheets) also `stages/<n>_2.png`, ….
 
 **Open every `stages/<n>.png` after its build stage, all five, every later page `<n>_2.png`, …, and every export PNG: a
-stage or page whose picture nobody looked at is not checked.**
+stage or page whose picture nobody looked at is not checked.** An atlas has pictures only of its sheets; look at the
+overview and the register by rastering their PDFs into a temp folder outside the project
+(`pdftoppm -r 100 -png export/<name>-overview.pdf <tmp>/overview`, the same for `export/<name>-index.pdf`); without
+`pdftoppm` the reply names them as not looked at.
 
 Read the exit code of every stage: run it unpiped, or into a log and then the code
 (`make stage1 > stage1.log 2>&1; echo "exit $?"`, the same in bash and zsh). After a pipe `$?` is the last
@@ -190,20 +200,21 @@ command's code, not make's.
 Write down what each picture shows as a finding with its place; how to judge them and where each kind is fixed:
 `references/workflow.md`, *4 · Build* and *5 · Check*.
 
-`make sheet` is build stage 5 (in the `atlas` template also `make atlas`); in `sheet-inset`, `make atlas` is a plain series of
-sheets; `make frame SHEET=297x210` fits the frame to a drawing from control points; `make probe BBOX=xmin,ymin,xmax,ymax`
-renders one area at the sheet's scale. The index of a town plan and the register of an atlas list every named feature;
-the map shows only the labels QGIS could place, so a name in the index but not on the map is a label finding (stage 3).
-The title of a town plan or atlas is `PRODUCT` in `build_project.py` (the brief's product name, also the layout's): a
-generic one like “Sheet” is a finding. An empty strip under the town plan's grid is the extent, not a constant
-(`project.extent`); a near-empty index page is a short index. Both: `references/workflow.md`, *4 · Build*.
+`make sheet` is build stage 5 (in the `atlas` template also `make atlas`); in `sheet-inset`, `make atlas` is a plain
+series of sheets; the `town-plan` has no `make atlas`. `make frame SHEET=297x210` fits the frame to a drawing from
+control points; `make probe BBOX=xmin,ymin,xmax,ymax` renders one area at the sheet's scale. The index of a town plan
+and the register of an atlas list every named feature; the map shows only the labels QGIS could place, so a name in the
+index but not on the map is a label finding (stage 3). The title of a town plan or atlas is `PRODUCT` in
+`build_project.py` (the brief's product name, also the layout's): a generic one like “Sheet” is a finding. An empty
+strip under the town plan's grid is the extent, not a constant (`project.extent`); a near-empty index page is a short
+index. Both: `references/workflow.md`, *4 · Build*.
 
 **Web map** (`web-map`): `make check`, `make style`, `make tiles` (tippecanoe when installed, else GDAL), `make glyphs`.
 `make vendor` downloads MapLibre GL JS and pmtiles.js (pinned, SHA-256 checked): ask before this first download. Then
 `make evidence`: headless Chromium screenshots the viewer at the lowest, middle and highest zoom into
 `evidence/z<zoom>.png` with `evidence/evidence.md`, each `drawn` or `looks blank` (exit 1). **Open the pictures**; the reply
-names them, or `not checked: chromium missing`. A viewer from kanevas 0.10 has no `hash: true` and is refused: add it to the
-options of `new maplibregl.Map` in `index.html`, or copy `index.html` from `templates/web-map/`. `make serve` serves
+names them, or `not checked: chromium missing`. A viewer from kanevas 0.10 is refused (no `hash: true`; the fix:
+`references/workflow.md`, *Evidence*). `make serve` serves
 `http://127.0.0.1:8000/` for the user to open; `index.html` from the disk does not work. Before `make vendor` the viewer
 stays unseen: say so. What can be checked without it (the archive, the server's byte ranges): `references/workflow.md`,
 *4 · Build*.
@@ -261,9 +272,9 @@ kanevas 0.11 lack the legend record of stage 4: their public stage-4 picture kee
 stage 4 is built again.
 
 **The tutorial stays unchecked.** Every chapter begins with the *Unchecked* line; never delete it yourself: nobody has
-clicked through its menu paths in QGIS 4.4 yet, and paths marked (new) (among them Graphical Modeler, *Follow map theme*,
-*Text export*, Resource Sharing, *Add from Layer Definition File*) are not even in kanevas's own notes. The reply says
-that the tutorial is unchecked until the user has clicked through it and deleted the line. Details:
+clicked through its menu paths in QGIS 4.4 yet, and the paths marked (new) are not even in kanevas's own notes; never call
+any of them verified. The reply says that the tutorial is unchecked until the user has clicked through it and deleted
+the line. Details:
 `references/workflow.md`, *7 · Tutorial*.
 
 ### 8 · Handover packages
@@ -275,13 +286,15 @@ into `handover/`, with its section in `handover/handover.md`:
 |---|---|---|
 | `qlr` | `handover/layers/<group>.qlr` per legend group, the data copied beside them | for people outside the project: `PUBLIC=1` (leaves out layers whose `use` is not `any`, named in a line) |
 | `collection` | a QGIS Resource Sharing repository of the style (no data), with a preview without limited layers | rights: `publish: allowed\|ask\|no`; check the font licences, then `FONTS_LICENSED=1`; `AUTHOR="…"` |
-| `qfield` | a check (SVGs embedded, paths inside the project, fonts for the device) and `handover/qfield/README.md`; packs nothing | the packing is the skill feldbegehung (feld plugin), section 1 *Vorbereitung am Schreibtisch*: *Basiskarte offline und klein*, *Packen und auf dem Desktop öffnen* |
+| `qfield` | a check (SVGs embedded, paths inside the project, fonts for the device) and `handover/qfield/README.md`; packs nothing | the packing is the skill feldbegehung (feld plugin); its sections: `references/workflow.md`, *8 · Handover* |
 
 **Rights before anything public:** before a package leaves the project, read each layer's `licence` and `use` and the
-`publish:` line: `ask` → ask the user (who the map is for, the font licences) before the collection is shared; `no` → it is
-not shared (the source is protected). The reply names the verdict, whether `PUBLIC=1` was used, and every layer left out. When the map has a print knockout and `qlr` is
-handed over, the reply says that the knockout is lost when the files are loaded into another project (QGIS gives the
-layers new ids; set it by hand there, `references/qgis-goodies.md`). Details: `references/workflow.md`, *8 · Handover*.
+`publish:` line: `ask` → ask the user (who the map is for, the font licences) before the collection is shared; `no` → it
+is not shared (the source is protected). The collection hands on the style itself, so it says `ask` also for a style
+without `source` (data first, text brief), which needed no question for the map in 0 · Take over. The reply names the
+verdict, whether `PUBLIC=1` was used, and every layer left out. When the map has a print knockout and `qlr` is handed
+over, the reply says that the knockout is lost when the files are loaded into another project (QGIS gives the layers new
+ids; set it by hand there, `references/qgis-goodies.md`). Details: `references/workflow.md`, *8 · Handover*.
 
 ### The reply
 
@@ -307,7 +320,7 @@ web map it names the evidence pictures, or why there are none.
 | `run_steps.py` | `make fetch` · `make prepare` (`LAYER=<id>` for one layer) (`python3 "$S/qgis_run.py" run "$S/run_steps.py" data-sources.yaml fetch\|prepare [--layer ID]`) | runs `fetch` or `prepare` of each layer (shell text, or a processing model through `qgis_process`: scaffold copies `models/prepare_layer.model3` into every project), then its floor |
 | `check_floors.py` | `make floors [AFTER=fetch\|prepare]` | least feature counts after each data step |
 | `frame_gate.py` | `make frame SHEET=WxH` (`points.csv`) | the frame from control points; refused above 4 mm / 0.2° |
-| `build_project.py` (sheet-inset, town-plan, atlas) | `make stage1` … `make stage5` · `make sheet` · `make atlas` · `make probe BBOX=…` | the QGIS project, layout and export |
+| `build_project.py` (sheet-inset, town-plan, atlas) | `make stage1` … `make stage5` · `make sheet` · `make atlas` (sheet-inset, atlas) · `make probe BBOX=…` | the QGIS project, layout and export |
 | `testsheet.py` | in build stage 5; by hand `python3 "$S/testsheet.py" <name>.qgz --layout PRODUCT --tokens T --out export/testsheet.pdf` | the test sheet, measured in the PDF |
 | `tutorial.py` | `make tutorial [PUBLIC=1] [CHECK=1]` (`python3 "$S/tutorial.py" --project <name>.qgz [--public] [--check]`) | the stage pictures into `tutorial/img/` (`--public`: rendered again without the layers whose `use` is not `any`), the spots left to fill, the unchecked chapters |
 | `handover.py` | `make handover WHAT=qlr\|collection\|qfield [PUBLIC=1] [AUTHOR=…] [FONTS_LICENSED=1]` (`python3 "$S/handover.py" qlr\|collection\|qfield …`) | one `.qlr` per legend group with the data copied beside it (`--public`: without the layers whose `use` is not `any`); a QGIS Resource Sharing collection of the style with its `publish:` verdict; a QField check (SVGs embedded, paths inside the project, fonts) with `qfield/README.md` that points to feldbegehung (no packing); report `handover/handover.md` |
@@ -332,7 +345,8 @@ into tailoring questions. How, and what to write without QGIS: `references/probe
 ## Where this runs
 
 - **Claude Code on Linux** (tested with QGIS 4.4 on Arch): QGIS's Python is found by itself (`/usr/bin/python3`).
-- **Windows 11:** QGIS's `python-qgis.bat` is searched in the OSGeo4W and installer folders; set `KANEVAS_QGIS_PYTHON` to it when that finds none; untested (`references/windows.md`).
+- **Windows 11:** QGIS's `python-qgis.bat` is searched in the OSGeo4W and installer folders; set `KANEVAS_QGIS_PYTHON`
+  to it when that finds none; untested (`references/windows.md`).
 - **No QGIS** (Claude app, a sandbox; `qgis_run.py env` exits 3): `build_assets.py` writes the portable assets and
   says what it could not build (`not built without QGIS: styles/*.qml, sprite`); the web style is written. `make` and
   `qgis_run.py run` stop with exit 3 there, so call the scripts that need only GDAL directly, when the Python has

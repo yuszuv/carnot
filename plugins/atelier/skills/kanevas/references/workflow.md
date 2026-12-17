@@ -8,31 +8,25 @@ folder, `T` the tokens path as seen from where a command runs (`../design/tokens
 The layout is in SKILL.md (*Where things go*). Cases that do not start from it:
 
 - **The files arrive side by side** (`tokens.json`, `symbols/`, a `data-sources.yaml`, data files in one folder): make
-  that folder the map folder and sort it (bash and zsh, from the map folder):
-
-  ```bash
-  mkdir -p design data/prepared
-  mv tokens.json symbols design/          # the style: one copy, never two
-  mv <data files> data/prepared/          # by name: zsh stops on a pattern that matches nothing
-  ```
-
-  The projects reach the tokens as `../design/tokens.json` (`TOKENS` in their Makefile) and the data as
+  that folder the map folder and sort it with the commands in SKILL.md, *Where things go* (bash and zsh): the style
+  into `design/` (one copy, never two), the data by name into `data/prepared/` (zsh stops on a pattern that matches
+  nothing), an existing `data-sources.yaml` aside. The projects reach the tokens as `../design/tokens.json` (`TOKENS` in their Makefile) and the data as
   `../data/prepared/<file>`. Moving is safe: nothing refers to the old places except a `data-sources.yaml`, whose
   `file:` lines you rewrite anyway (next point).
-- **A `data-sources.yaml` exists already** (imhof's long handover, an earlier project, the side-by-side folder): scaffold
-  anyway, then merge by hand in an editor (no tool merges two files): replace the stub's whole `layers:` list with the
-  old file's and write each `file:` relative to the product folder (`../data/prepared/<file>.gpkg`). Keep the stub's `project.name`, `crs` and `scale` (scaffold filled them from the
-  product); take `project.extent` from the existing file. Keep the old file aside
-  (`design/data-sources.handover.yaml`), not in the product folder.
+- **A `data-sources.yaml` exists already** (imhof's long handover, an earlier project, the side-by-side folder):
+  scaffold anyway, then merge by hand in an editor (no tool merges two files): replace the stub's whole `layers:` list
+  with the old file's and write each `file:` relative to the product folder (`../data/prepared/<file>.gpkg`). Keep the
+  stub's `project.name`, `crs` and `scale` (scaffold filled them from the product); take `project.extent` from the
+  existing file. Keep the old file aside (`design/data-sources.handover.yaml`), not in the product folder.
 - **`project.name`** is the product's name on purpose: it titles the build log and names the tiles
   (`tiles/<project.name>.pmtiles`). For another name (two maps in one folder), change it in that product's
   `data-sources.yaml`, then `make style` and `make tiles` again (the style points at the file by that name).
 - **`fetch` and `prepare` are required:** `make fetch` and `make prepare` (`LAYER=<id>` for one layer; `run_steps.py`) run them
   and check the floor after each; build stage 5 copies `fetch`, the `use` of each layer and a model `prepare` (path and
   parameters) into `export/export.log` as the record of where the data came from. Replace a placeholder with the real
-  commands; when the data was handed over ready, write what produced it (the source and the command, or
-  `handed over ready: <who, when>`). Who handed it over is the user's to say: until they do, the placeholder stays, the
-  export log says so, and the reply names it as an open point.
+  commands; when the data was handed over ready, write the handed-over `echo` line (SKILL.md, *2 · Data*: a form bash
+  and cmd both run). Who handed it over is the user's to say: until they do, the placeholder stays, the export log says
+  so, and the reply names it as an open point.
 - **Git:** needed only for the proof folder (stage 6 renders commits): `git init` and the `.gitignore` in
   *1 · Scaffold*, *Repository*. Without a proof folder git is optional; leave the folder as it is, close stage 6 as
   skipped and say so.
@@ -191,10 +185,11 @@ stage 4. The project file `<name>.qgz` is the build's; never ask the user to edi
   with the sizes. Page 2 holds the title, the band and the index below it: a short index leaves it mostly empty, and no
   constant fills it (`INDEX_COLUMNS`, `BAND_MM` and `GAP_MM` only arrange it): name it as a note, nothing to fix.
 - **The title** (town plan page 2, atlas overview) is the product's name: `PRODUCT` at the top of `build_project.py`,
-  which scaffold filled from the brief, and it is also the name of the layout (the test sheet's note names it). A product
-  called `Sheet` gives the title “Sheet”. For a real title, change `PRODUCT` there (project code; the chapters of
-  `tutorial/` name the layout by the old name, change them too) and build again from stage 4, or have imhof name the product in the brief and scaffold anew; `--product` itself always takes the brief's
-  name. The reply names a generic title as a finding, with that fix.
+  which scaffold filled from the brief, and it is also the name of the layout (the test sheet's note names it). A
+  product called `Sheet` gives the title “Sheet”. For a real title, change `PRODUCT` there (project code; the chapters
+  of `tutorial/` name the layout by the old name, change them too) and build again from stage 4, or have imhof name the
+  product in the brief and scaffold anew; `--product` itself always takes the brief's name. The reply names a generic
+  title as a finding, with that fix.
 - **Fonts:** `design/build/fonts.md` lists the families; `qgis_run.py env --tokens T` names those this machine lacks.
 
 **Judging the pictures.** Open each `stages/<n>.png` at full size (the map at 100 dpi; from build stage 4 on the whole
@@ -271,8 +266,9 @@ another licence has its own terms.
 The test sheet has the product's pages first (one for a sheet, sheet 1 for an atlas, the map and index pages for a town
 plan), then the check page (note with product, date and commit; a 50 mm control bar; a 40 mm line per stroke step; a
 field per palette colour with its luma), and last the main map in the theme greyscale: page 3 of a sheet or an atlas,
-page 4 of a town plan with one index page. `testsheet.md` names the page scale (QGIS rounds the page to whole points; the bar and lines are measured
-against it) and why the grey tolerance is 0.04 (gs weighs the channels as Rec. 601, the tokens' luma is Rec. 709).
+page 4 of a town plan with one index page. `testsheet.md` names the page scale (QGIS rounds the page to whole points;
+the bar and lines are measured against it) and why the grey tolerance is 0.04 (gs weighs the channels as Rec. 601, the
+tokens' luma is Rec. 709).
 
 The greyscale report needs only GDAL: it reads the polygon layers inside the frame and finds the class pairs that
 touch (≤ 0.5 m). A style with `print.greyscale: false` has opted out: the report says the check is off. It is a

@@ -94,12 +94,12 @@ a run inside QGIS does not. The walk-through: `tutorial/07-models.md`.
 - **`.qlr`:** *Layer ▸ Add Layer ▸ Add from Layer Definition File…* (new) → a file of `handover/layers/`. The group comes
   with its layers, both named styles and the data beside it. QGIS gives the layers new ids, so a print knockout does
   not come along: set it by hand (*Print knockout*, above).
-- **Resource Sharing collection:** *Plugins ▸ Manage and Install Plugins…* (new), install *QGIS Resource Sharing*; in its
-  window *Settings*, *Add repository* (new): the folder `handover/resource-sharing/` as a `file://` URL (`handover.md`
-  names it); then install the collection under *All collections* (new). Its symbols land in the Style Manager, its models
+- **Resource Sharing collection:** *Plugins ▸ Manage and Install Plugins…* (new), install *QGIS Resource Sharing*; then
+  *Plugins ▸ Resource Sharing ▸ Resource Sharing* (new), *Settings* (new), *Add repository* (new): the folder
+  `handover/resource-sharing/` as a `file://` URL (`handover.md` names it); then install the collection under
+  *All collections* (new). Its symbols land in the Style Manager, its models
   in the Processing Toolbox.
 - **QField:** kanevas packs nothing; `handover/qfield/README.md` names what to fix first and leads to the skill
-  feldbegehung (feld plugin), section 1 *Vorbereitung am Schreibtisch*: *Basiskarte offline und klein*, *Packen und auf
-  dem Desktop öffnen*.
+  feldbegehung (feld plugin; its sections: `workflow.md`, *8 · Handover*).
 
 These menu paths are from `tutorial/08-handover.md` and unchecked like it.

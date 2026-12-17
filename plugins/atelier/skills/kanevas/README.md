@@ -56,7 +56,7 @@ with the PMTiles driver.
 cd <this folder>
 make env       # what this machine has: QGIS, GDAL, PMTiles, the optional tools; TOKENS=design/tokens.json also checks fonts
 make test      # unit tests (a few minutes with QGIS)
-make e2e       # the synthetic mini project end to end, from the GeoPackage to the printed sheet and the web map
+make e2e       # the synthetic mini project end to end: sheet, town plan, atlas, web map and its evidence
 make package   # dist/kanevas.skill for the Claude app
 ```
 
@@ -68,7 +68,8 @@ cargo install build_pbf_glyphs
 yay -S tippecanoe     # AUR: better tiles for large data
 ```
 
-**Windows 11:** QGIS's `python-qgis.bat` is searched for in the OSGeo4W and installer folders; set `KANEVAS_QGIS_PYTHON` to it when none is found (`references/windows.md`). Untested so far.
+**Windows 11:** QGIS's `python-qgis.bat` is searched for in the OSGeo4W and installer folders; set `KANEVAS_QGIS_PYTHON`
+to it when none is found (`references/windows.md`). Untested so far.
 
 **Claude app:** without QGIS, kanevas writes the portable assets and the web style and says what it could not build.
 
@@ -103,8 +104,8 @@ it found and where each finding is fixed: in the style (back to imhof), in the d
 
 - `make test`: unit tests per tool; tests that need QGIS run it in subprocesses and skip themselves without it.
 - `make e2e`: the synthetic mini project (invented places, `tests/make_fixture.py` writes the GeoPackage) through
-  scaffold, the five build stages and the test sheet (template sheet-inset), and the web map through style, tiles,
-  glyphs and the local server; the town plan and the atlas have their own build tests in `make test`.
+  scaffold, the five build stages and the test sheet of the templates sheet-inset, town-plan and atlas, and the web map
+  through style, tiles, glyphs, the local server and the evidence in headless Chromium (`make test` skips these).
 - From the repository root, `python3 tests/test_shared_copies.py` checks that the files kanevas shares with imhof
   (`tokens_io.py`, `map_assets.py`, `colorspace.py`, the templates `data-sources.yaml` and `map-style.md`) are
   identical. kanevas is the side where they are maintained.
