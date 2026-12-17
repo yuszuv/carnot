@@ -1481,7 +1481,8 @@ class HandoverAsciiLocaleTest(unittest.TestCase):
                                     capture_output=True, cwd=folder, env=env)
             self.assertEqual(result.returncode, 0, result.stderr.decode("utf-8", "replace"))
             self.assertIn("fonts to install on the device: Br\u00fcnn Sans\n".encode("utf-8"), result.stdout)
-            for path, text in (("qfield/README.md", "# Gr\u00f6\u00dfe.qgz for QField"), ("handover.md", "Br\u00fcnn Sans")):
+            for path, text in (("qfield/README.md", "# Gr\u00f6\u00dfe.qgz for QField"), ("qfield/README.md", "auf dem Desktop \u00f6ffnen*"),
+                               ("handover.md", "Br\u00fcnn Sans"), ("handover.md", "auf dem Desktop \u00f6ffnen*")):
                 with open(os.path.join(folder, "handover", *path.split("/")), encoding="utf-8") as f:
                     self.assertIn(text, f.read())
             with open(project, "w", encoding="utf-8") as f:

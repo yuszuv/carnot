@@ -292,10 +292,13 @@ def qgs(*layers: str) -> str:
 
 
 def maplayer(name: str, *, source: str = None, provider: str = "ogr", svg: str = None, fill: str = None, labels: str = None,
-             labelled: bool = True) -> str:
-    """A <maplayer> as QGIS writes it, short: its data source, an SvgMarker named `svg`, an SVGFill named `fill`, a label of the
-    font family `labels` (on when `labelled`)."""
+             labelled: bool = True, glyph: str = None) -> str:
+    """A <maplayer> as QGIS writes it, short: its data source, an SvgMarker named `svg`, an SVGFill named `fill`, a FontMarker of
+    the font `glyph`, a label of the font family `labels` (on when `labelled`)."""
     symbols = ""
+    if glyph is not None:
+        symbols += (f'<symbol name="2"><layer class="FontMarker"><Option type="Map"><Option name="chr" value="P"/>'
+                    f'<Option name="font" value="{glyph}"/></Option></layer></symbol>')
     if svg is not None:
         symbols += f'<symbol name="0"><layer class="SvgMarker"><Option type="Map"><Option name="name" value="{svg}"/></Option></layer></symbol>'
     if fill is not None:
@@ -351,9 +354,31 @@ class QFieldFindingsTest(unittest.TestCase):
                               maplayer("windows", source="C:\\data\\mini.gpkg|layername=windows"),
                               maplayer("back", source="./data/../../up.gpkg"),
                               maplayer("tiles", source="type=xyz&amp;url=https://tile.example/{z}/{x}/{y}.png", provider="wms"),
-                              maplayer("remote", source="/vsicurl/https://example.org/a.gpkg|layername=remote"))
+                              maplayer("remote", source="/vsicurl/https://example.org/a.gpkg|layername=remote"),
+                              maplayer("url", source="file:///srv/data/mini.gpkg|layername=url"),
+                              maplayer("zipped", source="/vsizip//srv/data/mini.zip/mini.gpkg"),
+                              maplayer("zipdrive", source="/vsizip/C:/data/mini.zip"),
+                              maplayer("zipinside", source="/vsizip/data/mini.zip"))
         self.assertEqual(found, ["path outside the project: beside", "path outside the project: absolute",
-                                 "path outside the project: windows", "path outside the project: back"])
+                                 "path outside the project: windows", "path outside the project: back",
+                                 "path outside the project: url", "path outside the project: zipped",
+                                 "path outside the project: zipdrive"])
+
+    def test_the_prefixes_of_gdal_name_the_file_behind_them(self):
+        for source, outside in (("/vsizip//srv/a.zip", True), ("/vsizip/C:/a.zip", True), ("/vsizip/data/a.zip", False),
+                                ("/vsizip/../a.zip", True), ("/vsicurl/https://example.org/a.gpkg", False), ("file:///srv/a.gpkg", True),
+                                ("FILE:///C:/a.gpkg", True), ("./a.gpkg|layername=a", False)):
+            with self.subTest(source=source):
+                self.assertEqual(handover.leaves_the_project(source), outside)
+
+    def test_the_font_of_a_glyph_symbol_is_needed_whatever_the_labels_do(self):
+        found = self.findings(maplayer("sights", glyph="Symbola"), maplayer("places", glyph="Sans Serif"),
+                              maplayer("streets", labels="DejaVu Sans", labelled=False))
+        self.assertEqual(found, ["fonts to install on the device: Symbola"], "Sans Serif is no font to install")
+
+    def test_an_option_without_a_name_names_no_svg(self):
+        layer = maplayer("water", svg="x.svg").replace('<Option name="name" value="x.svg"/>', '<Option value="x.svg"/>')
+        self.assertEqual(self.findings(layer), [])
 
     def test_fonts_of_the_labels_that_are_on_are_listed_once_for_the_device(self):
         found = self.findings(maplayer("places", labels="Br\u00fcnn Sans"), maplayer("streets", labels="DejaVu Sans"),
@@ -387,7 +412,11 @@ class QFieldCommandTest(unittest.TestCase):
         self.assertIn("svg not embedded: water/pond.svg", lines)
         self.assertIn("fonts to install on the device: DejaVu Sans", lines)
         readme = self.read("handover", "qfield", "README.md")
-        self.assertIn("feldbegehung (feld plugin), *Packen und Basiskarte*", readme)
+        self.assertIn("feldbegehung (feld plugin), section 1 *Vorbereitung am Schreibtisch*: *Basiskarte offline und klein*, "
+                      "*Packen und auf dem Desktop \u00f6ffnen*", readme)
+        self.assertNotIn("Packen und Basiskarte", readme)
+        self.assertIn("Fix the findings", readme)
+        self.assertIn("Install the fonts named above", readme)
         self.assertIn("QFieldSync", readme)
         self.assertIn("cable", readme)
         self.assertIn("svg not embedded: water/pond.svg", readme)
@@ -402,7 +431,17 @@ class QFieldCommandTest(unittest.TestCase):
         result = qfield(self.tmp, env={"KANEVAS_NO_QGIS": "1"})
         self.assertEqual(result.returncode, 0, test_scaffold.text(result))
         self.assertIn("no findings", test_scaffold.text(result).splitlines())
-        self.assertIn("No findings", self.read("handover", "qfield", "README.md"))
+        readme = self.read("handover", "qfield", "README.md")
+        self.assertIn("No findings", readme)
+        self.assertNotIn("Fix the findings", readme)
+        self.assertNotIn("Install the fonts", readme)
+
+    def test_the_readme_asks_for_the_fonts_only_when_there_are_some(self):
+        write_project(self.tmp, maplayer("water", svg="symbols/pond.svg"))
+        self.assertEqual(qfield(self.tmp, env={"KANEVAS_NO_QGIS": "1"}).returncode, 0)
+        readme = self.read("handover", "qfield", "README.md")
+        self.assertIn("Fix the findings", readme)
+        self.assertNotIn("Install the fonts", readme)
 
     def test_qfield_keeps_the_other_sections_and_replaces_its_own(self):
         write(os.path.join(self.tmp, "handover", "handover.md"), "# Handover\n\n## qlr\n\nlayers/land.qlr: water\n")

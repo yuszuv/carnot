@@ -44,12 +44,13 @@ The verdict whether the style may be published (publish_verdict) ends the lines 
 source.rights of the tokens has the word `protected` (not `unprotected`, `not protected`, `non-protected`), `ask` without source.rights or while the font licences are not confirmed
 (--fonts-licensed says they are: kanevas cannot know a licence), else `allowed`.
 
-`qfield` does not pack a project for QField: that is the skill feldbegehung of the feld plugin (*Packen und Basiskarte*). It
+`qfield` does not pack a project for QField: that is the skill feldbegehung of the feld plugin (section 1 *Vorbereitung
+am Schreibtisch*: *Basiskarte offline und klein*, *Packen und auf dem Desktop öffnen*). It
 checks whether the project is ready, reading the project file (a .qgz or .qgs), and says what it finds, one line each:
 `svg not embedded: <layer>/<file>` for an SVG marker or fill that names a file, not `base64:` (a file on the device is not
 there); `path outside the project: <layer>` for a file layer whose path is absolute or leaves the project folder (QField takes
-the project folder as a whole); `fonts to install on the device: A, B` for the font families of the labels that are on (the
-device has its own fonts). Then it writes <out>/qfield/README.md: the findings, the way over the cable in short (QFieldSync
+the project folder as a whole; `file://` and /vsizip/ paths count too); `fonts to install on the device: A, B` for the font
+families of the labels that are on and of the glyph (FontMarker) symbols (the device has its own fonts). Then it writes <out>/qfield/README.md: the findings, the way over the cable in short (QFieldSync
 packs the project, the packed folder is copied to the device) and the pointer to feldbegehung. Findings are no error: exit 0.
 
 The folders put in place take the mode the umask gives (a staging folder made by tempfile is 0700 until then).
@@ -502,7 +503,8 @@ def write_repository(T, repository: str, name: str, title, author, fonts_license
 
 # ---------------------------------------------------------------- qfield
 
-FELDBEGEHUNG = "feldbegehung (feld plugin), *Packen und Basiskarte*"
+FELDBEGEHUNG = "feldbegehung (feld plugin), section 1 *Vorbereitung am Schreibtisch*: *Basiskarte offline und klein*, *Packen und auf dem Desktop öffnen*"
+GENERIC_FONTS = ("sans serif",)                                   # what QGIS names a font when none is chosen: no font to install
 SVG_OPTIONS = {"SvgMarker": "name", "SVGFill": "svgFile"}     # symbol layer class → the option that names its SVG
 FILE_PROVIDERS = ("ogr", "gdal")                              # the layers that name a file
 DRIVE = re.compile(r"[A-Za-z]:/")                             # C:/ (the backslashes are slashes by then)
@@ -523,10 +525,13 @@ def project_root(project: str):
 
 
 def leaves_the_project(source: str) -> bool:
-    """Does the file the data source names lie outside the project folder, or is it named by an absolute path? A source that is
-    no file path (a URL, /vsicurl/) is none of that."""
+    """Does the file the data source names lie outside the project folder, or is it named by an absolute path? `file://` and the
+    /vsizip/ style prefixes of GDAL name the file behind them; a source that is no file path (a URL, /vsicurl/https://…) is none
+    of that."""
     path = source.split("|", 1)[0].strip().replace("\\", "/")
-    if not path or "://" in path or path.startswith("/vsi"):
+    path = re.sub(r"^/vsi\w+/", "", path)
+    path = path[len("file://"):] if path.lower().startswith("file://") else path
+    if not path or "://" in path:
         return False
     if path.startswith("/") or DRIVE.match(path):                # also \\server: its backslashes are slashes by now
         return True
@@ -535,44 +540,46 @@ def leaves_the_project(source: str) -> bool:
 
 def qfield_findings(project: str) -> list:
     """What stands in the way of QField in the project file `project` (see the module text), in the order of its layers: for each
-    layer the SVG files its symbols name and then its path, at the end the fonts. ValueError when it cannot be read."""
+    layer the SVG files its symbols name and then its path, at the end the fonts (of the labels that are on, of the FontMarker symbols). ValueError when it cannot be read."""
     root = project_root(project)
     found, fonts = [], []
     for layer in root.iter("maplayer"):
         name = layer.findtext("layername") or layer.findtext("id") or "?"
         files = []
         for symbol_layer in layer.iter("layer"):
+            options = {entry.get("name"): entry.get("value") or "" for entry in symbol_layer.findall("Option/Option")}
             option = SVG_OPTIONS.get(symbol_layer.get("class"))
-            for entry in symbol_layer.iter("Option"):
-                value = entry.get("value") or ""
-                if entry.get("name") == option and value and not value.startswith("base64:"):
-                    files.append(posixpath.basename(value.replace("\\", "/")))
+            if option is not None and options.get(option) and not options[option].startswith("base64:"):
+                files.append(posixpath.basename(options[option].replace("\\", "/")))
+            if symbol_layer.get("class") == "FontMarker":
+                fonts.append(options.get("font", ""))               # a glyph: its font is needed on the device whatever the labels do
         found += [f"svg not embedded: {name}/{file}" for file in dict.fromkeys(files)]
         if layer.findtext("provider") in FILE_PROVIDERS and leaves_the_project(layer.findtext("datasource") or ""):
             found.append(f"path outside the project: {name}")
         for style in layer.iter():                                    # the layer itself and the named styles it holds
             if style.get("labelsEnabled") == "1":
-                fonts += [text.get("fontFamily") for text in style.iter("text-style") if text.get("fontFamily")]
-    families = sorted(dict.fromkeys(fonts), key=str.casefold)
+                fonts += [text.get("fontFamily") for text in style.iter("text-style")]
+    families = sorted({font for font in fonts if font and font.casefold() not in GENERIC_FONTS}, key=str.casefold)
     return found + ([f"fonts to install on the device: {', '.join(families)}"] if families else [])
 
 
 def qfield_readme(name: str, findings: list) -> str:
     """The text of qfield/README.md for the project file `name`: the findings, the cable way in short, the pointer."""
     checked = ("\n".join(f"- {line}" for line in findings) if findings else
-               "No findings: the SVG symbols are embedded, the layers lie inside the project folder and the labels name no "
-               "fonts the device might lack.")
+               "No findings: the SVG symbols are embedded, the layers lie inside the project folder and no fonts are named "
+               "that the device might lack.")
+    fonts = any(line.startswith("fonts to install") for line in findings)
     return (f"# {name} for QField\n\n"
             f"kanevas does not pack a project for QField; that is done with {FELDBEGEHUNG} (QFieldSync, the base map, the "
             "device). This folder holds what kanevas checked beforehand.\n\n"
             f"## Check of {name}\n\n{checked}\n\n"
-            "Fix the findings in the project (an SVG file or a path: build the project again; a font: install it on the device), "
-            "then pack.\n\n"
+            + ("Fix the findings in the project (an SVG file or a path: build the project again; a font: install it on the "
+               "device), then pack.\n\n" if findings else "") +
             "## The way over the cable, in short\n\n"
             "1. In QGIS, with the plugin *QFieldSync*, package the project for QField into a new folder of its own. The packed "
             "folder is the copy for the device; the project stays where it is.\n"
             "2. Connect the device to the computer by a cable and copy that folder into QField's folder on the device.\n"
-            "3. Install the fonts named above on the device, then open the project in QField.\n\n"
+            f"3. {'Install the fonts named above on the device, then open' if fonts else 'Open'} the project in QField.\n\n"
             f"The details (the base map, offline data, the way back) are in {FELDBEGEHUNG}.\n")
 
 

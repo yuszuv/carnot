@@ -53,9 +53,9 @@ one line per finding:
   is not on the device. Build stage 2 again.
 - `path outside the project: <layer>`: the layer's file is named by an absolute path or lies above the project folder; QField
   takes the project folder as a whole.
-- `fonts to install on the device: <list>`: the font families of the labels that are on (from stage 3 on); the device has
+- `fonts to install on the device: <list>`: the font families of the labels that are on (from stage 3 on) and of glyph symbols (a digit on a marker); the device has
   its own fonts, so install these there.
 
 Findings are no error: the command still writes `handover/qfield/README.md`, which lists them, tells the way over the cable in
 short (QFieldSync packs the project, the packed folder is copied to the device) and leads on to the skill *feldbegehung* of
-the plugin *feld* (*Packen und Basiskarte*: QFieldSync, the cable, the base map). The packing itself is done there.
+the plugin *feld* (section 1 *Vorbereitung am Schreibtisch*: *Basiskarte offline und klein*, *Packen und auf dem Desktop öffnen*). The packing itself is done there.
