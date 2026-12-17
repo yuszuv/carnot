@@ -30,8 +30,8 @@ The folder: <n>-<commit>.png per commit, diff-<n>-<m>.png per pair, index.html (
 diff, the numbers and the commit line; one file with relative images, no script, no external address) and report.json (the same
 numbers: changed pixels, their share of the sheet, the bounding box x/y/width/height).
 
-Exit 0; 1 on bad input or a failed build (an `error:` line, no traceback); 3 without QGIS, or with --pdf and no pdftoppm
-(use --png then, with the PNG your build writes).
+Exit 0; 1 on bad input, a failed build or a file that cannot be written (`error: cannot write <file>: …`; always an `error:`
+line, no traceback); 3 without QGIS, or with --pdf and no pdftoppm (use --png then, with the PNG your build writes).
 
     import andruck
     andruck.diff_images("a.png", "b.png", "diff.png")   # {"changed": 48, "total": 1200, "bbox": {"x": 10, ...}} or None (sizes differ)
@@ -42,6 +42,7 @@ fails (`system(cmd) or raise`); a numpy array is a matrix that `a != b` compares
 largest of the channels per pixel; `html.escape` is `CGI.escapeHTML`; `sys.exit(n)` is `exit n`; `main(argv)` returns the exit code.
 """
 import argparse
+import contextlib
 import html
 import json
 import os
@@ -63,7 +64,18 @@ if __name__ == "__main__":                       # first: numpy and PyQGIS may n
 
 THRESHOLD = 0.05 * 255          # a channel must differ by more than this (12.75, so 13 or more)
 FADE = 0.35                     # the later image under the red diff keeps this much of its colour, the rest is paper white
+NO_SUBJECT = "(no subject)"     # shown for a commit whose message is empty
 PDFTOPPM_MISSING = "andruck: --pdf needs pdftoppm (poppler), which is not installed; use --png with the PNG your build writes"
+
+
+@contextlib.contextmanager
+def writing(path: str):
+    """`with writing(path):` turns an OSError of the block (no permission, a folder in the way, a full disk) into a
+    ValueError `cannot write <path>: <what the system says>`, which main() prints as an error line."""
+    try:
+        yield
+    except OSError as error:
+        raise ValueError(f"cannot write {path}: {error.strerror or error}") from None
 
 
 class Commit(NamedTuple):
@@ -97,8 +109,8 @@ def resolve(root: str, rev: str) -> Commit:
         full = git(root, "rev-parse", "--verify", "--quiet", f"{rev}^{{commit}}")
     except ValueError as e:
         raise ValueError(f"no commit {rev}") from e
-    short, subject = git(root, "log", "-1", "--format=%h%n%s", full).split("\n", 1)
-    return Commit(full, short, subject)
+    short, _, subject = git(root, "log", "-1", "--format=%h%n%s", full).partition("\n")     # git() strips: no subject leaves no second line
+    return Commit(full, short, subject or NO_SUBJECT)
 
 
 def checkout(root: str, commit: Commit, dest: str) -> None:
@@ -297,7 +309,8 @@ def render_commit(root: str, commit: Commit, number: int, args, out: str) -> str
         if args.pdf:
             rasterise(built, os.path.join(out, name), args.dpi)
         else:
-            shutil.copyfile(built, os.path.join(out, name))
+            with writing(os.path.join(out, name)):
+                shutil.copyfile(built, os.path.join(out, name))
     finally:
         shutil.rmtree(work, ignore_errors=True)
     return name
@@ -328,7 +341,8 @@ def main(argv: list) -> int:
             if not os.path.exists(safe_path(root, folder, "--share", resolve=False)):
                 raise ValueError(f"shared folder {folder} not found in {root}")
         safe_path(root, args.pdf or args.png, "--pdf" if args.pdf else "--png", resolve=False)
-        os.makedirs(args.out, exist_ok=True)
+        with writing(args.out):
+            os.makedirs(args.out, exist_ok=True)
         report = {"mode": "pdf" if args.pdf else "png", "output": args.pdf or args.png, "commits": [], "pairs": []}
         for number, commit in enumerate(commits, 1):
             name = render_commit(root, commit, number, args, args.out)
@@ -344,10 +358,11 @@ def main(argv: list) -> int:
                     "share": result and round(result["changed"] / result["total"], 6), "bbox": result and result["bbox"]}
             report["pairs"].append(pair)
             print(pair_line(before, after, pair, (report["commits"][number - 1]["size"], report["commits"][number]["size"])))
-        with open(os.path.join(args.out, "report.json"), "w", encoding="utf-8") as f:
+        report_json, index = os.path.join(args.out, "report.json"), os.path.join(args.out, "index.html")
+        with writing(report_json), open(report_json, "w", encoding="utf-8") as f:
             json.dump(report, f, ensure_ascii=False, indent=2)
             f.write("\n")
-        with open(os.path.join(args.out, "index.html"), "w", encoding="utf-8") as f:
+        with writing(index), open(index, "w", encoding="utf-8") as f:
             f.write(index_html(report))
     except BuildFailed as e:
         print(f"error: {e.args[0]}")

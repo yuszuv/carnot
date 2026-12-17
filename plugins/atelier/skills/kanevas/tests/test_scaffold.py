@@ -32,11 +32,12 @@ from qgis_test import needs_qgis, run_qgis  # noqa: E402
 MINI = os.path.join(HERE, "fixtures", "mini")
 TOKENS = os.path.join(MINI, "tokens.json")
 SHARED_MAP_STYLE = os.path.join(SKILL, "assets", "templates", "map-style.md")
+CHAPTERS = {f"tutorial/{name}" for name in os.listdir(os.path.join(SKILL, "assets", "templates", "tutorial"))}   # in every print project
 NAME = "mini-sheet"
 
 
-def scaffold_into(out: str, tokens: str = TOKENS, product: str = "Sheet", name: str = NAME, **more) -> list:
-    return scaffold.scaffold("sheet-inset", tokens, out, product, name, **more)
+def scaffold_into(out: str, tokens: str = TOKENS, product: str = "Sheet", name: str = NAME, template: str = "sheet-inset", **more) -> list:
+    return scaffold.scaffold(template, tokens, out, product, name, **more)
 
 
 def read(path: str) -> str:
@@ -78,7 +79,8 @@ class ScaffoldTest(unittest.TestCase):
         for path in written:
             self.assertNotIn("{{", read(path), path)
         files = {os.path.relpath(path, self.out).replace(os.sep, "/") for path in written}
-        self.assertEqual(files, {"build_project.py", "README.md", "Makefile", "data-sources.yaml", ".claude/rules/map-style.md"})
+        self.assertEqual(files, {"build_project.py", "README.md", "Makefile", "data-sources.yaml", ".claude/rules/map-style.md",
+                                 "models/prepare_layer.model3", *CHAPTERS})
         build = read(os.path.join(self.out, "build_project.py"))
         self.assertIn(json.dumps(SCRIPTS), build)                       # the absolute path of the skill's scripts/
         self.assertIn(f'"{NAME}"', build)
@@ -180,6 +182,68 @@ class ScaffoldTest(unittest.TestCase):
                   if name == "map-style.md"]
         self.assertEqual(stored, [])                                       # R17: one source, no drift
 
+    def tokens_in_design_folder(self) -> tuple:
+        """(tokens path, map folder): the tokens copied to <tmp>/map/design/tokens.json."""
+        map_folder = os.path.join(self.tmp, "map")
+        os.makedirs(os.path.join(map_folder, "design"))
+        tokens = os.path.join(map_folder, "design", "tokens.json")
+        shutil.copy(TOKENS, tokens)
+        return tokens, map_folder
+
+    def test_map_rule_also_in_map_folder(self):                                # E5
+        tokens, map_folder = self.tokens_in_design_folder()
+        out = os.path.join(map_folder, "sheet")
+        written = scaffold_into(out, tokens=tokens)
+        in_map = os.path.join(map_folder, ".claude", "rules", "map-style.md")
+        self.assertEqual(scaffold.map_rule_target(tokens), in_map)
+        self.assertIn(in_map, written)
+        with open(in_map, "rb") as a, open(os.path.join(out, ".claude", "rules", "map-style.md"), "rb") as b:
+            self.assertEqual(a.read(), b.read())
+
+    def test_map_rule_kept_when_present(self):                                # E5: no refusal, a line
+        tokens, map_folder = self.tokens_in_design_folder()
+        in_map = os.path.join(map_folder, ".claude", "rules", "map-style.md")
+        os.makedirs(os.path.dirname(in_map))
+        with open(in_map, "wb") as f:
+            f.write(b"my own rule\n")
+        out = os.path.join(map_folder, "sheet")
+        result = run_script(os.path.join(SCRIPTS, "scaffold.py"), "--template", "sheet-inset", "--tokens", tokens, "--product", "Sheet",
+                            "--name", NAME, "--out", out)
+        self.assertEqual(result.returncode, 0, text(result))
+        self.assertIn(f"kept {in_map} (exists)\n", text(result))
+        self.assertNotIn("wrote ../.claude", text(result))
+        with open(in_map, "rb") as f:
+            self.assertEqual(f.read(), b"my own rule\n")
+        self.assertTrue(os.path.isfile(os.path.join(out, ".claude", "rules", "map-style.md")))
+        self.assertNotIn(in_map, scaffold_into(os.path.join(map_folder, "second"), tokens=tokens))     # kept: not among the paths written
+
+    def test_a_file_where_the_map_rule_needs_a_folder_is_a_conflict(self):
+        tokens, map_folder = self.tokens_in_design_folder()
+        with open(os.path.join(map_folder, ".claude"), "w", encoding="utf-8") as f:
+            f.write("a file, not a folder\n")
+        out = os.path.join(map_folder, "sheet")
+        with self.assertRaises(scaffold.Refused) as raised:
+            scaffold_into(out, tokens=tokens)
+        self.assertIn(os.path.join(map_folder, ".claude"), "\n".join(raised.exception.lines))
+        self.assertFalse(os.path.exists(out))
+
+    def test_no_map_rule_outside_design_folder(self):                          # E5
+        other = os.path.join(self.tmp, "map", "style")
+        os.makedirs(other)
+        tokens = os.path.join(other, "tokens.json")
+        shutil.copy(TOKENS, tokens)
+        self.assertIsNone(scaffold.map_rule_target(tokens))
+        out = os.path.join(self.tmp, "map", "sheet")
+        written = scaffold_into(out, tokens=tokens)
+        self.assertEqual(sorted(tree(self.tmp)), sorted(os.path.relpath(p, self.tmp) for p in
+                                                        [tokens, *written]))
+        self.assertFalse(os.path.exists(os.path.join(self.tmp, "map", ".claude")))
+
+    def test_the_map_rule_of_a_project_inside_the_map_folder_is_written_once(self):
+        tokens, map_folder = self.tokens_in_design_folder()
+        written = scaffold_into(map_folder, tokens=tokens)                      # out is the map folder: one rule, not a conflict
+        self.assertEqual(written.count(os.path.join(map_folder, ".claude", "rules", "map-style.md")), 1)
+
     def test_the_slots_of_a_template_are_the_known_ones(self):
         for here, _, names in os.walk(os.path.join(SKILL, "templates")):
             for name in names:
@@ -216,7 +280,7 @@ class ScaffoldTest(unittest.TestCase):
 
     def test_the_medium_of_the_product_is_tied_to_the_template(self):
         T = tokens_io.load(TOKENS)
-        self.assertEqual(scaffold.MEDIA, {"sheet-inset": "print", "web-map": "screen"})
+        self.assertEqual(scaffold.MEDIA, {"sheet-inset": "print", "town-plan": "print", "atlas": "print", "web-map": "screen"})
         self.assertEqual(scaffold.product_named(T, "Sheet", "sheet-inset")["scale"], "1:25000")
         self.assertEqual(scaffold.product_named(T, "Web", "web-map")["scale"], "zoom 12 to 16")
         for name, template, medium in (("Web", "sheet-inset", "print"), ("Sheet", "web-map", "screen")):
@@ -285,7 +349,7 @@ class ScaffoldTest(unittest.TestCase):
 
     def test_an_unknown_template_lists_the_templates(self):
         with self.assertRaises(scaffold.Refused) as raised:
-            scaffold.scaffold("atlas", TOKENS, self.out, "Sheet", NAME)
+            scaffold.scaffold("schematic", TOKENS, self.out, "Sheet", NAME)
         self.assertIn("sheet-inset", "\n".join(raised.exception.lines))
 
     def test_a_name_that_is_not_a_slug_or_starts_with_meine_is_refused(self):
@@ -300,13 +364,13 @@ class ScaffoldTest(unittest.TestCase):
         self.assertEqual(first.returncode, 0, text(first))
         again = run_script(os.path.join(SCRIPTS, "scaffold.py"), *argv, cwd=self.tmp)
         self.assertEqual(again.returncode, 1, text(again))
-        self.assertIn("5 file(s) exist already", text(again))
+        self.assertIn("15 file(s) exist already", text(again))
 
     def test_the_cli_reports_what_it_wrote(self):
         result = run_script(os.path.join(SCRIPTS, "scaffold.py"), "--template", "sheet-inset", "--tokens", TOKENS, "--product", "Sheet",
                             "--name", NAME, "--out", self.out)
         self.assertEqual(result.returncode, 0, text(result))
-        self.assertIn(f"scaffolded sheet-inset for \"Sheet\" into {self.out}: 5 files", text(result))
+        self.assertIn(f"scaffolded sheet-inset for \"Sheet\" into {self.out}: 15 files", text(result))
         self.assertIn("wrote data-sources.yaml", text(result))
 
     def test_the_tokens_path_in_the_build_is_relative_to_the_project(self):
@@ -348,7 +412,8 @@ class BuildRefusalTest(unittest.TestCase):
                 self.assertIn("meine-", text(result))
             self.assertEqual(read(mine), "hand work\n")
             self.assertEqual(sorted(tree(out)), sorted(["build_project.py", "README.md", "Makefile", "data-sources.yaml",
-                                                         os.path.join(".claude", "rules", "map-style.md"), "meine-mini-sheet.qgz"]))
+                                                         os.path.join(".claude", "rules", "map-style.md"), os.path.join("models", "prepare_layer.model3"),
+                                                         "meine-mini-sheet.qgz", *(os.path.join(*chapter.split("/")) for chapter in CHAPTERS)]))
 
     def test_build_without_qgis_exits_3_with_the_message(self):            # E7
         import qgis_run
@@ -367,7 +432,7 @@ class BuildRefusalTest(unittest.TestCase):
         with tempfile.TemporaryDirectory(prefix="kanevas-scaffold-") as tmp:
             gone = os.path.join(tmp, "cache", "kanevas", "0.10.0", "scripts")
             line = f"kanevas scripts not found at {gone}: set KANEVAS_SCRIPTS to the scripts/ folder of the installed kanevas"
-            for template, product, scripts in (("sheet-inset", "Sheet", ("build_project.py",)),
+            for template, product, scripts in (("sheet-inset", "Sheet", ("build_project.py",)), ("town-plan", "Sheet", ("build_project.py",)),
                                                ("web-map", "Web", ("build_tiles.py", "build_glyphs.py"))):
                 out = os.path.join(tmp, template)
                 scaffold.scaffold(template, TOKENS, out, product, NAME)
@@ -382,9 +447,9 @@ class BuildRefusalTest(unittest.TestCase):
                         with open(path, "w", encoding="utf-8") as f:
                             f.write(body.replace(json.dumps(SCRIPTS)[1:-1], json.dumps(gone)[1:-1]))
                         self.assertEqual(text(run_script(path, cwd=out)), line + "\n")
-                found = run_script(os.path.join(out, scripts[0]), *(("--stage", "1") if template == "sheet-inset" else ("--help",)), cwd=out,
+                found = run_script(os.path.join(out, scripts[0]), *(("--stage", "1") if template != "web-map" else ("--help",)), cwd=out,
                                    env={"KANEVAS_SCRIPTS": SCRIPTS, "KANEVAS_NO_QGIS": "1"})
-                if template == "sheet-inset":
+                if template != "web-map":
                     self.assertEqual(found.returncode, qgis_run.NO_QGIS_EXIT, text(found))
                 self.assertNotIn("kanevas scripts not found", text(found))
                 self.assertNotIn("Traceback", text(found))
@@ -392,11 +457,11 @@ class BuildRefusalTest(unittest.TestCase):
     @unittest.skipUnless(shutil.which("make"), "make not installed")
     def test_the_makefiles_take_kanevas_scripts_and_quote_the_tokens(self):         # final review I1, minor 4
         with tempfile.TemporaryDirectory(prefix="kanevas-scaffold-") as tmp:
-            for template, product in (("sheet-inset", "Sheet"), ("web-map", "Web")):
+            for template, product in (("sheet-inset", "Sheet"), ("town-plan", "Sheet"), ("web-map", "Web")):
                 out = os.path.join(tmp, template)
                 scaffold.scaffold(template, TOKENS, out, product, NAME)
                 makefile = read(os.path.join(out, "Makefile"))
-                self.assertIn(f"export KANEVAS_SCRIPTS ?= {SCRIPTS}\n", makefile)
+                self.assertIn(f"ifeq ($(strip $(KANEVAS_SCRIPTS)),)\noverride KANEVAS_SCRIPTS := {SCRIPTS}\nendif\nexport KANEVAS_SCRIPTS\n", makefile)
                 self.assertIn('SCRIPTS ?= "$(KANEVAS_SCRIPTS)"\n', makefile)
                 self.assertRegex(makefile, r'\nTOKENS +:= "[^"\n]+"\n')
                 dry = subprocess.run(["make", "-n", "check"], capture_output=True, cwd=out,
@@ -405,14 +470,67 @@ class BuildRefusalTest(unittest.TestCase):
                 self.assertIn('"/new/kanevas/scripts"/qgis_run.py run "/new/kanevas/scripts"/datasources.py', text(dry))
 
 
-def prepare_mini(tmp: str, edit=None) -> str:
-    """Scaffold the mini project into tmp/project, with its tokens in design/, its real data-sources.yaml and its GeoPackage.
-    The scaffolded data-sources.yaml is a stub the user fills in; the test fills it with the mini one (the user's hand)."""
+    @unittest.skipUnless(shutil.which("make"), "make not installed")
+    def test_empty_kanevas_scripts_uses_baked_path(self):                    # as the Python scripts: empty is unset
+        with tempfile.TemporaryDirectory(prefix="kanevas-scaffold-") as tmp:
+            for template, product in (("sheet-inset", "Sheet"), ("town-plan", "Sheet"), ("web-map", "Web")):
+                out = os.path.join(tmp, template)
+                scaffold.scaffold(template, TOKENS, out, product, NAME)
+                for how, env, argv in (("environment", {"KANEVAS_SCRIPTS": ""}, []), ("command line", {}, ["KANEVAS_SCRIPTS="])):
+                    with self.subTest(template=template, how=how):
+                        dry = subprocess.run(["make", "-n", "check", *argv], capture_output=True, cwd=out, env={**os.environ, **env})
+                        self.assertEqual(dry.returncode, 0, text(dry))
+                        self.assertIn(f'"{SCRIPTS}"/qgis_run.py run "{SCRIPTS}"/datasources.py', text(dry))
+
+
+    def test_scaffold_copies_model(self):                                      # E6: every project gets the prepare model
+        model = os.path.join(SKILL, "assets", "models", "prepare_layer.model3")
+        with tempfile.TemporaryDirectory(prefix="kanevas-scaffold-") as tmp:
+            for template, product in (("sheet-inset", "Sheet"), ("town-plan", "Sheet"), ("web-map", "Web")):
+                out = os.path.join(tmp, template)
+                written = scaffold.scaffold(template, TOKENS, out, product, NAME)
+                target = os.path.join(out, "models", "prepare_layer.model3")
+                self.assertIn(target, written, template)
+                with open(model, "rb") as source, open(target, "rb") as copy:
+                    self.assertEqual(copy.read(), source.read(), template)         # byte for byte: it is not a template
+                self.assertNotIn("{{", read(target))
+
+    def test_the_readmes_name_make_fetch_make_prepare_and_the_model_parameters(self):
+        with tempfile.TemporaryDirectory(prefix="kanevas-scaffold-") as tmp:
+            for template, product in (("sheet-inset", "Sheet"), ("town-plan", "Sheet"), ("web-map", "Web")):
+                out = os.path.join(tmp, template)
+                scaffold.scaffold(template, TOKENS, out, product, NAME)
+                readme = read(os.path.join(out, "README.md"))
+                for text_ in ("make fetch", "make prepare", "LAYER=", "models/prepare_layer.model3", "`CRS`", "`EXTENT`"):
+                    self.assertIn(text_, readme, f"{template}: {text_}")
+
+    @unittest.skipUnless(shutil.which("make"), "make not installed")
+    def test_make_prepare_target_runs_run_steps(self):
+        with tempfile.TemporaryDirectory(prefix="kanevas-scaffold-") as tmp:
+            for template, product in (("sheet-inset", "Sheet"), ("town-plan", "Sheet"), ("web-map", "Web")):
+                out = os.path.join(tmp, template)
+                scaffold.scaffold(template, TOKENS, out, product, NAME)
+                for step in ("fetch", "prepare"):
+                    with self.subTest(template=template, step=step):
+                        every = subprocess.run(["make", "-n", step], capture_output=True, cwd=out)
+                        self.assertEqual(every.returncode, 0, text(every))
+                        self.assertRegex(text(every), re.escape(f'"{SCRIPTS}"/qgis_run.py run "{SCRIPTS}"/run_steps.py data-sources.yaml {step}') + " ?\n")
+                        self.assertNotIn("--layer", text(every))
+                        one = subprocess.run(["make", "-n", step, "LAYER=roads"], capture_output=True, cwd=out)
+                        self.assertEqual(one.returncode, 0, text(one))
+                        self.assertIn(f'run_steps.py data-sources.yaml {step} --layer roads\n', text(one))
+                        self.assertRegex(read(os.path.join(out, "Makefile")), rf"(?m)^#   make {step} ")      # listed in the head
+
+
+def prepare_mini(tmp: str, edit=None, template: str = "sheet-inset") -> str:
+    """Scaffold the mini project (from `template`, a print template) into tmp/project, with its tokens in design/, its real
+    data-sources.yaml and its GeoPackage. The scaffolded data-sources.yaml is a stub the user fills in; the test fills it with
+    the mini one (the user's hand)."""
     out = os.path.join(tmp, "project")
     os.makedirs(os.path.join(out, "design"))
     shutil.copy(TOKENS, os.path.join(out, "design", "tokens.json"))
     shutil.copytree(os.path.join(MINI, "symbols"), os.path.join(out, "design", "symbols"))
-    scaffold_into(out, tokens=os.path.join(out, "design", "tokens.json"))
+    scaffold_into(out, tokens=os.path.join(out, "design", "tokens.json"), template=template)
     shutil.copy(os.path.join(MINI, "data-sources.yaml"), os.path.join(out, "data-sources.yaml"))
     make_fixture.make(out)
     if edit is not None:
@@ -490,8 +608,8 @@ class StagesTest(unittest.TestCase):
         found = self.read[1]
         self.assertEqual(found["crs"], "EPSG:25833")
         self.assertEqual(found["extent"], [400000, 5800000, 406000, 5804000])
-        self.assertEqual(found["layers"], sorted(["landcover", "water", "roads", "sights", "places"]))
-        self.assertEqual(found["tree"], ["places", "sights", "roads", "water", "landcover"])   # the first layer of the file at the bottom
+        self.assertEqual(found["layers"], sorted(["landcover", "water", "roads", "sights", "places", "streets"]))
+        self.assertEqual(found["tree"], ["streets", "places", "sights", "roads", "water", "landcover"])   # the first layer of the file at the bottom
         self.assertTrue(found["valid"])
         self.assertEqual(found["themes"], [])                         # the themes come with stage 2
         self.assertIn("stage 1", text(self.runs[1]))
@@ -513,9 +631,10 @@ class StagesTest(unittest.TestCase):
         self.assertFalse([line for line in lines if line.startswith("else:") and "places" in line])    # one class, no else rule
 
     def test_stage_2_leaves_the_labels_off_and_stage_3_turns_them_on(self):
-        self.assertEqual(self.read[2]["labels"], {"places": {"default": False, "greyscale": False}})
-        self.assertEqual(self.read[3]["labels"], {"places": {"default": True, "greyscale": True}})
-        self.assertIn("labels: 1 layer(s)", text(self.runs[3]))
+        off, on = {"default": False, "greyscale": False}, {"default": True, "greyscale": True}
+        self.assertEqual(self.read[2]["labels"], {"places": off, "streets": off})
+        self.assertEqual(self.read[3]["labels"], {"places": on, "streets": on})
+        self.assertIn("labels: 2 layer(s)", text(self.runs[3]))
         self.assertTrue(self.pngs[3] != self.pngs[2], "stage 3 draws no label")   # a label-only class (place) draws its labels
 
     def test_each_stage_writes_its_preview_and_the_project_and_the_assets_only(self):
@@ -526,7 +645,7 @@ class StagesTest(unittest.TestCase):
         self.assertIn("design/build/project-variables.json", files)
         top = {f for f in files if "/" not in f}
         self.assertEqual(top, {f"{NAME}.qgz", "build_project.py", "README.md", "Makefile", "data-sources.yaml", "mini.gpkg"})
-        self.assertEqual({f.split("/")[0] for f in files if "/" in f}, {"stages", "design", ".claude"})
+        self.assertEqual({f.split("/")[0] for f in files if "/" in f}, {"stages", "design", ".claude", "models", "tutorial"})
 
 
 @needs_qgis
@@ -587,6 +706,8 @@ class StageOptionsTest(unittest.TestCase):
     def test_a_project_crs_other_than_the_data_pins_the_datum_shift(self):
         from qgis_test import run_qgis as run
         code, out_, err = run('''
+import qgis_run
+qgis_run.start()
 from qgis.core import QgsCoordinateReferenceSystem, QgsDatumTransform
 print(len(QgsDatumTransform.operations(QgsCoordinateReferenceSystem("EPSG:25833"), QgsCoordinateReferenceSystem("EPSG:31468"))))
 ''')
@@ -628,9 +749,9 @@ print(len(QgsDatumTransform.operations(QgsCoordinateReferenceSystem("EPSG:25833"
         os.makedirs(run_folder)
         shutil.copy(TOKENS, os.path.join(run_folder, "tokens.json"))
         shutil.copytree(os.path.join(MINI, "symbols"), os.path.join(run_folder, "symbols"))
-        before = tree(os.path.join(self.tmp, "run"))
         out = os.path.join(self.tmp, "project")
         scaffold_into(out, tokens=os.path.join(run_folder, "tokens.json"))
+        before = tree(os.path.join(self.tmp, "run"))                                  # the scaffold adds the map rule there (E5): the build adds nothing
         self.assertIn('TOKENS = "../run/design/tokens.json"', read(os.path.join(out, "build_project.py")))
         shutil.copy(os.path.join(MINI, "data-sources.yaml"), os.path.join(out, "data-sources.yaml"))
         make_fixture.make(out)

@@ -9,6 +9,89 @@ Faustregel: Jede Änderung, die bei Nutzern ankommen soll, hebt die Version in
 
 ## [Unreleased]
 
+## [0.11.0] - 2026-12-17
+
+### Added
+- **kanevas, zwei neue Vorlagen** (Abwandlungen von *sheet-inset*, mit eigenem `build_project.py`):
+  - *town-plan* (Stadtplan mit Verzeichnis): ein Gitter aus Buchstaben und Zahlen (Layout-Items, kein
+    `QgsLayoutItemMapGrid`) und ein Straßenverzeichnis nach DIN 5007-1 (Umlaute und Diakritika ohne Gewicht, `ß` als
+    `ss`), das über so viele Seiten fließt wie nötig. Ein Name, der breiter ist als eine Spalte, ist ein Fehler mit
+    Fehlbedarf in mm; nie wird abgeschnitten. Gitter und Verzeichnis liegen in `grid_index.py`.
+  - *atlas* (Atlasserie): drei Layouts, nämlich Übersicht mit Blattschnitt und Seitenzahlen, die Blätter mit den
+    Nummern der Nachbarblätter an den Rändern und das Register (Name, Seite, Feld). Der Export schreibt drei PDFs und
+    mit `pdfunite` zusätzlich eine zusammengefügte; ohne `pdfunite` steht `not checked: pdfunite missing`.
+- **kanevas, Daten:**
+  - `make fetch` und `make prepare` (`run_steps.py`, `LAYER=<id>` für einen Layer) führen die Schritte aus
+    `data-sources.yaml` aus. `prepare` ist Shell-Text oder ein Processing-Modell; das Modell
+    `models/prepare_layer.model3` (umprojizieren, zuschneiden, filtern, vereinfachen) liegt in jedem neuen Projekt, ein
+    Modell ersetzt den Layer erst nach Erfolg, und nach jedem Schritt läuft die Mindestzahl.
+  - Der optionale Layer-Schlüssel `use` (`any`, `private`, `non-commercial`) macht Nutzungsgrenzen maschinenlesbar.
+- **kanevas, Tutorial:** `make tutorial` schreibt je Druckprojekt ein Kapitel je Bauschritt mit seinem Bild, dazu
+  Handarbeit, Modelle und Weitergabe (`tutorial.py`). Mit `--public` werden die Bilder ohne Layer mit `use` ungleich
+  `any` neu gerendert (samt Legendeneintrag und Gutschrift); ohne QGIS steht `not rendered without QGIS`. Das Tutorial
+  ist englisch und trägt in jedem Kapitel den Vermerk *Unchecked* (siehe *Noch nicht*).
+- **kanevas, Weitergabe** (`handover.py`, `make handover`): je Legendengruppe eine `.qlr` mit den Daten daneben, eine
+  Sammlung für das QGIS-Plugin Resource Sharing mit dem Urteil `publish: allowed`, `ask` oder `no` (Rechte der Quelle,
+  Schriftlizenz) und eine Prüfung auf QField, die zu `feldbegehung` weiterführt. Mit `--public` fehlt ein Layer mit
+  `use` ungleich `any` im Paket und wird genannt.
+- **kanevas, Windows:** `find_qgis_python` findet QGIS und seine Python auch unter Windows (OSGeo4W, `python-qgis(-ltr).bat`,
+  `Program Files\QGIS *`), ohne dass `KANEVAS_QGIS_PYTHON` gesetzt sein muss. Getestet wird nur mit gefälschtem
+  Dateisystem auf Linux, nicht auf einem Windows-Rechner.
+- **kanevas, Belege der Webkarte** (`web_evidence.py`, `make evidence`): Screenshots in Chromium (headless) bei
+  kleinstem, mittlerem und größtem Zoom, mit Prüfung auf ein gezeichnetes Bild, und `evidence/evidence.md`. Der Viewer
+  hat dafür `hash: true`. Chromium läuft mit `HOME` und den XDG-Ordnern in einem Wegwerfprofil.
+- **kanevas, tippecanoe:** Ist `tippecanoe` installiert, baut `build_tiles.py` die Kacheln damit (`--engine
+  auto|gdal|tippecanoe`, Standard `auto`), mit `-r1`, damit bei kleinen Zoomstufen kein Punkt wegfällt.
+  `TIPPECANOE_FLAGS` im Projekt ist die Stelle für `--drop-*`; ohne sie ist eine zu große Kachel ein Fehler.
+- **kanevas, Halo je Medium und Knockout im Druck:** `role.text.halo` nennt in `$extensions["de.sternprodukt"].media`
+  die Medien `print` und `screen` (fehlt es, gilt beides, also das Verhalten von 0.10). QGIS ist `print`, MapLibre
+  `screen`. Ein Typografie-Token mit `knockout: true` stellt seine Beschriftung in QGIS frei (Textmaske von 0,4 mm
+  über Selective Masking) gegen Linien, Schraffuren, Muster und SVG-Füllungen; Vollflächen und der eigene Layer der
+  Beschriftung werden nie maskiert. Die Masken stehen in der QML, die Layer in `<name>.qgz` haben dafür feste IDs
+  (`<id>_<uuid5>`).
+- **imhof:** `build_tokens.py --check` prüft `media` (nicht leere Liste ohne Doppel aus `print` und `screen`) und
+  `knockout` (bool); `references/tokens-format.md` beschreibt beide Felder. `references/probe.md` kennt Stadtplan und Atlas
+  und sagt, wie ein Befund zu Halo und Knockout aussieht.
+- Neues Eval `town-plan-from-mini` für kanevas.
+
+### Changed
+- **Verhalten geändert:** Text am Kartenrand hat nie einen Halo: Legende, Maßstabsleiste, Gutschrift, Gitter-Beschriftung,
+  Verzeichnis und Seitenzahl. Ein Halo im Kartenrand, den 0.10 gebaut hat, verschwindet beim nächsten Bau.
+- `data-sources.yaml` kennt `use` je Layer (siehe oben) und für `prepare` auch ein Modell.
+- Der Testbogen prüft jede Produktseite eines mehrseitigen Layouts (Schriften eingebettet, Seiten gezählt), nicht nur
+  die erste.
+- Die Kartenregel (`map-style.md`) schreibt `scaffold.py` zusätzlich in den Kartenordner, wenn die Tokens in einem
+  Ordner `design/` liegen; eine vorhandene Datei bleibt (`kept … (exists)`).
+- kanevas startet die Kinder von QGIS mit `TMPDIR`, `TMP` und `TEMP` im Wegwerfprofil des Laufs, damit auch Qts
+  Temp-Ordner mit ihm verschwinden. Das Profil wird auch bei SIGTERM und SIGHUP entfernt.
+- Die `qgis_process`-Läufe der Modelle nehmen ihre Parameter über stdin und ein Wegwerfprofil; ein Shell-Schritt läuft
+  mit `bash -e` und hält beim ersten Fehler.
+- imhof: Die Vorlage `data-sources.yaml` der Übergabe beschreibt `use` und das Modell für `prepare`.
+
+### Fixed
+- Fehler beim Schreiben (`frame_gate.py`, `greyscale_report.py`, `andruck.py`, `run_steps.py` und weitere) kommen als
+  Fehlerzeile mit Exit 1, nicht als Traceback; ein Commit ohne Betreff stoppt den Andruckordner nicht mehr.
+- Ein `fetch` oder `prepare` aus einer Zahl oder einer Liste fällt in der Prüfung auf; ein Modellparameter, der wie
+  die Ausgabe des Modells heißt oder von YAML als Datum gelesen wird, wird abgelehnt.
+- Ein QField-Layer außerhalb des Projektordners wird mit Anleitung gemeldet, `file://`- und `/vsi`-Pfade werden dabei
+  erkannt.
+
+### Noch nicht
+- Die Vorlagen *Weltkarte mit Rand-Tafel* und *schematisch* entstehen in den Probeläufen (#6).
+- Das Tutorial ist **ungeprüft**: Seine QGIS-Menüpfade (4.4, englische Oberfläche) sind noch nicht nachgeklickt, jedes
+  Kapitel sagt es. Der Vermerk fällt, wenn jemand sie durchgegangen ist. Es ist englisch.
+- Das öffentliche Tutorial eines Stadtplans zeigt nur Seite 1; Seite 2 würde das Verzeichnis privater Layer zeigen.
+  Die Kapitel 4 und 5 fragen deshalb nach Elementen von Seite 2, die das Bild nicht zeigt.
+- Windows ist nur mit gefälschtem Dateisystem getestet, nicht auf einem Windows-Rechner.
+
+### Für bestehende Projekte
+Projekte aus 0.10 bauen weiter. Sie bekommen Modell, Tutorial und die Targets `fetch`, `prepare`, `tutorial`,
+`handover` und `evidence` nur bei einem neuen Gerüst; wer sie in einem bestehenden Projekt will, kopiert `models/` und
+die Makefile-Targets aus dem Skill. Ein Halo im Kartenrand verschwindet beim nächsten Bau. Ein Knockout braucht die
+neuen Layer-IDs und wirkt erst nach einem Neubau; in `meine-<name>.qgz` gilt er, solange die Layer ihre IDs behalten:
+Ein Stil, der in ein anderes Projekt geladen wird (auch eine `.qlr`), bekommt von QGIS neue IDs, und die Masken zeigen
+ins Leere (kein Knockout, kein Fehler).
+
 ## [0.10.0] - 2026-12-15
 
 ### Added

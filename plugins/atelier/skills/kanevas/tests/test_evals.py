@@ -36,8 +36,8 @@ def read(path: str) -> str:
 
 @unittest.skipUnless(yaml, "PyYAML not installed")
 class EvalLayoutTest(unittest.TestCase):
-    def test_the_two_cases_are_there(self):
-        self.assertEqual(["legacy-tokens", "sheet-from-mini"], [os.path.basename(case) for case in CASES])
+    def test_the_three_cases_are_there(self):
+        self.assertEqual(["legacy-tokens", "sheet-from-mini", "town-plan-from-mini"], [os.path.basename(case) for case in CASES])
 
     def test_every_case_parses_and_names_its_script(self):
         for case in CASES:
@@ -84,6 +84,22 @@ class PlaceFilesTest(unittest.TestCase):
             marked = subprocess.run(["unzip", "-p", os.path.join(tmp, "meine-karte.qgz"), "meine-karte.qgs"], capture_output=True, text=True)
             self.assertIn("hand work of the user", marked.stdout)
 
+    @unittest.skipUnless(make_fixture.OSGEO, "osgeo not installed")
+    def test_town_plan_from_mini_places_the_same_folder_as_sheet_from_mini(self):
+        with tempfile.TemporaryDirectory() as plan, tempfile.TemporaryDirectory() as sheet:
+            self.assertEqual(place("sheet-from-mini", sheet), place("town-plan-from-mini", plan))
+
+    def test_the_tutorial_and_handover_graders_say_what_0_11_builds(self):
+        """The 0.10 grader named the tutorial and the handover as open (0.11); now the tutorial is built and unchecked, the handover is not asked."""
+        for case in ("sheet-from-mini", "town-plan-from-mini"):
+            names = os.listdir(os.path.join(EVALS, case, "graders"))
+            self.assertEqual(1, len([n for n in names if "unchecked" in n]), case)
+            self.assertEqual(1, len([n for n in names if "no-handover" in n]), case)
+            for name in names:
+                text = read(os.path.join(EVALS, case, "graders", name))
+                self.assertNotIn("0.11", text, f"{case}/{name}: no 'open, in 0.11' left")
+            self.assertNotIn("as open (0.11)", read(os.path.join(EVALS, case, "case.yaml")))
+
     def test_legacy_tokens_writes_a_file_without_a_format_version(self):
         with tempfile.TemporaryDirectory() as tmp:
             self.assertEqual(["tokens.json"], place("legacy-tokens", tmp))
@@ -102,7 +118,8 @@ class PlaceFilesTest(unittest.TestCase):
 
     def test_the_prompt_input_files_match_what_is_placed(self):
         listed = {"legacy-tokens": ["tokens.json"],
-                  "sheet-from-mini": ["tokens.json", "symbols/", "data-sources.yaml", "mini.gpkg", "meine-karte.qgz"]}
+                  "sheet-from-mini": ["tokens.json", "symbols/", "data-sources.yaml", "mini.gpkg", "meine-karte.qgz"],
+                  "town-plan-from-mini": ["tokens.json", "symbols/", "data-sources.yaml", "mini.gpkg", "meine-karte.qgz"]}
         for case, names in listed.items():
             line = next(l for l in read(os.path.join(EVALS, case, "prompt.md")).splitlines() if l.startswith("Input files:"))
             self.assertEqual(names, [n.strip() for n in line.removeprefix("Input files:").split(",")], case)

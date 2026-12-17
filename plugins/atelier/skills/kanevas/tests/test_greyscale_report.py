@@ -206,6 +206,21 @@ class GreyscaleReportTest(unittest.TestCase):
             self.assertIn(wanted, done.stdout.decode("utf-8", "replace"))
             self.assertNotIn("Traceback", done.stderr.decode("utf-8", "replace"))
 
+    def test_a_report_that_cannot_be_written_is_an_error_line_not_a_traceback(self):
+        os.mkdir(self.out)                                              # a folder where the report should go
+        for opted_out in (False, True):                                 # the report of a style that opted out is written elsewhere
+            with self.subTest(opted_out=opted_out):
+                sources, tokens = self.project(marsh_symbol())
+                if opted_out:
+                    data = json.loads(read(tokens, "r"))
+                    data["$extensions"][tokens_io.EXT]["print"] = {"greyscale": False}
+                    with open(tokens, "w", encoding="utf-8") as f:
+                        json.dump(data, f, ensure_ascii=False)
+                done = run(sources, tokens, self.out)
+                self.assertEqual(done.returncode, 1, done.stdout)
+                self.assertTrue(done.stdout.decode("utf-8").startswith(f"error: cannot write {self.out}: "), done.stdout)       # the OS words the rest
+                self.assertNotIn("Traceback", done.stderr.decode("utf-8", "replace"))
+
 
 if __name__ == "__main__":
     unittest.main()

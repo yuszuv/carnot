@@ -15,13 +15,14 @@ The previews an earlier run of stage N left (stages/<N>.png, <N>_2.png, …) are
        (frame.json when there is one, else project.extent of data-sources.yaml)
     2  build_assets (design/build/: palette, variables, styles), the token variables, one style per layer and a greyscale
        one, the ground, the three map themes print, screen and greyscale; logs `else: <n> feature(s) in <layer>`
-    3  labels on
+    3  labels on; logs `knockout: <n> layer(s)` for the layers whose labels are knocked out of the lines in print
+       (a type role with knockout: true; the masks are in the styles of design/build/styles/)
     4  the layout "{{product}}" ({{format}}): the main map (theme print), the inset when the tokens have an inset rule
        ($extensions inset), the scale bar, the legend of what the map draws, the credit line from the attributions
     5  the export: export/{{name}}.pdf (vector; refused while a layer is missing or empty, see MAY_BE_EMPTY), export/{{name}}.png
        at 150 dpi, export/testsheet.pdf and export/testsheet.md (the test sheet: the layout with a check page and a greyscale page,
        measured in its PDF; a check that needs a tool you do not have is named `not checked`) and export/export.log (this build's
-       log and the licence, attribution and fetch of every layer)
+       log and, per layer, its licence, attribution, fetch, `use` and, for a processing model, `prepare: model <path> <parameters>`)
 
 With --atlas stage 4 lays out a series of sheets instead of one: the map of the layout is one sheet at the scale of the map, a grid
 of sheets (stages/sheets.gpkg, overlapping by OVERLAP_MM) covers the extent, every page of the PDF is one sheet with its number "n / total"
@@ -259,8 +260,12 @@ def stage2(b) -> None:
 
 
 def stage3(b) -> None:
-    """Labels on."""
+    """Labels on, and how many layers knock their labels out in print (none: no line)."""
+    import qgis_project
     b.log.append(f"labels: {set_labels(b.layers, True)} layer(s)")
+    knocked_out = qgis_project.knockout_count(b.layers)
+    if knocked_out:
+        b.log.append(f"knockout: {knocked_out} layer(s)")
 
 
 def data_extent(b) -> tuple:
@@ -357,12 +362,17 @@ def stage4(b) -> None:
 
 def source_lines(ds: dict) -> list:
     """The data source of every layer: `layer <id>`, then its licence, attribution and fetch command (a command of several
-    lines indented under the first)."""
+    lines indented under the first), its `use` (any, private or non-commercial) and, when `prepare` is a processing model,
+    `prepare: model <path> <parameters>` (the parameters as one JSON object)."""
+    import datasources
     lines = []
     for entry in ds["layers"]:
         fetch = str(entry.get("fetch", "")).strip().splitlines() or [""]
         lines += [f"layer {entry.get('id')}", f"  licence: {entry.get('licence')}", f"  attribution: {entry.get('attribution')}",
-                  f"  fetch: {fetch[0]}", *(f"    {line}" for line in fetch[1:])]
+                  f"  fetch: {fetch[0]}", *(f"    {line}" for line in fetch[1:]), f"  use: {datasources.layer_use(entry)}"]
+        prepare = entry.get("prepare")
+        if isinstance(prepare, dict):                  # a model, not shell text
+            lines.append(f"  prepare: model {prepare.get('model')} {json.dumps(prepare.get('parameters') or {}, ensure_ascii=False)}")
     return lines
 
 

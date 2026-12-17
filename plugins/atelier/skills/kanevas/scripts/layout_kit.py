@@ -3,7 +3,7 @@
 its ink, a legend made from what the map draws, a credit line, and paper panels behind them.
 
 Needs: QGIS's Python (PyQGIS); qgis_run.start() runs before qgis.core is imported here. page_size needs nothing. This
-module is a library: the project templates call it (sheet-inset, stage 4), they do not run it.
+module is a library: the project templates call it (sheet-inset, town-plan and atlas, stage 4), they do not run it.
 
     import layout_kit
     layout_kit.page_size("A4 landscape")                                    # (297.0, 210.0) mm; "420x297 mm" too
@@ -14,9 +14,12 @@ module is a library: the project templates call it (sheet-inset, stage 4), they 
     layout_kit.add_scale_bar(layout, main, 40, "role.text.primary", at_mm=(235, 177), text=layout_kit.furniture_format(T, project, "legend"))
     entries = layout_kit.legend_entries(project, main)                      # [("wood", "Wood and copse"), …]: only what main draws
     layout_kit.add_legend(layout, entries, (10, 175, 222, 20), T)           # RuntimeError with the shortfall when it does not fit
+    layout_kit.place_legend(layout, ordered, (10, 175, 222, 20), fmt)       # the same for entries in their order and a text format;
+                                                                            # ids `legend: <class>`, the box and order in LEGEND_PROPERTY
     layout_kit.add_credit(layout, "Data: …", (10, 196, 277, 4), T)          # RuntimeError when the text does not fit
+    top = layout_kit.add_page(layout)                                       # a second page of the size of the first: y of its top, mm
     # a series of sheets: the main map is one sheet (its box is the size of a sheet), the grid covers the extent
-    coverage = layout_kit.atlas_grid(extent, (120, 80), 25000, 10, crs, "stages/sheets.gpkg")      # 10 mm overlap; layer `sheets`, field `page`
+    coverage = layout_kit.atlas_grid(extent, (120, 80), 25000, 10, crs, "stages/sheets.gpkg")      # 10 mm overlap; layer `sheets`: `page`, n_north …
     layout_kit.enable_atlas(layout, main, coverage, overview_box_mm=(255, 10, 32, 32))   # one PDF page per sheet, "n / total" on each
 
 Every item lives in the layout of the project, so the layout's expression context has the project scope: the var('tok_…')
@@ -32,15 +35,17 @@ the item an inset is clipped by, so the inset gets a second polygon, drawn on to
 uses overlay_*.
 
 The atlas is a sheet grid (grid_cells: the cells of the sheet's map box at the map's scale, overlapping by a width on paper, the
-grid centred on the extent, pages numbered along the rows from the top left) and QGIS's own atlas on it: the main map is driven by
-the coverage layer at a fixed scale, the page number is a label of `[% @atlas_featurenumber %] / [% @atlas_totalfeatures %]`, and
+grid centred on the extent, pages numbered along the rows from the top left, each sheet with the pages of its neighbours in
+n_north, n_east, n_south and n_west, for a label like `[% attribute(@atlas_feature, 'n_east') %]`) and QGIS's own atlas on it:
+the main map is driven by the coverage layer at a fixed scale, the page number is a label of `[% @atlas_featurenumber %] / [% @atlas_totalfeatures %]`, and
 the overview is an inset with an overview frame of the main map in it, so it marks the current sheet. The coverage layer joins the
 project (kept in the qgz); qgis_run.export_pdf and render_layout write one page per sheet.
 
 For a Ruby reader: a tuple (a, b) is a frozen Array; `class Entry(tuple)` is a pair that carries two more attributes, like a
-Struct that still compares equal to [a, b]; `math.ceil` is `Float#ceil`; a list comprehension `[f(x) for x in xs]` is `xs.map { |x| f(x) }`; `min(xs, key=f)` is `xs.min_by(&f)`; a keyword-only
+Struct that still compares equal to [a, b]; `math.ceil` is `Float#ceil`; `divmod(a, b)` is `a.divmod(b)`; a list comprehension `[f(x) for x in xs]` is `xs.map { |x| f(x) }`; `min(xs, key=f)` is `xs.min_by(&f)`; a keyword-only
 argument (after `*`) is a Ruby keyword argument; `next(iterator, None)` is `enum.first`.
 """
+import json
 import math
 import os
 import re
@@ -69,6 +74,7 @@ FRAME_MM = 0.25                 # the stroke of the inset frame
 BAR_HEIGHT_MM = 1.5             # the box of the scale bar
 INK_DPI = 600                   # the resolution the ink of a scale bar is measured at (0.04 mm)
 FIT_MM = 0.01                   # what may stick out of a box or a page and still count as fitting (rounding)
+LEGEND_PROPERTY = "kanevas/legend"   # the layout's custom property with the legend's box and classes (place_legend)
 
 
 # ---------------------------------------------------------------- the page (no QGIS)
@@ -146,10 +152,11 @@ def type_role(T: tokens_io.Tokens, kind: str) -> str:
 
 def furniture_format(T: tokens_io.Tokens, project, kind: str):
     """The QgsTextFormat of the furniture text `kind` (type_role): the type role's font and print size, its colour bound to
-    the colour's project variable when the project has it."""
+    the colour's project variable when the project has it, and never a buffer: the text of the legend, the scale bar, the
+    credit line and the page number sits on paper, where a halo would only eat the lines of a neighbour."""
     from qgis.core import QgsExpressionContextUtils, QgsPalLayerSettings, QgsProperty
     path = type_role(T, kind)
-    fmt = layer_styles.text_format(T, path)
+    fmt = layer_styles.text_format(T, path, halo=False)
     colour = ext(T.flat[path]).get("color")
     match = ALIAS.match(colour) if isinstance(colour, str) else None
     if match and QgsExpressionContextUtils.projectScope(project).hasVariable(variable_name(match.group(1))):
@@ -197,6 +204,17 @@ def new_layout(project, name: str, fmt: str, paper: str, *, ground: str | None =
     layout.pageCollection().setPageStyleSymbol(qgis_project.fill_symbol(None if paper == "unprinted" else colour, expression))
     manager.addLayout(layout)
     return layout
+
+
+def add_page(layout) -> float:
+    """Append a page of the size of the first to the layout → the y of its top in layout coordinates, mm (an item on it is
+    placed at that y plus its place on the page)."""
+    from qgis.core import QgsLayoutItemPage
+    pages = layout.pageCollection()
+    page = QgsLayoutItemPage(layout)
+    page.setPageSize(pages.page(0).pageSize())
+    pages.addPage(page)
+    return pages.page(pages.pageCount() - 1).pos().y()
 
 
 def fits_page(page: tuple, box_mm: tuple) -> bool:
@@ -325,6 +343,7 @@ def add_inset(layout, box_mm: tuple, extent, scale: float, layers, frame_role: s
 
 PAGE_NUMBER_MM = (20.0, 4.0)    # the page number "n / total" above the map's right edge: width, height
 OVERVIEW_MARGIN = 1.08          # the overview shows the whole grid and this much more around it
+NEIGHBOUR_FIELDS = ("n_north", "n_east", "n_south", "n_west")    # of the layer `sheets`: the page of the sheet on that side
 
 
 def grid_cells(extent, sheet_map_mm: tuple, scale: float, overlap_mm: float) -> tuple:
@@ -353,24 +372,36 @@ def grid_cells(extent, sheet_map_mm: tuple, scale: float, overlap_mm: float) -> 
     return columns, rows, cells
 
 
+def neighbours(page: int, columns: int, rows: int) -> dict:
+    """{"n_north": page, "n_east": …, "n_south": …, "n_west": …} of the sheets around sheet `page` (1 … columns × rows, along the
+    rows from the top left); None where the grid ends."""
+    row, column = divmod(page - 1, columns)
+    return {"n_north": page - columns if row > 0 else None, "n_east": page + 1 if column < columns - 1 else None,
+            "n_south": page + columns if row < rows - 1 else None, "n_west": page - 1 if column > 0 else None}
+
+
 def atlas_grid(extent, sheet_map_mm: tuple, scale: float, overlap_mm: float, crs, path: str):
     """The grid of sheets (grid_cells) as the layer `sheets` of the GeoPackage `path` (a file of that name is replaced), in
-    `crs`, with the field `page` (1 … n, along the rows from the top left). The layer carries kanevas/layer = sheets, the id
-    a message names it by. ValueError as grid_cells; RuntimeError when the file cannot be written."""
+    `crs`, with the field `page` (1 … n, along the rows from the top left) and the pages of its neighbours, `n_north`, `n_east`,
+    `n_south` and `n_west` (NULL where the grid ends: see neighbours). The layer carries kanevas/layer = sheets, the id a message
+    names it by. ValueError as grid_cells; RuntimeError when the file cannot be written."""
     qgis_run.start()
     from qgis.core import (QgsCoordinateTransformContext, QgsFeature, QgsField, QgsGeometry, QgsRectangle, QgsVectorFileWriter,
                            QgsVectorLayer)
     from qgis.PyQt.QtCore import QMetaType
     area = rectangle(extent)
-    _, _, cells = grid_cells((area.xMinimum(), area.yMinimum(), area.xMaximum(), area.yMaximum()), sheet_map_mm, scale, overlap_mm)
+    columns, rows, cells = grid_cells((area.xMinimum(), area.yMinimum(), area.xMaximum(), area.yMaximum()), sheet_map_mm, scale,
+                                      overlap_mm)
     memory = QgsVectorLayer("Polygon", "sheets", "memory")
     memory.setCrs(crs)
-    memory.dataProvider().addAttributes([QgsField("page", QMetaType.Type.Int)])
+    memory.dataProvider().addAttributes([QgsField(name, QMetaType.Type.Int) for name in ("page", *NEIGHBOUR_FIELDS)])
     memory.updateFields()
     features = []
     for page, cell in enumerate(cells, 1):
         feature = QgsFeature(memory.fields())
         feature["page"] = page
+        for name, value in neighbours(page, columns, rows).items():
+            feature[name] = value
         feature.setGeometry(QgsGeometry.fromRect(QgsRectangle(*cell)))
         features.append(feature)
     memory.dataProvider().addFeatures(features)
@@ -687,14 +718,21 @@ def legend_columns(rows: list, height: float, width: float) -> tuple:
 def add_legend(layout, entries: list, box_mm: tuple, T: tokens_io.Tokens) -> None:
     """The legend as layout items, a patch and a text per entry, in the catalogue's order (legend_order), in as few columns
     as fit `box_mm` (x, y, width, height), filled top to bottom. The text is set in the type role of the legend (type_role).
-    The patch of a label class is a type specimen: LABEL_SAMPLE in the style of its labels (font, size, colour, halo), never
-    a name from the data. RuntimeError with what is missing when the entries do not fit; nothing is added then."""
+    The patch of a label class is a type specimen: LABEL_SAMPLE in the style of its labels (font, size, colour, and the halo
+    when the labels have one), never a name from the data. RuntimeError with what is missing when the entries do not fit;
+    nothing is added then."""
     qgis_run.start()
     if not entries:
         return
+    place_legend(layout, legend_order(T, entries), box_mm, furniture_format(T, layout.project(), "legend"))
+
+
+def place_legend(layout, ordered: list, box_mm: tuple, fmt) -> None:
+    """The work of add_legend for entries already in their order, the texts in the text format `fmt`. Each text has the id
+    `legend: <class>`, each patch or type specimen `legend patch: <class>`, and the layout keeps the box and the classes in
+    their order as JSON in its custom property LEGEND_PROPERTY: so a legend can be laid out again in the same place with
+    fewer entries (tutorial.py does, for a picture without a layer)."""
     x, y, width, height = box_mm
-    fmt = furniture_format(T, layout.project(), "legend")
-    ordered = legend_order(T, entries)
     texts = [text_item(layout, entry[1], fmt) for entry in ordered]
     samples = [None if entry.label is None else text_item(layout, LABEL_SAMPLE, entry.label) for entry in ordered]
     rows = []
@@ -715,15 +753,18 @@ def add_legend(layout, entries: list, box_mm: tuple, T: tokens_io.Tokens) -> Non
         for i in chunk:
             row_height = rows[i][2]
             if samples[i] is not None:
-                place(samples[i], left, top + (row_height - item_mm(samples[i])[1]) / 2)
-                layout.addLayoutItem(samples[i])
+                patch = samples[i]
+                place(patch, left, top + (row_height - item_mm(patch)[1]) / 2)
             else:
-                item = patch_item(layout, ordered[i], left, top + (row_height - PATCH_MM[1]) / 2, *PATCH_MM)
-                layout.addLayoutItem(item)
+                patch = patch_item(layout, ordered[i], left, top + (row_height - PATCH_MM[1]) / 2, *PATCH_MM)
+            patch.setId(f"legend patch: {ordered[i][0]}")
+            layout.addLayoutItem(patch)
+            texts[i].setId(f"legend: {ordered[i][0]}")
             place(texts[i], left + patch_column + PATCH_GAP_MM, top + (row_height - item_mm(texts[i])[1]) / 2)
             layout.addLayoutItem(texts[i])
             top += row_height + ROW_GAP_MM
         left += patch_column + PATCH_GAP_MM + max(rows[i][1] for i in chunk) + COLUMN_GAP_MM
+    layout.setCustomProperty(LEGEND_PROPERTY, json.dumps({"box": list(box_mm), "classes": [entry[0] for entry in ordered]}))
 
 
 def add_credit(layout, text: str, box_mm: tuple, T: tokens_io.Tokens):

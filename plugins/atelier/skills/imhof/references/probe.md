@@ -24,6 +24,9 @@ has the commands.
   the symbol check; for a web map the style and tiles (no viewer without `make vendor` and a browser). A print product's
   `export/<name>.png` is the `A0_Showcase` of stage 6. A brief whose only kanevas product is a web map has no such
   picture: draw the showcase as in the other branch.
+  A town plan or an atlas is probed like a sheet; kanevas's `SKILL.md` (stage 4) says what its grid, street
+  index, overview and register add, and imhof does not restate it. They are layouts of the same style: a finding about their
+  text (a name that does not fit, a label on a line) is a type finding of the style, not of the layout.
 - **Specimens branch** (no kanevas, no QGIS, or no product kanevas builds): the specimens and `A0_Showcase`, drawn by a
   run script (`references/outputs.md`, *A0_Showcase without QGIS*). Look at both at 1:1 for what a build would show:
   names that collide, classes that look alike, greys that merge, symbols too small for the scale. With kanevas but no
@@ -31,6 +34,14 @@ has the commands.
 
 `probe/findings.md` has a section of findings, then *Proposals for the tailoring*, in the shape of kanevas's. In the
 specimens branch it and the reply start with `no test print and no QGIS check in this run`, followed by why.
+
+## Halo and knockout in a finding
+
+A label that sits on a line or a pattern is a finding about the medium. The text halo is per medium (`media` of
+`role.text.halo`: print, screen or both); the print knockout is `knockout: true` on the type role of names on areas,
+places and waters (`tokens-format.md`, *Text halo and knockout*). A finding names the medium it was seen in and proposes
+the role to change; a bigger halo is never the proposal. The text of the map's furniture (legend, scale bar, credit line,
+grid, index) has no halo whatever the roles say, so a finding there is about size or colour, not the halo.
 
 ## Style or data
 

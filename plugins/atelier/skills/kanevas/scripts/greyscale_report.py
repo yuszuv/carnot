@@ -24,7 +24,7 @@ or suggested, and the exit code is 0 also with --check.
 
 Output: the report, and on the console one line `greyscale: <class> and <class> merge ...` per touching pair that is too alike
 (with its suggestion) plus `wrote <file> (...)`. Exit 0; with --check 1 when a touching pair merges in grey; 1 also on bad
-input (an `error:` line, no traceback).
+input, and when the report cannot be written (`error: cannot write <file>: …`; an `error:` line, no traceback).
 
     import greyscale_report
     pairs = greyscale_report.touching_pairs(ds, root, T, frame)     # {(class a, class b): (x, y) of one place where they touch}
@@ -34,6 +34,7 @@ For a Ruby reader: a dict is a Hash, `frozenset((a, b))` is a Set that can be a 
 returning nil; `main(argv)` returns the exit code.
 """
 import argparse
+import contextlib
 import os
 import sys
 
@@ -310,6 +311,16 @@ def write_report(path: str, source: str, frame: tuple, rows: list, tints: list, 
 
 # ---------------------------------------------------------------- the command
 
+@contextlib.contextmanager
+def writing(path: str):
+    """`with writing(path):` turns an OSError of the block (no permission, a folder in the way, a full disk) into a
+    ValueError `cannot write <path>: <what the system says>`, which main() prints as an error line."""
+    try:
+        yield
+    except OSError as error:
+        raise ValueError(f"cannot write {path}: {error.strerror or error}") from None
+
+
 def main(argv: list = None) -> int:
     parser = argparse.ArgumentParser(description="Report which content classes touch in the data and whether their greys tell them apart.")
     parser.add_argument("--data-sources", required=True, help="data-sources.yaml (format 1.0); the `file` of each layer is relative to its folder")
@@ -328,8 +339,9 @@ def main(argv: list = None) -> int:
             raise ValueError(f"cannot read {args.tokens}: {error}") from None
         if not map_assets.print_settings(T)["greyscale"]:             # imhof skips the check for such a style, so does this
             out = os.path.abspath(args.out)
-            os.makedirs(os.path.dirname(out), exist_ok=True)
-            write_off_report(out, os.path.basename(args.data_sources))
+            with writing(out):
+                os.makedirs(os.path.dirname(out), exist_ok=True)
+                write_off_report(out, os.path.basename(args.data_sources))
             print(f"wrote {args.out} (check off: print.greyscale is false)")
             print(f"greyscale: check off: print.greyscale is false in {args.tokens}")
             return 0
@@ -349,8 +361,13 @@ def main(argv: list = None) -> int:
         return 1
     problems = list(dict.fromkeys(T.errors))
     out = os.path.abspath(args.out)
-    os.makedirs(os.path.dirname(out), exist_ok=True)
-    write_report(out, os.path.basename(args.data_sources), frame, rows, tints, skipped, problems)
+    try:
+        with writing(out):
+            os.makedirs(os.path.dirname(out), exist_ok=True)
+            write_report(out, os.path.basename(args.data_sources), frame, rows, tints, skipped, problems)
+    except ValueError as error:
+        print(f"error: {error}")
+        return 1
     merging = [row for row in rows if row["verdict"] == "merge"]
     print(f"wrote {args.out} ({len(rows)} touching pairs, {len(merging)} merge in grey)")
     for row in merging:

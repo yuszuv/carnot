@@ -9,7 +9,7 @@ Build <product names> with the kanevas skill from design/tokens.json.
 
 The style comes from imhof and is fixed: token format 1.0 ("formatVersion": "1.0" in $extensions["de.sternprodukt"]),
 shown in the Design System artifact <artifact link>. Change no design value; a finding about the style is a proposal
-for imhof. kanevas writes data-sources.yaml and .claude/rules/map-style.md itself (its scaffold).
+for imhof. kanevas writes data-sources.yaml and .claude/rules/map-style.md (also in the map folder, an existing one stays) itself.
 
 - Products (tailoring.brief.products): <one line per product: name, medium, tool, format, scale, extent>
 - Content classes (`content`): <content class keys>. data-sources.yaml maps the data onto them.

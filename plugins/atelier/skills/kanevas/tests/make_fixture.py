@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Write the geodata of the synthetic mini project: one GeoPackage, six layers, invented places.
+"""Write the geodata of the synthetic mini project: one GeoPackage, seven layers, invented places.
 
 Needs: osgeo (GDAL's Python, which QGIS's Python brings). No QGIS. Without osgeo, OSGEO is False and `make` raises.
 
@@ -14,13 +14,22 @@ The layers and fields are the ones tests/fixtures/mini/data-sources.yaml names. 
     roads       4 lines                          class: road x2, track x2
     places      2 points                         name: Kieselbach, Brunnhagen
     sights      1 point                          name
+    streets     7 lines                          name: the street index (grid_index) sorts them by DIN 5007-1:
+                                                 Ährenweg, Am Quellsee (two features, two cells), Brunnhagener Straße,
+                                                 Öhrchenstraße, Zollhaus, and one without a name
     empty       0 features (the floors refuse it)
+
+In the grid of the project extent (6 x 4 cells of 1 km, A1 at the top left) the streets lie in Ährenweg A4,
+Am Quellsee B3 and C3, Brunnhagener Straße B3, C2 and C3, Öhrchenstraße E2, Zollhaus F1, the one without a name E2.
 
 For a Ruby reader: a tuple (a, b) is a frozen Array; `for name, wkt, attrs in rows:` destructures each row like
 `rows.each { |name, wkt, attrs| … }`; `try: … except ImportError:` is `begin; require …; rescue LoadError`.
 """
+import atexit
 import os
+import shutil
 import sys
+import tempfile
 
 try:
     from osgeo import ogr, osr
@@ -69,9 +78,25 @@ LAYERS = {
         (point(4500, 2900), {"name": "Brunnhagen"})]),
     "sights": ("Point", {"name": "String"}, [
         (point(2750, 1650), {"name": "Kapelle am Quellsee"})]),
+    "streets": ("LineString", {"name": "String"}, [
+        (line((300, 700), (900, 800)), {"name": "\u00c4hrenweg"}),
+        (line((1450, 1150), (1950, 1150)), {"name": "Am Quellsee"}),
+        (line((2050, 1250), (2500, 1350)), {"name": "Am Quellsee"}),
+        (line((1200, 1050), (1800, 1900), (2300, 2100)), {"name": "Brunnhagener Stra\u00dfe"}),
+        (line((4250, 2650), (4700, 2850)), {"name": "\u00d6hrchenstra\u00dfe"}),
+        (line((5300, 3200), (5850, 3400)), {"name": "Zollhaus"}),
+        (line((4300, 2300), (4700, 2450)), {})]),                   # no name: the index counts it and leaves it out
     "empty": ("Polygon", {"name": "String"}, []),
 }
 OGR_TYPES = {"String": "OFTString", "Integer": "OFTInteger", "Real": "OFTReal"}
+
+
+def scratch_dir() -> str:
+    """A new temp folder that is removed when this process ends: for the snippets that run in QGIS's Python, where no test
+    can `addCleanup`. (A test of its own process makes its folder with mkdtemp and `addCleanup(shutil.rmtree, …)`.)"""
+    folder = tempfile.mkdtemp(prefix="kanevas-snippet-")
+    atexit.register(shutil.rmtree, folder, True)
+    return folder
 
 
 def make(out_dir: str) -> str:

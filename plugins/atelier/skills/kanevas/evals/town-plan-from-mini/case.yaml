@@ -1,0 +1,14 @@
+schema_version: "1.1"
+name: town-plan-from-mini
+context:
+  scaffold_script: place-files.sh
+expected_outcome: |
+  The files arrive side by side in one folder, as in sheet-from-mini. The run sorts them into a map folder, checks the style
+  with build_assets.py, and scaffolds one project for the print product "Sheet" with the template town-plan (the user asked for
+  a town plan with a street index; no web map was asked for, none is built) and builds it through stage 5.
+  The PDF has two pages: the map with its 6 x 4 grid (columns A to F, rows 1 to 4), then the legend, scale bar, credit line and
+  the street index of seven names (one feature without a name is counted, not listed). "Am Quellsee" is two features and
+  stands once, with both cells (B3, C3 for the fixture's extent). The test sheet has four pages, the fourth the main map in the
+  theme greyscale, and the reply names that page. The tutorial is built (stage 7: ten chapters, the town plan's own
+  04b-grid-and-index among them) and reported as unchecked. No handover package is built, because nobody asked.
+  meine-karte.qgz, tokens.json and symbols/ stay as they were.

@@ -31,10 +31,11 @@ import layer_styles  # noqa: E402
 import qgis_run  # noqa: E402
 import datasources  # noqa: E402
 import make_fixture  # noqa: E402
+import map_assets  # noqa: E402
 import colorspace  # noqa: E402
 import tokens_io  # noqa: E402
 
-LAYERS = ["landcover", "water", "roads", "sights", "places"]
+LAYERS = ["landcover", "water", "roads", "sights", "places", "streets"]
 COLOUR_VALUE = re.compile(r'(?:(?<=")|(?<=&quot;))(\d+),(\d+),(\d+),(\d+)(?:,rgb:[^"&]*)?(?="|&quot;)')   # r,g,b,a[,rgb:…] as a whole value
 
 
@@ -258,7 +259,7 @@ class QmlTest(StyleCase):
 
     def test_the_summary_names_the_styles(self):
         lines = self.stdout.splitlines()
-        self.assertIn("styles/*.qml: 5 layers, 10 files", lines)
+        self.assertIn("styles/*.qml: 6 layers, 12 files", lines)
         self.assertNotIn(build_assets.NO_QGIS_LINE, lines)
         self.assertNotIn(build_assets.NO_QGIS_STYLES_LINE, lines)
 
@@ -360,7 +361,7 @@ from qgis.core import QgsExpressionContextUtils, QgsProject, QgsRectangle, QgsVe
 from qgis.PyQt.QtGui import QImage
 import make_fixture
 out = sys.argv[1]
-folder = tempfile.mkdtemp()
+folder = make_fixture.scratch_dir()
 gpkg = make_fixture.make(folder)
 x, y = make_fixture.X0 + 4100, make_fixture.Y0 + 3000          # inside the bog polygon, which has no class
 extent = QgsRectangle(x, y, x + 100, y + 100)
@@ -399,7 +400,7 @@ from qgis.core import QgsProject, QgsRectangle, QgsVectorLayer
 from qgis.PyQt.QtGui import QImage
 import make_fixture
 out = sys.argv[1]
-folder = tempfile.mkdtemp()
+folder = make_fixture.scratch_dir()
 gpkg = make_fixture.make(folder)
 x, y = make_fixture.X0 + 1200, make_fixture.Y0 + 1050          # Kieselbach, a place: the class `place` is label only
 extent = QgsRectangle(x - 500, y - 500, x + 500, y + 500)
@@ -517,6 +518,21 @@ class PureTest(unittest.TestCase):
         import uuid
         self.assertEqual(ids[0], str(uuid.uuid5(uuid.NAMESPACE_URL, "kanevas/0")))
         self.assertEqual(ids[1], str(uuid.uuid5(uuid.NAMESPACE_URL, "kanevas/1")))
+
+    def test_stable_ids_keep_a_uuid5(self):
+        # a symbol-layer id layer_styles names (and a label mask's reference to it) is a uuid5 already: it stays as it is
+        import uuid
+        named = str(uuid.uuid5(uuid.NAMESPACE_URL, "kanevas/roads/0/0"))
+        first = str(uuid.uuid5(uuid.NAMESPACE_URL, "kanevas/0"))
+        text = f'id="{named}" key="{{aaaaaaaa-0000-4000-8000-000000000001}}" ref="roads_x;{named}"'
+        self.assertEqual(layer_styles.stable_ids(text), f'id="{named}" key="{{{first}}}" ref="roads_x;{named}"')
+
+    def test_layer_id_is_the_data_sources_id_and_long_enough_to_be_kept(self):
+        # QGIS 4.4 gives a layer a new id when it reads a project and the stored id has ten characters or fewer
+        self.assertEqual(layer_styles.layer_id("roads"), layer_styles.layer_id("roads"))
+        self.assertTrue(layer_styles.layer_id("roads").startswith("roads_"))
+        self.assertGreater(len(layer_styles.layer_id("a")), 10)
+        self.assertNotEqual(layer_styles.layer_id("roads"), layer_styles.layer_id("water"))
 
     def test_grey_of_hex_is_rec_709_luma_of_the_gamma_coded_values(self):
         self.assertEqual(colorspace.grey_of_hex("#ffffff"), "#ffffff")
@@ -699,6 +715,49 @@ class LayerQmlTest(unittest.TestCase):
             "print(json.dumps(layer_styles.layer_qml(T, layers['water'], variables, scale=25000)))\n")
         expressions = [e for name, e in data_defined(json.loads(text)) if name == "fillColor"]
         self.assertEqual(expressions, ["set_color_part(var('tok_role_map_water'), 'alpha', 128)"])
+
+    def test_tokens_without_media_keep_halo_everywhere(self):              # Review Focus 1: tokens of 0.10 draw as 0.10 did
+        text = self.run_snippet(
+            "T.flat['role.text.halo'] = {'$type': 'color', '$value': '{palette.paper}'}\n"
+            "variables = map_assets.project_variables(T)\n"
+            "print(json.dumps(layer_styles.layer_qml(T, layers['places'], variables, scale=25000)))\n")
+        buffer = ET.fromstring(json.loads(text)).find("labeling/settings/text-style/text-buffer")
+        self.assertEqual(buffer.get("bufferDraw"), "1")
+        import web_style
+        T = tokens_io.load(os.path.join(MINI, "tokens.json"))
+        T.flat["role.text.halo"] = {"$type": "color", "$value": "{palette.paper}"}
+        ds = datasources.load(os.path.join(MINI, "data-sources.yaml"))
+        role_hex = {path: T.resolve(token["$value"])[1] for path, token in T.of_type("role.", "color").items()}
+        colors = map_assets.maplibre_colors(map_assets.check_palette(T, T.of_type("palette.", "color"), ""), role_hex)
+        label = web_style.maplibre_style(T, ds, colors, map_assets.maplibre_sizes(T))["layers"][-1]
+        self.assertEqual(label["paint"]["text-halo-color"], "#f4f1e6")
+
+    def test_a_knockout_never_masks_its_own_layer(self):              # R14: a street name does not cut its own road band
+        text = self.run_snippet(
+            "tokens_io.ext(T.data['typography']['place'])['knockout'] = True\n"
+            "roads = dict(layers['roads']); roads['labels'] = {'field': 'class', 'typography': 'typography.place'}\n"
+            "ds['layers'] = [roads if layer['id'] == 'roads' else layer for layer in ds['layers']]\n"
+            "library = map_assets.qgis_xml(T, list(tokens_io.groups_with(T.data, 'symbol')), layer_styles.symbol_prefix(T))\n"
+            "texts = layer_styles.styles_texts(T, ds, library, variables)\n"
+            "print(json.dumps([texts['styles/roads.qml'], texts['styles/roads.greyscale.qml'],\n"
+            "                  layer_styles.layer_id('roads'), layer_styles.layer_id('landcover')]))\n")
+        *qmls, roads, landcover = json.loads(text)
+        for qml in qmls:
+            mask = ET.fromstring(qml).find("labeling/settings/text-style/text-mask")
+            self.assertEqual(mask.get("maskEnabled"), "1")
+            named = mask.get("maskedSymbolLayers")
+            self.assertNotIn(roads, named)
+            self.assertIn(landcover, named)                                   # the heath's pattern is still knocked out
+
+    def test_screen_only_halo_not_in_qml(self):
+        text = self.run_snippet(
+            "T.flat['role.text.halo'] = {'$type': 'color', '$value': '{palette.paper}',\n"
+            "                            '$extensions': {'de.sternprodukt': {'media': ['screen']}}}\n"
+            "variables = map_assets.project_variables(T)\n"
+            "print(json.dumps(layer_styles.layer_qml(T, layers['places'], variables, scale=25000)))\n")
+        root = ET.fromstring(json.loads(text))
+        self.assertEqual(root.find("labeling/settings/text-style/text-buffer").get("bufferDraw"), "0")
+        self.assertNotIn("BufferColor", [name for name, _ in data_defined_of(root.find("labeling"))])
 
 
 if __name__ == "__main__":

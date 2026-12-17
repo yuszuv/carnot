@@ -11,6 +11,7 @@ project templates call it, they do not run it.
     ground = qgis_project.add_ground(project, extent, "EPSG:25833", "ground.gpkg",
                                      variable=qgis_project.ground_variable(T))
     qgis_project.make_themes(project, layers, ground, paper)   # print, screen, greyscale
+    qgis_project.knockout_count(layers)                    # the layers whose labels are knocked out in print
     qgis_project.else_counts(layers["landcover"])          # features that fall into the else rule
     qgis_project.rule_filter(rules, rule)                  # the expression of what a rule takes (the else rule: what no other does)
     qgis_project.pin_datum_shift(project, src_crs, dst_crs)  # the PROJ string pinned, or None
@@ -20,6 +21,9 @@ project templates call it, they do not run it.
 `project` is any QgsProject, not only QgsProject.instance(): the styles read their colours with var('tok_…'), and a
 project's variables resolve in every render that has the project's scope (qgis_run.render_map and a print layout have it).
 Nothing here prints or writes beside the ground file; the build that calls it reports (R4: `else: 1 feature(s) in landcover`).
+
+Every data layer has a fixed id, layer_styles.layer_id of its id in data-sources.yaml: the label mask of a print knockout
+(layer_styles) names the layers it masks by that id, and a copy of the project (meine-<name>.qgz) keeps it.
 
 The ground layer is one polygon over the map extent, coloured by the token the file names in `print.ground` and marked with
 the custom property kanevas/layer = ground. It is visible in the theme `screen`; in `print` and `greyscale` only when the
@@ -33,6 +37,7 @@ import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import colorspace  # noqa: E402
+import layer_styles  # noqa: E402
 import qgis_run  # noqa: E402
 from tokens_io import ALIAS, ext, variable_name  # noqa: E402
 
@@ -93,7 +98,8 @@ def add_layers(project, ds: dict, root: str) -> dict:
     """Add the data layers of a loaded data-sources.yaml to the project and return {id: QgsVectorLayer} in the order of the file.
 
     The first layer of the file lies at the bottom of the layer tree and is drawn first. `root` is the folder `file:` is
-    relative to. Each layer carries the custom property kanevas/layer = its id (qgis_run.check_layers names it by that).
+    relative to. Each layer has the fixed id layer_styles.layer_id(<id>), the one a label mask names, and carries the custom
+    property kanevas/layer = its id (qgis_run.check_layers names it by that).
     A file that cannot be opened gives a layer that is not valid: it is added all the same, and the export refuses it by name."""
     qgis_run.start()
     from qgis.core import QgsVectorLayer
@@ -102,6 +108,7 @@ def add_layers(project, ds: dict, root: str) -> dict:
     for entry in ds["layers"]:
         path = os.path.join(root, entry["file"])
         layer = QgsVectorLayer(f"{path}|layername={entry['layer']}", entry["id"], "ogr")
+        layer.setId(layer_styles.layer_id(entry["id"]))   # before the project owns it: QGIS refuses a new id after that
         layer.setCustomProperty("kanevas/layer", entry["id"])
         project.addMapLayer(layer, False)           # False: not into the tree by itself, the order is set here
         tree.insertLayer(0, layer)                  # each later layer goes on top of the ones before
@@ -182,6 +189,19 @@ def add_ground(project, extent, crs, path: str, *, variable: str | None):
     project.addMapLayer(layer, False)
     project.layerTreeRoot().addLayer(layer)         # appended: the last node is the bottom of the drawing order
     return layer
+
+
+def knockout_count(layers: dict) -> int:
+    """How many of `layers` knock out their labels in print: their labeling's text format has a mask on (layer_styles writes
+    it into both named styles for a type role with `knockout: true`)."""
+    count = 0
+    for layer in layers.values():
+        labeling = layer.labeling()
+        if labeling is None or not hasattr(labeling, "settings"):
+            continue
+        fmt = labeling.settings().format()          # held here: mask() is a reference into it
+        count += fmt.mask().enabled()
+    return count
 
 
 def make_themes(project, layers: dict, ground, paper: str) -> None:

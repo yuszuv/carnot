@@ -112,11 +112,25 @@ print(union.contains(QgsGeometry.fromRect(QgsRectangle(*EXTENT))))
 again = layout_kit.atlas_grid(EXTENT, SHEET, 25000, 10, project.crs(), os.path.join(FOLDER, "grid.gpkg"))      # the file is replaced
 print(again.featureCount(), coverage.customProperty("kanevas/layer"))
 ''')
-        self.assertEqual(lines[0], "sheets True 9 EPSG:25833 ['fid', 'page']")
+        self.assertEqual(lines[0], "sheets True 9 EPSG:25833 ['fid', 'page', 'n_north', 'n_east', 'n_south', 'n_west']")
         self.assertEqual(lines[1], "True True True True")
         self.assertEqual(lines[2], "3000 2000 250")
         self.assertEqual(lines[3], "True")
         self.assertEqual(lines[4], "9 sheets")
+
+    def test_atlas_grid_has_neighbours(self):
+        lines = self.run_snippet('''
+coverage = layout_kit.atlas_grid(EXTENT, SHEET, 25000, 0, project.crs(), os.path.join(FOLDER, "two.gpkg"))     # 2 x 2 sheets of 3000 x 2000 m
+fields = ("n_north", "n_east", "n_south", "n_west")
+print(coverage.featureCount(), [coverage.fields().field(name).typeName() for name in fields])
+for feature in sorted(coverage.getFeatures(), key=lambda f: f["page"]):
+    print(feature["page"], *(feature[name] for name in fields))                    # NULL reads as None
+''')
+        self.assertEqual(lines[0], "4 ['Integer', 'Integer', 'Integer', 'Integer']")
+        self.assertEqual(lines[1:], ["1 None 2 3 None",                              # the top-left sheet: nothing north or west
+                                     "2 None None 4 1",
+                                     "3 1 4 None None",
+                                     "4 2 None None 3"])
 
     def test_atlas_exports_one_page_per_sheet(self):
         lines = self.run_snippet('''
@@ -193,6 +207,31 @@ atlas.endRender()
         self.assertEqual(lines[0], "True Fixed True True True \"page\"")
         for line in lines[1:4]:
             self.assertEqual(line, "25000 0.0 0.0")                  # every sheet is the cell of the grid, at the scale of the map
+
+    def test_the_test_sheet_of_an_atlas_is_sheet_1_with_its_labels(self):
+        """The test sheet's product page is sheet 1 as the PDF prints it, also after an export left the atlas on the last sheet:
+        its map shows sheet 1, and its atlas labels (the page number, a neighbour page) read as on sheet 1, frozen into text."""
+        lines = self.run_snippet('''
+import testsheet
+layout, main, coverage = atlas_sheet()
+neighbour = layout_kit.text_item(layout, "[% '> ' || attribute(@atlas_feature, 'n_east') %]", layout_kit.furniture_format(T, project, "legend"))
+neighbour.setId("neighbour n_east")
+layout.addLayoutItem(neighbour)
+atlas = layout.atlas()
+atlas.beginRender()
+atlas.seekTo(8)                                      # what an export leaves: the map on the last sheet
+atlas.endRender()
+first = next(f for f in coverage.getFeatures() if f["page"] == 1).geometry().boundingBox()
+clone, placed = testsheet.add_test_pages(project, "Sheet", T, today="2026-12-17")
+items = {item.id(): item for item in clone.items() if hasattr(item, "id") and item.id()}
+shown = items["main map"].extent()
+print(round(shown.center().x() - first.center().x(), 3), round(shown.center().y() - first.center().y(), 3), clone.atlas().enabled())
+print(items["page number"].text(), "|", items["neighbour n_east"].text())
+print(items["page number"].currentText(), "|", items["neighbour n_east"].currentText())
+''')
+        self.assertEqual(lines[0], "0.0 0.0 False")                 # the map of sheet 1, the atlas off in the clone
+        self.assertEqual(lines[1], "1 / 9 | > 2")                    # frozen: the text itself, no expression left
+        self.assertEqual(lines[2], "1 / 9 | > 2")
 
     def test_page_label_reads_n_of_total(self):
         lines = self.run_snippet('''

@@ -78,7 +78,8 @@ A 0.x file with migration warnings also gets that pointer on stdout, after the w
         "letterSpacingEm": 0.28,               // optional, print tracking
         "group": "Places",                     // optional, the label kind: the type card groups roles by it
         "color": "{role.text.signal}",         // optional
-        "background": "{role.map.poi}"         // optional (number on a disc)
+        "background": "{role.map.poi}",        // optional (number on a disc)
+        "knockout": true                       // optional, default false: print frees the text from line and pattern ground (Text halo and knockout)
       }}
     }
   },
@@ -509,6 +510,32 @@ An unknown `style` or relief `kind` is an error in every format. A `legendGroups
 that group in its `group` gives a warning. The fields are optional in a 0.x file and in a 1.0 file; the
 catalogue and the tailoring rounds say when to fill them.
 
+## Text halo and knockout
+
+Two optional answers about how text keeps clear of the map. Both are read by `tokens_io.py` (`halo_media`,
+`knockout_roles`); `--check` reports a wrong shape in every format.
+
+- **`role.text.halo`** is a colour role, usually the paper tone. With it, kanevas draws a 0.4 mm buffer in that tone around
+  the text of the map. Its extension may name the media that draw it:
+
+  ```jsonc
+  "role": {"text": {"halo": {"$type": "color", "$value": "{palette.paper}",
+    "$extensions": {"de.sternprodukt": {"media": ["screen"]}}}}}      // a halo on the web map only
+  ```
+
+  `media` is a non-empty list of `print` and `screen`, each at most once. Missing means both, which is what 0.10 drew.
+  kanevas reads each output as one medium: QGIS (the layer styles) is `print`, MapLibre is `screen`. A halo in QGIS
+  needs `print` in the list, a halo in MapLibre needs `screen`. A style without the role has no halo anywhere. The text of
+  a QGIS layout's furniture (legend, scale bar, credit line, grid labels, street index, page numbers) never has a halo,
+  whatever the role says: it sits on paper, not on the map.
+- **`knockout: true`** in the extension of a type role asks for a print knockout: kanevas frees the text of that role from the
+  lines and patterned fills below it (a mask of 0.4 mm around the letters, QGIS selective masking) instead of drawing a halo
+  over everything. It is for names on areas, places and waters. Missing or `false` means no knockout. MapLibre has no
+  knockout, and needs none, because the `screen` halo does the job there.
+
+The usual choice: a halo for the screen (`"media": ["screen"]`), no halo in print, and `knockout: true` on the area, place
+and water names.
+
 ## Rules
 
 - **status** is required on palette tones, sizes and type roles: `measured` (on the source, name the measurement file) · `derived` (concluded from measured values, name the rule) · `assumed` (set, give the reason) · `adopted` (from a foreign style or catalogue, name file/page).
@@ -532,6 +559,7 @@ catalogue and the tailoring rounds say when to fill them.
 | greyscale check | not run | a tint with meaning at luma ≤ 0.88, areas named in `touches` ≥ 0.05 apart or with a form feature; lines only hinted at | darken the tint, add a hatch or pattern, name touching areas in `touches`, or set `print.greyscale` to `false` (*Greyscale check*) |
 | layer `pattern` (optional) | not known | `tile`, `color`, `size`, `spacing`; `ground`, `angle`, `density` optional; the tile must exist, `spacing` ≥ `size` | add it where an area is told apart by marks (*Pattern and special symbols*) |
 | `form: special` with `svg` and `size` | the drawing is any file the project keeps; the build does not read it | `svg` (path) and `size` (mm) on the symbol; a missing `svg` key is a warning in 0.x (it uses `symbols/<id>.svg` if that exists) and an error in 1.0; a given path that is not there is an error in both | write `svg` and `size` on each special symbol (*Pattern and special symbols*) |
+| `role.text.halo.media`, type role `knockout` (optional) | the halo is drawn in print and on screen; no knockout | `media`: non-empty list of `print`/`screen` without repeats; `knockout`: `true` or `false` | add them when the halo is for one medium or a print name needs clearance (*Text halo and knockout*) |
 | type role `group` (optional) | not known | `group` in a type role's extension, the label kind ("Places", "Water"); the type card groups by it | add it when there are more than a handful of type roles (*Shape*) |
 | screen zoom rule `screen.zoom` (optional) | not known | `reference`, `pxPerMm`, `perZoom` required inside it, `minPx` optional | add it when a screen product needs sizes by zoom (*Screen zoom rule*) |
 | specimen cards (the view, not the tokens) | cards by form: `Palette`, `LineSymbols`, `AreaSymbols`, `PointSymbols`, `TypeRoles`, `Legend`, `SourceReference` | chapter prefixes and one card per legend group: `B0_Palette`, `B1_Roles`, `C0_TypeRoles`, `D01_<group>` …, `E0_Legend`, `F0_SourceReference` | re-run `build_specimens.py`: it removes the old cards it wrote and keeps hand-written ones (`outputs.md`) |

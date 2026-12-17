@@ -36,7 +36,7 @@ import qgis_run
 qgis_run.start()
 from qgis.core import QgsCoordinateReferenceSystem, QgsExpressionContextUtils, QgsLayoutItemLabel, QgsProject
 from qgis.PyQt.QtGui import QImage
-import datasources, layout_kit, qgis_project, tokens_io
+import datasources, layout_kit, make_fixture, qgis_project, tokens_io
 BUILD, DATA, MINI = sys.argv[1], sys.argv[2], sys.argv[3]
 T = tokens_io.load(os.path.join(MINI, "tokens.json"))
 ds = datasources.load(os.path.join(MINI, "data-sources.yaml"))
@@ -49,7 +49,7 @@ qgis_project.load_styles(layers, os.path.join(BUILD, "styles"))
 LAYERS = project.layerTreeRoot().checkedLayers()
 EXTENT = [400000, 5800000, 406000, 5804000]
 X0, Y0 = 400000, 5800000
-FOLDER = tempfile.mkdtemp()
+FOLDER = make_fixture.scratch_dir()
 
 
 def sheet():
@@ -156,6 +156,17 @@ except ValueError as error:
         self.assertEqual(lines[2], "ERROR the map is 400.0 x 40.0 mm at 1:25000 and does not fit the page of 297 x 210 mm at (10, 10) mm: "
                                    "make the extent smaller or the sheet larger")
 
+    def test_add_page_appends_a_page_of_the_size_of_the_first(self):
+        lines = self.run_snippet('''
+layout = layout_kit.new_layout(project, "Sheet", "A4 landscape", "unprinted")
+tops = [layout_kit.add_page(layout), layout_kit.add_page(layout)]
+pages = layout.pageCollection()
+print(pages.pageCount(), [(pages.page(n).pageSize().width(), pages.page(n).pageSize().height()) for n in range(3)])
+print([round(top, 3) for top in tops] == [round(pages.page(n).pos().y(), 3) for n in (1, 2)], tops[0] > 210)
+''')
+        self.assertEqual(lines[0], "3 [(297.0, 210.0), (297.0, 210.0), (297.0, 210.0)]")
+        self.assertEqual(lines[1], "True True")             # the top of the new page in layout coordinates, below page 1
+
     def test_the_main_map_follows_its_theme(self):
         lines = self.run_snippet('''
 qgis_project.make_themes(project, layers, None, "unprinted")
@@ -247,6 +258,23 @@ print(len(samples), before, reds() > 20)
 ''')
         self.assertEqual(lines[0], "1 0 True")
 
+    def test_furniture_format_has_no_buffer(self):
+        # E3: legend, scale bar and credit line never get the halo, even when the tokens give the labels one in print
+        lines = self.run_snippet('''
+import layer_styles
+data = json.loads(json.dumps(T.data))
+data["role"]["text"]["halo"] = {"$type": "color", "$value": "{palette.paper}"}
+path = os.path.join(FOLDER, "tokens.json")
+with open(path, "w", encoding="utf-8") as f:
+    json.dump(data, f)
+haloed = tokens_io.load(path)
+def buffered(fmt):                                     # fmt held here: its buffer() is a reference into it
+    return fmt.buffer().enabled()
+print([buffered(layout_kit.furniture_format(haloed, project, kind)) for kind in ("legend", "credit")],
+      buffered(layer_styles.text_format(haloed, "typography.place")))
+''')
+        self.assertEqual(lines[-1], "[False, False] True")
+
     def test_inset_clip_source_hidden_and_frame_drawn(self):
         lines = self.run_snippet('''
 from qgis.core import QgsFillSymbol
@@ -269,7 +297,7 @@ reds = sum(1 for i in range(int(195 / 25.4 * 300), int(265 / 25.4 * 300)) for j 
 print(reds, at(image, 230, 120.05, 300).name(), at(image, 260 - 0.05, 140, 300).name())
 ''')
         self.assertEqual(lines[0], "True True True True")
-        self.assertEqual(lines[1], "5 [-1.0] [25000.0] True True [] True")   # copies at nominal size and without names, the
+        self.assertEqual(lines[1], "6 [-1.0] [25000.0] True True [] True")   # copies at nominal size and without names, the
                                                                              # originals keep the map's scale and their labels
         self.assertEqual(lines[2], "200000.0 False")
         self.assertEqual(lines[3], "0 #2d2a3e #2d2a3e")                  # the clip source is not drawn, the frame is (role.text.primary)

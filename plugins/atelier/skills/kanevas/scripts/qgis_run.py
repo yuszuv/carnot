@@ -22,13 +22,18 @@ In a script that runs under QGIS's Python:
     qgis_run.render_layout(project, "A6", "layout.png", 150, "#ffffff")  # a layout page as PNG, on white paper
     qgis_run.check_layers(project)           # ["layer <id>: invalid source", "layer <id>: no features"], [] when fine
     qgis_run.export_pdf(project, "A6", "a6.pdf")     # vector PDF; refuses empty/invalid layers and excluded pages; author ""
+    qgis_run.unite_pdfs(["a.pdf", "b.pdf"], "ab.pdf")   # one PDF of both, through pdfunite; False when pdfunite is missing
     qgis_run.pdf_page_sizes("a6.pdf")        # [(width, height)] in pt per page, read from /MediaBox (no QGIS needed)
 
     raise qgis_run.Stop(1, "error: …")       # the builds of the templates stop with this: an exit code and the lines to say
 
 Which Python is QGIS's: $KANEVAS_QGIS_PYTHON; else the running one if it can import qgis; else, on Linux,
-/usr/bin/python3 if that can. On Windows set KANEVAS_QGIS_PYTHON to QGIS's python-qgis.bat. KANEVAS_NO_QGIS=1 makes
-all of this say "no QGIS" (the tests use it to try the path without QGIS).
+/usr/bin/python3 if that can; on Windows the python-qgis.bat of OSGeo4W or of the QGIS installer (find_qgis_python
+lists the places). KANEVAS_NO_QGIS=1 makes all of this say "no QGIS" (the tests use it to try the path without QGIS).
+
+qgis_process, the command-line tool of QGIS, runs in a throwaway profile too, as the caller sets it up:
+
+    subprocess.run([*qgis_run.qgis_process_command(), "run", model, "--", ...], env=qgis_run.disposable_env())
 
 The profile is the part that matters: standalone PyQGIS writes into the user's default QGIS profile, which this
 never touches. QGIS 4 reads the profile folder from $QGIS_CUSTOM_CONFIG_PATH (the third argument of QgsApplication
@@ -41,6 +46,7 @@ waitForFinished().
 
 For a Ruby reader: a `with … as got:` block is `messages { |got| … }` (a context manager is a method that yields);
 `Callable` is a lambda or method you can pass in (the parameters of find_qgis_python let a test fake the file system);
+`ntpath` is the path module of Windows (`File.join` with backslashes), usable on any system;
 `sys.exit(n)` is `exit n`; `raise RuntimeError(...)` is `raise "..."`; `rb"..."` is a regexp over bytes (`/.../n`).
 """
 import argparse
@@ -48,9 +54,11 @@ import atexit
 import contextlib
 import glob as globbing
 import importlib.util
+import ntpath
 import os
 import re
 import shutil
+import signal
 import subprocess
 import sys
 import tempfile
@@ -70,7 +78,9 @@ class Stop(Exception):
 
 # Optional command-line tools (E5): a check that needs one skips itself with "not checked: <tool> missing".
 # `npx fontnik` is the fallback for build_pbf_glyphs; npx is listed, not fontnik.
-OPTIONAL_TOOLS = ("mutool", "gs", "pdffonts", "pdftoppm", "rsvg-convert", "npx", "build_pbf_glyphs")
+OPTIONAL_TOOLS = ("mutool", "gs", "pdffonts", "pdftoppm", "rsvg-convert", "npx", "build_pbf_glyphs",
+                  "chromium", "tippecanoe", "pdfunite")
+CHROMIUM_NAMES = ("chromium", "chromium-browser", "google-chrome", "google-chrome-stable")
 CSS_GENERIC_FAMILIES = ("serif", "sans-serif", "monospace", "cursive", "fantasy", "system-ui", "ui-serif", "ui-sans-serif",
                         "ui-monospace", "ui-rounded", "math", "emoji", "fangsong")
 
@@ -96,15 +106,39 @@ def can_import_qgis(python: str) -> bool:
         return False
 
 
+def qgis_version_key(path: str) -> tuple:
+    """The version in the `QGIS 4.10` folder of a path as a tuple of integers, so that 4.10 sorts after 4.4 (a text
+    sort puts it before). `()` when the path has no such folder."""
+    found = re.search(r"QGIS (\d+(?:\.\d+)*)", path)
+    return tuple(int(part) for part in found.group(1).split(".")) if found else ()
+
+
+def windows_candidates(env: Mapping, glob: Callable) -> list:
+    """The python-qgis batch files to try on Windows, best first, each once: the OSGeo4W root of the environment,
+    C:\\OSGeo4W and C:\\OSGeo4W64, the same three for the LTR (`python-qgis-ltr.bat`), then the QGIS installer's
+    `%ProgramFiles%\\QGIS <version>\\bin\\python-qgis*.bat`, the highest version first (a plain one before an LTR one)."""
+    roots = [env["OSGEO4W_ROOT"]] if env.get("OSGEO4W_ROOT") else []
+    roots += ["C:\\OSGeo4W", "C:\\OSGeo4W64"]
+    candidates = [ntpath.join(root, "bin", f"python-qgis{kind}.bat") for kind in ("", "-ltr") for root in roots]
+    if env.get("ProgramFiles"):
+        installed = sorted(glob(ntpath.join(env["ProgramFiles"], "QGIS *", "bin", "python-qgis*.bat")))
+        installed.sort(key=lambda path: path.endswith("-ltr.bat"))
+        candidates += sorted(installed, key=qgis_version_key, reverse=True)
+    unique = {}
+    for path in candidates:
+        unique.setdefault(ntpath.normcase(path), path)
+    return list(unique.values())
+
+
 def find_qgis_python(env: Mapping = os.environ, platform: str = sys.platform, exists: Callable = os.path.exists,
                      glob: Callable = globbing.glob, probe: Callable = can_import_qgis,
                      find_spec: Callable = importlib.util.find_spec) -> list | None:
     """The command prefix that starts QGIS's Python (a list, ready for subprocess), or None when QGIS is not found.
 
     In this order: $KANEVAS_QGIS_PYTHON; the running Python when it can import qgis; on Linux /usr/bin/python3 when
-    it can (the QGIS package of Debian, Ubuntu and Arch installs PyQGIS there). `exists`, `probe` and `find_spec` are
-    parameters so a test can fake the machine; `glob` is part of the interface for a Windows search that is not
-    written (the message says to set the variable)."""
+    it can (the QGIS package of Debian, Ubuntu and Arch installs PyQGIS there); on Windows the first of
+    windows_candidates() that exists and that `probe` says can import qgis.core. `exists`, `glob`, `probe` and
+    `find_spec` are parameters so a test can fake the machine."""
     if no_qgis(env):
         return None
     if env.get("KANEVAS_QGIS_PYTHON"):
@@ -113,6 +147,10 @@ def find_qgis_python(env: Mapping = os.environ, platform: str = sys.platform, ex
         return [sys.executable]
     if platform.startswith("linux") and exists("/usr/bin/python3") and probe("/usr/bin/python3"):
         return ["/usr/bin/python3"]
+    if platform == "win32":
+        for candidate in windows_candidates(env, glob):
+            if exists(candidate) and probe(candidate):
+                return [candidate]
     return None
 
 
@@ -124,8 +162,28 @@ def qgis_available(env: Mapping = os.environ) -> bool:
 def missing_message(platform: str = sys.platform) -> str:
     """What to do when QGIS's Python is not found."""
     if platform == "win32":
-        return "QGIS not found: install QGIS and set KANEVAS_QGIS_PYTHON to QGIS's python-qgis.bat"
+        return ("QGIS not found (looked for python-qgis.bat in %OSGEO4W_ROOT%, C:\\OSGeo4W, C:\\OSGeo4W64 and "
+                "%ProgramFiles%\\QGIS *): install QGIS or set KANEVAS_QGIS_PYTHON to QGIS's python-qgis.bat")
     return "QGIS not found: install QGIS (the package that brings PyQGIS) or set KANEVAS_QGIS_PYTHON to the Python that has it"
+
+
+def qgis_process_command(env: Mapping = os.environ, platform: str = sys.platform, which: Callable = shutil.which,
+                         exists: Callable = os.path.exists) -> list | None:
+    """The command prefix that starts `qgis_process`, or None when there is none (or KANEVAS_NO_QGIS says so).
+
+    Linux: `qgis_process` on PATH. Windows: the `qgis_process-qgis.bat` (`-ltr` for an LTR) in the folder of the
+    python-qgis*.bat that find_qgis_python gave; failing that `qgis_process` on PATH (an OSGeo4W shell has it). Run it with
+    `env=disposable_env()`: qgis_process reads and writes a QGIS profile, and that must not be the user's."""
+    if no_qgis(env):
+        return None
+    if platform == "win32":
+        python = (find_qgis_python(env, platform) or [""])[0]
+        folder, name = ntpath.split(python)
+        neighbour = ntpath.join(folder, name.replace("python-qgis", "qgis_process-qgis", 1))
+        if name.startswith("python-qgis") and exists(neighbour):
+            return [neighbour]
+    found = which("qgis_process")
+    return [found] if found else None
 
 
 REEXEC = "KANEVAS_REEXEC"          # set in the child of rerun_with_qgis (and of build_assets): the guard against a second round
@@ -161,14 +219,20 @@ def pmtiles_driver() -> bool:
 
 # ---------------------------------------------------------------- optional tools
 
-def tool(name: str, platform: str = sys.platform, which: Callable = shutil.which) -> str | None:
+def tool(name: str, platform: str = sys.platform, which: Callable = shutil.which, env: Mapping = os.environ,
+         isfile: Callable = os.path.isfile) -> str | None:
     """The path of an optional command-line tool, or None: on PATH, else ~/.cargo/bin (where `cargo install` puts
-    build_pbf_glyphs and that folder is often not on PATH). On Windows `gs` is also tried as gswin64c."""
-    names = [name, "gswin64c"] if name == "gs" and platform == "win32" else [name]
+    build_pbf_glyphs and that folder is often not on PATH). On Windows `gs` is also tried as gswin64c. `chromium` is
+    any of CHROMIUM_NAMES, and on Windows Chrome in %ProgramFiles%."""
+    names = list(CHROMIUM_NAMES) if name == "chromium" else [name, "gswin64c"] if name == "gs" and platform == "win32" else [name]
     for candidate in names:
         found = which(candidate)
         if found:
             return found
+    if name == "chromium" and platform == "win32" and env.get("ProgramFiles"):
+        chrome = ntpath.join(env["ProgramFiles"], "Google", "Chrome", "Application", "chrome.exe")
+        if isfile(chrome):
+            return chrome
     suffix = ".exe" if platform == "win32" else ""
     cargo = os.path.join(os.path.expanduser("~"), ".cargo", "bin", name + suffix)
     if os.path.isfile(cargo) and os.access(cargo, os.X_OK):
@@ -181,19 +245,64 @@ def tool(name: str, platform: str = sys.platform, which: Callable = shutil.which
 _app = None
 
 
+_profiles = []     # the throwaway profiles of this process, for the signal handler
+
+
+def _end_by_signal(signum, frame) -> None:
+    """The handler of SIGTERM and SIGHUP: remove the profiles, then die of the very signal (default action, so a parent sees
+    the signal, not an exit code, and no `except SystemExit` or bare `except:` of the code that was running can swallow it)."""
+    for profile in _profiles:
+        shutil.rmtree(profile, ignore_errors=True)
+    signal.signal(signum, signal.SIG_DFL)
+    os.kill(os.getpid(), signum)
+
+
+def _clean_up_on_signals() -> None:
+    """Let a SIGTERM or SIGHUP remove the profile before it ends this process (_end_by_signal). Only for a signal that has no
+    handler yet (a caller's own stays), and only in the main thread, where signal.signal works. A SIGKILL cannot be caught."""
+    for name in ("SIGTERM", "SIGHUP"):                              # SIGHUP is not on Windows
+        number = getattr(signal, name, None)
+        try:
+            if number is not None and signal.getsignal(number) == signal.SIG_DFL:
+                signal.signal(number, _end_by_signal)
+        except ValueError:                                          # not the main thread
+            return
+
+
+def disposable_env(profile_dir: str | None = None) -> dict:
+    """A copy of the environment that points QGIS at a throwaway profile, for a program of QGIS's that is started as a
+    child (`qgis_process`; start() uses it for this process). The profile is `profile_dir`, or a new temp folder that is
+    removed at exit, also when a SIGTERM or SIGHUP ends the process (the process then still dies of that signal). Whatever profile the environment names (the user's own)
+    is overridden, never touched. $QT_QPA_PLATFORM defaults to offscreen.
+
+    With a new profile, `<profile>/tmp` is also the temp folder of the QGIS that runs in it ($TMPDIR, and $TMP and $TEMP for
+    Windows): Qt makes folders there (qt_temp-*) and does not remove them all when QGIS ends, which left tens of thousands in
+    /tmp. Here they go with the profile. A given `profile_dir` is the caller's, and so is the temp folder."""
+    env = {**os.environ, "QT_QPA_PLATFORM": os.environ.get("QT_QPA_PLATFORM", "offscreen")}
+    if profile_dir is None:
+        profile_dir = tempfile.mkdtemp(prefix="kanevas-profile-")
+        atexit.register(shutil.rmtree, profile_dir, ignore_errors=True)    # after exitQgis in start(): last in, first out
+        _profiles.append(profile_dir)
+        _clean_up_on_signals()
+        temp = os.path.join(profile_dir, "tmp")
+        os.mkdir(temp)
+        env.update(TMPDIR=temp, TMP=temp, TEMP=temp)
+    return {**env, "QGIS_CUSTOM_CONFIG_PATH": profile_dir}
+
+
 def start(profile_dir: str | None = None):
     """Start QGIS headless once per process and return the QgsApplication; a second call returns the same one.
 
-    The profile is `profile_dir`, or a new temp folder that is removed at exit. $QT_QPA_PLATFORM defaults to
-    offscreen. The prefix path is only set from $QGIS_PREFIX_PATH (a Python that finds QGIS does not need it)."""
+    The profile is `profile_dir`, or a new temp folder that is removed at exit (disposable_env). $QT_QPA_PLATFORM
+    defaults to offscreen. The prefix path is only set from $QGIS_PREFIX_PATH (a Python that finds QGIS does not need it).
+
+    With a new profile this process's $TMPDIR, $TMP and $TEMP point into the profile, so every child started afterwards
+    (chromium, tippecanoe, a build command) writes its temp files there too, and they go with the profile. A SIGTERM or
+    SIGHUP that arrives during a long QGIS call is handled when Python gets control back, not before."""
     global _app
     if _app is not None:
         return _app
-    os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
-    if profile_dir is None:
-        profile_dir = tempfile.mkdtemp(prefix="kanevas-profile-")
-        atexit.register(shutil.rmtree, profile_dir, ignore_errors=True)    # runs after exitQgis (last in, first out)
-    os.environ["QGIS_CUSTOM_CONFIG_PATH"] = profile_dir     # before qgis.core is imported: QGIS 4 ignores QgsApplication's profile argument
+    os.environ.update(disposable_env(profile_dir))     # before qgis.core is imported: QGIS 4 ignores QgsApplication's profile argument
     from qgis.core import QgsApplication
     if os.environ.get("QGIS_PREFIX_PATH"):
         QgsApplication.setPrefixPath(os.environ["QGIS_PREFIX_PATH"], True)
@@ -400,14 +509,42 @@ def export_pdf(project, layout_name: str, pdf: str, may_be_empty: Iterable[str] 
                 raise RuntimeError(f"layout {layout_name}: the atlas PDF cannot be read back: {error}") from None
             if pages != sheets:
                 raise RuntimeError(f"layout {layout_name}: the atlas has {sheets} sheets but the PDF has {pages} pages")
-        os.replace(partial, pdf)
-        umask = os.umask(0o022)
-        os.umask(umask)
-        os.chmod(pdf, 0o666 & ~umask)
+        move_into_place(partial, pdf)
     finally:
         project.setMetadata(own)
         if os.path.exists(partial):
             os.remove(partial)
+
+
+def move_into_place(partial: str, target: str) -> None:
+    """Move the finished temporary file `partial` to `target` (replacing it) with the mode of any new file: 0666 less the umask,
+    not the 0600 of a temporary one."""
+    os.replace(partial, target)
+    umask = os.umask(0o022)
+    os.umask(umask)
+    os.chmod(target, 0o666 & ~umask)
+
+
+def unite_pdfs(parts: list, pdf: str) -> bool:
+    """Join the PDFs `parts`, in their order, into `pdf` with pdfunite (poppler; an atlas: overview, sheets, register) → True.
+    False when pdfunite is missing: nothing is written, the caller names it as `not checked`. RuntimeError with pdfunite's first
+    line when it fails. As export_pdf does, it writes beside the target under a temporary name and moves the file into place only
+    on success, so a failure leaves no partial file."""
+    pdfunite = tool("pdfunite")
+    if pdfunite is None:
+        return False
+    handle, partial = tempfile.mkstemp(suffix=".pdf", prefix=".kanevas-", dir=os.path.dirname(os.path.abspath(pdf)))
+    os.close(handle)
+    try:
+        done = subprocess.run([pdfunite, *parts, partial], capture_output=True)
+        if done.returncode != 0:
+            said = (done.stderr + done.stdout).decode("utf-8", "replace").splitlines()
+            raise RuntimeError(f"pdfunite: {next((line.strip() for line in said if line.strip()), f'exit {done.returncode}')}")
+        move_into_place(partial, pdf)
+    finally:
+        if os.path.exists(partial):
+            os.remove(partial)
+    return True
 
 
 # ---------------------------------------------------------------- reading a PDF's page sizes (no QGIS)

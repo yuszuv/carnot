@@ -19,13 +19,15 @@ an unknown --layer), with an `error:` line and no traceback.
     import check_floors
     check_floors.count_features("data/prepared/roads.gpkg", "roads", "class = 'road'")    # 2
     check_floors.check(ds, root, layer_id="roads", after="prepare")                      # [] or ["floor roads after prepare: 1 < 4"]
+    check_floors.run("data-sources.yaml", "prepare", "roads")                           # the lines above through print; the exit code
 
 Both steps count the same `file` / `layer`: `fetch` writes it, `prepare` changes it in place, so `--after fetch` right
 after the download catches an empty or broken one before it is prepared.
 
 For a Ruby reader: `str | None` is "a String or nil" (annotations only, nothing is enforced); `raise … from None` drops the
 chained original error from the traceback; a list comprehension `[f(x) for x in xs if c]` is `xs.select { c }.map { f }`;
-`main(argv)` returns the exit code; `ogr.UseExceptions()` makes GDAL raise a RuntimeError instead of returning None.
+`main(argv)` and `run` return the exit code; `log=print` is a keyword argument whose default is a
+function, like `log: method(:puts)`; `ogr.UseExceptions()` makes GDAL raise a RuntimeError instead of returning None.
 """
 import argparse
 import os
@@ -123,34 +125,41 @@ def check(ds: dict, root: str, layer_id: str | None = None, after: str | None = 
     return broken(measure(ds, root, layer_id, after))
 
 
+def run(ds_path: str, after: str | None, layer: str | None = None, *, log=print) -> int:
+    """Check the floors of the data-sources.yaml at `ds_path` for the step `after` (None: both), of all layers or the one
+    `layer`, and say so line by line through `log`. Returns the exit code: 0, 4 for a broken floor, 1 on bad input.
+    run_steps.py calls it after each step."""
+    try:
+        try:
+            ds = datasources.load(ds_path)
+        except SystemExit as stop:                                   # load() says "not a data-sources.yaml" this way
+            raise ValueError(stop.code) from None
+        except (OSError, UnicodeDecodeError) as error:
+            raise ValueError(f"cannot read {ds_path}: {getattr(error, 'strerror', None) or error}") from None
+        except yaml.YAMLError as error:
+            raise ValueError(f"{ds_path}: not valid YAML: {str(error).splitlines()[0]}") from None
+        found = measure(ds, os.path.dirname(os.path.abspath(ds_path)), layer, after)
+    except ValueError as error:
+        log(f"error: {error}")
+        return 1
+    for layer_id, count, floors in found:
+        if count is None:
+            log(f"floor not checked: {layer_id} has no floor")
+        elif not broken([(layer_id, count, floors)]):
+            log(f"floor ok: {layer_id} {count} ≥ {max(floors.values())}")
+    failures = broken(found)
+    for line in failures:
+        log(line)
+    return EXIT_BROKEN_FLOOR if failures else 0
+
+
 def main(argv: list = None) -> int:
     parser = argparse.ArgumentParser(description="Check the minimum feature counts (`floor`) of data-sources.yaml.")
     parser.add_argument("data_sources", help="data-sources.yaml (format 1.0); the `file` of each layer is relative to its folder")
     parser.add_argument("--layer", help="check this layer only (its id)")
     parser.add_argument("--after", choices=STEPS, help="check the floor of this step only; default both")
     args = parser.parse_args(argv)
-    try:
-        try:
-            ds = datasources.load(args.data_sources)
-        except SystemExit as stop:                                   # load() says "not a data-sources.yaml" this way
-            raise ValueError(stop.code) from None
-        except (OSError, UnicodeDecodeError) as error:
-            raise ValueError(f"cannot read {args.data_sources}: {getattr(error, 'strerror', None) or error}") from None
-        except yaml.YAMLError as error:
-            raise ValueError(f"{args.data_sources}: not valid YAML: {str(error).splitlines()[0]}") from None
-        found = measure(ds, os.path.dirname(os.path.abspath(args.data_sources)), args.layer, args.after)
-    except ValueError as error:
-        print(f"error: {error}")
-        return 1
-    for layer_id, count, floors in found:
-        if count is None:
-            print(f"floor not checked: {layer_id} has no floor")
-        elif not broken([(layer_id, count, floors)]):
-            print(f"floor ok: {layer_id} {count} ≥ {max(floors.values())}")
-    failures = broken(found)
-    for line in failures:
-        print(line)
-    return EXIT_BROKEN_FLOOR if failures else 0
+    return run(args.data_sources, args.after, args.layer)
 
 
 if __name__ == "__main__":

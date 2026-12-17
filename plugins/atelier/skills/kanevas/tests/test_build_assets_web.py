@@ -104,12 +104,13 @@ class StyleTest(unittest.TestCase):
                                if "source-layer" in layer and layer["metadata"]["kanevas:class"] != "label"
                                and (index == 0 or style["layers"][index - 1].get("source-layer") != layer["source-layer"])]
         style = style_of(T, ds, SPRITE)
-        self.assertEqual(drawn(style), ["landcover", "water", "roads", "sights"])        # places is drawn by its labels only
+        self.assertEqual(drawn(style), ["landcover", "water", "roads", "sights", "streets"])   # places is drawn by its labels only
         self.assertEqual(style["layers"][0]["type"], "background")                        # the ground of the screen
-        self.assertEqual(style["layers"][-1]["id"], "places.label", "labels come last, on top of everything")
+        self.assertEqual([layer["id"] for layer in style["layers"][-2:]], ["places.label", "streets.label"],
+                         "labels come last, on top of everything")
         ds["layers"].reverse()
         reversed_style = style_of(T, ds, SPRITE)
-        self.assertEqual(drawn(reversed_style), ["sights", "roads", "water", "landcover"], "one list gives the order")
+        self.assertEqual(drawn(reversed_style), ["streets", "sights", "roads", "water", "landcover"], "one list gives the order")
 
     def test_every_layer_follows_the_class_rules_of_the_data_sources(self):
         T, ds = mini()
@@ -191,7 +192,7 @@ class StyleTest(unittest.TestCase):
         T, ds = mini()
         _, sizes = web_inputs(T)
         style = style_of(T, ds)
-        label = style["layers"][-1]
+        label = next(layer for layer in style["layers"] if layer["id"] == "places.label")
         self.assertEqual(label["layout"]["symbol-placement"], "point")
         self.assertNotIn("text-offset", label["layout"])
         self.assertEqual(label["layout"]["text-size"], sizes["{typography.place}"], "printSize 8pt, as mm through the zoom rule (R8)")
@@ -213,6 +214,21 @@ class StyleTest(unittest.TestCase):
         self.assertEqual(label["layout"]["text-transform"], "uppercase")
         self.assertEqual(label["layout"]["text-letter-spacing"], 0.1)
         self.assertEqual(label["layout"]["text-font"], ["DejaVu Sans Bold Italic"])
+
+    def test_screen_only_halo_in_maplibre(self):
+        T, ds = mini()
+        T.flat["role.text.halo"] = {"$type": "color", "$value": "{palette.paper}",
+                                    "$extensions": {"de.sternprodukt": {"media": ["screen"]}}}
+        label = style_of(T, ds)["layers"][-1]
+        self.assertEqual(label["paint"]["text-halo-color"], "#f4f1e6")
+        self.assertIsInstance(label["paint"]["text-halo-width"], list)
+
+    def test_print_only_halo_not_in_maplibre(self):
+        T, ds = mini()
+        T.flat["role.text.halo"] = {"$type": "color", "$value": "{palette.paper}",
+                                    "$extensions": {"de.sternprodukt": {"media": ["print"]}}}
+        label = style_of(T, ds)["layers"][-1]
+        self.assertEqual(label["paint"], {"text-color": "#2d2a3e"})
 
     def test_pattern_without_sprite_falls_back_to_ground(self):                # no QGIS needed
         T, ds = mini()
@@ -410,8 +426,9 @@ class LabelsTest(unittest.TestCase):
         self.assertEqual([layer["id"] for layer in plain["layers"] if "text-field" in layer.get("layout", {})], [])
         full = web_style.maplibre_style(T, ds, colors, sizes)
         self.assertEqual(full["glyphs"], "glyphs/{fontstack}/{range}.pbf")
-        self.assertEqual([layer["id"] for layer in full["layers"] if "text-field" in layer.get("layout", {})], ["places.label"])
-        self.assertEqual(len(full["layers"]) - len(plain["layers"]), 1, "only the label layers differ")
+        self.assertEqual([layer["id"] for layer in full["layers"] if "text-field" in layer.get("layout", {})],
+                         ["places.label", "streets.label"])
+        self.assertEqual(len(full["layers"]) - len(plain["layers"]), 2, "only the label layers differ")
 
     def test_the_attributions_of_the_data_layers_go_into_the_source_once_and_escaped(self):
         T, ds = mini()

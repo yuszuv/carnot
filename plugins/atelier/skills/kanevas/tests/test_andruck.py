@@ -92,7 +92,7 @@ def make_repo(folder: str, specs: list, subjects: list | None = None, script: st
         with open(os.path.join(repo, "spec.txt"), "w", encoding="utf-8") as f:
             f.write(spec + "\n")
         git(repo, "add", ".gitignore", "make.py", "spec.txt")
-        git(repo, "commit", "-q", "--allow-empty", "-m", subjects[number] if subjects else f"commit {number}")
+        git(repo, "commit", "-q", "--allow-empty", "--allow-empty-message", "-m", subjects[number] if subjects else f"commit {number}")
         shorts.append(git(repo, "rev-parse", "--short", "HEAD"))
     return repo, shorts
 
@@ -261,6 +261,37 @@ class CommandTest(unittest.TestCase):
         self.assertEqual(run.code, 1)
         self.assertEqual(run.lines, ["error: no commit nicht-da"])
         self.assertFalse(os.path.exists(out))
+
+    def test_a_commit_without_a_subject_is_built_and_shown(self):
+        repo, shorts = self.repo(subjects=["first", "", "third"])
+        run, out = self.andruck(repo, shorts)
+        self.assertEqual(run.code, 0, run.out + run.err)
+        self.assertIn(f"built {shorts[1]} (no subject) (40x30)", run.lines)
+        with open(os.path.join(out, "report.json"), encoding="utf-8") as f:
+            self.assertEqual([commit["subject"] for commit in json.load(f)["commits"]], ["first", "(no subject)", "third"])
+        with open(os.path.join(out, "index.html"), encoding="utf-8") as f:
+            self.assertIn(f"<code>{shorts[1]}</code> (no subject)", f.read())
+
+    def test_a_write_that_fails_is_an_error_line(self):
+        repo, shorts = self.repo()
+        elsewhere = os.path.join(self.tmp, "mappe")
+        for what, blocked, wanted in (("the proof folder is a file", elsewhere, f"error: cannot write {elsewhere}: "),
+                                      ("index.html is a folder", os.path.join(elsewhere, "index.html"),
+                                       f"error: cannot write {os.path.join(elsewhere, 'index.html')}: "),
+                                      ("an image is a folder", os.path.join(elsewhere, f"1-{shorts[0]}.png"),
+                                       f"error: cannot write {os.path.join(elsewhere, f'1-{shorts[0]}.png')}: ")):
+            with self.subTest(what):
+                shutil.rmtree(elsewhere, ignore_errors=True)
+                if os.path.isfile(elsewhere):
+                    os.remove(elsewhere)
+                if blocked == elsewhere:
+                    open(elsewhere, "w", encoding="utf-8").close()
+                else:
+                    os.makedirs(blocked)
+                run, _ = self.andruck(repo, shorts)
+                self.assertEqual(run.code, 1, run.out + run.err)
+                self.assertEqual(len(run.lines) and run.lines[-1][:len(wanted)], wanted)           # the OS words the rest
+                self.assertEqual(run.left_over(), [])
 
     def test_not_a_repository_is_an_error(self):
         folder = os.path.join(self.tmp, "kein-git")

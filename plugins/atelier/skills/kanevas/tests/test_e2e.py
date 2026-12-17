@@ -147,7 +147,7 @@ class EndToEndTest(unittest.TestCase):
     def test_export_log_names_the_source_of_every_layer(self):
         with open(os.path.join(self.export, "export.log"), encoding="utf-8") as f:
             log = f.read()
-        for layer in ("landcover", "water", "roads", "sights", "places"):
+        for layer in ("landcover", "water", "roads", "sights", "places", "streets"):
             self.assertIn(f"layer {layer}\n  licence: CC0-1.0\n  attribution: Synthetic test data from the carnot repository\n"
                           f"  fetch: echo placeholder, never run - tests/make_fixture.py writes mini.gpkg\n", log)
         first = self.lines.index(f"wrote export/{NAME}.pdf")
@@ -256,6 +256,17 @@ class AtlasEndToEndTest(unittest.TestCase):
         self.assertEqual(len(qgis_run.pdf_page_sizes(os.path.join(self.export, "testsheet.pdf"))), 3)     # the product page, the checks, the greys
         self.assertTrue(os.path.isfile(os.path.join(self.export, "testsheet.md")))
 
+    def test_the_test_sheet_shows_sheet_1_as_printed(self):
+        """Page 1 of testsheet.pdf is page 1 of the atlas PDF, drawn alike (the export left the atlas on sheet 9)."""
+        from test_atlas_template import raster, unlike
+        pdftoppm = qgis_run.tool("pdftoppm")
+        if pdftoppm is None:
+            self.skipTest("not checked: pdftoppm missing")
+        test_page = raster(pdftoppm, os.path.join(self.export, "testsheet.pdf"), 1)
+        atlas = os.path.join(self.export, f"{NAME}.pdf")
+        self.assertEqual(unlike(test_page, raster(pdftoppm, atlas, 1)), 0)
+        self.assertGreater(unlike(test_page, raster(pdftoppm, atlas, 9)), 1000)
+
     def test_there_is_a_png_per_sheet(self):
         names = sorted(name for name in os.listdir(self.export) if name.endswith(".png"))
         self.assertEqual(names, sorted([f"{NAME}.png", *(f"{NAME}_{n}.png" for n in range(2, 10))]))
@@ -269,11 +280,56 @@ class AtlasEndToEndTest(unittest.TestCase):
                          {"enabled": True, "sheets": 9, "coverage": "sheets", "driven": True, "label": "[% @atlas_featurenumber %] / [% @atlas_totalfeatures %]",
                           "overview": "main map", "theme": "print"})
 
+    def test_sheet_inset_atlas_still_builds(self):
+        """The sheet grid has the neighbour fields of the template atlas now (E9): sheet-inset's --atlas, which does not use them,
+        builds as before (setUpClass asserts exit 0, the other tests here what it wrote)."""
+        from osgeo import ogr
+        source = ogr.Open(os.path.join(self.out, "stages", "sheets.gpkg"))
+        layer = source.GetLayerByName("sheets")
+        definition = layer.GetLayerDefn()
+        self.assertEqual([definition.GetFieldDefn(i).GetName() for i in range(definition.GetFieldCount())],
+                         ["page", "n_north", "n_east", "n_south", "n_west"])
+        self.assertEqual(layer.GetFeatureCount(), 9)
+        source = None
+
     def test_the_atlas_build_never_touches_meine(self):                         # Review Focus 4
         after = snapshot(self.out)
         self.assertEqual(sorted(after), sorted(self.before))
         for path, data in self.before.items():
             self.assertEqual(after[path], data, path)
+
+
+@needs_e2e
+@unittest.skipUnless(QGIS, "QGIS not installed")
+@unittest.skipUnless(make_fixture.OSGEO, "osgeo not installed")
+class KnockoutEndToEndTest(unittest.TestCase):
+    """The mini project with `knockout: true` on the type role of the village names: stage 3 says so, and the sheet's PDF
+    stays vector with the label masks in it."""
+    @classmethod
+    def setUpClass(cls):
+        cls.tmp = tempfile.mkdtemp(prefix="kanevas-e2e-")
+        cls.addClassCleanup(shutil.rmtree, cls.tmp, True)          # also when the build below fails
+        cls.out = test_scaffold.prepare_mini(cls.tmp, lambda out: cls.edit(out))
+        cls.run5 = test_scaffold.build(cls.out, 5)
+        assert cls.run5.returncode == 0, test_scaffold.text(cls.run5)
+        cls.lines = test_scaffold.text(cls.run5).splitlines()
+
+    @staticmethod
+    def edit(out):
+        path = os.path.join(out, "design", "tokens.json")
+        with open(path, encoding="utf-8") as f:
+            data = json.load(f)
+        data["typography"]["place"]["$extensions"]["de.sternprodukt"]["knockout"] = True
+        with open(path, "w", encoding="utf-8") as f:
+            json.dump(data, f)
+
+    def test_stage_3_names_the_knocked_out_layers(self):
+        self.assertIn("knockout: 2 layer(s)", self.lines)                     # places and streets, both in typography.place
+        self.assertEqual(self.lines.index("knockout: 2 layer(s)"), self.lines.index("labels: 2 layer(s)") + 1)
+
+    def test_the_pdf_with_label_masks_stays_vector(self):
+        with open(os.path.join(self.out, "export", f"{NAME}.pdf"), "rb") as f:
+            self.assertNotIn(b"/Subtype /Image", f.read(), "vector, not a picture")
 
 
 @needs_e2e
@@ -304,6 +360,56 @@ class EmptyLayerTest(unittest.TestCase):
             for path in stale:
                 self.assertFalse(os.path.exists(path), f"{path} is from an earlier build and must not stay beside a refusal")
             self.assertFalse(os.path.exists(os.path.join(out, f"{NAME}.qgz")))
+
+
+@needs_e2e
+@unittest.skipUnless(QGIS, "QGIS not installed")
+@unittest.skipUnless(make_fixture.OSGEO and qgis_run.qgis_process_command(), "no osgeo or qgis_process")
+@unittest.skipUnless(shutil.which("make"), "make not installed")
+class ModelPrepareEndToEndTest(unittest.TestCase):
+    """The data step of a project the way a user runs it: `make prepare` runs the model of the roads layer (the mini data-sources
+    keeps the roads only: no track), then `make stage5` builds the sheet from what the model left, and its export.log names the model."""
+    BOTH = "FILTER: '\"class\" IN (''road'', ''track'')'"           # the FILTER of the mini data-sources, as YAML writes it
+    ROADS = "FILTER: '\"class\" = ''road'''"
+
+    @classmethod
+    def setUpClass(cls):
+        def only_roads(out):
+            path = os.path.join(out, "data-sources.yaml")
+            with open(path, encoding="utf-8") as f:
+                content = f.read()
+            floors = "fetch: 4\n      prepare: 4\n"                      # both floors count the file the model leaves: two roads
+            assert content.count(cls.BOTH) == 1 and content.count(floors) == 1
+            with open(path, "w", encoding="utf-8", newline="\n") as f:
+                f.write(content.replace(cls.BOTH, cls.ROADS).replace(floors, "fetch: 2\n      prepare: 2\n"))
+        cls.tmp = tempfile.mkdtemp(prefix="kanevas-e2e-model-")
+        cls.out = test_scaffold.prepare_mini(cls.tmp, only_roads)
+        cls.prepare = subprocess.run(["make", "prepare"], cwd=cls.out, capture_output=True)
+        cls.stage5 = subprocess.run(["make", "stage5"], cwd=cls.out, capture_output=True)
+
+    @classmethod
+    def tearDownClass(cls):
+        shutil.rmtree(cls.tmp, ignore_errors=True)
+
+    def test_e2e_prepare_by_model_then_stage5(self):
+        self.assertEqual(self.prepare.returncode, 0, test_scaffold.text(self.prepare))
+        lines = test_scaffold.text(self.prepare).splitlines()
+        self.assertIn("prepare roads: model models/prepare_layer.model3", lines)
+        self.assertIn("floor ok: roads 2 \u2265 2", lines)
+        from osgeo import ogr
+        source = ogr.Open(os.path.join(self.out, "mini.gpkg"))
+        roads = source.GetLayerByName("roads")
+        self.assertEqual(sorted(feature.GetField("class") for feature in roads), ["road", "road"])    # the model dropped the tracks
+        self.assertEqual(source.GetLayerByName("water").GetFeatureCount(), 2)                       # the other layers stay
+        source = None
+        self.assertEqual(self.stage5.returncode, 0, test_scaffold.text(self.stage5))
+        with open(os.path.join(self.out, "export", "export.log"), encoding="utf-8") as f:
+            log = f.read()
+        self.assertIn("layer roads\n", log)
+        self.assertRegex(log, r"(?m)^  prepare: model models/prepare_layer\.model3 .*CRS.*EPSG:25833.*EXTENT.*FILTER.*class.* = .road")
+        self.assertIn("  use: any\n", log)
+        self.assertEqual(log.count("  prepare: model"), 1)                                           # only the roads run a model
+        self.assertEqual(log.count("  use: "), 6)                                                    # every layer says its use
 
 
 @needs_e2e
@@ -343,7 +449,7 @@ class WebMapEndToEndTest(unittest.TestCase):
             self.assertEqual(self.runs[target].returncode, 0, test_scaffold.text(self.runs[target]))
         self.assertTrue(os.path.isfile(os.path.join(self.out, "design", "build", "maplibre-style.json")))
         self.assertTrue(os.path.isfile(os.path.join(self.out, "tiles", "Mini.pmtiles")))
-        self.assertIn("\u2192 tiles/Mini.pmtiles: 5 layers, zoom 12 to 16", test_scaffold.text(self.runs["tiles"]).replace(self.out + "/", ""))
+        self.assertIn("\u2192 tiles/Mini.pmtiles: 6 layers, zoom 12 to 16", test_scaffold.text(self.runs["tiles"]).replace(self.out + "/", ""))
 
     def test_glyphs_are_built_or_switched_off_loudly(self):
         if web_style.glyph_builder() is None:

@@ -257,6 +257,24 @@ class CliTest(unittest.TestCase):
             self.assertIn(expect, result.stdout)
         self.assertEqual(os.listdir(self.tmp.name), ["points.csv"])
 
+    def test_a_write_that_fails_is_an_error_line_not_a_traceback(self):
+        for name, points, target in (("frame.json", synthetic(), self.out), ("frame.rejected.json", synthetic(10000.0, 5.0), self.rejected)):
+            with self.subTest(name):
+                write_points(self.points, *points)
+                os.mkdir(target)                                        # a folder where the file should go: open() fails
+                result = self.call()
+                os.rmdir(target)
+                self.assertEqual(result.returncode, 1, result.stdout)
+                self.assertTrue(result.stdout.startswith(f"error: cannot write {target}: "), result.stdout)       # the OS words the rest
+                self.assertNotIn("Traceback", result.stderr)
+
+    def test_a_folder_that_cannot_be_made_is_an_error_line_too(self):
+        write_points(self.points, *synthetic())
+        result = run("--points", self.points, "--scale", "1:25000", "--sheet", "297x210", "--out", os.path.join(self.points, "x", "frame.json"))
+        self.assertEqual(result.returncode, 1, result.stdout)
+        self.assertTrue(result.stdout.startswith(f"error: cannot write {os.path.join(self.points, 'x', 'frame.json')}: "), result.stdout)
+        self.assertNotIn("Traceback", result.stderr)
+
 
 if __name__ == "__main__":
     unittest.main()
