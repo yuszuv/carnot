@@ -31,7 +31,9 @@ that differ, the wrote line with an output folder with an umlaut, the error line
 a commit that does not exist, a build that wrote no image, a --share or an image path that leaves the checkout, a link out of it,
 a commit that holds a link pointing out, a commit that holds files in the shared folder), and `tutorial.py` (the line of a copied
 picture and of one not rendered without QGIS, with a layer id with an umlaut, the error of a folder with an umlaut without a tutorial,
-and the error line of a picture that fails to render, with a project name with an umlaut).
+and the error line of a picture that fails to render, with a project name with an umlaut), and `handover.py` (the collection's
+lines with a slug and a folder with an umlaut: the author line with its ellipsis and the publish line that quotes source.rights
+with an em dash, its metadata.ini and LICENSE; the error line of a project with an umlaut that `qlr` cannot read).
 Run: python3 -m unittest tests.test_windows_encoding -v   (from the skill folder)
 
 For a Ruby reader: unittest is Minitest; `self.assertIn(a, b)` is `assert_includes b, a`.
@@ -52,6 +54,7 @@ import qgis_run  # noqa: E402
 import test_andruck  # noqa: E402
 import test_check_symbols  # noqa: E402
 import test_greyscale_report  # noqa: E402
+import test_handover  # noqa: E402
 import test_tokens_diff  # noqa: E402
 from test_web_map import first_line  # noqa: E402  (a readline that gives up, so a server that fails to start fails the test)
 
@@ -1435,6 +1438,49 @@ class TutorialAsciiLocaleTest(unittest.TestCase):
             result = run(self.SCRIPT, "--project", os.path.join(tmp, "Gr\u00f6\u00dfe.qgz"), "--public", env=UTF8_ARGS_ENV)
             self.assertEqual(result.returncode, 1, result.stderr.decode("utf-8", "replace"))
             self.assertIn("error: stage-3.png: not rendered: cannot read Gr\u00f6\u00dfe.qgz".encode("utf-8"), result.stdout)
+            self.assertNotIn(b"Traceback", result.stderr)
+
+
+class HandoverAsciiLocaleTest(unittest.TestCase):
+    SCRIPT = os.path.join(SCRIPTS, "handover.py")
+
+    def test_the_collection_lines_keep_the_ellipsis_and_the_dash_of_the_rights(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            folder = test_handover.fake_project(os.path.join(tmp, "Gr\u00f6\u00dfe"))
+            path = os.path.join(folder, "design", "tokens.json")
+            with open(path, encoding="utf-8") as f:
+                data = json.load(f)
+            data["$extensions"]["de.sternprodukt"]["source"] = {"rights": "Stadtplan protected \u2014 reference only"}
+            data["$extensions"]["de.sternprodukt"]["name"] = "Kieselbach \u00d6l"
+            with open(path, "w", encoding="utf-8") as f:
+                json.dump(data, f, ensure_ascii=False)
+            result = subprocess.run([sys.executable, self.SCRIPT, "collection", "--tokens", "design/tokens.json", "--build",
+                                     "design/build", "--models", "models", "--out", "handover"], capture_output=True, cwd=folder,
+                                    env={**ASCII_ENV, **UTF8_ARGS_ENV, "KANEVAS_NO_QGIS": "1"})
+            self.assertEqual(result.returncode, 0, result.stderr.decode("utf-8", "replace"))
+            self.assertIn("metadata.ini: author unknown, give it before publishing (make handover WHAT=collection AUTHOR=\u2026)\n"
+                          .encode("utf-8"), result.stdout)
+            verdict = ("publish: no (the source is protected (source.rights: Stadtplan protected \u2014 reference only): "
+                       "the style is for this project only)")
+            self.assertIn(f"{verdict}\n".encode("utf-8"), result.stdout)
+            repository = os.path.join(folder, "handover", "resource-sharing")
+            with open(os.path.join(repository, "metadata.ini"), encoding="utf-8") as f:
+                self.assertIn("name = Kieselbach \u00d6l\n", f.read())
+            with open(os.path.join(repository, "collections", "mini", "LICENSE"), encoding="utf-8") as f:
+                self.assertIn(verdict, f.read())
+            with open(os.path.join(folder, "handover", "handover.md"), encoding="utf-8") as f:
+                self.assertIn(f"file://{repository}", f.read())
+
+    @needs_qgis
+    def test_the_error_line_of_a_project_that_qlr_cannot_read_keeps_an_umlaut(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            shutil.copy(os.path.join(MINI, "tokens.json"), os.path.join(tmp, "tokens.json"))
+            shutil.copy(os.path.join(MINI, "data-sources.yaml"), os.path.join(tmp, "data-sources.yaml"))
+            result = subprocess.run([sys.executable, self.SCRIPT, "qlr", "--project", "Gr\u00f6\u00dfe.qgz", "--data-sources",
+                                     "data-sources.yaml", "--tokens", "tokens.json", "--out", "handover"], capture_output=True,
+                                    cwd=tmp, env={**ASCII_ENV, **UTF8_ARGS_ENV})
+            self.assertEqual(result.returncode, 1, result.stderr.decode("utf-8", "replace"))
+            self.assertIn("error: cannot read Gr\u00f6\u00dfe.qgz".encode("utf-8"), result.stdout)
             self.assertNotIn(b"Traceback", result.stderr)
 
 
