@@ -446,10 +446,10 @@ def measure(pdf: str, product: str, sizes_mm: tuple, placed: dict, T: tokens_io.
     return ok, bad, missing, notes
 
 
-def write_report(path: str, product: str, date: str, commit: str | None, pages: tuple, count: int, ok: list, bad: list, missing: list,
-                 notes: list) -> None:
-    """testsheet.md: the note, the pages (`pages` their size in mm, `count` how many) and one line per check, the FAILs first."""
-    product_pages = count - 2
+def write_report(path: str, product: str, date: str, commit: str | None, pages: tuple, count: int, product_pages: int, ok: list,
+                 bad: list, missing: list, notes: list) -> None:
+    """testsheet.md: the note, the pages (`pages` their size in mm, `count` how many, `product_pages` of them the product's own)
+    and one line per check, the FAILs first."""
     lines = [f"# Test sheet: {product}", "", f"- product: {product}", f"- date: {date}", *([f"- commit: {commit}"] if commit else []),
              f"- pages: {pages[0]:g} x {pages[1]:g} mm, {count} pages: the product{f' ({product_pages} pages)' if product_pages > 1 else ''}, "
              "the check page, the main map in greyscale",
@@ -479,7 +479,7 @@ def build(project, layout_name: str, T: tokens_io.Tokens, out_pdf: str, commit: 
         os.remove(out_pdf)                                   # a PDF that is not the layout's stays no test sheet
         raise
     path = os.path.splitext(out_pdf)[0] + ".md"
-    write_report(path, layout_name, date, commit, sizes, placed["pages"], ok, bad, missing, notes)
+    write_report(path, layout_name, date, commit, sizes, placed["pages"], placed["check_page"] - 1, ok, bad, missing, notes)
     report = Report(path)
     report.checked, report.failed, report.not_checked, report.pages = len(ok) + len(bad), bad, missing, placed["pages"]
     return report

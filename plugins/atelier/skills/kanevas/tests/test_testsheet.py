@@ -317,6 +317,15 @@ class TestSheetTest(unittest.TestCase):
             "wrote export/testsheet.pdf (3 pages)", "wrote export/testsheet.md (5 checked, 1 failed, 1 not checked)",
             "testsheet: FAIL: a: b", "testsheet: not checked: c (gs missing)"])
 
+    def test_the_report_says_how_many_product_pages_it_is_told_not_the_total_minus_two(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            for count, product_pages, wanted in ((7, 5, "7 pages: the product (5 pages), the check page"), (3, 1, "3 pages: the product, the check page")):
+                with self.subTest(product_pages=product_pages):
+                    path = os.path.join(tmp, "testsheet.md")
+                    testsheet.write_report(path, "Town", "2026-12-17", None, (297, 210), count, product_pages, ["ok: x"], [], [], [])
+                    with open(path, encoding="utf-8") as f:
+                        self.assertIn(f"- pages: 297 x 210 mm, {wanted}, the main map in greyscale\n", f.read())
+
     def test_the_commit_is_left_out_without_a_git_repository(self):
         self.assertIsNone(testsheet.git_commit(self.tmp))                    # a folder in /tmp that is no repository
         self.assertIsNone(testsheet.git_commit(os.path.join(self.tmp, "gone")))
