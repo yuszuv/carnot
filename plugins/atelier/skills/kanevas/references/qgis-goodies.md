@@ -68,10 +68,38 @@ by hand: *Layer Properties ▸ Labels ▸ Mask*, tick *Enable mask*, size 0.4 mm
 
 **Atlas:** `make atlas` builds a series of sheets from one layout: a grid of sheets over the extent
 (`stages/sheets.gpkg`, layer `sheets`, field `page`), overlapping by `OVERLAP_MM`, one PDF page per sheet with
-`n / total`, the inset as an overview with the current sheet outlined, one legend for all sheets.
+`n / total`, the inset as an overview with the current sheet outlined, one legend for all sheets. The `atlas` template
+has three layouts instead (`<product> overview`, `<product>`, `<product> index`); the sheets' layer also has the
+neighbour pages `n_north`, `n_east`, `n_south`, `n_west` (empty at the edge), which a label in the layout can show
+(`tutorial/04b-sheets-and-register.md`).
 
-## 3 · Processing models and 4 · handover packages (0.11)
+**Town plan:** the grid and the index are layout items of their own (`grid line x0`, `grid A top`, the index texts), not
+QGIS's map grid; they are rebuilt with stage 4 and are fixed text in `meine-<name>.qgz` (a changed extent or cell size
+needs the build). `tutorial/04b-grid-and-index.md` shows QGIS's own grid as the way by hand.
 
-Not in this version: data preparation as `.model3` (visible in the Graphical Modeler, headless through
-`qgis_process`), `.qlr` per layer group, a style collection for the QGIS Resource Sharing plugin, and a QField
-package (through feldbegehung). Name them as open when the user asks.
+## 3 · The processing model
+
+`models/prepare_layer.model3` is a QGIS processing model: reproject to `CRS`, clip to `EXTENT`, keep what `FILTER`
+selects, simplify by `SIMPLIFY`. `make prepare` runs it headless through `qgis_process` in a throwaway profile, for every
+layer whose `prepare` names it (`parameters` give `CRS` and `EXTENT`, never taken from `project`). In QGIS it opens in
+the modeler (*Processing ▸ Graphical Modeler…* (new), then *Model ▸ Open Model…* (new)): the chain shows as boxes, and a
+changed copy is saved under a new name in `models/` and named in the layer's `prepare.model`. A model of one's own needs a
+parameter `INPUT` and exactly one output. Run it for the map with `make prepare LAYER=<id>`, which also checks the floor;
+a run inside QGIS does not. The walk-through: `tutorial/07-models.md`.
+
+## 4 · Loading the handover packages
+
+`make handover` makes them (`workflow.md`, *8 · Handover*); here is how they arrive in QGIS:
+
+- **`.qlr`:** *Layer ▸ Add Layer ▸ Add from Layer Definition File…* (new) → a file of `handover/layers/`. The group comes
+  with its layers, both named styles and the data beside it. QGIS gives the layers new ids, so a print knockout does
+  not come along: set it by hand (*Print knockout*, above).
+- **Resource Sharing collection:** *Plugins ▸ Manage and Install Plugins…* (new), install *QGIS Resource Sharing*; in its
+  window *Settings*, *Add repository* (new): the folder `handover/resource-sharing/` as a `file://` URL (`handover.md`
+  names it); then install the collection under *All collections* (new). Its symbols land in the Style Manager, its models
+  in the Processing Toolbox.
+- **QField:** kanevas packs nothing; `handover/qfield/README.md` names what to fix first and leads to the skill
+  feldbegehung (feld plugin), section 1 *Vorbereitung am Schreibtisch*: *Basiskarte offline und klein*, *Packen und auf
+  dem Desktop öffnen*.
+
+These menu paths are from `tutorial/08-handover.md` and unchecked like it.

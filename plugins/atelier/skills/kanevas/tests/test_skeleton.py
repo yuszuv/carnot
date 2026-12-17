@@ -18,7 +18,9 @@ sys.path.insert(0, os.path.join(SKILL, "scripts"))
 OLD_NAME = "kartengestaltung"   # the name the skill had while it was planned
 TRIGGERS = ("mach diese Karte im Stil von", "bau die Karte aus diesem Stil", "Karte in QGIS aus tokens.json")
 MAKE_TARGETS = ("make stage1", "make stage5", "make sheet", "make atlas", "make probe", "make frame", "make floors",
-                "make check", "make vendor", "make style", "make tiles", "make glyphs", "make serve")
+                "make check", "make fetch", "make prepare", "make tutorial", "make handover", "make vendor", "make style",
+                "make tiles", "make glyphs", "make serve", "make evidence")
+MAX_LINES = 500                 # SKILL.md stays short; details go into references/
 
 
 def read(path: str) -> str:
@@ -30,6 +32,20 @@ def commands(folder: str) -> list:
     """The scripts of a folder that run as a command (they have a `__main__` block), as `name.py`."""
     return sorted(name for name in os.listdir(folder)
                   if name.endswith(".py") and 'if __name__ == "__main__"' in read(os.path.join(folder, name)))
+
+
+def templates() -> list:
+    """The template folders of the skill (`templates/<name>/`), sorted."""
+    folder = os.path.join(SKILL, "templates")
+    return sorted(name for name in os.listdir(folder) if os.path.isdir(os.path.join(folder, name)) and not name.startswith("__"))
+
+
+def all_commands() -> list:
+    """Every script that runs as a command: those of scripts/ and those of each template."""
+    names = commands(os.path.join(SKILL, "scripts"))
+    for template in templates():
+        names += commands(os.path.join(SKILL, "templates", template))
+    return sorted(set(names))
 
 
 def frontmatter(path: str) -> dict:
@@ -57,15 +73,33 @@ class SkeletonTest(unittest.TestCase):
         self.assertNotIn("In development", description)
 
     def test_skill_names_every_command(self):
-        """The tools table names every script that runs as a command, and the make targets of both templates."""
+        """The tools table names every script that runs as a command, and the make targets of the templates."""
         text = read(os.path.join(SKILL, "SKILL.md"))
-        names = commands(os.path.join(SKILL, "scripts"))
-        for template in ("sheet-inset", "web-map"):
-            names += commands(os.path.join(SKILL, "templates", template))
-        for name in names:
+        for name in all_commands():
             self.assertIn(name, text, f"SKILL.md does not name {name}")
         for target in MAKE_TARGETS:
             self.assertIn(target, text, f"SKILL.md does not name {target}")
+
+    def test_skill_names_every_template(self):
+        """SKILL.md names every folder of templates/ as a --template, so a run finds it without listing the folder."""
+        text = read(os.path.join(SKILL, "SKILL.md"))
+        for template in templates():
+            self.assertIn(f"--template {template}", text, f"SKILL.md does not scaffold {template}")
+
+    def test_skill_stays_short(self):
+        with open(os.path.join(SKILL, "SKILL.md"), encoding="utf-8") as f:
+            self.assertLess(len(f.readlines()), MAX_LINES)
+
+    def test_tools_table_matches_the_scripts(self):
+        """references/tools.md has a row for every command of scripts/ and the templates, and no row for a script that
+        is not there."""
+        text = read(os.path.join(SKILL, "references", "tools.md"))
+        rows = set(re.findall(r"^\| `(\w+\.py)", text, re.M))
+        self.assertEqual(set(), set(all_commands()) - rows, "commands without a row in tools.md")
+        present = set(os.listdir(os.path.join(SKILL, "scripts")))
+        for template in templates():
+            present |= set(os.listdir(os.path.join(SKILL, "templates", template)))
+        self.assertEqual(set(), rows - present, "rows in tools.md for scripts that do not exist")
 
     def test_references_exist_and_are_named(self):
         """Every references/*.md that SKILL.md names exists, and every file in references/ is named there."""

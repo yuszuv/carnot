@@ -31,8 +31,12 @@ Differences from Linux:
 
 - `python` or `py` instead of `python3`.
 - No `make`: run the command a Makefile target holds (`python build_project.py --stage 5 --tokens ..\design\tokens.json`;
-  the Makefile shows each one).
+  the Makefile shows each one, also for `make fetch`, `make prepare`, `make tutorial`, `make handover` and `make evidence`).
+- `make fetch` and `make prepare` (`run_steps.py`): the shell text of a step is written to a temporary `.cmd` in the folder
+  of `data-sources.yaml` and run with `cmd /c`, every line of it, so it has to be text that cmd understands, not bash. A
+  model step runs the same on both systems: its parameters go to `qgis_process` as JSON, never through a shell.
 - `make vendor` is a bash script: run it in Git Bash, or download the files by hand from the URLs in `vendor/fetch.sh`
   and compare each with the SHA-256 sum written beside it there.
-- Ghostscript is `gswin64c`; `qgis_run.py` finds it. It also finds Chrome in `%ProgramFiles%\Google\Chrome\Application`
-  when no `chromium` is on `PATH`. `andruck.py --share` copies the folder instead of linking it.
+- Ghostscript is `gswin64c`; `qgis_run.py` finds it. For `make evidence` it also finds Chrome
+  (`%ProgramFiles%\Google\Chrome\Application\chrome.exe`) when no `chromium` is on `PATH`. `andruck.py --share` copies the
+  folder instead of linking it.

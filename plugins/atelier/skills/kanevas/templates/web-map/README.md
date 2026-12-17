@@ -92,6 +92,8 @@ To make it last, write that folder into `SKILL_SCRIPTS` of the build scripts and
 
 - Every data value maps to a content class; the values no class takes fall into the visible `else` class, never dropped.
 - `build_tiles.py` keeps only the `fields` of each layer: add a field to the contract before the style reads it.
+- A layer without features is left out of the tiles with a line `warning: layer <id> has no features`; when no layer has
+  any, `make tiles` stops with `error: no layer has features: there are no tiles to make` (exit 1).
 - A line layer with `labels` has its lines joined per (name, class) before they are tiled, so a street is named once and not once per
   piece. A line with no name stays as it is. Of such a layer only the label field and the class field are in the tiles.
 - The tiles are made for the zoom range of the product (`zoom 12 to 16`); the viewer shows two zoom levels more by stretching the last

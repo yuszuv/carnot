@@ -24,7 +24,7 @@ script of its own) and for what no script checks.
 - **Greyscale must work: colour is never the only difference.** Office printers and copiers print grey.
 - **Touching areas differ by at least 0.05 in luma, or one has a form feature (hatch, pattern, edge).** Below that they merge in grey.
 - **A tint with meaning is no lighter than about 0.88 luma.** A laser printer's screen drops lighter tints.
-- **Every print product is tested once in grey** (test sheet page 3, greyscale report). The token check sees only declared pairs; the data shows which areas really touch.
+- **Every print product is tested once in grey** (the greyscale page of the test sheet, its last page; the greyscale report). The token check sees only declared pairs; the data shows which areas really touch.
 - **Type survives “shrink to printable area” (about 92 %): no print type under 6.5 pt.** 6.5 pt at 92 % is about 6 pt, the least that still reads.
 - **The graphic scale bar is the authority; a scale number only as “1:10 000 at 100 % print”.** A shrunk print keeps the bar right and the number wrong.
 - **Paper stays unprinted in print** (the screen ground is a tint, print paper white; `print.paper`). A printed ground is the user's decision, not a default.
