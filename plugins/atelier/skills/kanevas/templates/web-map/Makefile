@@ -6,7 +6,8 @@
 #   make prepare   the `prepare` step the same way: shell text or the processing model models/prepare_layer.model3 (LAYER=<id> for one)
 #   make vendor    fetch MapLibre GL JS and pmtiles.js into vendor/ (pinned versions, SHA-256 checked)
 #   make style     design/build/: the MapLibre style maplibre-style.json, the sprite, the palette, the variables
-#   make tiles     tiles/<project.name>.pmtiles from the prepared data (zoom of the product: PRODUCT_ZOOM in build_tiles.py)
+#   make tiles     tiles/<project.name>.pmtiles from the prepared data (zoom of the product: PRODUCT_ZOOM in build_tiles.py);
+#                  ENGINE=auto|gdal|tippecanoe (default auto: tippecanoe when it is installed, else GDAL's PMTiles driver)
 #   make glyphs    glyphs/<font stack>/<range>.pbf for the labels (FONTS=folder of the font files, else the installed fonts)
 #   make web       vendor, style, tiles and glyphs in turn
 #   make serve     the viewer at http://127.0.0.1:8000/ (PORT=8000), with the byte ranges the tiles need
@@ -18,6 +19,7 @@
 
 PY      ?= python3
 PORT    ?= 8000
+ENGINE  ?= auto
 ifeq ($(strip $(KANEVAS_SCRIPTS)),)
 override KANEVAS_SCRIPTS := {{skill_scripts}}
 endif
@@ -44,7 +46,7 @@ style:
 	$(PY) $(SCRIPTS)/build_assets.py $(TOKENS) --out design/build --data-sources data-sources.yaml
 
 tiles:
-	$(RUN) build_tiles.py --data-sources data-sources.yaml --out tiles
+	$(RUN) build_tiles.py --data-sources data-sources.yaml --out tiles --engine $(ENGINE)
 
 glyphs:
 	$(RUN) build_glyphs.py --tokens $(TOKENS) --out glyphs $(if $(FONTS),--fonts $(FONTS))

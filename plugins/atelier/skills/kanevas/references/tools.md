@@ -34,7 +34,7 @@ or the tool the row names (`osgeo` with the PMTiles driver, a glyph builder, `pd
 | `tokens_diff.py` | `python3 "$S/tokens_diff.py" meine-<name>.qgz --variables design/build/project-variables.json [--check]` | token variables changed by hand in QGIS → lines and tailoring proposals (JSON) for imhof; reads only | 0; with `--check` 1 on any difference; 1 bad input |
 | `make_models.py` | `python3 "$S/make_models.py" --out assets/models` (in the skill folder) | rebuilds `assets/models/prepare_layer.model3` with PyQGIS; `tests/test_models.py` wants the checked-in file byte for byte | 0; 1 cannot write; 3 no QGIS |
 | `andruck.py` | `python3 "$S/andruck.py" --commits A B … --build "CMD" --png FILE\|--pdf FILE [--dpi 100] [--share DIR] --out DIR` | proof folder: each commit built from `git archive`, red diff between neighbours, `index.html`, `report.json` | 0; 1 bad input or a failed build; 3 no QGIS, or `--pdf` without `pdftoppm` |
-| `build_tiles.py` (web) | `make tiles` | `tiles/<project.name>.pmtiles`, one layer per data layer, lines joined per name | 0; 1 error; 2 unreadable; 3 no `osgeo` or no PMTiles driver |
+| `build_tiles.py` (web) | `make tiles` (`ENGINE=auto\|gdal\|tippecanoe`) | `tiles/<project.name>.pmtiles`, one layer per data layer, lines joined per name; made with tippecanoe when installed, else GDAL's PMTiles driver; the last line names the engine | 0; 1 error (also `--engine tippecanoe` without the tool, or a tile tippecanoe cannot make small enough); 2 unreadable; 3 no `osgeo` or (engine gdal) no PMTiles driver |
 | `build_glyphs.py` (web) | `make glyphs [FONTS=folder]` | glyph ranges per font face of the typography tokens, with the font's licence files from beside the font file, each copy named (one folder per family under `FONTS`; `not checked: licence of …` when there is none); `missing font: …` names a face to install | 0; 1 a missing font or a failed builder; 2 unreadable tokens; 3 no glyph builder |
 | `serve.py` (web) | `make serve [PORT=8000]` | the viewer at `http://127.0.0.1:8000/`, with byte ranges, local only | — |
 | `web_evidence.py` (web) | `make evidence` (`… run "$S/web_evidence.py" <web folder> [--zoom Z …]`) | screenshots of the viewer in headless Chromium at the lowest, middle and highest zoom of `PRODUCT_ZOOM`, centred on `project.extent`: `evidence/z<zoom>.png` and `evidence/evidence.md`; drawn when > 20 000 bytes and ≥ 8 colours in a 50 × 50 sample; a throwaway Chromium profile; without Chromium `not checked: chromium missing` | 0; 1 a picture looks blank, Chromium failed, or tiles, libraries or style missing (`run make …`); 2 unreadable `data-sources.yaml`; 3 no QGIS |
@@ -58,6 +58,7 @@ which are there (it also looks in `~/.cargo/bin`, and on Windows for `gswin64c`)
 | `npx` | `nodejs`, `npm` | the MapLibre style validation; glyphs through fontnik when `build_pbf_glyphs` is missing |
 | `build_pbf_glyphs` | `cargo install build_pbf_glyphs` | glyphs; without it and without `npx` the web style has no labels (`labels off: no glyph builder`) |
 | `chromium` (or Chrome) | `chromium` | the evidence of the web map (`make evidence`: `not checked: chromium missing`) |
+| `tippecanoe` | `tippecanoe` (AUR) | nothing is unchecked: the web map's tiles are made with GDAL's PMTiles driver instead (`--engine auto`); tippecanoe is better for large data |
 
 Install on Arch:
 

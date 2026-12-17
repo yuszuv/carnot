@@ -711,15 +711,15 @@ class WebMapAsciiLocaleTest(unittest.TestCase):
             out = self.project(tmp)
             make_fixture.make(out)
             script = os.path.join(out, "build_tiles.py")
-            ok = subprocess.run([sys.executable, script, "--data-sources", "data-sources.yaml", "--out", "tiles"], capture_output=True,
+            ok = subprocess.run([sys.executable, script, "--data-sources", "data-sources.yaml", "--out", "tiles", "--engine", "gdal"], capture_output=True,
                                 cwd=out, env={**ASCII_ENV, "PROJ_DEBUG": "0"})
             self.assertEqual(ok.returncode, 0, ok.stdout.decode("utf-8", "replace") + ok.stderr.decode("utf-8", "replace"))
-            self.assertIn(f"\u2192 tiles{os.sep}Mini.pmtiles: 6 layers, zoom 12 to 16\n".encode("utf-8"), ok.stdout)
+            self.assertIn(f"\u2192 tiles{os.sep}Mini.pmtiles: 6 layers, zoom 12 to 16 (gdal)\n".encode("utf-8"), ok.stdout)
             with open(os.path.join(out, "data-sources.yaml"), encoding="utf-8") as f:
                 text = f.read()
             with open(os.path.join(out, "data-sources.yaml"), "w", encoding="utf-8") as f:
                 f.write(text.replace("      kind: String\n", "      kind: String\n      Gr\u00f6\u00dfe: String\n", 1))
-            bad = subprocess.run([sys.executable, script, "--data-sources", "data-sources.yaml", "--out", "tiles"], capture_output=True,
+            bad = subprocess.run([sys.executable, script, "--data-sources", "data-sources.yaml", "--out", "tiles", "--engine", "gdal"], capture_output=True,
                                  cwd=out, env={**ASCII_ENV, "PROJ_DEBUG": "0"})
             self.assertEqual(bad.returncode, 1, bad.stderr.decode("utf-8", "replace"))
             self.assertIn("has no field 'Gr\u00f6\u00dfe' (the fields of data-sources.yaml are the contract)\n".encode("utf-8"), bad.stdout)
@@ -802,7 +802,7 @@ class WebMapAsciiLocaleTest(unittest.TestCase):
                                                       "    classes:\n      field: class\n")
             with open(sources, "w", encoding="utf-8") as f:
                 f.write(text + empty)
-            argv = [sys.executable, os.path.join(out, "build_tiles.py"), "--data-sources", "data-sources.yaml", "--out", "tiles"]
+            argv = [sys.executable, os.path.join(out, "build_tiles.py"), "--data-sources", "data-sources.yaml", "--out", "tiles", "--engine", "gdal"]
             ok = subprocess.run(argv, capture_output=True, cwd=out, env={**ASCII_ENV, "PROJ_DEBUG": "0"})
             self.assertEqual(ok.returncode, 0, ok.stdout.decode("utf-8", "replace") + ok.stderr.decode("utf-8", "replace"))
             self.assertIn("stra\u00dfen: 4 feature(s), 2 after joining the lines\n".encode("utf-8"), ok.stdout)

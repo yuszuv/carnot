@@ -470,7 +470,9 @@ class BuildTilesTest(unittest.TestCase):
         return out
 
     def build(self, project: str, *more: str, env: dict = None):
-        return run(os.path.join(project, "build_tiles.py"), "--data-sources", "data-sources.yaml", "--out", "tiles", *more, cwd=project, env=env)
+        """build_tiles.py with GDAL's PMTiles driver (the default `auto` takes tippecanoe where it is installed); `more` may name another engine."""
+        engine = [] if "--engine" in more else ["--engine", "gdal"]
+        return run(os.path.join(project, "build_tiles.py"), "--data-sources", "data-sources.yaml", "--out", "tiles", *engine, *more, cwd=project, env=env)
 
     @staticmethod
     def read_archive(path: str, zoom: int = 14) -> dict:
@@ -501,7 +503,7 @@ class BuildTilesTest(unittest.TestCase):
         lines = result.stdout.decode("utf-8").splitlines()
         self.assertIn("landcover: 5 feature(s)", lines)
         self.assertIn("roads: 4 feature(s)", lines)
-        self.assertTrue(lines[-1].startswith("→ tiles") and lines[-1].endswith("Mini.pmtiles: 6 layers, zoom 12 to 16"), lines[-1])
+        self.assertTrue(lines[-1].startswith("→ tiles") and lines[-1].endswith("Mini.pmtiles: 6 layers, zoom 12 to 16 (gdal)"), lines[-1])
         self.assertEqual(sorted(os.listdir(os.path.join(project, "tiles"))), ["Mini.pmtiles"], "the staging files are gone")
 
     def test_only_the_contract_fields_are_kept(self):
@@ -582,7 +584,7 @@ class BuildTilesTest(unittest.TestCase):
         lines = result.stdout.decode("utf-8").splitlines()
         self.assertIn("empty: 0 feature(s)", lines)
         self.assertIn("warning: layer empty has no features: it is not in the tiles", lines)
-        self.assertTrue(lines[-1].endswith("Mini.pmtiles: 6 layers, zoom 12 to 16"), lines[-1])
+        self.assertTrue(lines[-1].endswith("Mini.pmtiles: 6 layers, zoom 12 to 16 (gdal)"), lines[-1])
         self.assertNotIn("empty", self.read_archive(os.path.join(project, "tiles", "Mini.pmtiles")))
 
     def test_a_field_the_file_lacks_is_named_and_no_archive_is_left(self):
@@ -610,11 +612,113 @@ class BuildTilesTest(unittest.TestCase):
         project = self.project()
         build_tiles = load_file(os.path.join(project, "build_tiles.py"), "kanevas_build_tiles_driver")
         with mock.patch.object(build_tiles.qgis_run, "pmtiles_driver", return_value=False), mock.patch("builtins.print") as printed:
-            code = build_tiles.main(["--data-sources", os.path.join(project, "data-sources.yaml"), "--out", os.path.join(project, "tiles")])
+            code = build_tiles.main(["--engine", "gdal", "--data-sources", os.path.join(project, "data-sources.yaml"), "--out", os.path.join(project, "tiles")])
         self.assertEqual(code, 3)
         printed.assert_called_with(qgis_run.PMTILES_MISSING)
         self.assertIn("GDAL 3.8", qgis_run.PMTILES_MISSING)
         self.assertFalse(os.path.exists(os.path.join(project, "tiles")))
+
+    # ---------------------------------------------------------------- the engines
+
+    def build_without_tippecanoe(self, project: str, *more: str):
+        """build_tiles.py on a PATH with no tool at all: tippecanoe is not found."""
+        return self.build(project, *more, env={"PATH": ""})
+
+    def test_tippecanoe_command_layers_and_zoom(self):
+        build_tiles = load_file(os.path.join(self.project(), "build_tiles.py"), "kanevas_build_tiles_command")
+        command = build_tiles.tippecanoe_command("/bin/tippecanoe", "tiles/Mini.pmtiles", [("roads", "w/0.geojsons"), ("water", "w/1.geojsons")],
+                                                 (12, 16), "Mini", ())
+        self.assertEqual(command, ["/bin/tippecanoe", "-o", "tiles/Mini.pmtiles", "--force", "-Z", "12", "-z", "16", "-n", "Mini",
+                                   "-L", "roads:w/0.geojsons", "-L", "water:w/1.geojsons"])
+        flagged = build_tiles.tippecanoe_command("t", "x.pmtiles", [("a", "a.geojsons")], (3, 5), "n", ("--no-tile-size-limit",))
+        self.assertEqual(flagged[-1], "--no-tile-size-limit", "the flags of the project come last")
+        self.assertEqual(build_tiles.TIPPECANOE_FLAGS, (), "nothing is dropped unless the project says so")
+        self.assertFalse([part for part in command if part.startswith(("--drop", "--coalesce"))])
+
+    def test_auto_engine_falls_back_to_gdal(self):
+        project = self.project()
+        build_tiles = load_file(os.path.join(project, "build_tiles.py"), "kanevas_build_tiles_auto")
+        ds = datasources.load(os.path.join(project, "data-sources.yaml"))
+        out = os.path.join(project, "tiles")
+        with mock.patch.object(build_tiles.qgis_run, "tool", return_value=None) as tool:
+            target, filled, engine = build_tiles.build(ds, project, out, (12, 16), log=lambda line: None, engine="auto")
+        tool.assert_called_with("tippecanoe")
+        self.assertEqual((engine, filled, os.path.isfile(target)), ("gdal", 6, True))
+        result = self.build_without_tippecanoe(project, "--engine", "auto")           # and the whole script says which engine it used
+        self.assertEqual(result.returncode, 0, text(result))
+        self.assertTrue(result.stdout.decode("utf-8").splitlines()[-1].endswith("6 layers, zoom 12 to 16 (gdal)"), text(result))
+
+    def test_engine_tippecanoe_missing_is_an_error(self):
+        project = self.project()
+        result = self.build_without_tippecanoe(project, "--engine", "tippecanoe")
+        self.assertEqual(result.returncode, 1, text(result))
+        self.assertIn(b"error: --engine tippecanoe: tippecanoe not found (install it, or use --engine auto or gdal)\n", result.stdout)
+        self.assertFalse(os.path.exists(os.path.join(project, "tiles", "Mini.pmtiles")))
+
+    @unittest.skipUnless(qgis_run.tool("tippecanoe"), "tippecanoe not installed")
+    def test_tippecanoe_builds_archive(self):
+        project = self.project()
+        result = self.build(project, "--engine", "tippecanoe")
+        self.assertEqual(result.returncode, 0, text(result))
+        path = os.path.join(project, "tiles", "Mini.pmtiles")
+        lines = result.stdout.decode("utf-8").splitlines()
+        self.assertTrue(lines[-1].endswith("Mini.pmtiles: 6 layers, zoom 12 to 16 (tippecanoe)"), lines[-1])
+        self.assertEqual(sorted(os.listdir(os.path.join(project, "tiles"))), ["Mini.pmtiles"], "the GeoJSONSeq files are gone")
+        found = self.read_archive(path)
+        meta = found.pop(None)
+        self.assertEqual(meta["name"], "Mini")
+        with open(path, "rb") as archive:                                                # the PMTiles v3 header: min and max zoom at byte 100 and 101
+            header = archive.read(102)
+        self.assertEqual((header[:7], header[100], header[101]), (b"PMTiles", 12, 16))
+        self.assertEqual(sorted(found), ["landcover", "places", "roads", "sights", "streets", "water"], "the source layers are the layer ids")
+        info = subprocess.run(["ogrinfo", "-so", "-ro", "-oo", "ZOOM_LEVEL=14", path], capture_output=True, text=True, timeout=60) \
+            if shutil.which("ogrinfo") else None
+        if info is not None:                                                             # ogrinfo, when installed, agrees
+            self.assertEqual(info.returncode, 0, info.stderr)
+            self.assertEqual(sorted(re.findall(r"^\d+: (\w+)", info.stdout, re.M)), sorted(found))
+        self.assertEqual([name for name in found["landcover"] if name != "mvt_id"], ["kind"], "only the contract fields")
+
+    @posix_only
+    def test_tippecanoe_gets_the_flags_of_the_project_and_no_drop_by_default(self):
+        project = self.project()
+        bins = os.path.join(project, "bin")
+        os.makedirs(bins)
+        record = os.path.join(project, "record")
+        fake_tool(bins, "tippecanoe", f'''echo "$@" > "{record}"
+for argument in "$@"; do case "$argument" in *:*) [ -s "${{argument#*:}}" ] && echo seen >> "{record}.seen";; esac; done
+: > "$2"
+''')
+        env = {"PATH": bins}
+        self.assertEqual(self.build(project, "--engine", "tippecanoe", env=env).returncode, 0)
+        asked = read(record)
+        self.assertNotIn("--drop", asked)
+        self.assertNotIn("--coalesce", asked)
+        self.assertEqual(read(record + ".seen").split(), ["seen"] * 6, "every layer's GeoJSONSeq had features while tippecanoe ran")
+        files = [part.split(":", 1)[1] for part in asked.split() if ":" in part]
+        self.assertEqual(len(files), 6)
+        self.assertFalse([name for name in files if os.path.exists(name)], "and was removed afterwards")
+        script = os.path.join(project, "build_tiles.py")
+        write(script, read(script).replace("TIPPECANOE_FLAGS = ()", 'TIPPECANOE_FLAGS = ("--no-tile-size-limit", "-r1")'))
+        self.assertEqual(self.build(project, "--engine", "tippecanoe", env=env).returncode, 0)
+        self.assertEqual(read(record).split()[-2:], ["--no-tile-size-limit", "-r1"], read(record))
+
+    @posix_only
+    def test_a_failing_tippecanoe_gives_its_first_line_and_the_hint_and_leaves_no_archive(self):
+        project = self.project()
+        bins = os.path.join(project, "bin")
+        os.makedirs(bins)
+        fake_tool(bins, "tippecanoe", '''printf 'Read 0.00 million features\\r  10.0%%  5/17/10  \\rtile 6/34/21 size is 892929 with detail 12, >500000\\n' >&2
+echo "tippecanoe: No zoom levels were successfully written" >&2
+: > "$2"
+exit 110
+''')
+        result = self.build(project, "--engine", "tippecanoe", env={"PATH": bins})
+        self.assertEqual(result.returncode, 1, text(result))
+        lines = result.stdout.decode("utf-8").splitlines()
+        self.assertEqual(lines[-2], "error: tippecanoe failed: tile 6/34/21 size is 892929 with detail 12, >500000")
+        self.assertIn("TIPPECANOE_FLAGS", lines[-1])
+        self.assertIn("project decision", lines[-1])
+        self.assertFalse(os.path.exists(os.path.join(project, "tiles", "Mini.pmtiles")))
 
     def test_the_name_of_the_archive_is_a_file_name(self):
         project = self.project()

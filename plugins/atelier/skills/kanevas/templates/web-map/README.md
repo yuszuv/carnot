@@ -31,7 +31,7 @@ usually kept out of commits: put them in your `.gitignore`.
 ```
 make vendor     # once: the two JavaScript libraries
 make style      # the style and the sprite from tokens.json and data-sources.yaml
-make tiles      # the PMTiles archive (needs GDAL 3.8 or newer with the PMTiles driver: `qgis_run.py env` says)
+make tiles      # the PMTiles archive (tippecanoe if installed, else GDAL 3.8 or newer with the PMTiles driver: `qgis_run.py env` says)
 make glyphs     # the glyphs (needs build_pbf_glyphs or npx; see below)
 make serve      # http://127.0.0.1:8000/
 ```
@@ -42,6 +42,17 @@ kanevas's `web_style.py`; still, as with `make vendor`, say yes to the download 
 
 `make web` does the first four. Opening `index.html` from the disk does not work: the tiles are read in byte ranges, which needs
 a server that answers them (`python3 -m http.server` does not: it sends the whole file and the viewer gives up).
+
+## The tile engine
+
+Two engines write the archive. `tippecanoe` is the better one for large data: it fits every tile into its size limit. GDAL's PMTiles
+driver is the fallback and needs nothing but GDAL 3.8 or newer. `make tiles ENGINE=auto` (the default) takes tippecanoe when it is
+installed and GDAL otherwise; `ENGINE=gdal` and `ENGINE=tippecanoe` choose one (tippecanoe not installed is then an error). The last
+line of `make tiles` names the engine: `→ tiles/x.pmtiles: 4 layers, zoom 12 to 16 (tippecanoe)`.
+
+tippecanoe drops nothing by default. A tile that stays too large stops the build with the first line of its complaint and a hint.
+To thin or drop features is a decision about your data: put the options into `TIPPECANOE_FLAGS` at the top of `build_tiles.py`
+(`TIPPECANOE_FLAGS = ("--drop-densest-as-needed",)`; `tippecanoe --help` lists them). They go behind the options the build sets itself.
 
 ## Evidence that the map draws
 
@@ -85,7 +96,7 @@ To make it last, write that folder into `SKILL_SCRIPTS` of the build scripts and
   piece. A line with no name stays as it is. Of such a layer only the label field and the class field are in the tiles.
 - The tiles are made for the zoom range of the product (`zoom 12 to 16`); the viewer shows two zoom levels more by stretching the last
   ones. GDAL's PMTiles driver drops features of a tile that gets too large (500 000 bytes, 200 000 features): thin the data
-  (`prepare`) rather than hope.
+  (`prepare`) rather than hope, or use tippecanoe (*The tile engine*).
 
 ## The data steps and the prepare model
 
