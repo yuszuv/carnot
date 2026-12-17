@@ -365,7 +365,8 @@ def register(sources: list, cells: list, sheet_mm: tuple, crs) -> tuple:
 
 def add_neighbours(layout, main, sheets: int, text) -> None:
     """The page of the sheet beyond each edge of the map `main`, in a strip NEIGHBOUR_MM wide outside the margin of its grid
-    labels, centred, NEIGHBOUR_ARROWS in front: `→ 2`. Each is a label of the atlas (`neighbour n_east`, …) that reads the field of
+    labels, centred, NEIGHBOUR_ARROWS in front: `→ 2`. The strip above is shorter by the width of the page number at each end
+    (it shares the strip, at the top right), so it stays centred on the map. Each is a label of the atlas (`neighbour n_east`, …) that reads the field of
     the sheet grid, empty where the series ends (NULL there). RuntimeError when the widest of them, the arrow with the last page,
     does not fit its strip."""
     import layout_kit
@@ -373,7 +374,8 @@ def add_neighbours(layout, main, sheets: int, text) -> None:
     position, size = main.positionWithUnits(), main.sizeWithUnits()
     left, top, width, height = position.x(), position.y(), size.width(), size.height()
     outer = GRID_LABEL_MM + NEIGHBOUR_MM
-    boxes = {"n_north": (left, top - outer, width, NEIGHBOUR_MM), "n_east": (left + width + GRID_LABEL_MM, top, NEIGHBOUR_MM, height),
+    number = layout_kit.PAGE_NUMBER_MM[0]
+    boxes = {"n_north": (left + number, top - outer, width - 2 * number, NEIGHBOUR_MM), "n_east": (left + width + GRID_LABEL_MM, top, NEIGHBOUR_MM, height),
              "n_south": (left, top + height + GRID_LABEL_MM, width, NEIGHBOUR_MM), "n_west": (left - outer, top, NEIGHBOUR_MM, height)}
     for field, box in boxes.items():
         arrow = NEIGHBOUR_ARROWS[field]

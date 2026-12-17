@@ -19,6 +19,7 @@ even when `before(:all)` failed; `mock.patch.object(m, "f", g)` swaps `m.f` for 
 import json
 import os
 import shutil
+import subprocess
 import sys
 import tempfile
 import unittest
@@ -30,6 +31,7 @@ from qgis_test import QGIS, run_qgis  # noqa: E402
 import make_fixture  # noqa: E402
 import qgis_run  # noqa: E402
 import test_scaffold  # noqa: E402
+import testsheet  # noqa: E402  (test_scaffold put scripts/ on the path)
 from test_e2e import A4_LANDSCAPE_PT, TESTSHEET_LINE, needs_e2e  # noqa: E402
 from test_town_plan import UNCHECKED_MARK, load_build  # noqa: E402
 
@@ -69,6 +71,18 @@ class AtlasScaffoldTest(unittest.TestCase):
             lines = build.unite(os.path.join(self.out, "export"), {"overview": 1, "sheets": 6, "index": 1})
         self.assertEqual(lines, ["not checked: pdfunite missing, three PDFs written"])
         self.assertFalse(os.path.exists(os.path.join(self.out, "export", f"{NAME}.pdf")))
+
+
+def raster(pdftoppm: str, pdf: str, page: int) -> bytes:
+    """Page `page` of `pdf` as a greyscale image at 50 dpi (pdftoppm): its pixels, one byte each."""
+    done = subprocess.run([pdftoppm, "-gray", "-r", "50", "-f", str(page), "-l", str(page), pdf], capture_output=True)
+    assert done.returncode == 0, done.stderr
+    return testsheet.read_pgm(done.stdout)[2]
+
+
+def unlike(a: bytes, b: bytes) -> int:
+    """The pixels of two images of one size that differ by more than an eighth of the grey scale (edge smoothing differs less)."""
+    return sum(abs(x - y) > 32 for x, y in zip(a, b))
 
 
 # The register of the build script argv[1] over two sheets of 3000 x 2000 m (120 x 80 mm at 1:25000, a grid of 3 x 2 cells of
@@ -134,6 +148,7 @@ for page in range(1, 7):
     under = [panel for panel in panels if box(panel)[0] <= x + w / 2 <= box(panel)[0] + box(panel)[2] and box(panel)[1] <= y + h / 2 <= box(panel)[1] + box(panel)[3]]
     found["numbers on their panels"].append(len(under) == 1 and number.zValue() > under[0].zValue())
 sheets = manager.layoutByName("Sheet")
+found["boxes"] = {name: [round(v, 2) for v in box(sheets.itemById(name))] for name in ("neighbour n_north", "page number")}
 atlas = sheets.atlas()
 atlas.beginRender()
 found["neighbours"] = {}
@@ -226,6 +241,27 @@ class AtlasTemplateEndToEndTest(unittest.TestCase):
                                                            "neighbour n_south": "↓ 6", "neighbour n_west": "← 3"})
         labels = self.layouts["Sheet"]["labels"]
         self.assertEqual((labels["grid A top"], labels["grid F top"], labels["grid 3 left"]), ("A", "F", "3"))    # a grid of 6 x 3 cells
+        (nx, ny, nw, nh), (px, py, pw, ph) = self.layouts["boxes"]["neighbour n_north"], self.layouts["boxes"]["page number"]
+        self.assertTrue(nx + nw <= px or py + ph <= ny or ny + nh <= py, self.layouts["boxes"])   # the page number has its own place
+        self.assertAlmostEqual(nx + nw / 2, 23 + 251 / 2, places=2)                                # the north page centred on the map
+
+    def test_the_test_sheet_shows_sheet_1_as_printed(self):
+        """Page 1 of testsheet.pdf is page 1 of the sheets' PDF, drawn alike: sheet 1 with "1 / 6" and its neighbour pages."""
+        pdftoppm = qgis_run.tool("pdftoppm")
+        if pdftoppm is None:
+            self.skipTest("not checked: pdftoppm missing")
+        test_page = raster(pdftoppm, os.path.join(self.export, "testsheet.pdf"), 1)
+        sheets = os.path.join(self.export, f"{NAME}-sheets.pdf")
+        self.assertEqual(unlike(test_page, raster(pdftoppm, sheets, 1)), 0)
+        self.assertGreater(unlike(test_page, raster(pdftoppm, sheets, 6)), 1000)   # the last sheet, where the export left the atlas
+
+    def test_the_overview_and_the_register_embed_no_font(self):
+        if qgis_run.tool("pdffonts") is None:
+            self.skipTest("not checked: pdffonts missing")
+        for part, pages in (("overview", 1), ("index", 1)):
+            for page in range(1, pages + 1):
+                with self.subTest(part=part, page=page):
+                    self.assertEqual(testsheet.embedded_fonts(os.path.join(self.export, f"{NAME}-{part}.pdf"), page), [])
 
     def test_the_register_lists_page_and_cell(self):
         labels = self.layouts["Sheet index"]["labels"]

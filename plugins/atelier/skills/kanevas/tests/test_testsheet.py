@@ -483,6 +483,9 @@ class TwoPageTest(unittest.TestCase):
             ok, bad, _, _ = testsheet.measure(self.pdf, "Town", (297, 210), placed, None)
         self.assertIn("ok: the 2 product pages have no embedded font (text as outlines)", ok)
         self.assertEqual(bad, [])
+        with mock.patch.object(qgis_run, "tool", lambda name: None):
+            _, _, missing, _ = testsheet.measure(self.pdf, "Town", (297, 210), placed, None)
+        self.assertIn("not checked: no embedded font on the product pages (pdffonts missing)", missing)
 
     @unittest.skipUnless(qgis_run.tool("mutool"), "mutool not installed")
     def test_the_control_bar_is_measured_on_the_check_page(self):

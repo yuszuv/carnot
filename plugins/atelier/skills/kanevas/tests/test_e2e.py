@@ -256,6 +256,17 @@ class AtlasEndToEndTest(unittest.TestCase):
         self.assertEqual(len(qgis_run.pdf_page_sizes(os.path.join(self.export, "testsheet.pdf"))), 3)     # the product page, the checks, the greys
         self.assertTrue(os.path.isfile(os.path.join(self.export, "testsheet.md")))
 
+    def test_the_test_sheet_shows_sheet_1_as_printed(self):
+        """Page 1 of testsheet.pdf is page 1 of the atlas PDF, drawn alike (the export left the atlas on sheet 9)."""
+        from test_atlas_template import raster, unlike
+        pdftoppm = qgis_run.tool("pdftoppm")
+        if pdftoppm is None:
+            self.skipTest("not checked: pdftoppm missing")
+        test_page = raster(pdftoppm, os.path.join(self.export, "testsheet.pdf"), 1)
+        atlas = os.path.join(self.export, f"{NAME}.pdf")
+        self.assertEqual(unlike(test_page, raster(pdftoppm, atlas, 1)), 0)
+        self.assertGreater(unlike(test_page, raster(pdftoppm, atlas, 9)), 1000)
+
     def test_there_is_a_png_per_sheet(self):
         names = sorted(name for name in os.listdir(self.export) if name.endswith(".png"))
         self.assertEqual(names, sorted([f"{NAME}.png", *(f"{NAME}_{n}.png" for n in range(2, 10))]))

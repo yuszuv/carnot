@@ -208,6 +208,31 @@ atlas.endRender()
         for line in lines[1:4]:
             self.assertEqual(line, "25000 0.0 0.0")                  # every sheet is the cell of the grid, at the scale of the map
 
+    def test_the_test_sheet_of_an_atlas_is_sheet_1_with_its_labels(self):
+        """The test sheet's product page is sheet 1 as the PDF prints it, also after an export left the atlas on the last sheet:
+        its map shows sheet 1, and its atlas labels (the page number, a neighbour page) read as on sheet 1, frozen into text."""
+        lines = self.run_snippet('''
+import testsheet
+layout, main, coverage = atlas_sheet()
+neighbour = layout_kit.text_item(layout, "[% '> ' || attribute(@atlas_feature, 'n_east') %]", layout_kit.furniture_format(T, project, "legend"))
+neighbour.setId("neighbour n_east")
+layout.addLayoutItem(neighbour)
+atlas = layout.atlas()
+atlas.beginRender()
+atlas.seekTo(8)                                      # what an export leaves: the map on the last sheet
+atlas.endRender()
+first = next(f for f in coverage.getFeatures() if f["page"] == 1).geometry().boundingBox()
+clone, placed = testsheet.add_test_pages(project, "Sheet", T, today="2026-12-17")
+items = {item.id(): item for item in clone.items() if hasattr(item, "id") and item.id()}
+shown = items["main map"].extent()
+print(round(shown.center().x() - first.center().x(), 3), round(shown.center().y() - first.center().y(), 3), clone.atlas().enabled())
+print(items["page number"].text(), "|", items["neighbour n_east"].text())
+print(items["page number"].currentText(), "|", items["neighbour n_east"].currentText())
+''')
+        self.assertEqual(lines[0], "0.0 0.0 False")                 # the map of sheet 1, the atlas off in the clone
+        self.assertEqual(lines[1], "1 / 9 | > 2")                    # frozen: the text itself, no expression left
+        self.assertEqual(lines[2], "1 / 9 | > 2")
+
     def test_page_label_reads_n_of_total(self):
         lines = self.run_snippet('''
 layout, main, coverage = atlas_sheet()

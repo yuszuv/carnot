@@ -322,9 +322,11 @@ def add_test_pages(project, layout_name: str, T: tokens_io.Tokens, commit: str |
     """Clone the layout `layout_name` as "<layout_name> test sheet" into the project and append the check page and the
     greyscale page after its pages → (the clone, what add_check_page placed, with "check_page": the number of the check page
     in the PDF, 1 for the first, and "pages": the pages of the test sheet). A clone of the same name is replaced. An atlas is
-    switched off in the clone: its product page is the sheet the map shows. RuntimeError when there is no such layout, or the
+    switched off in the clone, and its product page is sheet 1 as the PDF prints it: the map on sheet 1 and every label frozen
+    into the text it reads there (the page number "1 / n", a neighbour page). RuntimeError when there is no such layout, or the
     pages do not fit."""
     qgis_run.start()
+    from qgis.core import QgsLayoutItemLabel
     layout = qgis_run.layout_named(project, layout_name)
     manager = project.layoutManager()
     old = manager.layoutByName(TEST_LAYOUT.format(layout_name))
@@ -332,7 +334,14 @@ def add_test_pages(project, layout_name: str, T: tokens_io.Tokens, commit: str |
         manager.removeLayout(old)
     clone = layout.clone()
     clone.setName(TEST_LAYOUT.format(layout_name))
-    clone.atlas().setEnabled(False)
+    atlas = clone.atlas()
+    if atlas.enabled() and atlas.updateFeatures() > 0 and atlas.beginRender():
+        atlas.seekTo(0)                                  # sheet 1, wherever an export left the atlas of the layout
+        for item in clone.items():                       # its labels as sheet 1 prints them: the atlas is gone below
+            if isinstance(item, QgsLayoutItemLabel):
+                item.setText(item.currentText())
+        atlas.endRender()                                # the map stays on sheet 1
+    atlas.setEnabled(False)
     main = clone.itemById("main map")
     if main is not None:
         main.setAtlasDriven(False)
@@ -416,8 +425,8 @@ def measure(pdf: str, product: str, sizes_mm: tuple, placed: dict, T: tokens_io.
             else:
                 bad.append(f"FAIL: {path}: " + ("no line of 40 mm" if found is None else f"drawn {found:.3f} mm wide")
                            + f", token {mm:g} mm give or take {STROKE_TOLERANCE_MM:g} mm")
-    if need("pdffonts", "no embedded font on the product page"):
-        product_pages = count - 2                                             # the check page and the greyscale page follow them
+    product_pages = check_page - 1                                            # the check page comes right after them
+    if need("pdffonts", "no embedded font on the product page" if product_pages == 1 else "no embedded font on the product pages"):
         per_page = [(page, embedded_fonts(pdf, page)) for page in range(1, product_pages + 1)]
         for page, fonts in per_page:
             if fonts:
