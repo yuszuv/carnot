@@ -487,6 +487,36 @@ class BuildTilesTest(unittest.TestCase):
             found[layer.GetName()] = [definition.GetFieldDefn(i).GetName() for i in range(definition.GetFieldCount())]
         return found
 
+    @staticmethod
+    def sights_lon_lat(path: str) -> tuple:
+        """(lon, lat) of the one feature of the layer `sights` in an archive, read at the highest zoom."""
+        from osgeo import gdal, osr
+        gdal.UseExceptions()
+        archive = gdal.OpenEx(path, gdal.OF_VECTOR, open_options=["ZOOM_LEVEL=16"])
+        feature = archive.GetLayerByName("sights").GetNextFeature()
+        x, y = feature.GetGeometryRef().Centroid().GetPoint_2D()                                         # Web Mercator metres
+        source, target = osr.SpatialReference(), osr.SpatialReference()
+        source.ImportFromEPSG(3857)
+        target.ImportFromEPSG(4326)
+        for srs in (source, target):
+            srs.SetAxisMappingStrategy(osr.OAMS_TRADITIONAL_GIS_ORDER)
+        lon, lat, _ = osr.CoordinateTransformation(source, target).TransformPoint(x, y)
+        return lon, lat
+
+    def assert_sights_in_place(self, path: str):
+        """The fixture's sight lies at (402750, 5801650) in EPSG:25833: the tiles hold it at that lon/lat (swapped axes or a missed
+        reprojection would put it far away)."""
+        from osgeo import osr
+        source, target = osr.SpatialReference(), osr.SpatialReference()
+        source.ImportFromEPSG(25833)
+        target.ImportFromEPSG(4326)
+        for srs in (source, target):
+            srs.SetAxisMappingStrategy(osr.OAMS_TRADITIONAL_GIS_ORDER)
+        lon, lat, _ = osr.CoordinateTransformation(source, target).TransformPoint(402750, 5801650)
+        found = self.sights_lon_lat(path)
+        self.assertAlmostEqual(found[0], lon, delta=0.001, msg=f"lon, lat {found} instead of {(lon, lat)}")
+        self.assertAlmostEqual(found[1], lat, delta=0.001, msg=f"lon, lat {found} instead of {(lon, lat)}")
+
     def test_build_tiles_writes_pmtiles(self):
         project = self.project()
         result = self.build(project)
@@ -505,6 +535,7 @@ class BuildTilesTest(unittest.TestCase):
         self.assertIn("roads: 4 feature(s)", lines)
         self.assertTrue(lines[-1].startswith("→ tiles") and lines[-1].endswith("Mini.pmtiles: 6 layers, zoom 12 to 16 (gdal)"), lines[-1])
         self.assertEqual(sorted(os.listdir(os.path.join(project, "tiles"))), ["Mini.pmtiles"], "the staging files are gone")
+        self.assert_sights_in_place(path)
 
     def test_only_the_contract_fields_are_kept(self):
         project = self.project()
@@ -655,7 +686,7 @@ class BuildTilesTest(unittest.TestCase):
         self.assertIn(b"error: --engine tippecanoe: tippecanoe not found (install it, or use --engine auto or gdal)\n", result.stdout)
         self.assertFalse(os.path.exists(os.path.join(project, "tiles", "Mini.pmtiles")))
 
-    @unittest.skipUnless(qgis_run.tool("tippecanoe"), "tippecanoe not installed")
+    @unittest.skipUnless(qgis_run.tool("tippecanoe") and HAS_PMTILES, "tippecanoe not installed, or GDAL cannot read PMTiles to check the archive")
     def test_tippecanoe_builds_archive(self):
         project = self.project()
         result = self.build(project, "--engine", "tippecanoe")
@@ -677,6 +708,7 @@ class BuildTilesTest(unittest.TestCase):
             self.assertEqual(info.returncode, 0, info.stderr)
             self.assertEqual(sorted(re.findall(r"^\d+: (\w+)", info.stdout, re.M)), sorted(found))
         self.assertEqual([name for name in found["landcover"] if name != "mvt_id"], ["kind"], "only the contract fields")
+        self.assert_sights_in_place(path)
 
     @posix_only
     def test_tippecanoe_gets_the_flags_of_the_project_and_no_drop_by_default(self):
@@ -707,7 +739,7 @@ for argument in "$@"; do case "$argument" in *:*) [ -s "${{argument#*:}}" ] && e
         project = self.project()
         bins = os.path.join(project, "bin")
         os.makedirs(bins)
-        fake_tool(bins, "tippecanoe", '''printf 'Read 0.00 million features\\r  10.0%%  5/17/10  \\rtile 6/34/21 size is 892929 with detail 12, >500000\\n' >&2
+        fake_tool(bins, "tippecanoe", '''printf 'For layer 0, using name "roads"\\nRead 0.00 million features\\r  10.0%%  5/17/10  \\rtile 6/34/21 size is 892929 with detail 12, >500000\\n' >&2
 echo "tippecanoe: No zoom levels were successfully written" >&2
 : > "$2"
 exit 110
@@ -719,6 +751,91 @@ exit 110
         self.assertIn("TIPPECANOE_FLAGS", lines[-1])
         self.assertIn("project decision", lines[-1])
         self.assertFalse(os.path.exists(os.path.join(project, "tiles", "Mini.pmtiles")))
+
+    def test_the_complaint_is_the_line_that_looks_like_a_failure_else_the_last_one(self):
+        build_tiles = load_file(os.path.join(self.project(), "build_tiles.py"), "kanevas_build_tiles_complaint")
+        progress = "Read 0.00 million features\r  10.0%  5/17/10  \r"
+        for stderr, expected in (
+                (progress + 'For layer 0, using name "a"\nDid not read any valid geometries\n', "Did not read any valid geometries"),
+                ('tile 6/34/21 size is 892929 with detail 12, >500000\ntile 6/34/21 size is 892926 with detail 11, >500000\n'
+                 'could not make tile 6/34/21 small enough\ntippecanoe: No zoom levels were successfully written\n',
+                 "tile 6/34/21 size is 892929 with detail 12, >500000"),
+                (progress + 'For layer 0, using name "a"\nsomething odd\nmore of it\n', "more of it"),
+                (progress, "no message"), ("", "no message")):
+            with self.subTest(stderr=stderr[-40:]):
+                self.assertEqual(build_tiles.first_complaint(stderr), expected)
+
+    @unittest.skipUnless(qgis_run.tool("tippecanoe"), "tippecanoe not installed")
+    def test_the_complaint_of_the_real_tippecanoe_is_the_failure_and_not_a_harmless_line(self):
+        project = self.project()
+        build_tiles = load_file(os.path.join(project, "build_tiles.py"), "kanevas_build_tiles_real")
+        empty = os.path.join(project, "empty.geojsons")
+        write(empty, "")                                                                  # no input: it names a layer, then says what is wrong
+        no_input = subprocess.run(build_tiles.tippecanoe_command(qgis_run.tool("tippecanoe"), os.path.join(project, "x.pmtiles"), [("a", empty)],
+                                                                  (1, 2), "a", ()), capture_output=True, text=True, stdin=subprocess.DEVNULL)
+        self.assertNotEqual(no_input.returncode, 0)
+        self.assertEqual(build_tiles.first_complaint(no_input.stderr), "Did not read any valid geometries")
+        write(os.path.join(project, "build_tiles.py"), read(os.path.join(project, "build_tiles.py")).replace("TIPPECANOE_FLAGS = ()", 'TIPPECANOE_FLAGS = ("-M", "100")'))
+        result = self.build(project, "--engine", "tippecanoe")                            # no tile fits into 100 bytes, and nothing may be dropped
+        self.assertEqual(result.returncode, 1, text(result))
+        lines = result.stdout.decode("utf-8").splitlines()
+        self.assertRegex(lines[-2], r"^error: tippecanoe failed: tile \d+/\d+/\d+ size is \d+ .*>100$")
+        self.assertIn("TIPPECANOE_FLAGS", lines[-1])
+        self.assertFalse(os.path.exists(os.path.join(project, "tiles", "Mini.pmtiles")))
+
+    @posix_only
+    def test_tippecanoe_never_waits_for_input(self):                     # without a layer on its command line it reads stdin: here an open pipe
+        project = self.project()
+        bins = os.path.join(project, "bin")
+        os.makedirs(bins)
+        fake_tool(bins, "tippecanoe", '''read -r line && { echo "tippecanoe read its stdin" >&2; exit 1; }
+: > "$2"
+''')
+        argv = [sys.executable, os.path.join(project, "build_tiles.py"), "--data-sources", "data-sources.yaml", "--out", "tiles", "--engine", "tippecanoe"]
+        with subprocess.Popen(argv, cwd=project, env={**os.environ, "PROJ_DEBUG": "0", "PATH": bins}, stdin=subprocess.PIPE,
+                              stdout=subprocess.PIPE, stderr=subprocess.PIPE) as process:
+            try:
+                code = process.wait(timeout=60)
+            except subprocess.TimeoutExpired:
+                process.kill()
+                self.fail("build_tiles.py waits: tippecanoe has an open stdin")
+            self.assertEqual(code, 0, process.stdout.read().decode("utf-8", "replace"))
+
+    def only_empty_layer(self, project: str):
+        """data-sources.yaml with the one layer `water`, read from the GeoPackage's empty layer."""
+        ds = datasources.load(os.path.join(project, "data-sources.yaml"))
+        water = next(layer for layer in ds["layers"] if layer["id"] == "water")
+        return {**ds, "layers": [{**water, "layer": "empty"}]}
+
+    @posix_only
+    def test_when_no_layer_has_features_both_engines_stop_with_one_line(self):
+        project = self.project()
+        build_tiles = load_file(os.path.join(project, "build_tiles.py"), "kanevas_build_tiles_nothing")
+        ds = self.only_empty_layer(project)
+        bins = os.path.join(project, "bin")
+        os.makedirs(bins)
+        record = os.path.join(project, "ran")
+        fake_tool(bins, "tippecanoe", f'echo ran > "{record}"\n')
+        for engine in ("gdal", "tippecanoe"):
+            with self.subTest(engine=engine), mock.patch.object(build_tiles.qgis_run, "tool", return_value=os.path.join(bins, "tippecanoe")):
+                with self.assertRaises(build_tiles.Stop) as stopped:
+                    build_tiles.build(ds, project, os.path.join(project, "tiles"), (12, 16), log=lambda line: None, engine=engine)
+                self.assertEqual((stopped.exception.code, stopped.exception.lines),
+                                 (1, ("error: no layer has features: there are no tiles to make",)))
+        self.assertFalse(os.path.exists(record), "tippecanoe is not run without a layer")
+        self.assertFalse(os.path.exists(os.path.join(project, "tiles", "Mini.pmtiles")))
+
+    def test_a_layer_id_with_a_colon_is_refused_for_tippecanoe(self):
+        project = self.project()
+        build_tiles = load_file(os.path.join(project, "build_tiles.py"), "kanevas_build_tiles_colon")
+        ds = datasources.load(os.path.join(project, "data-sources.yaml"))
+        ds["layers"][0]["id"] = "a:b"
+        with mock.patch.object(build_tiles.qgis_run, "tool", return_value="/bin/tippecanoe"):
+            with self.assertRaises(build_tiles.Stop) as stopped:
+                build_tiles.build(ds, project, os.path.join(project, "tiles"), (12, 16), log=lambda line: None, engine="tippecanoe")
+        self.assertEqual(stopped.exception.code, 1)
+        self.assertIn("error: layer 'a:b': an id with ':' cannot be passed to tippecanoe", stopped.exception.lines[0])
+        self.assertIn("--engine gdal", stopped.exception.lines[0])
 
     def test_the_name_of_the_archive_is_a_file_name(self):
         project = self.project()

@@ -814,6 +814,25 @@ class WebMapAsciiLocaleTest(unittest.TestCase):
             self.assertIn("error: project.name 'Karte/Gr\u00f6\u00dfe' must be text without / \\ or : and not start with a dot "
                           "(the archive is named after it)\n".encode("utf-8"), bad.stdout)
 
+    @unittest.skipUnless(make_fixture.OSGEO and qgis_run.tool("tippecanoe"), "no osgeo or no tippecanoe")
+    def test_build_tiles_with_tippecanoe_keeps_a_layer_id_with_an_umlaut(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            out = self.project(tmp)
+            make_fixture.make(out)
+            sources = os.path.join(out, "data-sources.yaml")
+            with open(sources, encoding="utf-8") as f:
+                text = f.read()
+            with open(sources, "w", encoding="utf-8") as f:
+                f.write(text.replace("  - id: roads\n", "  - id: stra\u00dfen\n"))
+            ok = subprocess.run([sys.executable, os.path.join(out, "build_tiles.py"), "--data-sources", "data-sources.yaml", "--out", "tiles",
+                                 "--engine", "tippecanoe"], capture_output=True, cwd=out, env={**ASCII_ENV, "PROJ_DEBUG": "0"})
+            self.assertEqual(ok.returncode, 0, ok.stdout.decode("utf-8", "replace") + ok.stderr.decode("utf-8", "replace"))
+            self.assertIn("stra\u00dfen: 4 feature(s)\n".encode("utf-8"), ok.stdout)
+            self.assertIn(f"\u2192 tiles{os.sep}Mini.pmtiles: 6 layers, zoom 12 to 16 (tippecanoe)\n".encode("utf-8"), ok.stdout)
+            self.assertEqual(sorted(os.listdir(os.path.join(out, "tiles"))), ["Mini.pmtiles"])
+            import test_web_map
+            self.assertIn("stra\u00dfen", test_web_map.BuildTilesTest.read_archive(os.path.join(out, "tiles", "Mini.pmtiles")))
+
     @unittest.skipUnless(os.name == "posix", "the fake tool is a shell script")
     def test_build_glyphs_lines_of_the_ranges_the_fonts_and_the_licence_keep_an_umlaut(self):
         import test_web_map

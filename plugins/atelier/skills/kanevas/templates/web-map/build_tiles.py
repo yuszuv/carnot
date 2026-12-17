@@ -25,8 +25,8 @@ was made for), or --zoom. Without a range like "zoom 12 to 16" it is DEFAULT_ZOO
 2 zoom levels more than the tiles have (it stretches the last ones).
 
 Output lines: `<id>: <n> feature(s)` per layer (with the join: `…, <m> after joining the lines`), `→ <file>: <k> layers, zoom a to b (<engine>)`.
-Exit 0; 1 on an error (a layer that cannot be read, a field the contract names that the file lacks, tippecanoe that fails or is
-asked for and missing; no archive is left behind);
+Exit 0; 1 on an error (a layer that cannot be read, a field the contract names that the file lacks, no layer with features at all, a
+layer id with ':' for tippecanoe, tippecanoe that fails or is asked for and missing; no archive is left behind);
 2 when data-sources.yaml cannot be read; 3 when this Python has no osgeo, or the engine is gdal and GDAL lacks the PMTiles driver
 (qgis_run.py env), or the kanevas scripts are not in
 SKILL_SCRIPTS below or KANEVAS_SCRIPTS (README.md, *When kanevas moves*).
@@ -54,6 +54,7 @@ ENGINES = ("auto", "gdal", "tippecanoe")
 TIPPECANOE_FLAGS = ()                        # more tippecanoe options of this project, e.g. what to drop where a tile gets too large
 TIPPECANOE_HINT = ("hint: dropping or thinning features until a tile fits is a project decision about the data: "
                    "put the tippecanoe options for it into TIPPECANOE_FLAGS in build_tiles.py")
+TIPPECANOE_FAILURE = re.compile(r"^tile .* size is |did not|could not|cannot|can't|error|failed", re.IGNORECASE)
 TIPPECANOE_PROGRESS = re.compile(r"\d+(\.\d+)?%|Read |Merging |Reordering |Choosing |Sorting |\d+ features, ")   # what it prints while it works
 if not os.path.isfile(os.path.join(SKILL_SCRIPTS, "qgis_run.py")):  # kanevas moved (an update): one line, not a traceback
     sys.stdout.reconfigure(encoding="utf-8")
@@ -161,11 +162,12 @@ def tippecanoe_command(tool: str, target: str, layers: list, zoom: tuple, name: 
 
 
 def first_complaint(stderr: str) -> str:
-    """The first line tippecanoe's stderr has besides its progress (it redraws the progress with carriage returns)."""
-    for line in re.split(r"[\r\n]+", stderr):
-        if line.strip() and not TIPPECANOE_PROGRESS.match(line.strip()):
-            return line.strip()
-    return "no message"
+    """The line of tippecanoe's stderr that says what went wrong: the first that looks like a failure (a `tile … size is …` line, or one with
+    did not, could not, cannot, can't, error or failed), else the last line besides its progress (it redraws the progress with carriage
+    returns and says harmless things like `For layer 0, using name "a"` on the way). `no message` when there is none."""
+    lines = [line.strip() for line in re.split(r"[\r\n]+", stderr)]
+    lines = [line for line in lines if line and not TIPPECANOE_PROGRESS.match(line)]
+    return next((line for line in lines if TIPPECANOE_FAILURE.search(line)), lines[-1] if lines else "no message")
 
 
 def write_with_tippecanoe(tool: str, stage: str, work: str, staged: list, target: str, zoom: tuple, name: str) -> None:
@@ -181,8 +183,10 @@ def write_with_tippecanoe(tool: str, stage: str, work: str, staged: list, target
             raise Stop(1, f"error: layer {layer_id}: cannot write its GeoJSONSeq: {str(error).splitlines()[0]}") from None
         files.append((layer_id, path))
     command = tippecanoe_command(tool, target, files, zoom, name, TIPPECANOE_FLAGS)
+    if os.name == "posix":                   # the layer ids go to tippecanoe as UTF-8 whatever the locale (in the C locale str arguments cannot hold an umlaut)
+        command = [part.encode("utf-8") for part in command]
     try:
-        done = subprocess.run(command, capture_output=True, text=True, encoding="utf-8", errors="replace")
+        done = subprocess.run(command, capture_output=True, text=True, encoding="utf-8", errors="replace", stdin=subprocess.DEVNULL)
     except OSError as error:
         raise Stop(1, f"error: tippecanoe cannot be run: {error}") from None
     if done.returncode:
@@ -210,6 +214,9 @@ def build(ds: dict, base: str, out: str, zoom: tuple, log=print, engine: str = "
         for key in ("id", "file", "layer", "geometry", "fields"):
             if not layer.get(key):
                 raise Stop(1, f"error: layer {layer.get('id', '?')}: {key} is missing (data-sources.yaml, format 1.0)")
+    if tippecanoe and any(":" in str(layer["id"]) for layer in layers):       # `-L id:file` could not tell the id from the file
+        raise Stop(1, f"error: layer {next(str(layer['id']) for layer in layers if ':' in str(layer['id']))!r}: an id with ':' cannot be "
+                      "passed to tippecanoe (-L id:file): rename the layer, or use --engine gdal")
     os.makedirs(out, exist_ok=True)
     target = os.path.join(out, f"{name}.pmtiles")
     with tempfile.TemporaryDirectory(prefix="kanevas-tiles-") as work:
@@ -222,6 +229,8 @@ def build(ds: dict, base: str, out: str, zoom: tuple, log=print, engine: str = "
                 staged.append(layer["id"])
             else:
                 log(f"warning: layer {layer['id']} has no features: it is not in the tiles")
+        if not staged:
+            raise Stop(1, "error: no layer has features: there are no tiles to make")
         if os.path.exists(target):
             os.remove(target)
         if tippecanoe:
