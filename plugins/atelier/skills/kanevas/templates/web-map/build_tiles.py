@@ -16,9 +16,11 @@ pieces would be named ten times. Lines without a name stay as they are. Only the
 Two engines write the archive. `tippecanoe` (better for large data: it fits each tile to its size limit) gets one GeoJSONSeq file per
 layer in EPSG:4326, made from the staged layers in the temp folder and removed afterwards; `gdal` is GDAL's PMTiles driver. `--engine auto`
 (the default) takes tippecanoe when it is installed and GDAL otherwise, and the last output line names the engine; `--engine tippecanoe`
-without the tool is an error. The command is `tippecanoe -o <archive> --force -Z <min> -z <max> -n <name> -L <id>:<file> … *TIPPECANOE_FLAGS`.
+without the tool is an error. The command is `tippecanoe -o <archive> --force -Z <min> -z <max> -n <name> -r1 -L <id>:<file> …
+*TIPPECANOE_FLAGS`: `-r1` (drop rate 1) keeps every point at every zoom, where tippecanoe would thin the points below the maximum zoom.
 TIPPECANOE_FLAGS below is empty: nothing is dropped unless the project says so. A tile that stays too large is an error (the first
-line of tippecanoe's complaint and a hint); to thin or drop features, put the options there, a decision about the data.
+line of tippecanoe's complaint and a hint); to thin or drop features, put the options there, a decision about the data (they come
+after -r1, so `-r2.5` there thins the points again).
 
 The zoom range of the tiles is that of the product: PRODUCT_ZOOM below ("{{scale}}", the scale of the screen product the project
 was made for), or --zoom. Without a range like "zoom 12 to 16" it is DEFAULT_ZOOM and a warning says so. The viewer shows
@@ -156,9 +158,10 @@ def name_of(ds: dict) -> str:
 
 def tippecanoe_command(tool: str, target: str, layers: list, zoom: tuple, name: str, flags: tuple) -> list:
     """The argument list that makes `target` from `layers` ((id, GeoJSONSeq file) pairs: the layer of the archive is named `id`) for the
-    zoom range `zoom`, then the `flags` of the project. Nothing is dropped unless a flag says so."""
+    zoom range `zoom`, then the `flags` of the project. `-r1` keeps every point at every zoom (tippecanoe thins points below the maximum
+    zoom by default); a flag of the project comes later and wins. Nothing is dropped unless a flag says so."""
     named = [part for layer_id, path in layers for part in ("-L", f"{layer_id}:{path}")]
-    return [tool, "-o", target, "--force", "-Z", str(zoom[0]), "-z", str(zoom[1]), "-n", name, *named, *flags]
+    return [tool, "-o", target, "--force", "-Z", str(zoom[0]), "-z", str(zoom[1]), "-n", name, "-r1", *named, *flags]
 
 
 def first_complaint(stderr: str) -> str:

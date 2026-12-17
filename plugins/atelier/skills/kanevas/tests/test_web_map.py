@@ -659,7 +659,7 @@ class BuildTilesTest(unittest.TestCase):
         build_tiles = load_file(os.path.join(self.project(), "build_tiles.py"), "kanevas_build_tiles_command")
         command = build_tiles.tippecanoe_command("/bin/tippecanoe", "tiles/Mini.pmtiles", [("roads", "w/0.geojsons"), ("water", "w/1.geojsons")],
                                                  (12, 16), "Mini", ())
-        self.assertEqual(command, ["/bin/tippecanoe", "-o", "tiles/Mini.pmtiles", "--force", "-Z", "12", "-z", "16", "-n", "Mini",
+        self.assertEqual(command, ["/bin/tippecanoe", "-o", "tiles/Mini.pmtiles", "--force", "-Z", "12", "-z", "16", "-n", "Mini", "-r1",
                                    "-L", "roads:w/0.geojsons", "-L", "water:w/1.geojsons"])
         flagged = build_tiles.tippecanoe_command("t", "x.pmtiles", [("a", "a.geojsons")], (3, 5), "n", ("--no-tile-size-limit",))
         self.assertEqual(flagged[-1], "--no-tile-size-limit", "the flags of the project come last")
@@ -710,6 +710,38 @@ class BuildTilesTest(unittest.TestCase):
         self.assertEqual([name for name in found["landcover"] if name != "mvt_id"], ["kind"], "only the contract fields")
         self.assert_sights_in_place(path)
 
+    @staticmethod
+    def points_at(path: str, layer: str, zoom: int) -> set:
+        """The distinct points of `layer` in the archive at `zoom`, as (name, x, y) with x and y rounded: a point near a tile edge
+        is in the buffer of the next tile too, and counts once. Read with tippecanoe-decode when it is installed, else with OGR."""
+        decode = shutil.which("tippecanoe-decode")
+        if decode:
+            tiles = json.loads(subprocess.run([decode, "-Z", str(zoom), "-z", str(zoom), path], capture_output=True, text=True,
+                                              timeout=60, check=True).stdout)
+            return {(feature["properties"].get("name"), *(round(value, 5) for value in feature["geometry"]["coordinates"]))
+                    for tile in tiles["features"] for named in tile["features"] if named["properties"]["layer"] == layer
+                    for feature in named["features"]}
+        from osgeo import gdal
+        gdal.UseExceptions()
+        archive = gdal.OpenEx(path, gdal.OF_VECTOR, open_options=[f"ZOOM_LEVEL={zoom}"])
+        return {(feature.GetField("name"), *(round(value) for value in feature.GetGeometryRef().Centroid().GetPoint_2D()))  # Web Mercator metres; the points are multi points
+                for feature in archive.GetLayerByName(layer)}
+
+    @unittest.skipUnless(qgis_run.tool("tippecanoe") and (shutil.which("tippecanoe-decode") or HAS_PMTILES),
+                         "tippecanoe not installed, or neither tippecanoe-decode nor GDAL's PMTiles driver can read the archive")
+    def test_tippecanoe_keeps_every_point_at_the_lowest_zoom(self):
+        """tippecanoe thins points below the maximum zoom unless told otherwise (its drop rate, -r, is 2.5): the build gives -r1,
+        so the lowest zoom of the archive has the points of the highest (in the mini fixture one of the two places went missing at 12)."""
+        project = self.project()
+        result = self.build(project, "--engine", "tippecanoe")
+        self.assertEqual(result.returncode, 0, text(result))
+        path = os.path.join(project, "tiles", "Mini.pmtiles")
+        for layer in ("places", "sights"):
+            with self.subTest(layer=layer):
+                low, high = self.points_at(path, layer, 12), self.points_at(path, layer, 16)
+                self.assertEqual(len(high), {"places": 2, "sights": 1}[layer], high)
+                self.assertEqual(len(low), len(high), f"zoom 12 has {sorted(low)}, zoom 16 {sorted(high)}")
+
     @posix_only
     def test_tippecanoe_gets_the_flags_of_the_project_and_no_drop_by_default(self):
         project = self.project()
@@ -730,9 +762,9 @@ for argument in "$@"; do case "$argument" in *:*) [ -s "${{argument#*:}}" ] && e
         self.assertEqual(len(files), 6)
         self.assertFalse([name for name in files if os.path.exists(name)], "and was removed afterwards")
         script = os.path.join(project, "build_tiles.py")
-        write(script, read(script).replace("TIPPECANOE_FLAGS = ()", 'TIPPECANOE_FLAGS = ("--no-tile-size-limit", "-r1")'))
+        write(script, read(script).replace("TIPPECANOE_FLAGS = ()", 'TIPPECANOE_FLAGS = ("--no-tile-size-limit", "-r2.5")'))
         self.assertEqual(self.build(project, "--engine", "tippecanoe", env=env).returncode, 0)
-        self.assertEqual(read(record).split()[-2:], ["--no-tile-size-limit", "-r1"], read(record))
+        self.assertEqual(read(record).split()[-2:], ["--no-tile-size-limit", "-r2.5"], read(record))
 
     @posix_only
     def test_a_failing_tippecanoe_gives_its_first_line_and_the_hint_and_leaves_no_archive(self):

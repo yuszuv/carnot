@@ -50,9 +50,13 @@ driver is the fallback and needs nothing but GDAL 3.8 or newer. `make tiles ENGI
 installed and GDAL otherwise; `ENGINE=gdal` and `ENGINE=tippecanoe` choose one (tippecanoe not installed is then an error). The last
 line of `make tiles` names the engine: `→ tiles/x.pmtiles: 4 layers, zoom 12 to 16 (tippecanoe)`.
 
-tippecanoe drops nothing by default. A tile that stays too large stops the build with the first line of its complaint and a hint.
-To thin or drop features is a decision about your data: put the options into `TIPPECANOE_FLAGS` at the top of `build_tiles.py`
-(`TIPPECANOE_FLAGS = ("--drop-densest-as-needed",)`; `tippecanoe --help` lists them). They go behind the options the build sets itself.
+On its own, tippecanoe thins points below the maximum zoom (drop rate 2.5): at zoom 12 of a 12 to 16 archive only a few of
+them are left. The build gives it `-r1`, so every point is in every zoom. What tippecanoe still does by default is about shapes at
+low zooms: it simplifies lines and polygons, and polygons too small to see there are gathered into a few tiny squares of their total
+area (`--no-tiny-polygon-reduction` turns that off). A tile that stays too large stops the build with the first line of its
+complaint and a hint. To thin or drop features is a decision about your data: put the options into `TIPPECANOE_FLAGS` at the top of
+`build_tiles.py` (`TIPPECANOE_FLAGS = ("--drop-densest-as-needed",)`; `tippecanoe --help` lists them). They go behind the options
+the build sets itself, so `-r2.5` there brings the thinning back.
 
 ## Evidence that the map draws
 
