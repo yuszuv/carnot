@@ -33,7 +33,8 @@ a commit that holds a link pointing out, a commit that holds files in the shared
 picture and of one not rendered without QGIS, with a layer id with an umlaut, the error of a folder with an umlaut without a tutorial,
 and the error line of a picture that fails to render, with a project name with an umlaut), and `handover.py` (the collection's
 lines with a slug and a folder with an umlaut: the author line with its ellipsis and the publish line that quotes source.rights
-with an em dash, its metadata.ini and LICENSE; the error line of a project with an umlaut that `qlr` cannot read).
+with an em dash, its metadata.ini and LICENSE; the error line of a project with an umlaut that `qlr` cannot read; `qfield`: the
+fonts line with a family and the heading of its README with a project name with an umlaut, the error line of a project it cannot read).
 Run: python3 -m unittest tests.test_windows_encoding -v   (from the skill folder)
 
 For a Ruby reader: unittest is Minitest; `self.assertIn(a, b)` is `assert_includes b, a`.
@@ -1470,6 +1471,26 @@ class HandoverAsciiLocaleTest(unittest.TestCase):
                 self.assertIn(verdict, f.read())
             with open(os.path.join(folder, "handover", "handover.md"), encoding="utf-8") as f:
                 self.assertIn(f"file://{repository}", f.read())
+
+    def test_the_qfield_lines_and_readme_keep_an_umlaut_of_a_font_and_a_project(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            folder = os.path.join(tmp, "Gr\u00f6\u00dfe")
+            project = test_handover.write_project(folder, test_handover.maplayer("water", labels="Br\u00fcnn Sans"), name="Gr\u00f6\u00dfe.qgz")
+            env = {**ASCII_ENV, **UTF8_ARGS_ENV}
+            result = subprocess.run([sys.executable, self.SCRIPT, "qfield", "--project", project, "--out", "handover"],
+                                    capture_output=True, cwd=folder, env=env)
+            self.assertEqual(result.returncode, 0, result.stderr.decode("utf-8", "replace"))
+            self.assertIn("fonts to install on the device: Br\u00fcnn Sans\n".encode("utf-8"), result.stdout)
+            for path, text in (("qfield/README.md", "# Gr\u00f6\u00dfe.qgz for QField"), ("handover.md", "Br\u00fcnn Sans")):
+                with open(os.path.join(folder, "handover", *path.split("/")), encoding="utf-8") as f:
+                    self.assertIn(text, f.read())
+            with open(project, "w", encoding="utf-8") as f:
+                f.write("no zip")
+            result = subprocess.run([sys.executable, self.SCRIPT, "qfield", "--project", project, "--out", "handover"],
+                                    capture_output=True, cwd=folder, env=env)
+            self.assertEqual(result.returncode, 1, result.stderr.decode("utf-8", "replace"))
+            self.assertIn("error: cannot read Gr\u00f6\u00dfe.qgz".encode("utf-8"), result.stdout)
+            self.assertNotIn(b"Traceback", result.stderr)
 
     @needs_qgis
     def test_the_error_line_of_a_project_that_qlr_cannot_read_keeps_an_umlaut(self):

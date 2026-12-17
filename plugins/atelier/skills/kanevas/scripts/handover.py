@@ -1,14 +1,17 @@
 #!/usr/bin/env python3
-"""Hand a map over: as layer definition files (one .qlr per legend group, the data copied beside them) or as a collection for
-the QGIS plugin Resource Sharing (the style only), each with its section in handover/handover.md.
+"""Hand a map over: as layer definition files (one .qlr per legend group, the data copied beside them), as a collection for
+the QGIS plugin Resource Sharing (the style only), or on the way to QField (a check and a pointer to the skill feldbegehung),
+each with its section in handover/handover.md.
 
 Needs: QGIS's Python (PyQGIS, GDAL, PyYAML, numpy) for `qlr`; `collection` needs only numpy and PyYAML, and PyQGIS for its
-preview. A Python without PyQGIS runs it again with QGIS's when there is one.
+preview; `qfield` needs nothing but Python (it reads the project file). A Python without PyQGIS runs `qlr` and `collection` again
+with QGIS's when there is one.
 
     handover.py qlr --project <name>.qgz --data-sources data-sources.yaml --tokens T --out handover [--public]
     handover.py collection --tokens T --build design/build --models models --out handover [--name SLUG]
                 [--project <name>.qgz --data-sources data-sources.yaml] [--author NAME] [--fonts-licensed]
-                                                  (make handover WHAT=qlr|collection [PUBLIC=1] [AUTHOR=…] [FONTS_LICENSED=1])
+    handover.py qfield --project <name>.qgz --out handover
+                                                  (make handover WHAT=qlr|collection|qfield [PUBLIC=1] [AUTHOR=…] [FONTS_LICENSED=1])
 
 `qlr` writes <out>/layers/<group>.qlr, one per legend group in the order of the legend (groups): the group of a layer is the
 `group` of the symbol of its content class (of a layer with `classes`, of its class that comes first in the legend), and a
@@ -33,34 +36,51 @@ rendered from the map as build stage 3 drew it (stages/3.png must be there), alw
 says `not rendered: preview needs --project and --data-sources`. Nothing in the repository names a path of this machine
 (its README says file:///… generically; the concrete URL is in handover.md, outside it).
 
-Both build their folder beside it (a hidden folder) and put it in place only when it is whole: a run that fails leaves
-the older layers/ or resource-sharing/ as it was. What can fail early (an unreadable file, a layer missing in the
+Each builds its folder beside it (a hidden folder) and puts it in place only when it is whole: a run that fails leaves
+the older layers/, resource-sharing/ or qfield/ as it was. What can fail early (an unreadable file, a layer missing in the
 project, stages/3.png missing for the preview) is checked before anything is written.
 
 The verdict whether the style may be published (publish_verdict) ends the lines and the report: `publish: no` when
 source.rights of the tokens has the word `protected` (not `unprotected`, `not protected`, `non-protected`), `ask` without source.rights or while the font licences are not confirmed
 (--fonts-licensed says they are: kanevas cannot know a licence), else `allowed`.
 
-Exit 0; 1 on an error (a line `error: …`), also for tokens or a data-sources.yaml that cannot be read; 3 for `qlr` without QGIS.
+`qfield` does not pack a project for QField: that is the skill feldbegehung of the feld plugin (*Packen und Basiskarte*). It
+checks whether the project is ready, reading the project file (a .qgz or .qgs), and says what it finds, one line each:
+`svg not embedded: <layer>/<file>` for an SVG marker or fill that names a file, not `base64:` (a file on the device is not
+there); `path outside the project: <layer>` for a file layer whose path is absolute or leaves the project folder (QField takes
+the project folder as a whole); `fonts to install on the device: A, B` for the font families of the labels that are on (the
+device has its own fonts). Then it writes <out>/qfield/README.md: the findings, the way over the cable in short (QFieldSync
+packs the project, the packed folder is copied to the device) and the pointer to feldbegehung. Findings are no error: exit 0.
+
+The folders put in place take the mode the umask gives (a staging folder made by tempfile is 0700 until then).
+
+Exit 0; 1 on an error (a line `error: …`), also for tokens, a data-sources.yaml or a project that cannot be read; 3 for `qlr`
+without QGIS.
 
     import handover
     handover.groups(T, ds)                     # [("Land", ["water", "landcover"]), ("Transport", ["roads"]), …]
     handover.publish_verdict(T, fonts_licensed=False)   # ("ask", "no source.rights in the tokens: …")
     handover.write_report("handover", "qfield", lines)  # replaces that section of handover/handover.md, keeps the others
+    handover.qfield_findings("map.qgz")        # ["svg not embedded: water/pond.svg", "fonts to install on the device: Lato"]
 
 For a Ruby reader: a list of tuples [("Land", [...])] is an Array of pairs, like `hash.to_a`; `sorted(xs, key=f)` is
 `xs.sort_by(&f)` and stable; `def f(*, public=False)` makes `public` a keyword argument only; `log=print` passes the method
-itself, like `method(:puts)`; `with tempfile.TemporaryDirectory() as tmp:` is `Dir.mktmpdir { |tmp| … }`.
+itself, like `method(:puts)`; `with tempfile.TemporaryDirectory() as tmp:` is `Dir.mktmpdir { |tmp| … }`;
+`zipfile.ZipFile` reads a .qgz like `Zip::File`, and `xml.etree.ElementTree` is REXML or Nokogiri (`root.iter("maplayer")` is
+`doc.xpath("//maplayer")`).
 """
 import argparse
 import glob
 import os
+import posixpath
 import re
 import shutil
 import subprocess
 import sys
 import tempfile
 import unicodedata
+import xml.etree.ElementTree as ET
+import zipfile
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import qgis_run  # noqa: E402  (stdlib only until QGIS starts; the other modules are imported where needed, after rerun_with_qgis)
@@ -145,11 +165,21 @@ def unique(name: str, taken: set) -> str:
     return found
 
 
+def staging_mode() -> int:
+    """The mode a new folder gets from the umask of this process (0o755 under 022), which mkdtemp does not give."""
+    umask = os.umask(0)
+    os.umask(umask)
+    return 0o777 & ~umask
+
+
 def staging(target: str) -> str:
-    """A new empty folder beside `target` (hidden, so a run that dies leaves nothing that looks like an output) to build into."""
+    """A new empty folder beside `target` (hidden, so a run that dies leaves nothing that looks like an output) to build into.
+    It takes the mode of any new folder: it becomes `target`, and mkdtemp makes it 0700."""
     parent = os.path.dirname(os.path.abspath(target))
     os.makedirs(parent, exist_ok=True)
-    return tempfile.mkdtemp(prefix=f".{os.path.basename(target)}-", dir=parent)
+    folder = tempfile.mkdtemp(prefix=f".{os.path.basename(target)}-", dir=parent)
+    os.chmod(folder, staging_mode())
+    return folder
 
 
 def put_in_place(partial: str, target: str) -> None:
@@ -470,11 +500,119 @@ def write_repository(T, repository: str, name: str, title, author, fonts_license
     return True
 
 
+# ---------------------------------------------------------------- qfield
+
+FELDBEGEHUNG = "feldbegehung (feld plugin), *Packen und Basiskarte*"
+SVG_OPTIONS = {"SvgMarker": "name", "SVGFill": "svgFile"}     # symbol layer class → the option that names its SVG
+FILE_PROVIDERS = ("ogr", "gdal")                              # the layers that name a file
+DRIVE = re.compile(r"[A-Za-z]:/")                             # C:/ (the backslashes are slashes by then)
+
+
+def project_root(project: str):
+    """The XML root of a project file, a .qgz (a zip holding the .qgs) or a .qgs. ValueError when it cannot be read."""
+    try:
+        if project.lower().endswith(".qgz"):
+            with zipfile.ZipFile(project) as archive:
+                name = next((name for name in archive.namelist() if name.lower().endswith(".qgs")), None)
+                if name is None:
+                    raise ValueError("no .qgs inside")
+                return ET.fromstring(archive.read(name))
+        return ET.parse(project).getroot()
+    except (OSError, zipfile.BadZipFile, ET.ParseError) as error:
+        raise ValueError(getattr(error, "strerror", None) or str(error) or "not a QGIS project") from error
+
+
+def leaves_the_project(source: str) -> bool:
+    """Does the file the data source names lie outside the project folder, or is it named by an absolute path? A source that is
+    no file path (a URL, /vsicurl/) is none of that."""
+    path = source.split("|", 1)[0].strip().replace("\\", "/")
+    if not path or "://" in path or path.startswith("/vsi"):
+        return False
+    if path.startswith("/") or DRIVE.match(path):                # also \\server: its backslashes are slashes by now
+        return True
+    return posixpath.normpath(path).split("/")[0] == ".."
+
+
+def qfield_findings(project: str) -> list:
+    """What stands in the way of QField in the project file `project` (see the module text), in the order of its layers: for each
+    layer the SVG files its symbols name and then its path, at the end the fonts. ValueError when it cannot be read."""
+    root = project_root(project)
+    found, fonts = [], []
+    for layer in root.iter("maplayer"):
+        name = layer.findtext("layername") or layer.findtext("id") or "?"
+        files = []
+        for symbol_layer in layer.iter("layer"):
+            option = SVG_OPTIONS.get(symbol_layer.get("class"))
+            for entry in symbol_layer.iter("Option"):
+                value = entry.get("value") or ""
+                if entry.get("name") == option and value and not value.startswith("base64:"):
+                    files.append(posixpath.basename(value.replace("\\", "/")))
+        found += [f"svg not embedded: {name}/{file}" for file in dict.fromkeys(files)]
+        if layer.findtext("provider") in FILE_PROVIDERS and leaves_the_project(layer.findtext("datasource") or ""):
+            found.append(f"path outside the project: {name}")
+        for style in layer.iter():                                    # the layer itself and the named styles it holds
+            if style.get("labelsEnabled") == "1":
+                fonts += [text.get("fontFamily") for text in style.iter("text-style") if text.get("fontFamily")]
+    families = sorted(dict.fromkeys(fonts), key=str.casefold)
+    return found + ([f"fonts to install on the device: {', '.join(families)}"] if families else [])
+
+
+def qfield_readme(name: str, findings: list) -> str:
+    """The text of qfield/README.md for the project file `name`: the findings, the cable way in short, the pointer."""
+    checked = ("\n".join(f"- {line}" for line in findings) if findings else
+               "No findings: the SVG symbols are embedded, the layers lie inside the project folder and the labels name no "
+               "fonts the device might lack.")
+    return (f"# {name} for QField\n\n"
+            f"kanevas does not pack a project for QField; that is done with {FELDBEGEHUNG} (QFieldSync, the base map, the "
+            "device). This folder holds what kanevas checked beforehand.\n\n"
+            f"## Check of {name}\n\n{checked}\n\n"
+            "Fix the findings in the project (an SVG file or a path: build the project again; a font: install it on the device), "
+            "then pack.\n\n"
+            "## The way over the cable, in short\n\n"
+            "1. In QGIS, with the plugin *QFieldSync*, package the project for QField into a new folder of its own. The packed "
+            "folder is the copy for the device; the project stays where it is.\n"
+            "2. Connect the device to the computer by a cable and copy that folder into QField's folder on the device.\n"
+            "3. Install the fonts named above on the device, then open the project in QField.\n\n"
+            f"The details (the base map, offline data, the way back) are in {FELDBEGEHUNG}.\n")
+
+
+def qfield(project: str, out: str, *, log=print) -> int:
+    """Check the project and write <out>/qfield/README.md (see the module text) → the exit code. Needs no QGIS."""
+    lines = []
+
+    def say(line: str) -> None:
+        lines.append(line)
+        log(line)
+
+    name = os.path.basename(project)
+    try:
+        findings = qfield_findings(project)
+    except ValueError as error:
+        log(f"error: cannot read {name}: {error}")
+        return 1
+    for line in findings or ["no findings"]:
+        say(line)
+    target = os.path.join(out, "qfield")
+    folder = staging(target)
+    try:
+        with open(os.path.join(folder, "README.md"), "w", encoding="utf-8") as f:
+            f.write(qfield_readme(name, findings))
+        put_in_place(folder, target)
+    finally:
+        shutil.rmtree(folder, ignore_errors=True)                # gone already after put_in_place
+    say("qfield/README.md: written")
+    write_report(out, "qfield", lines + [
+        "", f"kanevas does not pack for QField. Pack the project with {FELDBEGEHUNG}: QFieldSync packs it, the folder goes "
+            "to the device by cable. qfield/README.md has the way in short and the findings above."])
+    return 0
+
+
 # ---------------------------------------------------------------- command line
 
 def main(argv: list = None) -> int:
     argv = sys.argv[1:] if argv is None else argv
-    parser = argparse.ArgumentParser(description="Hand a map over as layer definition files or as a Resource Sharing collection.")
+    parser = argparse.ArgumentParser(description="Hand a map over as layer definition files, as a Resource Sharing collection or "
+                                                 "on the way to QField.")
     commands = parser.add_subparsers(dest="command", required=True)
     layers = commands.add_parser("qlr", help="one .qlr per legend group, the data copied beside them")
     layers.add_argument("--project", required=True, help="the project the build writes, <name>.qgz")
@@ -492,7 +630,12 @@ def main(argv: list = None) -> int:
     style.add_argument("--data-sources", help="data-sources.yaml: which layers the preview leaves out")
     style.add_argument("--author", help="the author named in metadata.ini (default: unknown)")
     style.add_argument("--fonts-licensed", action="store_true", help="the font licences are checked and allow publishing")
+    check = commands.add_parser("qfield", help="check a project for QField and point to the skill feldbegehung (no packing)")
+    check.add_argument("--project", required=True, help="the project the build writes, <name>.qgz")
+    check.add_argument("--out", required=True, help="the handover folder, e.g. handover")
     args = parser.parse_args(argv)
+    if args.command == "qfield":
+        return qfield(args.project, args.out)
     if args.command == "qlr":
         code = qgis_run.rerun_with_qgis(__file__, argv)
         if code is not None:

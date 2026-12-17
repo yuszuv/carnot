@@ -20,6 +20,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
+import zipfile
 from unittest import mock
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -285,6 +286,153 @@ class CollectionTest(unittest.TestCase):
         self.assertEqual(test_scaffold.read(os.path.join(self.folder, "handover", "handover.md")).count("## collection"), 1)
 
 
+def qgs(*layers: str) -> str:
+    """The text of a project file (.qgs) with the given <maplayer> elements."""
+    return f'<!DOCTYPE qgis>\n<qgis version="4.4.0"><projectlayers>{"".join(layers)}</projectlayers></qgis>\n'
+
+
+def maplayer(name: str, *, source: str = None, provider: str = "ogr", svg: str = None, fill: str = None, labels: str = None,
+             labelled: bool = True) -> str:
+    """A <maplayer> as QGIS writes it, short: its data source, an SvgMarker named `svg`, an SVGFill named `fill`, a label of the
+    font family `labels` (on when `labelled`)."""
+    symbols = ""
+    if svg is not None:
+        symbols += f'<symbol name="0"><layer class="SvgMarker"><Option type="Map"><Option name="name" value="{svg}"/></Option></layer></symbol>'
+    if fill is not None:
+        symbols += f'<symbol name="1"><layer class="SVGFill"><Option type="Map"><Option name="svgFile" value="{fill}"/></Option></layer></symbol>'
+    text = f'<labeling type="simple"><settings><text-style fontFamily="{labels}"/></settings></labeling>' if labels else ""
+    source = f"./mini.gpkg|layername={name}" if source is None else source
+    return (f'<maplayer labelsEnabled="{int(bool(labels) and labelled)}" type="vector"><id>{name}_1234</id>'
+            f'<datasource>{source}</datasource><layername>{name}</layername><provider encoding="UTF-8">{provider}</provider>'
+            f"<renderer-v2><symbols>{symbols}</symbols></renderer-v2>{text}</maplayer>")
+
+
+def write_project(folder: str, *layers: str, name: str = "map.qgz") -> str:
+    """A project file in `folder` (a .qgz holds the .qgs in a zip) → its path."""
+    os.makedirs(folder, exist_ok=True)
+    path = os.path.join(folder, name)
+    if name.endswith(".qgz"):
+        with zipfile.ZipFile(path, "w") as archive:
+            archive.writestr("map.qgs", qgs(*layers).encode("utf-8"))
+    else:
+        write(path, qgs(*layers))
+    return path
+
+
+def qfield(folder: str, *more: str, env: dict = None):
+    """handover.py qfield on the project `folder`/map.qgz → the finished process."""
+    return test_scaffold.run_script(SCRIPT, "qfield", "--project", "map.qgz", "--out", "handover", *more, cwd=folder, env=env)
+
+
+class QFieldFindingsTest(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.mkdtemp(prefix="kanevas-handover-")
+        self.addCleanup(shutil.rmtree, self.tmp, ignore_errors=True)
+
+    def findings(self, *layers: str, name: str = "map.qgz") -> list:
+        return handover.qfield_findings(write_project(self.tmp, *layers, name=name))
+
+    def test_qfield_flags_file_svg(self):
+        found = self.findings(maplayer("water", svg="symbols/pond.svg"), maplayer("sights", svg="base64:PHN2Zz48L3N2Zz4="),
+                              maplayer("landcover", fill="/usr/share/svg/hatch.svg"))
+        self.assertEqual(found, ["svg not embedded: water/pond.svg", "svg not embedded: landcover/hatch.svg"])
+
+    def test_an_svg_named_by_two_styles_of_a_layer_is_one_finding(self):
+        layer = maplayer("water", svg="symbols/pond.svg")
+        renderer = layer[layer.index("<renderer-v2>"):layer.index("</renderer-v2>") + len("</renderer-v2>")]
+        styled = layer.replace("</maplayer>", f'<map-layer-style-manager><map-layer-style name="greyscale"><qgis>{renderer}</qgis>'
+                                              "</map-layer-style></map-layer-style-manager></maplayer>")
+        self.assertEqual(self.findings(styled), ["svg not embedded: water/pond.svg"])
+
+    def test_layer_paths_must_be_relative_and_inside_the_project_folder(self):
+        found = self.findings(maplayer("inside", source="./data/mini.gpkg|layername=inside"),
+                              maplayer("beside", source="../shared/mini.gpkg|layername=beside"),
+                              maplayer("absolute", source="/srv/data/mini.gpkg|layername=absolute"),
+                              maplayer("windows", source="C:\\data\\mini.gpkg|layername=windows"),
+                              maplayer("back", source="./data/../../up.gpkg"),
+                              maplayer("tiles", source="type=xyz&amp;url=https://tile.example/{z}/{x}/{y}.png", provider="wms"),
+                              maplayer("remote", source="/vsicurl/https://example.org/a.gpkg|layername=remote"))
+        self.assertEqual(found, ["path outside the project: beside", "path outside the project: absolute",
+                                 "path outside the project: windows", "path outside the project: back"])
+
+    def test_fonts_of_the_labels_that_are_on_are_listed_once_for_the_device(self):
+        found = self.findings(maplayer("places", labels="Br\u00fcnn Sans"), maplayer("streets", labels="DejaVu Sans"),
+                              maplayer("water", labels="Br\u00fcnn Sans"), maplayer("sights", labels="Off Sans", labelled=False))
+        self.assertEqual(found, ["fonts to install on the device: Br\u00fcnn Sans, DejaVu Sans"])
+
+    def test_a_plain_qgs_is_read_too(self):
+        self.assertEqual(self.findings(maplayer("water", svg="pond.svg"), name="map.qgs"), ["svg not embedded: water/pond.svg"])
+
+    def test_a_project_that_cannot_be_read_is_a_value_error(self):
+        write(os.path.join(self.tmp, "broken.qgs"), "<qgis><oops>")
+        write(os.path.join(self.tmp, "notazip.qgz"), "no zip")
+        for name in ("broken.qgs", "notazip.qgz", "missing.qgz"):
+            with self.subTest(name=name), self.assertRaises(ValueError):
+                handover.qfield_findings(os.path.join(self.tmp, name))
+
+
+class QFieldCommandTest(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.mkdtemp(prefix="kanevas-handover-")
+        self.addCleanup(shutil.rmtree, self.tmp, ignore_errors=True)
+        write_project(self.tmp, maplayer("water", svg="symbols/pond.svg", labels="DejaVu Sans"))
+
+    def read(self, *path: str) -> str:
+        return test_scaffold.read(os.path.join(self.tmp, *path))
+
+    def test_qfield_readme_points_to_feldbegehung(self):
+        result = qfield(self.tmp, env={"KANEVAS_NO_QGIS": "1"})
+        self.assertEqual(result.returncode, 0, test_scaffold.text(result))
+        lines = test_scaffold.text(result).splitlines()
+        self.assertIn("svg not embedded: water/pond.svg", lines)
+        self.assertIn("fonts to install on the device: DejaVu Sans", lines)
+        readme = self.read("handover", "qfield", "README.md")
+        self.assertIn("feldbegehung (feld plugin), *Packen und Basiskarte*", readme)
+        self.assertIn("QFieldSync", readme)
+        self.assertIn("cable", readme)
+        self.assertIn("svg not embedded: water/pond.svg", readme)
+        self.assertNotIn(self.tmp, readme, "no path of this machine in what is handed over")
+        report = self.read("handover", "handover.md")
+        self.assertIn("## qfield", report)
+        self.assertIn("svg not embedded: water/pond.svg", report)
+        self.assertIn("feldbegehung", report)
+
+    def test_a_project_without_findings_says_so(self):
+        write_project(self.tmp, maplayer("water", svg="base64:PHN2Zz48L3N2Zz4="))
+        result = qfield(self.tmp, env={"KANEVAS_NO_QGIS": "1"})
+        self.assertEqual(result.returncode, 0, test_scaffold.text(result))
+        self.assertIn("no findings", test_scaffold.text(result).splitlines())
+        self.assertIn("No findings", self.read("handover", "qfield", "README.md"))
+
+    def test_qfield_keeps_the_other_sections_and_replaces_its_own(self):
+        write(os.path.join(self.tmp, "handover", "handover.md"), "# Handover\n\n## qlr\n\nlayers/land.qlr: water\n")
+        for _ in range(2):
+            self.assertEqual(qfield(self.tmp).returncode, 0)
+        report = self.read("handover", "handover.md")
+        self.assertIn("layers/land.qlr: water", report)
+        self.assertEqual(report.count("## qfield"), 1)
+        self.assertLess(report.index("## qlr"), report.index("## qfield"))
+
+    def test_an_unreadable_project_is_an_error_and_leaves_the_older_output(self):
+        self.assertEqual(qfield(self.tmp).returncode, 0)
+        before = test_scaffold.tree(os.path.join(self.tmp, "handover"))
+        write(os.path.join(self.tmp, "map.qgz"), "no zip")
+        result = qfield(self.tmp)
+        self.assertEqual(result.returncode, 1, test_scaffold.text(result))
+        self.assertIn("error: cannot read map.qgz", test_scaffold.text(result))
+        self.assertEqual(test_scaffold.tree(os.path.join(self.tmp, "handover")), before)
+
+    def test_the_folders_take_the_mode_the_umask_gives_not_the_staging_mode(self):
+        old = os.umask(0o022)
+        self.addCleanup(os.umask, old)
+        self.assertEqual(handover.staging_mode(), 0o755)
+        self.assertEqual(qfield(self.tmp).returncode, 0)            # the child process inherits the umask
+        self.assertEqual(os.stat(os.path.join(self.tmp, "handover", "qfield")).st_mode & 0o777, 0o755)
+        folder = fake_project(os.path.join(self.tmp, "styled"))
+        self.assertEqual(collection(folder, env={"KANEVAS_NO_QGIS": "1"}).returncode, 0)
+        self.assertEqual(os.stat(os.path.join(folder, "handover", "resource-sharing")).st_mode & 0o777, 0o755)
+
+
 class CommandLineTest(unittest.TestCase):
     def test_qlr_without_qgis_exits_3(self):
         with tempfile.TemporaryDirectory(prefix="kanevas-handover-") as tmp:
@@ -305,6 +453,7 @@ class MakeHandoverTest(unittest.TestCase):
                 self.assertRegex(test_scaffold.read(os.path.join(out, "Makefile")), r"(?m)^#   make handover ")
                 for argv, flags in ((["WHAT=qlr"], f"qlr --project {NAME}.qgz --data-sources data-sources.yaml --tokens "),
                                     (["WHAT=qlr", "PUBLIC=1"], " --public"),
+                                    (["WHAT=qfield"], f"qfield --project {NAME}.qgz --out handover"),
                                     (["WHAT=collection"], "collection --tokens "),
                                     (["WHAT=collection", "AUTHOR=Brunnhagen survey", "FONTS_LICENSED=1"],
                                      ' --author "Brunnhagen survey" --fonts-licensed')):
@@ -447,6 +596,31 @@ class HandoverBuiltTest(unittest.TestCase):
         self.assertEqual(preview_size, size)
         self.assertNotEqual(build, "#ffffff", "the map shows the lake")
         self.assertEqual(preview, "#ffffff", "the preview shows the paper where the lake is")
+
+
+@needs_qgis
+@unittest.skipUnless(make_fixture.OSGEO, "osgeo not installed")
+class QFieldBuiltTest(unittest.TestCase):
+    """The mini project as kanevas builds it: after stage 2 its labels are off, after stage 3 they are on."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.tmp = tempfile.mkdtemp(prefix="kanevas-handover-")
+        cls.addClassCleanup(shutil.rmtree, cls.tmp, ignore_errors=True)
+        cls.out = test_scaffold.prepare_mini(cls.tmp)
+        cls.project = os.path.join(cls.out, f"{NAME}.qgz")
+
+    def build(self, stage: int) -> None:
+        done = test_scaffold.build(self.out, stage)
+        self.assertEqual(done.returncode, 0, test_scaffold.text(done))
+
+    def test_qfield_clean_project_has_no_findings(self):
+        self.build(2)
+        self.assertEqual(handover.qfield_findings(self.project), [])
+
+    def test_a_built_project_names_the_fonts_its_labels_need(self):
+        self.build(3)
+        self.assertEqual(handover.qfield_findings(self.project), ["fonts to install on the device: DejaVu Sans"])
 
 
 if __name__ == "__main__":

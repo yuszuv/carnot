@@ -14,7 +14,8 @@
 #   make handover       hand the map over into handover/ (report handover/handover.md): WHAT=qlr one .qlr per legend group with
 #                       the data copied beside it, PUBLIC=1 leaves out the layers whose `use` is not any; WHAT=collection a repository
 #                       for the QGIS plugin Resource Sharing (the style only, its preview rendered without those layers), AUTHOR=…
-#                       for its metadata, FONTS_LICENSED=1 once the font licences are checked
+#                       for its metadata, FONTS_LICENSED=1 once the font licences are checked; WHAT=qfield check the project for
+#                       QField and point to the skill feldbegehung (no packing)
 #
 # The kanevas scripts are run with QGIS's Python (qgis_run.py finds it).
 # KANEVAS_SCRIPTS=<scripts/ of the installed kanevas> when kanevas has moved (an update, another machine): see README.md.
@@ -63,6 +64,8 @@ ifeq ($(WHAT),qlr)
 	$(PY) $(SCRIPTS)/handover.py qlr --project {{name}}.qgz --data-sources data-sources.yaml --tokens $(TOKENS) --out handover$(if $(PUBLIC), --public)
 else ifeq ($(WHAT),collection)
 	$(PY) $(SCRIPTS)/handover.py collection --tokens $(TOKENS) --build design/build --models models --out handover --project {{name}}.qgz --data-sources data-sources.yaml$(if $(AUTHOR), --author "$(AUTHOR)")$(if $(FONTS_LICENSED), --fonts-licensed)
+else ifeq ($(WHAT),qfield)
+	$(PY) $(SCRIPTS)/handover.py qfield --project {{name}}.qgz --out handover
 else
-	$(error make handover: give WHAT=qlr or WHAT=collection)
+	$(error make handover: give WHAT=qlr, WHAT=collection or WHAT=qfield)
 endif

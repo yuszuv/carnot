@@ -46,6 +46,16 @@ To use it in QGIS:
 
 ## The way to QField: `make handover WHAT=qfield`
 
-kanevas does not pack for QField itself. It checks whether the project is ready: every SVG embedded in its style, every layer
-path inside the project folder, and the fonts the device needs, as a list. Then it writes `handover/qfield/README.md`, which
-leads on to the skill *feldbegehung* of the plugin *feld* (*Packen und Basiskarte*: QFieldSync, the cable, the base map).
+kanevas does not pack for QField itself. It reads the project file (no QGIS needed) and checks whether the project is ready,
+one line per finding:
+
+- `svg not embedded: <layer>/<file>`: a symbol names an SVG file instead of carrying it (`base64:`); a file on this computer
+  is not on the device. Build stage 2 again.
+- `path outside the project: <layer>`: the layer's file is named by an absolute path or lies above the project folder; QField
+  takes the project folder as a whole.
+- `fonts to install on the device: <list>`: the font families of the labels that are on (from stage 3 on); the device has
+  its own fonts, so install these there.
+
+Findings are no error: the command still writes `handover/qfield/README.md`, which lists them, tells the way over the cable in
+short (QFieldSync packs the project, the packed folder is copied to the device) and leads on to the skill *feldbegehung* of
+the plugin *feld* (*Packen und Basiskarte*: QFieldSync, the cable, the base map). The packing itself is done there.
