@@ -22,6 +22,7 @@ In a script that runs under QGIS's Python:
     qgis_run.render_layout(project, "A6", "layout.png", 150, "#ffffff")  # a layout page as PNG, on white paper
     qgis_run.check_layers(project)           # ["layer <id>: invalid source", "layer <id>: no features"], [] when fine
     qgis_run.export_pdf(project, "A6", "a6.pdf")     # vector PDF; refuses empty/invalid layers and excluded pages; author ""
+    qgis_run.unite_pdfs(["a.pdf", "b.pdf"], "ab.pdf")   # one PDF of both, through pdfunite; False when pdfunite is missing
     qgis_run.pdf_page_sizes("a6.pdf")        # [(width, height)] in pt per page, read from /MediaBox (no QGIS needed)
 
     raise qgis_run.Stop(1, "error: …")       # the builds of the templates stop with this: an exit code and the lines to say
@@ -469,14 +470,42 @@ def export_pdf(project, layout_name: str, pdf: str, may_be_empty: Iterable[str] 
                 raise RuntimeError(f"layout {layout_name}: the atlas PDF cannot be read back: {error}") from None
             if pages != sheets:
                 raise RuntimeError(f"layout {layout_name}: the atlas has {sheets} sheets but the PDF has {pages} pages")
-        os.replace(partial, pdf)
-        umask = os.umask(0o022)
-        os.umask(umask)
-        os.chmod(pdf, 0o666 & ~umask)
+        move_into_place(partial, pdf)
     finally:
         project.setMetadata(own)
         if os.path.exists(partial):
             os.remove(partial)
+
+
+def move_into_place(partial: str, target: str) -> None:
+    """Move the finished temporary file `partial` to `target` (replacing it) with the mode of any new file: 0666 less the umask,
+    not the 0600 of a temporary one."""
+    os.replace(partial, target)
+    umask = os.umask(0o022)
+    os.umask(umask)
+    os.chmod(target, 0o666 & ~umask)
+
+
+def unite_pdfs(parts: list, pdf: str) -> bool:
+    """Join the PDFs `parts`, in their order, into `pdf` with pdfunite (poppler; an atlas: overview, sheets, register) → True.
+    False when pdfunite is missing: nothing is written, the caller names it as `not checked`. RuntimeError with pdfunite's first
+    line when it fails. As export_pdf does, it writes beside the target under a temporary name and moves the file into place only
+    on success, so a failure leaves no partial file."""
+    pdfunite = tool("pdfunite")
+    if pdfunite is None:
+        return False
+    handle, partial = tempfile.mkstemp(suffix=".pdf", prefix=".kanevas-", dir=os.path.dirname(os.path.abspath(pdf)))
+    os.close(handle)
+    try:
+        done = subprocess.run([pdfunite, *parts, partial], capture_output=True)
+        if done.returncode != 0:
+            said = (done.stderr + done.stdout).decode("utf-8", "replace").splitlines()
+            raise RuntimeError(f"pdfunite: {next((line.strip() for line in said if line.strip()), f'exit {done.returncode}')}")
+        move_into_place(partial, pdf)
+    finally:
+        if os.path.exists(partial):
+            os.remove(partial)
+    return True
 
 
 # ---------------------------------------------------------------- reading a PDF's page sizes (no QGIS)

@@ -279,7 +279,7 @@ class ScaffoldTest(unittest.TestCase):
 
     def test_the_medium_of_the_product_is_tied_to_the_template(self):
         T = tokens_io.load(TOKENS)
-        self.assertEqual(scaffold.MEDIA, {"sheet-inset": "print", "town-plan": "print", "web-map": "screen"})
+        self.assertEqual(scaffold.MEDIA, {"sheet-inset": "print", "town-plan": "print", "atlas": "print", "web-map": "screen"})
         self.assertEqual(scaffold.product_named(T, "Sheet", "sheet-inset")["scale"], "1:25000")
         self.assertEqual(scaffold.product_named(T, "Web", "web-map")["scale"], "zoom 12 to 16")
         for name, template, medium in (("Web", "sheet-inset", "print"), ("Sheet", "web-map", "screen")):
@@ -348,7 +348,7 @@ class ScaffoldTest(unittest.TestCase):
 
     def test_an_unknown_template_lists_the_templates(self):
         with self.assertRaises(scaffold.Refused) as raised:
-            scaffold.scaffold("atlas", TOKENS, self.out, "Sheet", NAME)
+            scaffold.scaffold("schematic", TOKENS, self.out, "Sheet", NAME)
         self.assertIn("sheet-inset", "\n".join(raised.exception.lines))
 
     def test_a_name_that_is_not_a_slug_or_starts_with_meine_is_refused(self):

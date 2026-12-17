@@ -18,7 +18,8 @@ export.log with an attribution with a copyright sign and the parameters of a pre
 stage 4 line without an inset, the errors of a legend, a map and a credit line that do not fit, a rule without its content class;
 with --atlas the stage 4 line with its overview and sheets, the export lines of the pages and PNGs, the errors of an overlap
 and of a page number that do not fit; the template town-plan: the errors of an index name too wide for its column and of a missing
-name field, both with an umlaut), and the test sheet of its stage 5 (the export lines and testsheet.md with a product with
+name field, both with an umlaut; the template atlas: the stage 4 lines and the export lines with a product with an umlaut, the
+errors of a neighbour page with its arrow that does not fit its strip and of a missing name field with an umlaut), and the test sheet of its stage 5 (the export lines and testsheet.md with a product with
 an umlaut, the not-checked lines of the tools that are missing, the error of a check page that does not fit; the command testsheet.py with a layout and paths with an umlaut: its
 lines, the not-checked lines and the refusals), and `check_symbols.py` (the import and wrote lines, a problem line and symbol-check.md
 with a symbol name with an umlaut, an output folder with an umlaut, the error line of a library that is no XML) and `greyscale_report.py` (its
@@ -601,6 +602,46 @@ print(len(QgsDatumTransform.operations(QgsCoordinateReferenceSystem("EPSG:25833"
         code, lines = stage4(lambda out: self.edit(out, "data-sources.yaml", field))
         self.assertEqual(code, 1, lines)
         self.assertIn("error: index: layer streets has no field Stra\u00dfenname (labels.field in data-sources.yaml)", lines)
+
+    @needs_qgis
+    @unittest.skipUnless(make_fixture.OSGEO, "osgeo not installed")
+    def test_the_atlas_template_lines_and_errors_keep_a_product_an_arrow_and_a_name_field_with_an_umlaut(self):
+        import test_scaffold
+
+        def atlas(stage, prepare=None):
+            """A fresh mini atlas at 1:12500, its product renamed, that `prepare` changes, built to `stage` → (exit code, lines)."""
+            with tempfile.TemporaryDirectory() as tmp:
+                def both(out):
+                    self.edit(out, "data-sources.yaml", lambda text: text.replace("scale: 1:25000", "scale: 1:12500"))
+                    self.edit(out, "build_project.py", lambda text: text.replace('PRODUCT = "Sheet"', f'PRODUCT = "{self.UMLAUT_PRODUCT}"'))
+                    if prepare:
+                        prepare(out)
+                out = test_scaffold.prepare_mini(tmp, both, template="atlas")
+                result = run(os.path.join(out, "build_project.py"), "--stage", str(stage), env=UTF8_ARGS_ENV)
+                self.assertNotIn(b"Traceback", result.stderr)
+                return result.returncode, result.stdout.decode("utf-8").splitlines()
+
+        product = self.UMLAUT_PRODUCT
+        code, lines = atlas(5)
+        self.assertEqual(code, 0, lines)
+        self.assertIn("stage 4: atlas of 6 sheets (2 x 3), overview, register 7 names (1 feature without a name)", lines)
+        self.assertTrue(any(line.startswith(f"layouts: {product} overview (1:27000); {product} (A4 landscape, ")
+                            and line.endswith(f"; {product} index (1 page)") for line in lines), lines)
+        self.assertIn("wrote export/mini-sheet-sheets.pdf (6 pages)", lines)
+        self.assertTrue("wrote export/mini-sheet.pdf (8 pages: overview, 6 sheets, index)" in lines
+                        or "not checked: pdfunite missing, three PDFs written" in lines, lines)
+        code, lines = atlas(4, lambda out: self.edit(out, "build_project.py", lambda text: text.replace("NEIGHBOUR_MM = 8 ", "NEIGHBOUR_MM = 2 ", 1)))
+        self.assertEqual(code, 1, lines)
+        self.assertTrue(any(line.startswith("error: the neighbour page '↑ 6' needs ") and line.endswith(": give NEIGHBOUR_MM more")
+                            for line in lines), lines)
+
+        def field(text):          # the streets name their labels by a field the GeoPackage does not have
+            head, mark, streets = text.partition("  - id: streets\n")
+            streets = streets.replace("      name: String\n", "      name: String\n      Straßenname: String\n", 1)
+            return head + mark + streets.replace("field: name", "field: Straßenname", 1)
+        code, lines = atlas(4, lambda out: self.edit(out, "data-sources.yaml", field))
+        self.assertEqual(code, 1, lines)
+        self.assertIn("error: register: layer streets has no field Straßenname (labels.field in data-sources.yaml)", lines)
 
     @staticmethod
     def edit(folder: str, name: str, change) -> None:

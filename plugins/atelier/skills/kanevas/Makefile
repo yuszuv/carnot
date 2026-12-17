@@ -2,7 +2,7 @@
 #
 #   make test          unit tests (a few minutes with QGIS)
 #   make e2e           end to end: make_fixture → scaffold → build_project --stage 1 … 5 of the mini project in /tmp, also as a
-#                      town plan (skips without QGIS)
+#                      town plan and as an atlas (skips without QGIS)
 #   make env           what this machine has: QGIS, GDAL, optional tools; TOKENS=design/tokens.json also checks fonts
 #   make package       dist/$(SKILL).skill — the zip for the Claude app
 #   make clean         remove dist/ and __pycache__
@@ -24,7 +24,7 @@ test:
 	if [ -f ../../../../tests/test_shared_copies.py ]; then $(PY) ../../../../tests/test_shared_copies.py; fi
 
 e2e:
-	KANEVAS_E2E=1 $(PY) -m unittest -v tests.test_e2e tests.test_town_plan
+	KANEVAS_E2E=1 $(PY) -m unittest -v tests.test_e2e tests.test_town_plan tests.test_atlas_template
 
 env:
 	$(PY) scripts/qgis_run.py env $(if $(TOKENS),--tokens $(TOKENS))

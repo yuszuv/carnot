@@ -241,6 +241,55 @@ class ToolTest(unittest.TestCase):
             self.assertIsNone(qgis_run.tool("gs", which=lambda name: None))
 
 
+def tiny_pdf(path: str, sizes: list) -> str:
+    """A PDF of one empty page per (width, height) in pt of `sizes`, written by hand (objects, xref, trailer) → `path`."""
+    objects = [b"<< /Type /Catalog /Pages 2 0 R >>",
+               b"<< /Type /Pages /Kids [" + b" ".join(b"%d 0 R" % (3 + i) for i in range(len(sizes))) + b"] /Count %d >>" % len(sizes)]
+    objects += [b"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 %d %d] >>" % size for size in sizes]
+    data, offsets = b"%PDF-1.4\n", []
+    for number, body in enumerate(objects, 1):
+        offsets.append(len(data))
+        data += b"%d 0 obj\n" % number + body + b"\nendobj\n"
+    xref = len(data)
+    data += b"xref\n0 %d\n0000000000 65535 f \n" % (len(objects) + 1) + b"".join(b"%010d 00000 n \n" % offset for offset in offsets)
+    data += b"trailer\n<< /Size %d /Root 1 0 R >>\nstartxref\n%d\n%%%%EOF\n" % (len(objects) + 1, xref)
+    with open(path, "wb") as f:
+        f.write(data)
+    return path
+
+
+class UnitePdfsTest(unittest.TestCase):
+    """qgis_run.unite_pdfs: the PDFs of an atlas (overview, sheets, register) as one, through pdfunite when it is there."""
+    def setUp(self):
+        self.tmp = tempfile.mkdtemp(prefix="kanevas-unite-")
+        self.addCleanup(shutil.rmtree, self.tmp, True)
+        self.parts = [tiny_pdf(os.path.join(self.tmp, f"{name}.pdf"), sizes)
+                      for name, sizes in (("overview", [(300, 200)]), ("sheets", [(301, 200), (302, 200)]), ("index", [(303, 200)]))]
+        self.out = os.path.join(self.tmp, "all.pdf")
+
+    @unittest.skipUnless(qgis_run.tool("pdfunite"), "pdfunite not installed")
+    def test_the_parts_are_joined_in_their_order(self):
+        self.assertTrue(qgis_run.unite_pdfs(self.parts, self.out))
+        self.assertEqual(qgis_run.pdf_page_sizes(self.out), [(300, 200), (301, 200), (302, 200), (303, 200)])
+        self.assertEqual(sorted(os.listdir(self.tmp)), ["all.pdf", "index.pdf", "overview.pdf", "sheets.pdf"])     # no temporary file left
+
+    def test_without_pdfunite_nothing_is_written(self):
+        with mock.patch.object(qgis_run, "tool", lambda name: None):
+            self.assertFalse(qgis_run.unite_pdfs(self.parts, self.out))
+        self.assertFalse(os.path.exists(self.out))
+
+    def test_a_failing_pdfunite_is_an_error_and_leaves_no_file(self):
+        fake = os.path.join(self.tmp, "pdfunite")
+        with open(fake, "w", encoding="utf-8") as f:
+            f.write("#!/bin/sh\necho 'Syntax Error: Could not merge damaged documents' >&2\nexit 1\n")
+        os.chmod(fake, 0o755)
+        with mock.patch.object(qgis_run, "tool", lambda name: fake if name == "pdfunite" else None):
+            with self.assertRaises(RuntimeError) as raised:
+                qgis_run.unite_pdfs(self.parts, self.out)
+        self.assertEqual(str(raised.exception), "pdfunite: Syntax Error: Could not merge damaged documents")
+        self.assertEqual(sorted(os.listdir(self.tmp)), ["index.pdf", "overview.pdf", "pdfunite", "sheets.pdf"])
+
+
 class RerunWithQgisTest(unittest.TestCase):
     """qgis_run.rerun_with_qgis: the one re-start of a script with QGIS's Python (testsheet, check_symbols), with fakes for what it asks."""
 

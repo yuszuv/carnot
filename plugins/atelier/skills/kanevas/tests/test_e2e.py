@@ -269,6 +269,18 @@ class AtlasEndToEndTest(unittest.TestCase):
                          {"enabled": True, "sheets": 9, "coverage": "sheets", "driven": True, "label": "[% @atlas_featurenumber %] / [% @atlas_totalfeatures %]",
                           "overview": "main map", "theme": "print"})
 
+    def test_sheet_inset_atlas_still_builds(self):
+        """The sheet grid has the neighbour fields of the template atlas now (E9): sheet-inset's --atlas, which does not use them,
+        builds as before (setUpClass asserts exit 0, the other tests here what it wrote)."""
+        from osgeo import ogr
+        source = ogr.Open(os.path.join(self.out, "stages", "sheets.gpkg"))
+        layer = source.GetLayerByName("sheets")
+        definition = layer.GetLayerDefn()
+        self.assertEqual([definition.GetFieldDefn(i).GetName() for i in range(definition.GetFieldCount())],
+                         ["page", "n_north", "n_east", "n_south", "n_west"])
+        self.assertEqual(layer.GetFeatureCount(), 9)
+        source = None
+
     def test_the_atlas_build_never_touches_meine(self):                         # Review Focus 4
         after = snapshot(self.out)
         self.assertEqual(sorted(after), sorted(self.before))

@@ -112,11 +112,25 @@ print(union.contains(QgsGeometry.fromRect(QgsRectangle(*EXTENT))))
 again = layout_kit.atlas_grid(EXTENT, SHEET, 25000, 10, project.crs(), os.path.join(FOLDER, "grid.gpkg"))      # the file is replaced
 print(again.featureCount(), coverage.customProperty("kanevas/layer"))
 ''')
-        self.assertEqual(lines[0], "sheets True 9 EPSG:25833 ['fid', 'page']")
+        self.assertEqual(lines[0], "sheets True 9 EPSG:25833 ['fid', 'page', 'n_north', 'n_east', 'n_south', 'n_west']")
         self.assertEqual(lines[1], "True True True True")
         self.assertEqual(lines[2], "3000 2000 250")
         self.assertEqual(lines[3], "True")
         self.assertEqual(lines[4], "9 sheets")
+
+    def test_atlas_grid_has_neighbours(self):
+        lines = self.run_snippet('''
+coverage = layout_kit.atlas_grid(EXTENT, SHEET, 25000, 0, project.crs(), os.path.join(FOLDER, "two.gpkg"))     # 2 x 2 sheets of 3000 x 2000 m
+fields = ("n_north", "n_east", "n_south", "n_west")
+print(coverage.featureCount(), [coverage.fields().field(name).typeName() for name in fields])
+for feature in sorted(coverage.getFeatures(), key=lambda f: f["page"]):
+    print(feature["page"], *(feature[name] for name in fields))                    # NULL reads as None
+''')
+        self.assertEqual(lines[0], "4 ['Integer', 'Integer', 'Integer', 'Integer']")
+        self.assertEqual(lines[1:], ["1 None 2 3 None",                              # the top-left sheet: nothing north or west
+                                     "2 None None 4 1",
+                                     "3 1 4 None None",
+                                     "4 2 None None 3"])
 
     def test_atlas_exports_one_page_per_sheet(self):
         lines = self.run_snippet('''
