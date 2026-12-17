@@ -68,7 +68,7 @@
       if (style.glyphs) style.glyphs = root + style.glyphs;         // keeps {fontstack} and {range}
       if (style.sprite) style.sprite = at("design/build/" + style.sprite);
 
-      const options = { container: "map", style: style, attributionControl: false };
+      const options = { container: "map", style: style, attributionControl: false, hash: true };   // #zoom/lat/lon in the address: a view can be linked (web_evidence.py)
       if (header) {
         options.bounds = [[header.minLon, header.minLat], [header.maxLon, header.maxLat]];
         options.fitBoundsOptions = { padding: 24 };

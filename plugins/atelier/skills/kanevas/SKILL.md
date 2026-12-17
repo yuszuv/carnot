@@ -231,6 +231,7 @@ and what `export/testsheet.md` found (nothing off, or each `FAIL` and `not check
 | `andruck.py` | `python3 "$S/andruck.py" --commits A B … --build CMD --png\|--pdf FILE [--share DIR] --out DIR` | proof folder: commits rendered, red diff, `index.html` |
 | `make_models.py` | `python3 "$S/make_models.py" --out assets/models` (in the skill folder) | rebuilds the model the skill ships, `assets/models/prepare_layer.model3`; only after changing the script |
 | `build_tiles.py`, `build_glyphs.py`, `serve.py` (web) | `make tiles` · `make glyphs` · `make serve`; `make style`, `make vendor`, `make web` | PMTiles, glyphs, local server with byte ranges |
+| `web_evidence.py` (web) | `make evidence` (`python3 "$S/qgis_run.py" run "$S/web_evidence.py" <web folder>`) | screenshots of the viewer with headless Chromium at three zooms into `evidence/`, each drawn or blank; `not checked: chromium missing` |
 
 `T` is the tokens path as seen from where the command runs (`../design/tokens.json` in a product folder). Purpose,
 exit codes and the optional tools (what stays unchecked without each, how to install them): `references/tools.md`.

@@ -34,7 +34,9 @@ picture and of one not rendered without QGIS, with a layer id with an umlaut, th
 and the error line of a picture that fails to render, with a project name with an umlaut), and `handover.py` (the collection's
 lines with a slug and a folder with an umlaut: the author line with its ellipsis and the publish line that quotes source.rights
 with an em dash, its metadata.ini and LICENSE; the error line of a project with an umlaut that `qlr` cannot read; `qfield`: the
-fonts line with a family and the heading of its README with a project name with an umlaut, the error line of a project it cannot read).
+fonts line with a family and the heading of its README with a project name with an umlaut, the error line of a project it cannot read),
+and `web_evidence.py` (its lines and the heading of evidence.md with a project name and a folder with an umlaut, the error line
+of a data-sources.yaml it cannot read in such a folder).
 Run: python3 -m unittest tests.test_windows_encoding -v   (from the skill folder)
 
 For a Ruby reader: unittest is Minitest; `self.assertIn(a, b)` is `assert_includes b, a`.
@@ -57,6 +59,7 @@ import test_check_symbols  # noqa: E402
 import test_greyscale_report  # noqa: E402
 import test_handover  # noqa: E402
 import test_tokens_diff  # noqa: E402
+import test_web_evidence  # noqa: E402
 from test_web_map import first_line  # noqa: E402  (a readline that gives up, so a server that fails to start fails the test)
 
 FIXTURES = os.path.join(HERE, "fixtures")
@@ -1503,6 +1506,31 @@ class HandoverAsciiLocaleTest(unittest.TestCase):
                                     cwd=tmp, env={**ASCII_ENV, **UTF8_ARGS_ENV})
             self.assertEqual(result.returncode, 1, result.stderr.decode("utf-8", "replace"))
             self.assertIn("error: cannot read Gr\u00f6\u00dfe.qgz".encode("utf-8"), result.stdout)
+            self.assertNotIn(b"Traceback", result.stderr)
+
+
+class WebEvidenceAsciiLocaleTest(unittest.TestCase):
+    SCRIPT = os.path.join(SCRIPTS, "web_evidence.py")
+
+    @needs_qgis
+    @test_web_evidence.posix_only
+    def test_the_lines_and_the_report_keep_an_umlaut_of_the_project(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            folder = test_web_evidence.fake_project(os.path.join(tmp, "Gr\u00f6\u00dfe"), name="Gr\u00f6\u00dfe")
+            env = {**ASCII_ENV, **UTF8_ARGS_ENV, "PATH": test_web_evidence.fake_chromium(os.path.join(tmp, "bin")) + os.pathsep + os.environ["PATH"],
+                   "FAKE_LOG": os.path.join(tmp, "chromium.log"), "FAKE_BLANK_ZOOM": "none",
+                   "FAKE_DRAWN": test_web_evidence.drawn_png(os.path.join(tmp, "drawn.png")), "FAKE_BLANK": "-"}
+            result = subprocess.run([sys.executable, self.SCRIPT, folder], capture_output=True, env=env)
+            self.assertEqual(result.returncode, 0, result.stderr.decode("utf-8", "replace"))
+            self.assertIn(b"wrote evidence/evidence.md: 3 of 3 drawn\n", result.stdout)
+            with open(os.path.join(folder, "evidence", "evidence.md"), encoding="utf-8") as f:
+                self.assertTrue(f.read().startswith("# Evidence of the web map Gr\u00f6\u00dfe\n"))
+            with open(os.path.join(folder, "data-sources.yaml"), "w", encoding="utf-8") as f:
+                f.write("project: [Gr\u00f6\u00dfe\n")
+            result = subprocess.run([sys.executable, self.SCRIPT, folder], capture_output=True, env=env)
+            self.assertEqual(result.returncode, 2, result.stderr.decode("utf-8", "replace"))
+            self.assertIn("cannot read data-sources.yaml: ".encode("utf-8"), result.stdout)
+            self.assertIn("Gr\u00f6\u00dfe".encode("utf-8"), result.stdout)
             self.assertNotIn(b"Traceback", result.stderr)
 
 

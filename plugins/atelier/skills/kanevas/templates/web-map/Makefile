@@ -10,8 +10,10 @@
 #   make glyphs    glyphs/<font stack>/<range>.pbf for the labels (FONTS=folder of the font files, else the installed fonts)
 #   make web       vendor, style, tiles and glyphs in turn
 #   make serve     the viewer at http://127.0.0.1:8000/ (PORT=8000), with the byte ranges the tiles need
+#   make evidence  screenshots of the viewer with headless Chromium at the lowest, middle and highest zoom → evidence/
+#                  (needs vendor, style and tiles; without Chromium: not checked)
 #
-# The kanevas scripts are run with QGIS's Python (qgis_run.py finds it). Nothing here writes outside design/build/, tiles/, glyphs/ and vendor/.
+# The kanevas scripts are run with QGIS's Python (qgis_run.py finds it). Nothing here writes outside design/build/, tiles/, glyphs/, vendor/ and evidence/.
 # KANEVAS_SCRIPTS=<scripts/ of the installed kanevas> when kanevas has moved (an update, another machine): see README.md.
 
 PY      ?= python3
@@ -24,7 +26,7 @@ SCRIPTS ?= "$(KANEVAS_SCRIPTS)"
 TOKENS  := "{{tokens}}"
 RUN     := $(PY) $(SCRIPTS)/qgis_run.py run
 
-.PHONY: check floors fetch prepare vendor style tiles glyphs web serve
+.PHONY: check floors fetch prepare vendor style tiles glyphs web serve evidence
 
 check:
 	$(RUN) $(SCRIPTS)/datasources.py data-sources.yaml --tokens $(TOKENS) --check
@@ -51,3 +53,6 @@ web: vendor style tiles glyphs
 
 serve:
 	$(PY) serve.py $(PORT)
+
+evidence:
+	$(RUN) $(SCRIPTS)/web_evidence.py .

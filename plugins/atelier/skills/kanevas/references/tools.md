@@ -37,6 +37,7 @@ or the tool the row names (`osgeo` with the PMTiles driver, a glyph builder, `pd
 | `build_tiles.py` (web) | `make tiles` | `tiles/<project.name>.pmtiles`, one layer per data layer, lines joined per name | 0; 1 error; 2 unreadable; 3 no `osgeo` or no PMTiles driver |
 | `build_glyphs.py` (web) | `make glyphs [FONTS=folder]` | glyph ranges per font face of the typography tokens, with the font's licence files from beside the font file, each copy named (one folder per family under `FONTS`; `not checked: licence of …` when there is none); `missing font: …` names a face to install | 0; 1 a missing font or a failed builder; 2 unreadable tokens; 3 no glyph builder |
 | `serve.py` (web) | `make serve [PORT=8000]` | the viewer at `http://127.0.0.1:8000/`, with byte ranges, local only | — |
+| `web_evidence.py` (web) | `make evidence` (`… run "$S/web_evidence.py" <web folder> [--zoom Z …]`) | screenshots of the viewer in headless Chromium at the lowest, middle and highest zoom of `PRODUCT_ZOOM`, centred on `project.extent`: `evidence/z<zoom>.png` and `evidence/evidence.md`; drawn when > 20 000 bytes and ≥ 8 colours in a 50 × 50 sample; a throwaway Chromium profile; without Chromium `not checked: chromium missing` | 0; 1 a picture looks blank, Chromium failed, or tiles, libraries or style missing (`run make …`); 2 unreadable `data-sources.yaml`; 3 no QGIS |
 | `vendor/fetch.sh` (web) | `make vendor` | MapLibre GL JS 5 and pmtiles.js, pinned and SHA-256 checked (network) | 0; 1 a download or sum failed |
 
 `make style` is `build_assets.py --data-sources` into the web project's `design/build/`; `make web` runs vendor, style,
@@ -56,6 +57,7 @@ which are there (it also looks in `~/.cargo/bin`, and on Windows for `gswin64c`)
 | `rsvg-convert` | `librsvg` | the sprite without QGIS (with QGIS, QtSvg draws it) |
 | `npx` | `nodejs`, `npm` | the MapLibre style validation; glyphs through fontnik when `build_pbf_glyphs` is missing |
 | `build_pbf_glyphs` | `cargo install build_pbf_glyphs` | glyphs; without it and without `npx` the web style has no labels (`labels off: no glyph builder`) |
+| `chromium` (or Chrome) | `chromium` | the evidence of the web map (`make evidence`: `not checked: chromium missing`) |
 
 Install on Arch:
 
