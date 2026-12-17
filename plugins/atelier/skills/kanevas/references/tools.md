@@ -9,7 +9,7 @@ Each tool explains itself with `--help`, and its docstring has the details. `S` 
 QGIS brings its own Python with PyQGIS, `osgeo` (GDAL), PyYAML and numpy; kanevas needs nothing else and no pip
 package. `qgis_run.py` finds it: `$KANEVAS_QGIS_PYTHON`, else the running Python when it imports `qgis`, else on Linux
 `/usr/bin/python3`. Tools that need QGIS run themselves again with it (`build_assets.py` for the layer styles,
-`testsheet.py`, `check_symbols.py`, `andruck.py`, `build_project.py`); the others are run with
+`testsheet.py`, `check_symbols.py`, `andruck.py`, `build_project.py`, `tutorial.py`); the others are run with
 `python3 "$S/qgis_run.py" run "$S/<tool>.py" …`, which the project Makefiles do. Exit 3 means a missing runtime: QGIS,
 or the tool the row names (`osgeo` with the PMTiles driver, a glyph builder, `pdftoppm`).
 
@@ -27,6 +27,7 @@ or the tool the row names (`osgeo` with the PMTiles driver, a glyph builder, `pd
 | `frame_gate.py` | `make frame SHEET=297x210` (`… run "$S/frame_gate.py" --points points.csv --scale 1:25000 --sheet 297x210 --out frame.json`) | the map frame from control points; refused above `--max-residual-mm` (4) or `--max-rotation-deg` (0.2) | 0; 1 refused (`frame.rejected.json`, no `frame.json`) |
 | `build_project.py` (sheet) | `make stage1` … `make stage5`, `make sheet`, `make atlas`, `make probe BBOX=…` (`python3 build_project.py --stage N [--bbox …] [--atlas]`) | the QGIS project in five build stages, layout and export | 0; 1 a stop with its `error:` line; 4 a floor broken (build stage 1); 3 no QGIS |
 | `testsheet.py` | build stage 5; by hand `python3 "$S/testsheet.py" <name>.qgz --layout PRODUCT --tokens T --out export/testsheet.pdf` | the product, a check page and a greyscale page, measured in the PDF → `testsheet.md` | 0, also with a `FAIL`; 1 no sheet; 3 no QGIS |
+| `tutorial.py` | `make tutorial [PUBLIC=1] [CHECK=1]` (`python3 "$S/tutorial.py" --project <name>.qgz [--public] [--check]`) | copies `stages/<n>.png` to `tutorial/img/stage-<n>.png`; with `--public` and a layer whose `use` is not `any` renders them again from `<name>.qgz` without it (the line names it; without QGIS no picture, `not rendered without QGIS`); one line per chapter with its spots left to fill, missing pictures, `unchecked: <n> chapter(s)` | 0; with `--check` 1 while a spot is open or a linked picture is missing; 1 no `tutorial/`; 2 unreadable `data-sources.yaml` |
 | `check_symbols.py` | `python3 "$S/check_symbols.py" design/build/qgis-symbols.xml --tokens T --out export/symbol-check` | import into a fresh profile, ink, size, colours, fonts per symbol → `symbol-check.md`, `symbol-sheet.pdf` (contact sheet 1:1) | 0, also with problems; 1 import fails or a symbol draws nothing; 3 no QGIS |
 | `greyscale_report.py` | `python3 "$S/qgis_run.py" run "$S/greyscale_report.py" --data-sources data-sources.yaml --tokens T [--extent …] [--out FILE] [--check]` | which classes touch in the data and whether their greys tell them apart | 0; with `--check` 1 when a pair merges; 1 bad input |
 | `tokens_diff.py` | `python3 "$S/tokens_diff.py" meine-<name>.qgz --variables design/build/project-variables.json [--check]` | token variables changed by hand in QGIS → lines and tailoring proposals (JSON) for imhof; reads only | 0; with `--check` 1 on any difference; 1 bad input |

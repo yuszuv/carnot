@@ -32,6 +32,7 @@ from qgis_test import needs_qgis, run_qgis  # noqa: E402
 MINI = os.path.join(HERE, "fixtures", "mini")
 TOKENS = os.path.join(MINI, "tokens.json")
 SHARED_MAP_STYLE = os.path.join(SKILL, "assets", "templates", "map-style.md")
+CHAPTERS = {f"tutorial/{name}" for name in os.listdir(os.path.join(SKILL, "assets", "templates", "tutorial"))}   # in every print project
 NAME = "mini-sheet"
 
 
@@ -79,7 +80,7 @@ class ScaffoldTest(unittest.TestCase):
             self.assertNotIn("{{", read(path), path)
         files = {os.path.relpath(path, self.out).replace(os.sep, "/") for path in written}
         self.assertEqual(files, {"build_project.py", "README.md", "Makefile", "data-sources.yaml", ".claude/rules/map-style.md",
-                                 "models/prepare_layer.model3"})
+                                 "models/prepare_layer.model3", *CHAPTERS})
         build = read(os.path.join(self.out, "build_project.py"))
         self.assertIn(json.dumps(SCRIPTS), build)                       # the absolute path of the skill's scripts/
         self.assertIn(f'"{NAME}"', build)
@@ -363,13 +364,13 @@ class ScaffoldTest(unittest.TestCase):
         self.assertEqual(first.returncode, 0, text(first))
         again = run_script(os.path.join(SCRIPTS, "scaffold.py"), *argv, cwd=self.tmp)
         self.assertEqual(again.returncode, 1, text(again))
-        self.assertIn("6 file(s) exist already", text(again))
+        self.assertIn("15 file(s) exist already", text(again))
 
     def test_the_cli_reports_what_it_wrote(self):
         result = run_script(os.path.join(SCRIPTS, "scaffold.py"), "--template", "sheet-inset", "--tokens", TOKENS, "--product", "Sheet",
                             "--name", NAME, "--out", self.out)
         self.assertEqual(result.returncode, 0, text(result))
-        self.assertIn(f"scaffolded sheet-inset for \"Sheet\" into {self.out}: 6 files", text(result))
+        self.assertIn(f"scaffolded sheet-inset for \"Sheet\" into {self.out}: 15 files", text(result))
         self.assertIn("wrote data-sources.yaml", text(result))
 
     def test_the_tokens_path_in_the_build_is_relative_to_the_project(self):
@@ -412,7 +413,7 @@ class BuildRefusalTest(unittest.TestCase):
             self.assertEqual(read(mine), "hand work\n")
             self.assertEqual(sorted(tree(out)), sorted(["build_project.py", "README.md", "Makefile", "data-sources.yaml",
                                                          os.path.join(".claude", "rules", "map-style.md"), os.path.join("models", "prepare_layer.model3"),
-                                                         "meine-mini-sheet.qgz"]))
+                                                         "meine-mini-sheet.qgz", *(os.path.join(*chapter.split("/")) for chapter in CHAPTERS)]))
 
     def test_build_without_qgis_exits_3_with_the_message(self):            # E7
         import qgis_run
@@ -644,7 +645,7 @@ class StagesTest(unittest.TestCase):
         self.assertIn("design/build/project-variables.json", files)
         top = {f for f in files if "/" not in f}
         self.assertEqual(top, {f"{NAME}.qgz", "build_project.py", "README.md", "Makefile", "data-sources.yaml", "mini.gpkg"})
-        self.assertEqual({f.split("/")[0] for f in files if "/" in f}, {"stages", "design", ".claude", "models"})
+        self.assertEqual({f.split("/")[0] for f in files if "/" in f}, {"stages", "design", ".claude", "models", "tutorial"})
 
 
 @needs_qgis

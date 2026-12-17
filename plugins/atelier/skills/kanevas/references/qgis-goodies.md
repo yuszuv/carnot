@@ -17,7 +17,7 @@ The build writes `<name>.qgz` from the data every time. Work by hand goes into `
    - the token variables: *Project ▸ Properties ▸ Variables*, values from `design/build/project-variables.json`.
 3. What the user changed in the token variables comes back with `tokens_diff.py` (below).
 
-The tutorial that walks this way chapter by chapter comes in 0.11; until then this list is the way.
+The tutorial of a print project walks this way step by step: `tutorial/06-by-hand.md`, made by `scaffold.py`.
 
 ## 1 · Token variables
 

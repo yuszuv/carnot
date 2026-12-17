@@ -29,7 +29,8 @@ extra variable with their arrow, the proposals as JSON, each with a token path o
 `andruck.py` (the built lines with a commit subject with an umlaut, the lines of a pair with their arrow: changed, identical, sizes
 that differ, the wrote line with an output folder with an umlaut, the error lines: a build that failed with a log with an umlaut,
 a commit that does not exist, a build that wrote no image, a --share or an image path that leaves the checkout, a link out of it,
-a commit that holds a link pointing out, a commit that holds files in the shared folder).
+a commit that holds a link pointing out, a commit that holds files in the shared folder), and `tutorial.py` (the line of a copied
+picture and of one not rendered without QGIS, with a layer id with an umlaut, and the error of a folder with an umlaut without a tutorial).
 Run: python3 -m unittest tests.test_windows_encoding -v   (from the skill folder)
 
 For a Ruby reader: unittest is Minitest; `self.assertIn(a, b)` is `assert_includes b, a`.
@@ -204,7 +205,9 @@ class ScaffoldAsciiLocaleTest(unittest.TestCase):
             ok = self.scaffold(tokens, out, self.UMLAUT_PRODUCT)
             self.assertEqual(ok.returncode, 0, ok.stdout.decode("utf-8", "replace") + ok.stderr.decode("utf-8", "replace"))
             self.assertIn(b"wrote data-sources.yaml\n", ok.stdout)
-            self.assertIn(f'scaffolded sheet-inset for "{self.UMLAUT_PRODUCT}" into {out}: 6 files\n'.encode("utf-8"), ok.stdout)
+            self.assertIn(f'scaffolded sheet-inset for "{self.UMLAUT_PRODUCT}" into {out}: 15 files\n'.encode("utf-8"), ok.stdout)
+            with open(os.path.join(out, "tutorial", "04-layout.md"), "rb") as f:
+                self.assertIn(f'the print layout "{self.UMLAUT_PRODUCT}"'.encode("utf-8"), f.read())
             with open(os.path.join(out, "data-sources.yaml"), "rb") as f:
                 data_sources = f.read()
             self.assertIn('content: "Kapellenfl\u00e4che"'.encode("utf-8"), data_sources)
@@ -213,7 +216,7 @@ class ScaffoldAsciiLocaleTest(unittest.TestCase):
                 self.assertIn(f"# blatt: {self.UMLAUT_PRODUCT}".encode("utf-8"), f.read())
             again = self.scaffold(tokens, out, self.UMLAUT_PRODUCT)
             self.assertEqual(again.returncode, 1)
-            self.assertIn(b"error: 6 file(s) exist already, nothing written (scaffold never overwrites):\n", again.stdout)
+            self.assertIn(b"error: 15 file(s) exist already, nothing written (scaffold never overwrites):\n", again.stdout)
 
     def test_the_kept_map_rule_line_keeps_an_umlaut_in_the_path(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -1387,6 +1390,37 @@ class AndruckAsciiLocaleTest(unittest.TestCase):
             self.assertEqual(result.stdout.decode("utf-8").splitlines(), [
                 "andruck: --pdf needs pdftoppm (poppler), which is not installed; use --png with the PNG your build writes"])
             self.assertNotIn(b"Traceback", result.stderr)
+
+
+class TutorialAsciiLocaleTest(unittest.TestCase):
+    SCRIPT = os.path.join(SCRIPTS, "tutorial.py")
+
+    def test_the_picture_lines_keep_a_layer_id_and_a_folder_with_an_umlaut(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            folder = os.path.join(tmp, "Gr\u00f6\u00dfe")
+            os.makedirs(os.path.join(folder, "stages"))
+            os.makedirs(os.path.join(folder, "tutorial"))
+            with open(os.path.join(folder, "data-sources.yaml"), "w", encoding="utf-8") as f:
+                f.write('formatVersion: "1.0"\nlayers:\n  - {id: Gew\u00e4sser, use: private}\n')
+            with open(os.path.join(folder, "stages", "3.png"), "wb") as f:
+                f.write(b"\x89PNG a picture")
+            with open(os.path.join(folder, "tutorial", "03-labels.md"), "w", encoding="utf-8") as f:
+                f.write("![Stage 3](img/stage-3.png)\n")
+            project = os.path.join(folder, "mini.qgz")
+            env = {**UTF8_ARGS_ENV, "KANEVAS_NO_QGIS": "1"}
+            copied = run(self.SCRIPT, "--project", project, env=env)
+            self.assertEqual(copied.returncode, 0, copied.stderr.decode("utf-8", "replace"))
+            self.assertIn("stage-3.png: copied from stages/3.png, shows layer Gew\u00e4sser (private): not for a public tutorial "
+                          "(make tutorial PUBLIC=1)\n".encode("utf-8"), copied.stdout)
+            public = run(self.SCRIPT, "--project", project, "--public", env=env)
+            self.assertEqual(public.returncode, 0, public.stderr.decode("utf-8", "replace"))
+            self.assertIn("stage-3.png: not rendered without QGIS (it would show layer Gew\u00e4sser (private))\n".encode("utf-8"),
+                          public.stdout)
+            shutil.rmtree(os.path.join(folder, "tutorial"))
+            none = run(self.SCRIPT, "--project", project, env=env)
+            self.assertEqual(none.returncode, 1)
+            self.assertEqual(none.stdout, f"error: no tutorial/ in {folder}: only the print templates have one\n".encode("utf-8"))
+            self.assertNotIn(b"Traceback", none.stderr)
 
 
 if __name__ == "__main__":

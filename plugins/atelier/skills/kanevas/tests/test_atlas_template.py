@@ -55,7 +55,7 @@ class AtlasScaffoldTest(unittest.TestCase):
         written = scaffold.scaffold("atlas", test_scaffold.TOKENS, self.out, "Sheet", NAME)
         files = {os.path.relpath(path, self.out).replace(os.sep, "/") for path in written}
         self.assertEqual(files, {"build_project.py", "README.md", "Makefile", "tutorial/04b-sheets-and-register.md", "data-sources.yaml",
-                                 ".claude/rules/map-style.md", "models/prepare_layer.model3"})
+                                 ".claude/rules/map-style.md", "models/prepare_layer.model3", *test_scaffold.CHAPTERS})
         for path in written:
             self.assertNotIn("{{", test_scaffold.read(path), path)
         compile(test_scaffold.read(os.path.join(self.out, "build_project.py")), "build_project.py", "exec")

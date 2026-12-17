@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
-"""Create a map project from a template: its build script, README, Makefile, a data-sources.yaml, the prepare model and the map-style rule.
+"""Create a map project from a template: its build script, README, Makefile, a data-sources.yaml, the prepare model, the map-style rule
+and, for a print template, the chapters of the tutorial.
 
 Needs: Python 3 with numpy (tokens_io.py and colorspace.py next to this file read the tokens with it; QGIS's Python has it).
 No QGIS, no PyYAML (the project it creates needs them to build).
@@ -17,6 +18,8 @@ tokens are not changed, and a line names each one as not from the brief. The tem
 page of legend and street index, stages 1 to 5 as well; atlas, an atlas series of an overview, the sheets and a register, stages
 1 to 5; web-map, PMTiles tiles, glyphs, a range server and an offline viewer). A template's files below its own folders (town-plan:
 tutorial/04b-grid-and-index.md, atlas: tutorial/04b-sheets-and-register.md) are copied into the same folders.
+A print template (MEDIA) also gets the shared chapters of the tutorial, assets/templates/tutorial/*.md, into tutorial/, their
+slots filled; a template's own chapter of the same name goes before the shared one (web-map gets no tutorial: its README is enough).
 
 It creates, in DIR: the files of the template with their slots filled ({{name}}, {{product}}, {{format}}, {{scale}}, {{crs}},
 {{tokens}}: the tokens path relative to DIR, {{skill_scripts}}: the absolute path of this folder), a `data-sources.yaml` made from
@@ -69,6 +72,7 @@ FORMS = {"area": "polygon", "line": "line", "point": "point", "special": "point"
 RANK = {"polygon": 0, "line": 1, "point": 2}        # bottom to top
 MAP_STYLE = (".claude/rules/map-style.md", "map-style.md")      # (target in the project, file in assets/templates)
 MODELS = ("models/prepare_layer.model3", os.path.join(SKILL, "assets", "models", "prepare_layer.model3"))      # (target, source): in every project
+TUTORIAL = os.path.join(SHARED, "tutorial")         # the shared chapters → tutorial/ of a print project; a template's own file of the same name wins
 
 
 class Refused(Exception):
@@ -239,6 +243,16 @@ def template_files(template: str) -> list:
     return found
 
 
+def tutorial_files(template: str) -> list:
+    """[(path in the project with /, source path)] of the shared tutorial chapters a project of `template` gets: none for a
+    screen template, else every TUTORIAL/*.md that the template has no own file of the same name for."""
+    if MEDIA[template] != "print" or not os.path.isdir(TUTORIAL):
+        return []
+    own = {rel for rel, _ in template_files(template)}
+    shared = [(f"tutorial/{name}", os.path.join(TUTORIAL, name)) for name in sorted(os.listdir(TUTORIAL)) if name.endswith(".md")]
+    return [(rel, source) for rel, source in shared if rel not in own]
+
+
 def relative_tokens(tokens: str, out: str) -> str:
     """The tokens path as the project reaches it, written with / (the absolute path when it is on another drive)."""
     try:
@@ -293,6 +307,8 @@ def scaffold(template: str, tokens: str, out: str, product: str, name: str, crs:
     try:
         for rel, source in template_files(template):
             files.append((rel, fill(read_text(source), values, python=rel.endswith(".py")), source))
+        for rel, source in tutorial_files(template):
+            files.append((rel, fill(read_text(source), values), None))
         files.append(("data-sources.yaml", data_sources_text(T, product, WEB_REFERENCE_SCALE if web else scale, crs, web), None))
         target, shared = MAP_STYLE
         rule = fill(read_text(os.path.join(SHARED, shared)), values)

@@ -8,6 +8,8 @@
 #   make stage1 … stage5  build the project up to that stage → stages/<n>.png and {{name}}.qgz
 #   make sheet          stage 5: the layout and the export → export/{{name}}.pdf (the map, then the index), a PNG per page, export/export.log
 #   make probe          stage 3 for one area only: make probe BBOX=xmin,ymin,xmax,ymax
+#   make tutorial       the stage pictures into tutorial/img/, then the spots to fill and the unchecked chapters; PUBLIC=1:
+#                       the pictures rendered again without the layers whose `use` is not any; CHECK=1: exit 1 while one is open
 #
 # The kanevas scripts are run with QGIS's Python (qgis_run.py finds it).
 # KANEVAS_SCRIPTS=<scripts/ of the installed kanevas> when kanevas has moved (an update, another machine): see README.md.
@@ -21,7 +23,7 @@ SCRIPTS ?= "$(KANEVAS_SCRIPTS)"
 TOKENS  := "{{tokens}}"
 RUN     := $(PY) $(SCRIPTS)/qgis_run.py run
 
-.PHONY: check floors fetch prepare frame stage1 stage2 stage3 stage4 stage5 sheet probe
+.PHONY: check floors fetch prepare frame stage1 stage2 stage3 stage4 stage5 sheet probe tutorial
 
 check:
 	$(RUN) $(SCRIPTS)/datasources.py data-sources.yaml --tokens $(TOKENS) --check
@@ -44,3 +46,6 @@ sheet: stage5
 probe:
 	@test -n "$(BBOX)" || { echo "make probe: give the area, e.g. BBOX=401000,5801000,402000,5802000" >&2; exit 1; }
 	$(PY) build_project.py --stage 3 --tokens $(TOKENS) --bbox $(BBOX)
+
+tutorial:
+	$(PY) $(SCRIPTS)/tutorial.py --project {{name}}.qgz$(if $(PUBLIC), --public)$(if $(CHECK), --check)

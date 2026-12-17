@@ -223,6 +223,7 @@ and what `export/testsheet.md` found (nothing off, or each `FAIL` and `not check
 | `frame_gate.py` | `make frame SHEET=WxH` (`points.csv`) | the frame from control points; refused above 4 mm / 0.2° |
 | `build_project.py` (sheet) | `make stage1` … `make stage5` · `make sheet` · `make atlas` · `make probe BBOX=…` | the QGIS project, layout and export |
 | `testsheet.py` | in build stage 5; by hand `python3 "$S/testsheet.py" <name>.qgz --layout PRODUCT --tokens T --out export/testsheet.pdf` | the test sheet, measured in the PDF |
+| `tutorial.py` | `make tutorial [PUBLIC=1] [CHECK=1]` (`python3 "$S/tutorial.py" --project <name>.qgz [--public] [--check]`) | the stage pictures into `tutorial/img/` (`--public`: rendered again without the layers whose `use` is not `any`), the spots left to fill, the unchecked chapters |
 | `check_symbols.py` | `python3 "$S/check_symbols.py" design/build/qgis-symbols.xml --tokens T --out DIR` | symbol check and contact sheet at 1:1 |
 | `greyscale_report.py` | `python3 "$S/qgis_run.py" run "$S/greyscale_report.py" --data-sources data-sources.yaml --tokens T [--check]` | touching classes in the data and their greys |
 | `tokens_diff.py` | `python3 "$S/tokens_diff.py" meine-<name>.qgz --variables design/build/project-variables.json` | changes to token variables made by hand → proposals for imhof |
