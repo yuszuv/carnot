@@ -9,6 +9,10 @@ legend, the scale bar, the credit line and the index of the names with their gri
 
 <!-- fill: what this picture shows of {{name}}: the grid over the map, which cells hold the centre, a street to find with the index -->
 
+![Stage 4: page 2, the legend and the index](img/stage-4_2.png)
+
+<!-- fill: what this picture shows of {{name}}: where the title, the legend, the scale bar, the credit line and the index sit on page 2 -->
+
 ## What the build makes, and why
 
 - **The grid.** The map is cut into square cells of about `CELL_MM` (40 mm) on paper, as many as fit the map best, so the cells

@@ -199,6 +199,43 @@ class TutorialRunTest(unittest.TestCase):
         self.assertIn("04-layout.md: 0 spot(s) to fill", lines)
         self.assertIn("unchecked: 2 chapter(s)", lines)
 
+    def link_page_2(self) -> None:
+        """Let the chapter 04-layout.md link the second page of stage 4 too, as the town plan's chapter 4b does."""
+        chapter = os.path.join(self.folder, "tutorial", "04-layout.md")
+        write(chapter, test_scaffold.read(chapter) + "\n![Stage 4, page 2](img/stage-4_2.png)\n")
+
+    def test_a_later_page_a_chapter_links_is_copied_too(self):
+        self.link_page_2()
+        code, lines = run(self.folder, check=True)
+        self.assertEqual(code, 1, lines)                                          # 03-labels.md still has its spot
+        self.assertEqual(sorted(os.listdir(self.img())), ["stage-3.png", "stage-4.png", "stage-4_2.png"])
+        with open(self.img("stage-4_2.png"), "rb") as f:
+            self.assertEqual(f.read(), PNG)
+        self.assertIn("stage-4_2.png: copied from stages/4_2.png, shows layer water (private): "
+                      "not for a public tutorial (make tutorial PUBLIC=1)", lines)
+        self.assertNotIn("04-layout.md: missing img/stage-4_2.png", lines)
+
+    def test_a_later_page_a_chapter_links_is_rendered_with_its_stage(self):
+        self.link_page_2()
+        write(self.img("stage-4_2.png"), PNG + b"an old copy that shows the private layer")
+
+        def rendered(project, stage, hidden, png):                                # a layout of two pages: the second beside the first
+            write(png, PNG + b"rendered")
+            if stage == 4:
+                write(png.replace(".png", "_2.png"), PNG + b"rendered page 2")
+
+        with mock.patch.dict(os.environ, {"KANEVAS_NO_QGIS": "1"}):
+            code, lines = run(self.folder, public=True)
+        self.assertIn("stage-4_2.png: not rendered without QGIS (it would show layer water (private))", lines)
+        self.assertFalse(os.path.exists(self.img("stage-4_2.png")), "no picture of the private layer stays")
+        with mock.patch.object(tutorial, "qgis_here", return_value=True), mock.patch.object(tutorial, "render_stage", rendered):
+            code, lines = run(self.folder, public=True)
+        self.assertEqual(code, 0, lines)
+        self.assertIn("stage-4_2.png: rendered without layer water (private)", lines)
+        with open(self.img("stage-4_2.png"), "rb") as f:
+            self.assertEqual(f.read(), PNG + b"rendered page 2")
+        self.assertEqual(sorted(os.listdir(self.img())), ["stage-3.png", "stage-4.png", "stage-4_2.png"])
+
     def test_images_of_a_project_without_limits_are_copied_without_a_warning(self):
         write(os.path.join(self.folder, "data-sources.yaml"), DATA_SOURCES.replace("use: private", "use: any"))
         for public in (False, True):
