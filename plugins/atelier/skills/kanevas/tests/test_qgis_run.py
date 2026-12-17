@@ -12,6 +12,7 @@ import glob
 import json
 import os
 import shutil
+import signal
 import stat
 import subprocess
 import sys
@@ -195,6 +196,58 @@ class DisposableEnvTest(unittest.TestCase):
         self.assertEqual((env["QT_QPA_PLATFORM"], env["QGIS_CUSTOM_CONFIG_PATH"]), ("xcb", folder))
 
 
+class OwnedTempTest(unittest.TestCase):
+    """What a run leaves in the temp folder: nothing. The profile and every temp folder Qt makes (qt_temp-*) lie in one folder
+    that is removed when the process ends, also when a signal ends it."""
+    def test_the_temp_folder_of_a_run_lies_in_its_profile(self):
+        with tempfile.TemporaryDirectory() as callers, mock.patch.dict(os.environ, {"TMPDIR": callers}):
+            env = qgis_run.disposable_env()
+            self.addCleanup(shutil.rmtree, env["QGIS_CUSTOM_CONFIG_PATH"], True)
+            temp = os.path.join(env["QGIS_CUSTOM_CONFIG_PATH"], "tmp")
+            self.assertTrue(os.path.isdir(temp))
+            for name in ("TMPDIR", "TMP", "TEMP"):                  # POSIX and Windows
+                self.assertEqual(env[name], temp, name)
+            self.assertEqual(os.environ["TMPDIR"], callers, "this process is left alone")
+
+    def test_a_given_profile_keeps_the_temp_folder_of_the_caller(self):
+        with mock.patch.dict(os.environ, {"TMPDIR": "/somewhere/else"}), tempfile.TemporaryDirectory() as folder:
+            env = qgis_run.disposable_env(folder)
+            self.assertEqual(os.listdir(folder), [])
+        self.assertEqual(env["TMPDIR"], "/somewhere/else")
+
+    @unittest.skipIf(sys.platform == "win32", "SIGTERM ends a Windows process without letting it clean up")
+    def test_a_signal_that_ends_the_run_removes_the_profile(self):
+        with tempfile.TemporaryDirectory() as folder:
+            code = ("import os, sys, time, qgis_run\n"
+                    "print(qgis_run.disposable_env()['QGIS_CUSTOM_CONFIG_PATH'], flush=True)\n"
+                    "time.sleep(60)\n")
+            child = subprocess.Popen([sys.executable, "-c", code], cwd=SCRIPTS, stdout=subprocess.PIPE, text=True,
+                                     env={**os.environ, "TMPDIR": folder})
+            self.addCleanup(child.stdout.close)
+            self.addCleanup(child.kill)
+            profile = child.stdout.readline().strip()
+            self.assertTrue(os.path.isdir(profile), profile)
+            child.send_signal(signal.SIGTERM)
+            child.wait(timeout=30)
+            self.assertEqual(os.listdir(folder), [])
+            self.assertEqual(child.returncode, 128 + signal.SIGTERM)
+
+    @needs_qgis
+    def test_a_qgis_run_leaves_nothing_in_the_temp_folder(self):
+        with tempfile.TemporaryDirectory() as folder:
+            code, out, err = run_qgis("import qgis_run\nqgis_run.start()\nfrom qgis.core import QgsRectangle\nprint(QgsRectangle(0, 0, 1, 1).area())\n",
+                                      env={**os.environ, "TMPDIR": folder})
+            self.assertEqual((code, out.strip()), (0, "1.0"), err)
+            self.assertEqual(os.listdir(folder), [])              # not the profile, not the qt_temp-* folders QGIS makes
+
+    @needs_qgis
+    def test_qgis_in_the_run_makes_its_temp_folders_inside_the_profile(self):
+        code, out, err = run_qgis("import os, qgis_run\nqgis_run.start()\nprint(os.environ['TMPDIR'], os.environ['QGIS_CUSTOM_CONFIG_PATH'])\n")
+        self.assertEqual(code, 0, err)
+        temp, profile = out.split()
+        self.assertEqual(temp, os.path.join(profile, "tmp"))
+
+
 class ToolTest(unittest.TestCase):
     def test_tool_chromium_aliases(self):
         asked = []
@@ -361,7 +414,7 @@ class QgisRunTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as folder:
             code, out, err = run_qgis("import qgis_run, os\nqgis_run.start(os.environ['PROFILE'])\n"
                                       "from qgis.core import QgsApplication\nprint(QgsApplication.qgisSettingsDirPath())\n",
-                                      env={**os.environ, "PROFILE": folder})
+                                      env={**os.environ, "PROFILE": folder, "TMPDIR": folder})        # Qt's qt_temp-* go where the caller says
             self.assertEqual(code, 0, err)
             self.assertTrue(os.path.realpath(out.strip()).startswith(os.path.realpath(folder)), out)
             self.assertTrue(os.path.isdir(folder))

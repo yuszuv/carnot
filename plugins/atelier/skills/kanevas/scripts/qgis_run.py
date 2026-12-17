@@ -58,6 +58,7 @@ import ntpath
 import os
 import re
 import shutil
+import signal
 import subprocess
 import sys
 import tempfile
@@ -244,15 +245,41 @@ def tool(name: str, platform: str = sys.platform, which: Callable = shutil.which
 _app = None
 
 
+def _end_by_exit(signum, frame) -> None:
+    """The handler of SIGTERM and SIGHUP: leave through sys.exit, so that the atexit functions run (Python's own default is to die at once)."""
+    sys.exit(128 + signum)
+
+
+def _clean_up_on_signals() -> None:
+    """Let a SIGTERM or SIGHUP end this process through sys.exit, so that the profile is removed too. Only for a signal that has
+    no handler yet (a caller's own stays), and only in the main thread, where signal.signal works. A SIGKILL cannot be caught."""
+    for name in ("SIGTERM", "SIGHUP"):                              # SIGHUP is not on Windows
+        number = getattr(signal, name, None)
+        try:
+            if number is not None and signal.getsignal(number) == signal.SIG_DFL:
+                signal.signal(number, _end_by_exit)
+        except ValueError:                                          # not the main thread
+            return
+
+
 def disposable_env(profile_dir: str | None = None) -> dict:
     """A copy of the environment that points QGIS at a throwaway profile, for a program of QGIS's that is started as a
     child (`qgis_process`; start() uses it for this process). The profile is `profile_dir`, or a new temp folder that is
-    removed at exit. Whatever profile the environment names (the user's own) is overridden, never touched.
-    $QT_QPA_PLATFORM defaults to offscreen."""
+    removed at exit, also when a SIGTERM or SIGHUP ends the process. Whatever profile the environment names (the user's own)
+    is overridden, never touched. $QT_QPA_PLATFORM defaults to offscreen.
+
+    With a new profile, `<profile>/tmp` is also the temp folder of the QGIS that runs in it ($TMPDIR, and $TMP and $TEMP for
+    Windows): Qt makes folders there (qt_temp-*) and does not remove them all when QGIS ends, which left tens of thousands in
+    /tmp. Here they go with the profile. A given `profile_dir` is the caller's, and so is the temp folder."""
+    env = {**os.environ, "QT_QPA_PLATFORM": os.environ.get("QT_QPA_PLATFORM", "offscreen")}
     if profile_dir is None:
         profile_dir = tempfile.mkdtemp(prefix="kanevas-profile-")
         atexit.register(shutil.rmtree, profile_dir, ignore_errors=True)    # after exitQgis in start(): last in, first out
-    return {**os.environ, "QT_QPA_PLATFORM": os.environ.get("QT_QPA_PLATFORM", "offscreen"), "QGIS_CUSTOM_CONFIG_PATH": profile_dir}
+        _clean_up_on_signals()
+        temp = os.path.join(profile_dir, "tmp")
+        os.mkdir(temp)
+        env.update(TMPDIR=temp, TMP=temp, TEMP=temp)
+    return {**env, "QGIS_CUSTOM_CONFIG_PATH": profile_dir}
 
 
 def start(profile_dir: str | None = None):
