@@ -361,7 +361,7 @@ from qgis.core import QgsExpressionContextUtils, QgsProject, QgsRectangle, QgsVe
 from qgis.PyQt.QtGui import QImage
 import make_fixture
 out = sys.argv[1]
-folder = tempfile.mkdtemp()
+folder = make_fixture.scratch_dir()
 gpkg = make_fixture.make(folder)
 x, y = make_fixture.X0 + 4100, make_fixture.Y0 + 3000          # inside the bog polygon, which has no class
 extent = QgsRectangle(x, y, x + 100, y + 100)
@@ -400,7 +400,7 @@ from qgis.core import QgsProject, QgsRectangle, QgsVectorLayer
 from qgis.PyQt.QtGui import QImage
 import make_fixture
 out = sys.argv[1]
-folder = tempfile.mkdtemp()
+folder = make_fixture.scratch_dir()
 gpkg = make_fixture.make(folder)
 x, y = make_fixture.X0 + 1200, make_fixture.Y0 + 1050          # Kieselbach, a place: the class `place` is label only
 extent = QgsRectangle(x - 500, y - 500, x + 500, y + 500)

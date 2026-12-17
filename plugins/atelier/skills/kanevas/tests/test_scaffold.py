@@ -706,6 +706,8 @@ class StageOptionsTest(unittest.TestCase):
     def test_a_project_crs_other_than_the_data_pins_the_datum_shift(self):
         from qgis_test import run_qgis as run
         code, out_, err = run('''
+import qgis_run
+qgis_run.start()
 from qgis.core import QgsCoordinateReferenceSystem, QgsDatumTransform
 print(len(QgsDatumTransform.operations(QgsCoordinateReferenceSystem("EPSG:25833"), QgsCoordinateReferenceSystem("EPSG:31468"))))
 ''')

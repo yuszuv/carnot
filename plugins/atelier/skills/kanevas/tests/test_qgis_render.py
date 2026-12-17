@@ -32,6 +32,8 @@ from qgis.core import (Qgis, QgsFeature, QgsGeometry, QgsLayoutExporter, QgsLayo
                        QgsProject, QgsRectangle, QgsVectorLayer, QgsFillSymbol, QgsSingleSymbolRenderer)
 from qgis.PyQt.QtGui import QImage
 
+import make_fixture
+
 A6 = QgsLayoutSize(105, 148, Qgis.LayoutUnit.Millimeters)
 EXTENT = QgsRectangle(0, 0, 300, 200)
 
@@ -217,7 +219,7 @@ class RenderMapTest(unittest.TestCase):
     def test_render_map_is_synchronous_and_writes_png(self):
         code, out, err = run_qgis(SETUP + '''
 project = make_project()
-png = os.path.join(tempfile.mkdtemp(), "map.png")
+png = os.path.join(make_fixture.scratch_dir(), "map.png")
 qgis_run.render_map(project, QgsRectangle(0, 0, 300, 435), 105, 148, 150, png)
 image = QImage(png)
 print(image.width(), image.height(), image.dotsPerMeterX(), pixel(png, 100, 780), pixel(png, 5, 5))
@@ -239,7 +241,7 @@ project.mapThemeCollection().insert("nothing", record)
 shown = QgsMapThemeCollection.MapThemeRecord()
 shown.setLayerRecords([QgsMapThemeCollection.MapThemeLayerRecord(polys)])
 project.mapThemeCollection().insert("shown", shown)
-folder = tempfile.mkdtemp()
+folder = make_fixture.scratch_dir()
 for theme in ("nothing", "shown", None):
     png = os.path.join(folder, f"{theme}.png")
     qgis_run.render_map(project, QgsRectangle(0, 0, 300, 435), 105, 148, 100, png, theme=theme)
@@ -260,7 +262,7 @@ polys = project.mapLayersByName("polys")[0]
 polys.renderer().symbol().symbolLayer(0).setDataDefinedProperty(
     QgsSymbolLayer.Property.PropertyFillColor, QgsProperty.fromExpression("var('tok_fill')"))
 QgsExpressionContextUtils.setProjectVariable(project, "tok_fill", "0,0,255")
-png = os.path.join(tempfile.mkdtemp(), "map.png")
+png = os.path.join(make_fixture.scratch_dir(), "map.png")
 qgis_run.render_map(project, QgsRectangle(0, 0, 300, 435), 105, 148, 100, png)
 print(pixel(png, 60, 516))
 ''', timeout=QGIS_TIMEOUT)
@@ -269,7 +271,7 @@ print(pixel(png, 60, 516))
     def test_render_layout_writes_png_of_the_page(self):
         code, out, err = run_qgis(SETUP + '''
 project = make_project()
-png = os.path.join(tempfile.mkdtemp(), "layout.png")
+png = os.path.join(make_fixture.scratch_dir(), "layout.png")
 qgis_run.render_layout(project, "A6", png, 100)
 image = QImage(png)
 print(image.width(), image.height(), pixel(png, 60, 500))
@@ -294,7 +296,7 @@ from qgis.core import QgsFillSymbol
 project = make_project()
 layout = project.layoutManager().layoutByName("A6")
 layout.pageCollection().setPageStyleSymbol(QgsFillSymbol.createSimple({"style": "no", "outline_style": "no"}))
-folder = tempfile.mkdtemp()
+folder = make_fixture.scratch_dir()
 for name, background in (("bare", None), ("white", "#ffffff")):
     png = os.path.join(folder, name + ".png")
     qgis_run.render_layout(project, "A6", png, 100, background=background)

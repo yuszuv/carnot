@@ -25,8 +25,11 @@ Am Quellsee B3 and C3, Brunnhagener Straße B3, C2 and C3, Öhrchenstraße E2, Z
 For a Ruby reader: a tuple (a, b) is a frozen Array; `for name, wkt, attrs in rows:` destructures each row like
 `rows.each { |name, wkt, attrs| … }`; `try: … except ImportError:` is `begin; require …; rescue LoadError`.
 """
+import atexit
 import os
+import shutil
 import sys
+import tempfile
 
 try:
     from osgeo import ogr, osr
@@ -86,6 +89,14 @@ LAYERS = {
     "empty": ("Polygon", {"name": "String"}, []),
 }
 OGR_TYPES = {"String": "OFTString", "Integer": "OFTInteger", "Real": "OFTReal"}
+
+
+def scratch_dir() -> str:
+    """A new temp folder that is removed when this process ends: for the snippets that run in QGIS's Python, where no test
+    can `addCleanup`. (A test of its own process makes its folder with mkdtemp and `addCleanup(shutil.rmtree, …)`.)"""
+    folder = tempfile.mkdtemp(prefix="kanevas-snippet-")
+    atexit.register(shutil.rmtree, folder, True)
+    return folder
 
 
 def make(out_dir: str) -> str:

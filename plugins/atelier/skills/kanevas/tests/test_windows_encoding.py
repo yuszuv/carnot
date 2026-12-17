@@ -361,6 +361,8 @@ class ScaffoldAsciiLocaleTest(unittest.TestCase):
             os.remove(frame)
             from qgis_test import run_qgis
             code, found, _ = run_qgis('''
+import qgis_run
+qgis_run.start()
 from qgis.core import QgsCoordinateReferenceSystem, QgsDatumTransform
 print(len(QgsDatumTransform.operations(QgsCoordinateReferenceSystem("EPSG:25833"), QgsCoordinateReferenceSystem("EPSG:31468"))))
 ''')

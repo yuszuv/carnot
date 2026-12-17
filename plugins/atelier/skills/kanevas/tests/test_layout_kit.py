@@ -36,7 +36,7 @@ import qgis_run
 qgis_run.start()
 from qgis.core import QgsCoordinateReferenceSystem, QgsExpressionContextUtils, QgsLayoutItemLabel, QgsProject
 from qgis.PyQt.QtGui import QImage
-import datasources, layout_kit, qgis_project, tokens_io
+import datasources, layout_kit, make_fixture, qgis_project, tokens_io
 BUILD, DATA, MINI = sys.argv[1], sys.argv[2], sys.argv[3]
 T = tokens_io.load(os.path.join(MINI, "tokens.json"))
 ds = datasources.load(os.path.join(MINI, "data-sources.yaml"))
@@ -49,7 +49,7 @@ qgis_project.load_styles(layers, os.path.join(BUILD, "styles"))
 LAYERS = project.layerTreeRoot().checkedLayers()
 EXTENT = [400000, 5800000, 406000, 5804000]
 X0, Y0 = 400000, 5800000
-FOLDER = tempfile.mkdtemp()
+FOLDER = make_fixture.scratch_dir()
 
 
 def sheet():
