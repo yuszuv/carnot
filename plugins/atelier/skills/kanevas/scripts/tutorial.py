@@ -16,14 +16,16 @@ pictures `stages/<n>.png` the build stages leave) and `data-sources.yaml`.
 - With --public and such a layer, every picture is rendered again from <name>.qgz without those layers (render rather than
   leave out): stages 1 to 3 the map (1 in QGIS's own symbols, as before the styles; 2 and 3 in the theme `print`, 2 without
   labels), from stage 4 on the first page of the layout (of an atlas: sheet 1). The line names each layer left out:
-  `stage-3.png: rendered without layer vbb (private)`. Without QGIS there is no picture (an older copy is removed) and the
-  line says `not rendered without QGIS`.
+  `stage-3.png: rendered without layer vbb (private)`. A layout is rendered as the build would have made it without them: its
+  legend laid out again without their classes, its credit line without their attributions. Without QGIS there is no picture
+  (an older copy is removed) and the line says `not rendered without QGIS`; a picture that fails to render is an error line
+  `error: stage-<n>.png: not rendered: …`, no picture, and exit 1.
 - Then one line per chapter, `<file>: <n> spot(s) to fill`, a line for each linked picture that is missing, and
   `unchecked: <n> chapter(s)`: the chapters that still begin with UNCHECKED_MARK (their menu paths have not been clicked
   through; the user removes the line after doing so).
 
-Exit 0; with --check 1 when a spot is left to fill or a linked picture is missing; 1 when the project has no tutorial/;
-2 when data-sources.yaml cannot be read. It writes only into tutorial/img/.
+Exit 0; 1 when a picture failed to render, or with --check when a spot is left to fill or a linked picture is missing; 1 when
+the project has no tutorial/; 2 when data-sources.yaml cannot be read. It writes only into tutorial/img/.
 
     import tutorial
     tutorial.run("demo.qgz", public=True, check=False, log=print)        # the exit code; the lines go to `log`
@@ -35,6 +37,7 @@ is `sort_by(&f)`; `def f(*, public=False)` makes `public` a keyword argument onl
 """
 import argparse
 import importlib.util
+import json
 import os
 import re
 import shutil
@@ -113,20 +116,69 @@ def unstyled(project) -> None:
             layer.setRenderer(QgsSingleSymbolRenderer(QgsSymbol.defaultSymbol(layer.geometryType())))
 
 
-def render_stage(project_file: str, stage: int, hidden: list, png: str) -> None:
-    """Render the picture of build stage `stage` from `project_file` to `png`, without the layers whose data-sources id is
-    in `hidden` (and their copies in an inset, which carry the same kanevas/layer). Stages 1 to 3: the extent of the project
-    (its default view, set by stage 1), as wide as the build's own picture stages/<n>.png at DPI; stage 1 in QGIS's own
-    symbols without the ground (unstyled), stages 2 and 3 in the theme `print`, labels off before stage 3. From stage 4 on:
-    the first page of the layout (picture_layout), on white paper. RuntimeError when the project cannot be read or the
-    picture cannot be made."""
+def credit_line(layers: list) -> str:
+    """The credit line of `layers` (entries of data-sources.yaml) as the build writes it: each attribution once, in the order
+    of the file, joined by "; " (credit_line in build_project.py)."""
+    found = []
+    for entry in layers:
+        if entry.get("attribution") not in found:
+            found.append(entry.get("attribution"))
+    return "; ".join(str(text).strip() for text in found)
+
+
+def public_legend(project, layout) -> None:
+    """Lay the legend of `layout` out again from what its main map draws now, in the box and the order the build gave it
+    (layout_kit.LEGEND_PROPERTY) and in the text format of its texts: a class only a removed layer drew is gone, the others
+    close up. Nothing happens to a layout without that record."""
+    import layout_kit
+    record = layout.customProperty(layout_kit.LEGEND_PROPERTY)
+    old = [item for item in layout.items() if getattr(item, "id", lambda: "")().startswith(("legend: ", "legend patch: "))]
+    texts = [item for item in old if item.id().startswith("legend: ")]
+    if not record or not texts:
+        return
+    record = json.loads(record)
+    atlas = layout.atlas()
+    coverage = atlas.coverageLayer() if atlas.enabled() else None                # an atlas lists the classes of every sheet
+    entries = layout_kit.legend_entries(project, layout.itemById("main map"), coverage.extent() if coverage else None)
+    order = {name: index for index, name in enumerate(record["classes"])}
+    fmt = texts[0].textFormat()
+    for item in old:
+        layout.removeLayoutItem(item)
+    if entries:
+        layout_kit.place_legend(layout, sorted(entries, key=lambda entry: order.get(entry[0], len(order))), record["box"], fmt)
+
+
+def public_project(project_file: str, hidden: list):
+    """`project_file` read into a new QgsProject without the layers whose data-sources id is in `hidden` (and their copies in an
+    inset, which carry the same kanevas/layer), its layouts as the build would have made them without those layers: the legend
+    laid out again (public_legend) and the credit line without their attributions. RuntimeError when it cannot be read."""
     qgis_run.start()
+    import datasources
     from qgis.core import QgsProject
-    from qgis.PyQt.QtGui import QImage
     project = QgsProject()
     if not project.read(project_file):
         raise RuntimeError(f"cannot read {os.path.basename(project_file)}: {project.error() or 'no such file'}")
     project.removeMapLayers([layer.id() for layer in project.mapLayers().values() if qgis_run.layer_id(layer) in hidden])
+    ds = datasources.load(os.path.join(os.path.dirname(os.path.abspath(project_file)), "data-sources.yaml"))
+    shown = [entry for entry in ds.get("layers") or [] if isinstance(entry, dict) and entry.get("id") not in hidden]
+    for layout in project.layoutManager().printLayouts():
+        public_legend(project, layout)
+        credit = layout.itemById("credit")
+        if credit is not None:
+            credit.setText(credit_line(shown))
+            credit.adjustSizeToText()
+    return project
+
+
+def render_stage(project_file: str, stage: int, hidden: list, png: str) -> None:
+    """Render the picture of build stage `stage` from `project_file` to `png`, without the layers whose data-sources id is
+    in `hidden`, from public_project (so a layout has neither their legend entries nor their credit). Stages 1 to 3: the extent
+    of the project (its default view, set by stage 1), as wide as the build's own picture stages/<n>.png at DPI; stage 1 in
+    QGIS's own symbols without the ground (unstyled), stages 2 and 3 in the theme `print`, labels off before stage 3. From stage
+    4 on: the first page of the layout (picture_layout), on white paper. RuntimeError when the project cannot be read or the
+    picture cannot be made; QGIS may raise others."""
+    from qgis.PyQt.QtGui import QImage
+    project = public_project(project_file, hidden)
     if stage >= LAYOUT_STAGE:
         with tempfile.TemporaryDirectory(prefix="kanevas-tutorial-") as tmp:
             first = os.path.join(tmp, "page.png")            # render_layout writes the later pages and sheets beside it
@@ -152,12 +204,15 @@ def qgis_here() -> bool:
     return not qgis_run.no_qgis() and importlib.util.find_spec("qgis") is not None
 
 
-def pictures(project: str, folder: str, limited: list, public: bool, log) -> None:
-    """Copy or render every stages/<n>.png to tutorial/img/stage-<n>.png (see the module text)."""
+def pictures(project: str, folder: str, limited: list, public: bool, log) -> int:
+    """Copy or render every stages/<n>.png to tutorial/img/stage-<n>.png (see the module text). A picture is rendered under a
+    temporary name and moved into place only when it is whole; one that fails, whatever QGIS raises, is an error line and the
+    next one is made. → the number of pictures that failed."""
     stages = stage_pictures(folder)
     if not stages:
         log("no stage pictures in stages/: build the stages first (make stage1 ... make stage5)")
-        return
+        return 0
+    failed = 0
     img = os.path.join(folder, "tutorial", "img")
     os.makedirs(img, exist_ok=True)
     render = public and limited
@@ -175,11 +230,16 @@ def pictures(project: str, folder: str, limited: list, public: bool, log) -> Non
             log(f"{name}: not rendered without QGIS (it would show {named(limited)})")
             continue
         try:
-            render_stage(project, stage, [layer for layer, _ in limited], target)
-        except RuntimeError as error:
-            log(f"{name}: not rendered: {error}")
+            with tempfile.TemporaryDirectory(prefix="kanevas-tutorial-") as tmp:
+                partial = os.path.join(tmp, name)
+                render_stage(project, stage, [layer for layer, _ in limited], partial)
+                shutil.move(partial, target)
+        except Exception as error:                       # noqa: BLE001  (QGIS raises more than RuntimeError; the next picture still comes)
+            log(f"error: {name}: not rendered: {error}")
+            failed += 1
             continue
         log(f"{name}: rendered without {named(limited)}")
+    return failed
 
 
 def chapters(folder: str, log) -> int:
@@ -214,9 +274,9 @@ def run(project: str, *, public: bool = False, check: bool = False, log=print) -
     except (OSError, SystemExit, ValueError) as error:
         log(f"cannot read data-sources.yaml: {getattr(error, 'strerror', None) or error}")
         return 2
-    pictures(project, folder, limited, public, log)
+    failed = pictures(project, folder, limited, public, log)
     open_items = chapters(folder, log)
-    return 1 if check and open_items else 0
+    return 1 if failed or (check and open_items) else 0
 
 
 def main(argv: list = None) -> int:

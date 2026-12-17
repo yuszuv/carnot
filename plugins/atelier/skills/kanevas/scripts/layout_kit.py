@@ -14,6 +14,8 @@ module is a library: the project templates call it (sheet-inset, town-plan and a
     layout_kit.add_scale_bar(layout, main, 40, "role.text.primary", at_mm=(235, 177), text=layout_kit.furniture_format(T, project, "legend"))
     entries = layout_kit.legend_entries(project, main)                      # [("wood", "Wood and copse"), …]: only what main draws
     layout_kit.add_legend(layout, entries, (10, 175, 222, 20), T)           # RuntimeError with the shortfall when it does not fit
+    layout_kit.place_legend(layout, ordered, (10, 175, 222, 20), fmt)       # the same for entries in their order and a text format;
+                                                                            # ids `legend: <class>`, the box and order in LEGEND_PROPERTY
     layout_kit.add_credit(layout, "Data: …", (10, 196, 277, 4), T)          # RuntimeError when the text does not fit
     top = layout_kit.add_page(layout)                                       # a second page of the size of the first: y of its top, mm
     # a series of sheets: the main map is one sheet (its box is the size of a sheet), the grid covers the extent
@@ -43,6 +45,7 @@ For a Ruby reader: a tuple (a, b) is a frozen Array; `class Entry(tuple)` is a p
 Struct that still compares equal to [a, b]; `math.ceil` is `Float#ceil`; `divmod(a, b)` is `a.divmod(b)`; a list comprehension `[f(x) for x in xs]` is `xs.map { |x| f(x) }`; `min(xs, key=f)` is `xs.min_by(&f)`; a keyword-only
 argument (after `*`) is a Ruby keyword argument; `next(iterator, None)` is `enum.first`.
 """
+import json
 import math
 import os
 import re
@@ -71,6 +74,7 @@ FRAME_MM = 0.25                 # the stroke of the inset frame
 BAR_HEIGHT_MM = 1.5             # the box of the scale bar
 INK_DPI = 600                   # the resolution the ink of a scale bar is measured at (0.04 mm)
 FIT_MM = 0.01                   # what may stick out of a box or a page and still count as fitting (rounding)
+LEGEND_PROPERTY = "kanevas/legend"   # the layout's custom property with the legend's box and classes (place_legend)
 
 
 # ---------------------------------------------------------------- the page (no QGIS)
@@ -720,9 +724,15 @@ def add_legend(layout, entries: list, box_mm: tuple, T: tokens_io.Tokens) -> Non
     qgis_run.start()
     if not entries:
         return
+    place_legend(layout, legend_order(T, entries), box_mm, furniture_format(T, layout.project(), "legend"))
+
+
+def place_legend(layout, ordered: list, box_mm: tuple, fmt) -> None:
+    """The work of add_legend for entries already in their order, the texts in the text format `fmt`. Each text has the id
+    `legend: <class>`, each patch or type specimen `legend patch: <class>`, and the layout keeps the box and the classes in
+    their order as JSON in its custom property LEGEND_PROPERTY: so a legend can be laid out again in the same place with
+    fewer entries (tutorial.py does, for a picture without a layer)."""
     x, y, width, height = box_mm
-    fmt = furniture_format(T, layout.project(), "legend")
-    ordered = legend_order(T, entries)
     texts = [text_item(layout, entry[1], fmt) for entry in ordered]
     samples = [None if entry.label is None else text_item(layout, LABEL_SAMPLE, entry.label) for entry in ordered]
     rows = []
@@ -743,15 +753,18 @@ def add_legend(layout, entries: list, box_mm: tuple, T: tokens_io.Tokens) -> Non
         for i in chunk:
             row_height = rows[i][2]
             if samples[i] is not None:
-                place(samples[i], left, top + (row_height - item_mm(samples[i])[1]) / 2)
-                layout.addLayoutItem(samples[i])
+                patch = samples[i]
+                place(patch, left, top + (row_height - item_mm(patch)[1]) / 2)
             else:
-                item = patch_item(layout, ordered[i], left, top + (row_height - PATCH_MM[1]) / 2, *PATCH_MM)
-                layout.addLayoutItem(item)
+                patch = patch_item(layout, ordered[i], left, top + (row_height - PATCH_MM[1]) / 2, *PATCH_MM)
+            patch.setId(f"legend patch: {ordered[i][0]}")
+            layout.addLayoutItem(patch)
+            texts[i].setId(f"legend: {ordered[i][0]}")
             place(texts[i], left + patch_column + PATCH_GAP_MM, top + (row_height - item_mm(texts[i])[1]) / 2)
             layout.addLayoutItem(texts[i])
             top += row_height + ROW_GAP_MM
         left += patch_column + PATCH_GAP_MM + max(rows[i][1] for i in chunk) + COLUMN_GAP_MM
+    layout.setCustomProperty(LEGEND_PROPERTY, json.dumps({"box": list(box_mm), "classes": [entry[0] for entry in ordered]}))
 
 
 def add_credit(layout, text: str, box_mm: tuple, T: tokens_io.Tokens):

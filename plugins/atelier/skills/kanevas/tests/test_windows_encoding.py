@@ -30,7 +30,8 @@ extra variable with their arrow, the proposals as JSON, each with a token path o
 that differ, the wrote line with an output folder with an umlaut, the error lines: a build that failed with a log with an umlaut,
 a commit that does not exist, a build that wrote no image, a --share or an image path that leaves the checkout, a link out of it,
 a commit that holds a link pointing out, a commit that holds files in the shared folder), and `tutorial.py` (the line of a copied
-picture and of one not rendered without QGIS, with a layer id with an umlaut, and the error of a folder with an umlaut without a tutorial).
+picture and of one not rendered without QGIS, with a layer id with an umlaut, the error of a folder with an umlaut without a tutorial,
+and the error line of a picture that fails to render, with a project name with an umlaut).
 Run: python3 -m unittest tests.test_windows_encoding -v   (from the skill folder)
 
 For a Ruby reader: unittest is Minitest; `self.assertIn(a, b)` is `assert_includes b, a`.
@@ -1421,6 +1422,20 @@ class TutorialAsciiLocaleTest(unittest.TestCase):
             self.assertEqual(none.returncode, 1)
             self.assertEqual(none.stdout, f"error: no tutorial/ in {folder}: only the print templates have one\n".encode("utf-8"))
             self.assertNotIn(b"Traceback", none.stderr)
+
+    @needs_qgis
+    def test_the_error_line_of_a_picture_that_fails_keeps_an_umlaut(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            os.makedirs(os.path.join(tmp, "stages"))
+            os.makedirs(os.path.join(tmp, "tutorial"))
+            with open(os.path.join(tmp, "data-sources.yaml"), "w", encoding="utf-8") as f:
+                f.write('formatVersion: "1.0"\nlayers:\n  - {id: water, use: private}\n')
+            with open(os.path.join(tmp, "stages", "3.png"), "wb") as f:
+                f.write(b"\x89PNG a picture")
+            result = run(self.SCRIPT, "--project", os.path.join(tmp, "Gr\u00f6\u00dfe.qgz"), "--public", env=UTF8_ARGS_ENV)
+            self.assertEqual(result.returncode, 1, result.stderr.decode("utf-8", "replace"))
+            self.assertIn("error: stage-3.png: not rendered: cannot read Gr\u00f6\u00dfe.qgz".encode("utf-8"), result.stdout)
+            self.assertNotIn(b"Traceback", result.stderr)
 
 
 if __name__ == "__main__":

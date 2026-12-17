@@ -36,6 +36,40 @@ PRINT = (("sheet-inset", ()), ("town-plan", ("04b-grid-and-index.md",)), ("atlas
 NAME = test_scaffold.NAME
 PNG = b"\x89PNG\r\n\x1a\n a picture of a stage"           # tutorial.py copies bytes; only a render needs a real image
 
+PRIVATE_CREDIT = "Private survey of the Quellsee"     # the attribution of the private water in the render test
+PUBLIC_CREDIT = "Synthetic test data from the carnot repository"
+
+# The texts of the layout of the stage pictures, as built and as the public picture is rendered → one JSON line.
+# argv[1] is the .qgz, argv[2] the hidden layers as JSON
+LAYOUT_TEXTS = r'''
+import json, sys
+import qgis_run, tutorial
+qgis_run.start()
+from qgis.core import QgsLayoutItemLabel, QgsProject
+
+def texts(project):
+    layout = tutorial.picture_layout(project)
+    return {"labels": sorted(item.text() for item in layout.items() if isinstance(item, QgsLayoutItemLabel)),
+            "legend": sorted(item.id() for item in layout.items() if getattr(item, "id", lambda: "")().startswith("legend")),
+            "credit": layout.itemById("credit").text()}
+
+built = QgsProject()
+assert built.read(sys.argv[1])
+print(json.dumps({"built": texts(built), "public": texts(tutorial.public_project(sys.argv[1], json.loads(sys.argv[2])))}))
+'''
+
+# How many pixels of a colour lie in a rectangle of each PNG → one JSON line. argv[1] is a JSON list of [path, colour, x0, y0, x1, y1]
+COUNT = r'''
+import json, sys
+from qgis.PyQt.QtGui import QColor, QImage
+found = []
+for path, colour, x0, y0, x1, y1 in json.loads(sys.argv[1]):
+    image = QImage(path)
+    assert not image.isNull(), "cannot read " + path
+    found.append(sum(QColor(image.pixel(x, y)).name() == colour for x in range(x0, x1) for y in range(y0, y1)))
+print(json.dumps(found))
+'''
+
 # The colour of the pixel at (x, y) of each PNG, as #rrggbb → one JSON line. argv[1] is a JSON list of [path, x, y]
 PIXELS = r'''
 import json, sys
@@ -187,6 +221,28 @@ class TutorialRunTest(unittest.TestCase):
         self.assertEqual(code, 1, lines)
         self.assertIn("03-labels.md: missing img/stage-3.png", lines)
 
+    def test_a_render_that_fails_names_the_picture_leaves_none_and_exits_1(self):    # review minor 2
+        write(self.img("stage-3.png"), PNG + b"an old copy that shows the private layer")
+        calls = []
+
+        def broken(project, stage, hidden, png):
+            calls.append(stage)
+            write(png, b"half a picture")
+            if stage == 3:
+                raise ValueError("the renderer gave up")
+            write(png, PNG + b"rendered")
+
+        with mock.patch.object(tutorial, "qgis_here", return_value=True), mock.patch.object(tutorial, "render_stage", broken):
+            code, lines = run(self.folder, public=True)
+        self.assertEqual(code, 1, lines)
+        self.assertEqual(calls, [3, 4], "one picture failing does not stop the others")
+        self.assertIn("error: stage-3.png: not rendered: the renderer gave up", lines)
+        self.assertFalse(os.path.exists(self.img("stage-3.png")), "neither the old copy nor half a picture stays")
+        self.assertIn("stage-4.png: rendered without layer water (private)", lines)
+        with open(self.img("stage-4.png"), "rb") as f:
+            self.assertEqual(f.read(), PNG + b"rendered")
+        self.assertEqual(os.listdir(self.img()), ["stage-4.png"])
+
     def test_check_fails_on_open_fill_spot(self):
         code, lines = run(self.folder, check=True)
         self.assertEqual(code, 1, lines)
@@ -254,7 +310,10 @@ class PublicRenderTest(unittest.TestCase):
         def private_water(out):
             path = os.path.join(out, "data-sources.yaml")
             text = test_scaffold.read(path)
-            write(path, text.replace("  - id: water\n", "  - id: water\n    use: private\n", 1))
+            text = text.replace("  - id: water\n", "  - id: water\n    use: private\n", 1)
+            head, water, rest = text.partition("  - id: water\n")
+            rest = rest.replace("attribution: Synthetic test data from the carnot repository", f"attribution: {PRIVATE_CREDIT}", 1)
+            write(path, head + water + rest)
 
         cls.out = test_scaffold.prepare_mini(cls.tmp, edit=private_water)
         for stage in (1, 3, 4):
@@ -287,6 +346,38 @@ class PublicRenderTest(unittest.TestCase):
         (build, *_), (public, *_) = self.pixel_pairs(4, round(mm[0] / 25.4 * 100), round(mm[1] / 25.4 * 100))
         self.assertNotEqual(build, "#ffffff")
         self.assertEqual(public, "#ffffff")
+
+    def test_the_public_layout_has_no_legend_entry_and_no_credit_of_the_hidden_layer(self):     # Ruling R22
+        code, out, err = run_qgis(LAYOUT_TEXTS, os.path.join(self.out, f"{NAME}.qgz"), json.dumps(["water"]), timeout=QGIS_TIMEOUT)
+        self.assertEqual(code, 0, err)
+        found = json.loads(out.strip().splitlines()[-1])
+        built, public = found["built"], found["public"]
+        self.assertIn("Lake and pond", built["labels"])
+        self.assertIn("legend: water", built["legend"])
+        self.assertEqual(built["credit"], f"{PUBLIC_CREDIT}; {PRIVATE_CREDIT}")
+        self.assertNotIn("Lake and pond", public["labels"])
+        self.assertEqual(public["legend"], [name for name in built["legend"] if not name.endswith(": water")])
+        self.assertIn("Wood and copse", public["labels"])
+        self.assertEqual(public["credit"], PUBLIC_CREDIT)
+        # in the picture: the first legend row (the water's patch in the build) now shows the next class, not the water
+        lake_px = (round((10 + (self.LAKE[0] - 400000) / 25) / 25.4 * 100), round((10 + (5804000 - self.LAKE[1]) / 25) / 25.4 * 100))
+        (water, *_), _ = self.pixel_pairs(4, *lake_px)
+        patch_px = (round(14 / 25.4 * 100), round(177 / 25.4 * 100))      # the first patch of the legend: 4 mm in, 2 mm below the band's top
+        (build, *_), (public, *_) = self.pixel_pairs(4, *patch_px)
+        self.assertEqual(build, water, "the build's legend starts with the water")
+        self.assertNotEqual(public, water)
+
+    def test_the_inset_of_the_public_picture_has_no_water(self):                                # review minor 6
+        lake_px = (round((10 + (self.LAKE[0] - 400000) / 25) / 25.4 * 100), round((10 + (5804000 - self.LAKE[1]) / 25) / 25.4 * 100))
+        (water, *_), _ = self.pixel_pairs(4, *lake_px)
+        # the inset of the sheet: 32 x 32 mm at 255 mm from the left and 10 mm from the top (right of the 240 mm map)
+        box = [round(255 / 25.4 * 100) + 2, round(10 / 25.4 * 100) + 2, round(287 / 25.4 * 100) - 2, round(42 / 25.4 * 100) - 2]
+        paths = [os.path.join(self.out, "stages", "4.png"), os.path.join(self.out, "tutorial", "img", "stage-4.png")]
+        code, out, err = run_qgis(COUNT, json.dumps([[path, water, *box] for path in paths]), timeout=QGIS_TIMEOUT)
+        self.assertEqual(code, 0, err)
+        build, public = json.loads(out.strip().splitlines()[-1])
+        self.assertGreater(build, 0, "the build's inset shows the lakes")
+        self.assertEqual(public, 0, "the public inset shows none")
 
     def test_the_other_layers_are_still_drawn(self):
         # a pixel in the wood at the top left (landcover, use any): in the style of the tokens in stage 3, the same colour in both
