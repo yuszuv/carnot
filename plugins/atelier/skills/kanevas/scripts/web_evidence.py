@@ -33,11 +33,13 @@ evidence/evidence.md, the pictures with their verdicts. One line per zoom, `z14:
 or `… looks blank (…)`, then `wrote evidence/evidence.md: <n> of <m> drawn`. For the proof folder over commits:
 `andruck.py --build "cd web && make web evidence" --png web/evidence/z<middle>.png …` (the web map's README.md).
 
-Exit 0 when every picture is drawn, and without Chromium (`not checked`); 1 when a picture looks blank, Chromium fails or hangs
-(`error: z<zoom>: …`, the other zooms are not tried), the tiles, the libraries or the style are missing (`error: … missing: run
-make tiles|vendor|style`), a file of the project is missing (data-sources.yaml, build_tiles.py, serve.py, index.html), the
-extent is missing or no four numbers, or PRODUCT_ZOOM holds no zoom range and no --zoom is given; 2 when
-data-sources.yaml cannot be read; 3 without QGIS.
+Exit 0 when every picture is drawn, and without Chromium or with one that cannot be started (`not checked`); 1 when a picture
+looks blank, Chromium fails or hangs (`error: z<zoom>: …`, the other zooms are not tried), the tiles, the libraries or the style
+are missing (`error: … missing: run make tiles|vendor|style`), a file of the project is missing (data-sources.yaml,
+build_tiles.py, serve.py, index.html), index.html has no `hash: true` (an older viewer: every zoom would give the same picture),
+the extent is missing or no four numbers, project.crs is no CRS GDAL knows, serve.py cannot serve, or PRODUCT_ZOOM holds no
+zoom range and no --zoom is given; 2 when data-sources.yaml cannot be read; 3 without QGIS. A profile folder that cannot be
+removed (on Windows a helper may still hold it) is named in a `not removed:` line.
 
 For a Ruby reader: `threading.Thread(target=httpd.serve_forever)` is `Thread.new { server.start }`; `try: … finally:` is
 `begin … ensure`; `importlib.util.spec_from_file_location` loads a Python file by its path, like `load "serve.rb"`;
@@ -49,6 +51,7 @@ import ast
 import glob
 import importlib.util
 import os
+import re
 import shutil
 import signal
 import subprocess
@@ -63,6 +66,7 @@ CHROMIUM_FLAGS = ("--headless=new", "--disable-gpu", "--use-angle=swiftshader", 
                   "--window-size=1200,800", "--virtual-time-budget=15000",
                   "--run-all-compositor-stages-before-draw")     # without it the screenshot can come before the tiles are drawn
 CHROMIUM_TIMEOUT = 120               # s for one screenshot; a hanging Chromium is killed after it
+REAP_TIMEOUT = 5                     # s to collect a killed Chromium
 MIN_BYTES = 20000                    # a picture of a blank map compresses to about 10 000 bytes
 MIN_COLOURS = 8                      # in the sample
 SAMPLE = 50                          # the sample is SAMPLE x SAMPLE pixels, spread over the picture
@@ -70,6 +74,8 @@ MARGIN_PX = 100                      # the sample keeps off the edges: the viewe
 OUT = "evidence"
 REPORT = "evidence.md"
 PROJECT_FILES = ("data-sources.yaml", "build_tiles.py", "serve.py", "index.html")    # what scaffold.py --template web-map writes
+NOT_PLAIN = object()                 # product_zoom_text: PRODUCT_ZOOM is set to something that is no plain string
+HASH = re.compile(r"\bhash\s*:\s*true\b")   # the map option that makes the viewer take its view from the address
 NEEDED = (("vendor", ("vendor/maplibre-gl.js", "vendor/pmtiles.js")),      # make target, the files it makes, in the order of make web
           ("style", ("design/build/maplibre-style.json",)),
           ("tiles", ("tiles/*.pmtiles",)))
@@ -87,17 +93,30 @@ def product_zooms(project: str) -> tuple | None:
 
 
 def product_zoom_text(project: str):
-    """The value of PRODUCT_ZOOM in the project's build_tiles.py, read without running the file; None when there is none
-    (also when the file is no Python)."""
+    """The value of PRODUCT_ZOOM in the project's build_tiles.py, read without running the file (`PRODUCT_ZOOM = "…"`, also
+    with a type annotation): None when there is none (also when the file is no Python), NOT_PLAIN when it is set to anything
+    but a plain string (an expression, a name)."""
     with open(os.path.join(project, "build_tiles.py"), encoding="utf-8") as f:
         try:
             tree = ast.parse(f.read())
         except SyntaxError:
             return None
     for node in tree.body:
-        if isinstance(node, ast.Assign) and any(isinstance(target, ast.Name) and target.id == "PRODUCT_ZOOM" for target in node.targets):
-            return node.value.value if isinstance(node.value, ast.Constant) else None
+        targets = node.targets if isinstance(node, ast.Assign) else [node.target] if isinstance(node, ast.AnnAssign) else []
+        if any(isinstance(target, ast.Name) and target.id == "PRODUCT_ZOOM" for target in targets):
+            plain = isinstance(node.value, ast.Constant) and isinstance(node.value.value, str)
+            return node.value.value if plain else NOT_PLAIN
     return None
+
+
+def zoom_problem(project: str) -> str:
+    """Why PRODUCT_ZOOM of the project's build_tiles.py gives no zooms, in words."""
+    text = product_zoom_text(project)
+    if text is None:
+        return "no PRODUCT_ZOOM in build_tiles.py"
+    if text is NOT_PLAIN:
+        return 'PRODUCT_ZOOM in build_tiles.py is no plain string like "zoom 12 to 16"'
+    return f"no zoom range in PRODUCT_ZOOM of build_tiles.py ({text!r})"
 
 
 def center(extent: list, crs: str) -> tuple:
@@ -125,8 +144,10 @@ def chromium_command(chromium: str, url: str, png: str, profile: str) -> list:
 
 
 def stop_group(process) -> None:
-    """Kill the process group of `process` (Chromium and its helpers); on Windows the process itself."""
+    """Kill the process group of `process` (Chromium and its helpers); on Windows its process tree (taskkill /T), so no
+    helper keeps the profile folder locked."""
     if os.name != "posix":
+        subprocess.run(["taskkill", "/T", "/F", "/PID", str(process.pid)], capture_output=True)
         process.kill()
         return
     try:
@@ -137,14 +158,17 @@ def stop_group(process) -> None:
 
 def screenshot(command: list, timeout: float) -> str | None:
     """Run Chromium (`command`) → None when it ended well, else what went wrong. Its process group is killed at the end
-    either way, so no helper process outlives it."""
+    either way, so no helper process outlives it. OSError when Chromium cannot be started at all."""
     process = subprocess.Popen(command, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE,
                                **({"start_new_session": True} if os.name == "posix" else {}))
     try:
         _, err = process.communicate(timeout=timeout)
     except subprocess.TimeoutExpired:
         stop_group(process)
-        process.communicate()
+        try:
+            process.communicate(timeout=REAP_TIMEOUT)   # a helper outside the group may hold the pipe: never wait for it long
+        except subprocess.TimeoutExpired:
+            pass
         return f"chromium gave no picture within {timeout:g} s"
     finally:
         stop_group(process)
@@ -191,10 +215,17 @@ def missing_inputs(project: str) -> list:
     """`error: … missing: run make <target>` for each make target whose files the evidence needs and the project lacks."""
     lines = []
     for target, files in NEEDED:
-        missing = [file for file in files if not glob.glob(os.path.join(project, *file.split("/")))]
+        missing = [file for file in files if not glob.glob(os.path.join(glob.escape(project), *file.split("/")))]
         if missing:
             lines.append(f"error: {', '.join(missing)} missing: run make {target}")
     return lines
+
+
+def remove_profile(profile: str, log) -> None:
+    """Remove Chromium's throwaway profile folder; a line names it when that fails (a helper may still hold a file)."""
+    shutil.rmtree(profile, ignore_errors=True)
+    if os.path.exists(profile):
+        log(f"not removed: the Chromium profile {profile} (a Chromium process may still use it): remove it by hand")
 
 
 def load_serve(project: str):
@@ -227,6 +258,12 @@ def run(project: str, *, zooms: tuple | None = None, log=print) -> int:
     if missing:
         log(f"error: {', '.join(missing)} missing: {project} is no web map of kanevas (scaffold.py --template web-map)")
         return 1
+    with open(os.path.join(project, "index.html"), encoding="utf-8", errors="replace") as f:
+        if not HASH.search(f.read()):
+            log("error: index.html has no hash: true in its map options, so it ignores the view in the address and every zoom "
+                "would show the same picture: add hash: true to the options of new maplibregl.Map, or copy index.html from "
+                "kanevas's templates/web-map")
+            return 1
     try:
         ds = datasources.load(os.path.join(project, "data-sources.yaml"))
     except SystemExit as stop:                                   # load() says "not a data-sources.yaml" this way
@@ -243,9 +280,7 @@ def run(project: str, *, zooms: tuple | None = None, log=print) -> int:
     if zooms is None:
         zooms = product_zooms(project)
         if zooms is None:
-            text = product_zoom_text(project)
-            found = "no PRODUCT_ZOOM in build_tiles.py" if text is None else f"no zoom range in PRODUCT_ZOOM of build_tiles.py ({text!r})"
-            log(f"error: {found}: give the zooms with --zoom")
+            log(f"error: {zoom_problem(project)}: give the zooms with --zoom")
             return 1
     missing = missing_inputs(project)
     for line in missing:
@@ -256,28 +291,45 @@ def run(project: str, *, zooms: tuple | None = None, log=print) -> int:
     if chromium is None:
         log("not checked: chromium missing")
         return 0
-    lat, lon = center(extent, meta.get("crs") or "EPSG:4326")
+    crs = meta.get("crs") or "EPSG:4326"
+    try:
+        lat, lon = center(extent, crs)
+    except RuntimeError as error:                    # osr: a CRS that GDAL does not know
+        log(f"error: project.crs {crs!r} of data-sources.yaml is no CRS GDAL knows: {error}")
+        return 1
     out = os.path.join(project, OUT)
     os.makedirs(out, exist_ok=True)
     for old in [REPORT, *(f"z{zoom}.png" for zoom in zooms)]:
         if os.path.exists(os.path.join(out, old)):
             os.remove(os.path.join(out, old))
-    httpd = load_serve(project).make_server(0, project)
-    server = threading.Thread(target=httpd.serve_forever, daemon=True)
-    server.start()
-    profile = tempfile.mkdtemp(prefix="kanevas-chromium-")
+    httpd = server = profile = None
     try:
+        try:
+            httpd = load_serve(project).make_server(0, project)
+        except Exception as error:                   # the project's own serve.py: broken, or no port to bind
+            log(f"error: serve.py cannot serve the project: {type(error).__name__}: {error}")
+            return 1
+        server = threading.Thread(target=httpd.serve_forever, daemon=True)
+        server.start()
+        profile = tempfile.mkdtemp(prefix="kanevas-chromium-")
         for zoom in zooms:
             url = view_url(httpd.server_address[1], zoom, lat, lon)
-            failed = screenshot(chromium_command(chromium, url, os.path.join(out, f"z{zoom}.png"), profile), CHROMIUM_TIMEOUT)
+            try:
+                failed = screenshot(chromium_command(chromium, url, os.path.join(out, f"z{zoom}.png"), profile), CHROMIUM_TIMEOUT)
+            except OSError as error:                 # found on PATH, but it cannot be started: as good as missing
+                log(f"not checked: chromium missing (cannot start {chromium}: {error.strerror or error})")
+                return 0
             if failed:
                 log(f"error: z{zoom}: {failed}")
                 return 1
     finally:
-        httpd.shutdown()
-        httpd.server_close()
-        server.join()
-        shutil.rmtree(profile, ignore_errors=True)
+        if server is not None:                       # shutdown() waits for serve_forever: only when it runs
+            httpd.shutdown()
+            server.join()
+        if httpd is not None:
+            httpd.server_close()
+        if profile is not None:
+            remove_profile(profile, log)
     results, drawn = [], 0
     for zoom in zooms:                       # QGIS (for QImage) starts only now, after Chromium is gone: one heavy process at a time
         size, colours = measure(os.path.join(out, f"z{zoom}.png"))

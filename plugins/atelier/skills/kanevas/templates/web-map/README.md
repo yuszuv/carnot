@@ -60,7 +60,10 @@ Chromium runs with a throwaway profile in the temp folder, never with your brows
 For a proof folder over commits (kanevas's `andruck.py`), build the map and its evidence in each commit and compare the middle
 zoom: `andruck.py --commits A B --build "cd web && make web evidence" --png web/evidence/z<middle>.png --out andruck` (`z14.png`
 for `zoom 12 to 16`; `web/` is this folder as seen from the root of the repository). Each commit is a fresh checkout without
-the ignored folders, so `make web` fetches the libraries and builds the tiles there again.
+the ignored folders, so `make web` fetches the libraries and builds the tiles there again. A commit whose map looks blank fails
+its build on purpose, and andruck stops there with its log: that is the commit to look at. To go through the whole series
+anyway, take `--build "cd web && make web && (make evidence || true)"`: a blank picture is then compared like any other, and
+the build still fails where Chromium wrote no picture at all.
 
 ## When kanevas moves
 

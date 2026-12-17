@@ -15,11 +15,13 @@ method for a block; `struct.pack(">I", n)` is `[n].pack("N")`; `random.Random(1)
 import os
 import random
 import shutil
+import socket
 import stat
 import struct
 import subprocess
 import sys
 import tempfile
+import threading
 import unittest
 import zlib
 from unittest import mock
@@ -34,6 +36,8 @@ import web_evidence  # noqa: E402
 
 TEMPLATE = os.path.join(SCRIPTS, "..", "templates", "web-map")
 E2E = os.environ.get("KANEVAS_E2E", "") not in ("", "0")
+VENDOR_HOST = "cdn.jsdelivr.net"                 # where vendor/fetch.sh downloads from (its CDN default)
+OFFLINE = ("Could not resolve host", "Failed to connect", "Connection timed out", "Network is unreachable")   # curl's words for no net
 posix_only = unittest.skipUnless(os.name == "posix", "the fake chromium is a shell script")
 
 
@@ -143,6 +147,8 @@ class ZoomAndCentreTest(unittest.TestCase):
                 with self.subTest(text=text):
                     write(os.path.join(tmp, "build_tiles.py"), f'PRODUCT_ZOOM = "{text}"         # the scale of the product\n')
                     self.assertEqual(web_evidence.product_zooms(tmp), zooms)
+            write(os.path.join(tmp, "build_tiles.py"), 'PRODUCT_ZOOM: str = "zoom 12 to 16"\n')
+            self.assertEqual(web_evidence.product_zooms(tmp), (12, 14, 16), "an annotated assignment counts too")
 
 
 class InputsTest(unittest.TestCase):
@@ -181,12 +187,76 @@ class InputsTest(unittest.TestCase):
             self.assertEqual(self.run_evidence(project, zooms=(13,)), (0, ["not checked: chromium missing"]))
             write(os.path.join(project, "build_tiles.py"), '"""The tiles, without a product zoom."""\n')
             self.assertEqual(self.run_evidence(project), (1, ["error: no PRODUCT_ZOOM in build_tiles.py: give the zooms with --zoom"]))
+            write(os.path.join(project, "build_tiles.py"), 'LOW = 12\nPRODUCT_ZOOM = f"zoom {LOW} to 16"\n')
+            self.assertEqual(self.run_evidence(project), (1, ['error: PRODUCT_ZOOM in build_tiles.py is no plain string like '
+                                                              '"zoom 12 to 16": give the zooms with --zoom']))
 
     def test_a_folder_that_is_no_web_project_is_named(self):
         project = fake_project(os.path.join(self.tmp, "web"))
         os.remove(os.path.join(project, "serve.py"))
         code, lines = self.run_evidence(project)
         self.assertEqual((code, lines), (1, [f"error: serve.py missing: {project} is no web map of kanevas (scaffold.py --template web-map)"]))
+
+    def test_a_viewer_without_hash_true_is_refused_before_it_gives_three_equal_pictures(self):
+        project = fake_project(os.path.join(self.tmp, "web"))
+        path = os.path.join(project, "index.html")
+        with open(path, encoding="utf-8") as f:
+            text = f.read()
+        write(path, text.replace(", hash: true", ""))                   # the viewer of kanevas 0.10
+        with mock.patch.object(qgis_run, "tool", return_value="/usr/bin/chromium"):
+            code, lines = self.run_evidence(project)
+        self.assertEqual(code, 1)
+        self.assertEqual(lines, ["error: index.html has no hash: true in its map options, so it ignores the view in the address and "
+                                 "every zoom would show the same picture: add hash: true to the options of new maplibregl.Map, "
+                                 "or copy index.html from kanevas's templates/web-map"])
+
+    def test_a_folder_with_brackets_finds_its_tiles(self):
+        project = fake_project(os.path.join(self.tmp, "web [1]"))
+        with mock.patch.object(qgis_run, "tool", return_value=None):
+            self.assertEqual(self.run_evidence(project), (0, ["not checked: chromium missing"]))
+
+    @unittest.skipUnless(make_fixture.OSGEO, "osgeo not installed")
+    def test_a_crs_gdal_does_not_know_is_one_error_line(self):
+        project = fake_project(os.path.join(self.tmp, "web"))
+        path = os.path.join(project, "data-sources.yaml")
+        with open(path, encoding="utf-8") as f:
+            text = f.read()
+        write(path, text.replace("  crs: EPSG:25833\n  extent:", "  crs: EPSG:999999\n  extent:", 1))
+        with mock.patch.object(qgis_run, "tool", return_value="/usr/bin/chromium"):
+            code, lines = self.run_evidence(project)
+        self.assertEqual(code, 1)
+        self.assertEqual(len(lines), 1, lines)
+        self.assertTrue(lines[0].startswith("error: project.crs 'EPSG:999999' of data-sources.yaml is no CRS GDAL knows: "), lines)
+        self.assertFalse(os.path.exists(os.path.join(project, "evidence")))
+
+    @unittest.skipUnless(make_fixture.OSGEO, "osgeo not installed")
+    def test_a_chromium_that_cannot_be_started_is_not_checked_and_cleans_up(self):
+        project = fake_project(os.path.join(self.tmp, "web"))
+        temp = os.path.join(self.tmp, "temp")
+        os.makedirs(temp)
+        threads = threading.active_count()
+        with mock.patch.object(qgis_run, "tool", return_value=os.path.join(self.tmp, "no-such-chromium")), \
+                mock.patch.object(tempfile, "tempdir", temp):
+            code, lines = self.run_evidence(project)
+        self.assertEqual(code, 0)
+        self.assertEqual(len(lines), 1, lines)
+        self.assertTrue(lines[0].startswith("not checked: chromium missing (cannot start "), lines)
+        self.assertEqual(os.listdir(temp), [], "the throwaway profile is removed")
+        self.assertEqual(threading.active_count(), threads, "the server thread has ended")
+
+    @unittest.skipUnless(make_fixture.OSGEO, "osgeo not installed")
+    def test_a_serve_py_that_cannot_serve_is_one_error_line(self):
+        project = fake_project(os.path.join(self.tmp, "web"))
+        write(os.path.join(project, "serve.py"), 'raise RuntimeError("broken by hand")\n')
+        with mock.patch.object(qgis_run, "tool", return_value="/usr/bin/chromium"):
+            code, lines = self.run_evidence(project)
+        self.assertEqual((code, lines), (1, ["error: serve.py cannot serve the project: RuntimeError: broken by hand"]))
+
+    def test_a_profile_that_cannot_be_removed_is_named(self):
+        lines = []
+        with mock.patch.object(shutil, "rmtree"):                      # a helper still holds the folder (Windows)
+            web_evidence.remove_profile(self.tmp, lines.append)
+        self.assertEqual(lines, [f"not removed: the Chromium profile {self.tmp} (a Chromium process may still use it): remove it by hand"])
 
     def test_a_project_without_an_extent_is_refused(self):
         project = fake_project(os.path.join(self.tmp, "web"))
@@ -321,9 +391,16 @@ class EvidenceEndToEndTest(unittest.TestCase):
         test_web_map.scaffold_web(cls.out, tokens=os.path.join(cls.out, "design", "tokens.json"))
         shutil.copy(os.path.join(test_scaffold.MINI, "data-sources.yaml"), os.path.join(cls.out, "data-sources.yaml"))
         make_fixture.make(cls.out)
-        vendor = subprocess.run(["make", "vendor"], cwd=cls.out, capture_output=True)
-        if vendor.returncode != 0:
-            raise unittest.SkipTest("make vendor failed (no network?): " + test_scaffold.text(vendor).strip().splitlines()[-1])
+        try:
+            socket.create_connection((VENDOR_HOST, 443), timeout=10).close()
+        except OSError as error:
+            raise unittest.SkipTest(f"no network: cannot reach {VENDOR_HOST} for make vendor ({error})")
+        cls.vendor = subprocess.run(["make", "vendor"], cwd=cls.out, capture_output=True)
+        if cls.vendor.returncode != 0:
+            said = test_scaffold.text(cls.vendor)
+            if any(sign in said for sign in OFFLINE):                 # the net went away after the probe
+                raise unittest.SkipTest("no network: make vendor " + (said.strip().splitlines() or ["failed"])[-1])
+            return                                                    # a wrong sum or any other failure: the test fails on it
         for target in ("style", "tiles", "glyphs"):         # glyphs may be missing here: the labels are then off, the map draws
             subprocess.run(["make", target], cwd=cls.out, capture_output=True)
         cls.temp = os.path.join(cls.tmp, "temp")
@@ -331,6 +408,7 @@ class EvidenceEndToEndTest(unittest.TestCase):
         cls.result = subprocess.run(["make", "evidence"], cwd=cls.out, capture_output=True, env={**os.environ, "TMPDIR": cls.temp})
 
     def test_evidence_three_zooms(self):
+        self.assertEqual(self.vendor.returncode, 0, "make vendor failed: " + test_scaffold.text(self.vendor))
         output = test_scaffold.text(self.result)
         self.assertEqual(self.result.returncode, 0, output)
         for zoom in (12, 14, 16):
