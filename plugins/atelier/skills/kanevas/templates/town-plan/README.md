@@ -70,7 +70,10 @@ replaces the layer in `file` only when the model succeeded; a failed model leave
 ## The map frame
 
 The extent of the map is `project.extent` of `data-sources.yaml`. To fit it to a drawing instead, read control points off it
-and let `frame_gate.py` fit them (`make frame SHEET=<width>x<height>`, the sheet in millimetres).
+and let `frame_gate.py` fit them (`make frame SHEET=<width>x<height>`). SHEET is the map box of page 1 in millimetres, not
+the page: the page less twice `MARGIN_MM + GRID_LABEL_MM` (its margin and the margin of the grid labels) each way, 267 x 180 mm
+on A4 landscape (`MARGIN_MM = 10`, `GRID_LABEL_MM = 5`). The frame is that box at the scale of the plan, centred on the control
+points. A frame of the page's size does not fit: stage 4 stops with `make the extent smaller or the sheet larger`.
 
 `points.csv` has one point per line, at least three, spread over the sheet: `id,x_mm,y_mm,X,Y`. `x_mm` and `y_mm` are where the
 point sits on the sheet in millimetres, and `y_mm` is read upwards from the lower-left corner of the sheet, without mirroring

@@ -4,7 +4,7 @@
 #   make floors         the feature counts of every layer against its floor (AFTER=fetch|prepare for one step)
 #   make fetch          the `fetch` step of every layer of data-sources.yaml (LAYER=<id> for one), then its floor
 #   make prepare        the `prepare` step the same way: shell text or the processing model models/prepare_layer.model3 (LAYER=<id> for one)
-#   make frame          fit the map frame from points.csv (SHEET=297x210, the sheet in millimetres)
+#   make frame          fit the map frame from points.csv (SHEET=267x180: the map box of page 1 in millimetres, README *The map frame*)
 #   make stage1 … stage5  build the project up to that stage → stages/<n>.png and {{name}}.qgz
 #   make sheet          stage 5: the layout and the export → export/{{name}}.pdf (the map, then the index), a PNG per page, export/export.log
 #   make probe          stage 3 for one area only: make probe BBOX=xmin,ymin,xmax,ymax
@@ -40,7 +40,7 @@ fetch prepare:
 	$(RUN) $(SCRIPTS)/run_steps.py data-sources.yaml $@ $(if $(LAYER),--layer $(LAYER))
 
 frame:
-	@test -n "$(SHEET)" || { echo "make frame: give the sheet in millimetres, e.g. SHEET=297x210" >&2; exit 1; }
+	@test -n "$(SHEET)" || { echo "make frame: give the map box in millimetres, e.g. SHEET=267x180 (README, The map frame)" >&2; exit 1; }
 	$(RUN) $(SCRIPTS)/frame_gate.py --points points.csv --scale {{scale}} --sheet $(SHEET) --out frame.json
 
 stage1 stage2 stage3 stage4 stage5:

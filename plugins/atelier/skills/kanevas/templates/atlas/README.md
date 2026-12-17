@@ -70,7 +70,12 @@ replaces the layer in `file` only when the model succeeded; a failed model leave
 ## The map frame
 
 The extent of the map is `project.extent` of `data-sources.yaml`. To fit it to a drawing instead, read control points off it
-and let `frame_gate.py` fit them (`make frame SHEET=<width>x<height>`, the sheet in millimetres).
+and let `frame_gate.py` fit them (`make frame SHEET=<width>x<height>`). SHEET is the whole area of the atlas in millimetres
+on paper at its scale, not one page: the frame is that area centred on the control points, and stage 4 cuts it into sheets. The
+map of a sheet is the page less twice `MARGIN_MM + NEIGHBOUR_MM + GRID_LABEL_MM` across, and that less `GAP_MM + BAND_MM` down:
+251 x 134 mm on A4 landscape. Neighbours overlap by `OVERLAP_MM` (10 mm), so n sheets across and m down cover
+`n * 251 - (n - 1) * 10` by `m * 134 - (m - 1) * 10` mm: `SHEET=251x134` is one sheet, `SHEET=492x258` two by two, and an area
+a little larger takes one more column or row.
 
 `points.csv` has one point per line, at least three, spread over the sheet: `id,x_mm,y_mm,X,Y`. `x_mm` and `y_mm` are where the
 point sits on the sheet in millimetres, and `y_mm` is read upwards from the lower-left corner of the sheet, without mirroring

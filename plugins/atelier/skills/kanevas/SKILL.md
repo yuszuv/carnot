@@ -203,13 +203,14 @@ Write down what each picture shows as a finding with its place; how to judge the
 `references/workflow.md`, *4 · Build* and *5 · Check*.
 
 `make sheet` is build stage 5 (in the `atlas` template also `make atlas`); in `sheet-inset`, `make atlas` is a plain
-series of sheets; the `town-plan` has no `make atlas`. `make frame SHEET=297x210` fits the frame to a drawing from
-control points; `make probe BBOX=xmin,ymin,xmax,ymax` renders one area at the sheet's scale. The index of a town plan
-and the register of an atlas list every named feature; the map shows only the labels QGIS could place, so a name in the
-index but not on the map is a label finding (stage 3). The title of a town plan or atlas is `PRODUCT` in
-`build_project.py` (the brief's product name, also the layout's): a generic one like “Sheet” is a finding. An empty
-strip under the town plan's grid is the extent, not a constant (`project.extent`); a near-empty index page is a short
-index. Both: `references/workflow.md`, *4 · Build*.
+series of sheets; the `town-plan` has no `make atlas`. `make frame SHEET=<w>x<h>` fits the frame to a drawing from
+control points (SHEET is the size of the map on paper, not of the page, and in an atlas the whole series: README of the
+town plan or atlas, *The map frame*); `make probe BBOX=xmin,ymin,xmax,ymax` renders one area at the sheet's scale. The
+index of a town plan and the register of an atlas list every named feature; the map shows only the labels QGIS could
+place, so a name in the index but not on the map is a label finding (stage 3). The title of a town plan or atlas is
+`PRODUCT` in `build_project.py` (the brief's product name, also the layout's): a generic one like “Sheet” is a finding.
+An empty strip under the town plan's grid is the extent, not a constant (`project.extent`); a near-empty index page is
+a short index. Both: `references/workflow.md`, *4 · Build*.
 
 **Web map** (`web-map`): `make check`, `make style`, `make tiles` (tippecanoe when installed, else GDAL), `make glyphs`.
 `make vendor` downloads MapLibre GL JS and pmtiles.js (pinned, SHA-256 checked): ask before this first download. Then
