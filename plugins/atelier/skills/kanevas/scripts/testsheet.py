@@ -221,14 +221,6 @@ def page_top(layout, page: int) -> float:
     return layout.pageCollection().page(page).y()
 
 
-def add_page(layout, size) -> None:
-    """Append a page of `size` (a QgsLayoutSize) to the layout."""
-    from qgis.core import QgsLayoutItemPage
-    page = QgsLayoutItemPage(layout)
-    page.setPageSize(size)
-    layout.pageCollection().addPage(page)
-
-
 def add_ticks(layout, top: float, fmt, ink: str, x: float, y: float) -> None:
     """The millimetre scale under a bar of BAR_MM that starts at (x, y) on a page whose top is at `top`: a tick for each mm,
     longer at each 5 and each 10, and the number at each 10."""
@@ -347,9 +339,8 @@ def add_test_pages(project, layout_name: str, T: tokens_io.Tokens, commit: str |
     manager.addLayout(clone)
     try:
         product_pages = clone.pageCollection().pageCount()
-        size = clone.pageCollection().page(0).pageSize()
-        add_page(clone, size)
-        add_page(clone, size)
+        layout_kit.add_page(clone)
+        layout_kit.add_page(clone)
         placed = add_check_page(clone, T, layout_name, today or datetime.date.today().isoformat(), commit, product_pages)
         add_greyscale_page(clone, product_pages + 1)
         placed.update(check_page=product_pages + 1, pages=product_pages + 2)

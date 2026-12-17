@@ -314,17 +314,6 @@ def index_layers(b) -> list:
     return found
 
 
-def add_page(layout) -> float:
-    """Append a page of the size of the first to the layout → the y of its top in layout coordinates, mm (items on it are
-    placed at that y plus their place on the page)."""
-    from qgis.core import QgsLayoutItemPage
-    pages = layout.pageCollection()
-    page = QgsLayoutItemPage(layout)
-    page.setPageSize(pages.page(0).pageSize())
-    pages.addPage(page)
-    return pages.page(pages.pageCount() - 1).pos().y()
-
-
 def stage4(b) -> None:
     """The layout: page 1 the map in the theme print with its grid; page 2 the title, the legend of what the map draws, the scale
     bar, the credit line and below them the index of the names, which adds pages after page 2 when it needs them (see the plan
@@ -354,7 +343,7 @@ def stage4(b) -> None:
         colour, expression = qgis_project.project_colour(b.project, variable_name(FURNITURE_ROLE), "the grid colour")
         grid_index.add_grid(layout, main, grid, text, colour, expression, GRID_LINE_MM, GRID_LABEL_MM)
         # page 2: the title, the band of legend, scale bar and credit line, the index below it
-        top = add_page(layout)
+        top = layout_kit.add_page(layout)
         title = layout_kit.text_item(layout, PRODUCT, layout_kit.furniture_format(T, b.project, "title"))
         title_width, title_height = layout_kit.item_mm(title)
         if title_width > width - 2 * MARGIN_MM + layout_kit.FIT_MM:

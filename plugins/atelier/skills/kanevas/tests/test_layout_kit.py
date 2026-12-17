@@ -156,6 +156,17 @@ except ValueError as error:
         self.assertEqual(lines[2], "ERROR the map is 400.0 x 40.0 mm at 1:25000 and does not fit the page of 297 x 210 mm at (10, 10) mm: "
                                    "make the extent smaller or the sheet larger")
 
+    def test_add_page_appends_a_page_of_the_size_of_the_first(self):
+        lines = self.run_snippet('''
+layout = layout_kit.new_layout(project, "Sheet", "A4 landscape", "unprinted")
+tops = [layout_kit.add_page(layout), layout_kit.add_page(layout)]
+pages = layout.pageCollection()
+print(pages.pageCount(), [(pages.page(n).pageSize().width(), pages.page(n).pageSize().height()) for n in range(3)])
+print([round(top, 3) for top in tops] == [round(pages.page(n).pos().y(), 3) for n in (1, 2)], tops[0] > 210)
+''')
+        self.assertEqual(lines[0], "3 [(297.0, 210.0), (297.0, 210.0), (297.0, 210.0)]")
+        self.assertEqual(lines[1], "True True")             # the top of the new page in layout coordinates, below page 1
+
     def test_the_main_map_follows_its_theme(self):
         lines = self.run_snippet('''
 qgis_project.make_themes(project, layers, None, "unprinted")

@@ -15,6 +15,7 @@ module is a library: the project templates call it (sheet-inset, stage 4), they 
     entries = layout_kit.legend_entries(project, main)                      # [("wood", "Wood and copse"), …]: only what main draws
     layout_kit.add_legend(layout, entries, (10, 175, 222, 20), T)           # RuntimeError with the shortfall when it does not fit
     layout_kit.add_credit(layout, "Data: …", (10, 196, 277, 4), T)          # RuntimeError when the text does not fit
+    top = layout_kit.add_page(layout)                                       # a second page of the size of the first: y of its top, mm
     # a series of sheets: the main map is one sheet (its box is the size of a sheet), the grid covers the extent
     coverage = layout_kit.atlas_grid(extent, (120, 80), 25000, 10, crs, "stages/sheets.gpkg")      # 10 mm overlap; layer `sheets`, field `page`
     layout_kit.enable_atlas(layout, main, coverage, overview_box_mm=(255, 10, 32, 32))   # one PDF page per sheet, "n / total" on each
@@ -198,6 +199,17 @@ def new_layout(project, name: str, fmt: str, paper: str, *, ground: str | None =
     layout.pageCollection().setPageStyleSymbol(qgis_project.fill_symbol(None if paper == "unprinted" else colour, expression))
     manager.addLayout(layout)
     return layout
+
+
+def add_page(layout) -> float:
+    """Append a page of the size of the first to the layout → the y of its top in layout coordinates, mm (an item on it is
+    placed at that y plus its place on the page)."""
+    from qgis.core import QgsLayoutItemPage
+    pages = layout.pageCollection()
+    page = QgsLayoutItemPage(layout)
+    page.setPageSize(pages.page(0).pageSize())
+    pages.addPage(page)
+    return pages.page(pages.pageCount() - 1).pos().y()
 
 
 def fits_page(page: tuple, box_mm: tuple) -> bool:

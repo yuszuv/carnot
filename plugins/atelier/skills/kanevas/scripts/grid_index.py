@@ -308,13 +308,13 @@ def add_index(layout, entries: list, box_mm: tuple, fmt, *, columns: int, title:
     """The index of `entries` (index_entries) in `columns` columns of the box `box_mm` (x, y, width, height in layout
     coordinates: a box on the second page lies below the first page, see QgsLayoutPageCollection.page(1).pos()), in the text
     format `fmt` without its buffer, `title` above the columns on the first page. The entries fill the columns top to bottom;
-    an entry stays in one column. When the box is full the index goes on on a new page of the same size, added at the end of
-    the layout, as often as needed. There nothing stands above it, so its box reaches up to the margin, taken as the box's
-    distance from the left edge of the page (left, width and bottom stay). Returns the number of pages the index is on.
+    an entry stays in one column. When the box is full the index goes on on a new page of the size of the first
+    (layout_kit.add_page), added at the end of the layout, as often as needed. There nothing stands above it, so its box reaches
+    up to the margin, taken as the box's distance from the left edge of the page (left, width and bottom stay). Returns the
+    number of pages the index is on.
     ValueError for fewer than one column or a box off its page; RuntimeError when the title is wider than the box or a name
     (or a single cell) wider than a column: nothing is cut off, and nothing is added then."""
     qgis_run.start()
-    from qgis.core import QgsLayoutItemPage
     from qgis.PyQt.QtCore import QPointF
     if columns < 1:
         raise ValueError(f"an index in {columns} columns: give at least one")
@@ -354,9 +354,7 @@ def add_index(layout, entries: list, box_mm: tuple, fmt, *, columns: int, title:
         below += block_height + INDEX_ROW_GAP_MM
     count = pages.pageCount()
     for _ in range(page):
-        extra = QgsLayoutItemPage(layout)
-        extra.setPageSize(page_size)
-        pages.addPage(extra)
+        layout_kit.add_page(layout)
     for offset, item, item_x, item_y in placed:
         layout.addLayoutItem(item)
         item.attemptMove(layout_kit.mm(item_x, item_y), page=first if offset == 0 else count + offset - 1)
