@@ -31,7 +31,7 @@ be drawn with the width of its token give or take 0.02 mm, and the page sizes mu
 writes the MediaBox in whole points). It also scales the whole drawing with the page (A4 landscape by -0.05 %, A6 portrait by -0.2 %):
 the bar and the lines are measured against nominal x page scale (R20), and the scale is a line of the report. With gs the PDF is converted to DeviceGray the way an office printer does it and the
 palette fields, rasterised with pdftoppm, must come out as the token's luma give or take 0.04 (gs weighs the channels as Rec. 601,
-the tokens' luma as Rec. 709: on the mini palette they differ by up to 0.032). With pdffonts the product page
+the tokens' luma as Rec. 709: on the mini palette they differ by up to 0.032). With pdffonts every product page
 has no embedded font (text as outlines). The clone lives in the project only while this runs.
 
 For a Ruby reader: `class Report(str)` is a String that carries attributes (like the `Entry(tuple)` of layout_kit); a
@@ -417,11 +417,14 @@ def measure(pdf: str, product: str, sizes_mm: tuple, placed: dict, T: tokens_io.
                 bad.append(f"FAIL: {path}: " + ("no line of 40 mm" if found is None else f"drawn {found:.3f} mm wide")
                            + f", token {mm:g} mm give or take {STROKE_TOLERANCE_MM:g} mm")
     if need("pdffonts", "no embedded font on the product page"):
-        fonts = embedded_fonts(pdf, 1)
-        if fonts:
-            bad.append(f"FAIL: the product page embeds fonts: {', '.join(fonts)}")
-        else:
-            ok.append("ok: the product page has no embedded font (text as outlines)")
+        product_pages = count - 2                                             # the check page and the greyscale page follow them
+        per_page = [(page, embedded_fonts(pdf, page)) for page in range(1, product_pages + 1)]
+        for page, fonts in per_page:
+            if fonts:
+                bad.append(f"FAIL: {'the product page' if product_pages == 1 else f'product page {page}'} embeds fonts: {', '.join(fonts)}")
+        if not any(fonts for _, fonts in per_page):
+            ok.append("ok: the product page has no embedded font (text as outlines)" if product_pages == 1 else
+                      f"ok: the {product_pages} product pages have no embedded font (text as outlines)")
     if not placed["fields"]:
         missing.append("not checked: printer greys (the tokens have no palette)")
     elif all([need("gs", "printer greys"), need("pdftoppm", "printer greys")]):         # a list: both are asked, so both are named

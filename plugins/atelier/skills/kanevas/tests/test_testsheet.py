@@ -19,6 +19,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from unittest import mock
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
@@ -462,6 +463,26 @@ class TwoPageTest(unittest.TestCase):
         self.assertEqual(facts["pages_of_report"], 4)
         self.assertEqual(facts["summary"][0], "wrote testsheet.pdf (4 pages)")
         self.assertEqual((facts["product_pages"], facts["layouts"]), (2, ["Town"]))   # the product is untouched, the clone gone
+
+    def test_every_product_page_is_checked_for_embedded_fonts(self):
+        """pdffonts is asked for each product page (1 and 2), not only the first: a font on page 2 (the index) is a FAIL."""
+        asked = []
+
+        def fonts(pdf, page):
+            asked.append(page)
+            return ["Ahem"] if page == 2 else []
+        placed = {"pages": 4, "check_page": 3, "steps": [], "skipped": [], "fields": []}
+        with mock.patch.object(qgis_run, "tool", lambda name: "/usr/bin/" + name if name == "pdffonts" else None), \
+                mock.patch.object(testsheet, "embedded_fonts", fonts):
+            ok, bad, _, _ = testsheet.measure(self.pdf, "Town", (297, 210), placed, None)
+        self.assertEqual(asked, [1, 2])
+        self.assertIn("FAIL: product page 2 embeds fonts: Ahem", bad)
+        self.assertFalse(any("embedded font" in line for line in ok), ok)
+        with mock.patch.object(qgis_run, "tool", lambda name: "/usr/bin/" + name if name == "pdffonts" else None), \
+                mock.patch.object(testsheet, "embedded_fonts", lambda pdf, page: []):
+            ok, bad, _, _ = testsheet.measure(self.pdf, "Town", (297, 210), placed, None)
+        self.assertIn("ok: the 2 product pages have no embedded font (text as outlines)", ok)
+        self.assertEqual(bad, [])
 
     @unittest.skipUnless(qgis_run.tool("mutool"), "mutool not installed")
     def test_the_control_bar_is_measured_on_the_check_page(self):
