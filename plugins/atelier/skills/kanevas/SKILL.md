@@ -144,9 +144,11 @@ README, *The data steps and the prepare model*). `fetch` is shell text that `mak
 records it per layer:
 
 - **real:** the commands that download and convert the data;
-- **handed over:** the data came ready and the user said from whom: `fetch: echo handed over ready: <who>, <when>`
-  (`echo handed over ready: Jan, 2026-12-17, as mini.gpkg`; only letters, digits, spaces, commas, colons, dots and
-  hyphens, so bash and Windows' cmd both just print it);
+- **handed over:** the data came ready and the user said from whom: the line `echo handed over ready: <who>, <when>`
+  under `fetch: |`, where the stub has its commands (`echo handed over ready: Jan, 2026-12-17, as mini.gpkg`; only
+  letters, digits, spaces, commas, colons, dots and hyphens, so bash and Windows' cmd both just print it). As a one-line
+  value it needs quotes, `fetch: "echo handed over ready: …"`: unquoted, YAML reads `ready: ` as a key and `make check`
+  stops;
 - **placeholder:** any other `fetch` that writes nothing (`echo placeholder …`): unknown origin. The stub's own
   `<shell commands …>` is no command at all and fails in `make fetch`: replace it with one of the three.
 

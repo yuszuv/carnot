@@ -24,9 +24,9 @@ The layout is in SKILL.md (*Where things go*). Cases that do not start from it:
 - **`fetch` and `prepare` are required:** `make fetch` and `make prepare` (`LAYER=<id>` for one layer; `run_steps.py`) run them
   and check the floor after each; build stage 5 copies `fetch`, the `use` of each layer and a model `prepare` (path and
   parameters) into `export/export.log` as the record of where the data came from. Replace a placeholder with the real
-  commands; when the data was handed over ready, write the handed-over `echo` line (SKILL.md, *2 · Data*: a form bash
-  and cmd both run). Who handed it over is the user's to say: until they do, the placeholder stays, the export log says
-  so, and the reply names it as an open point.
+  commands; when the data was handed over ready, write the handed-over `echo` line under `fetch: |` (SKILL.md,
+  *2 · Data*: a form bash and cmd both run; on one line it needs quotes). Who handed it over is the user's to say:
+  until they do, the placeholder stays, the export log says so, and the reply names it as an open point.
 - **Git:** needed only for the proof folder (stage 6 renders commits): `git init` and the `.gitignore` in
   *1 · Scaffold*, *Repository*. Without a proof folder git is optional; leave the folder as it is, close stage 6 as
   skipped and say so.
