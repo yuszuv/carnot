@@ -107,6 +107,7 @@ for arg in "$@"; do
 done
 echo "$*" >> "$FAKE_LOG"
 if [ -d "$profile" ]; then echo "profile there: $profile" >> "$FAKE_LOG"; fi
+echo "home: $HOME" >> "$FAKE_LOG"
 if [ -n "$FAKE_SLEEP" ]; then echo "pid $$" >> "$FAKE_LOG"; sleep "$FAKE_SLEEP"; fi
 case "$*" in
   *"#$FAKE_BLANK_ZOOM/"*) cp "$FAKE_BLANK" "$out" ;;
@@ -287,6 +288,16 @@ class InputsTest(unittest.TestCase):
                                    "http://127.0.0.1:8123/#14/52.359689/13.575565"])
         self.assertEqual(web_evidence.view_url(8123, 14, 52.3596894, 13.5755654), "http://127.0.0.1:8123/#14/52.359689/13.575565")
 
+    def test_chromium_gets_a_home_inside_its_throwaway_profile(self):
+        env = web_evidence.chromium_env("/tmp/kanevas-chromium-x", {"HOME": "/home/someone", "PATH": "/usr/bin",
+                                                                    "XDG_CONFIG_HOME": "/home/someone/.config"}, "linux")
+        self.assertEqual(env["HOME"], os.path.join("/tmp/kanevas-chromium-x", "home"))
+        for name in ("XDG_CONFIG_HOME", "XDG_CACHE_HOME", "XDG_DATA_HOME"):
+            self.assertTrue(env[name].startswith("/tmp/kanevas-chromium-x" + os.sep), env[name])
+        self.assertEqual(env["PATH"], "/usr/bin")
+        windows = {"USERPROFILE": "C:\\Users\\someone", "PATH": "C:\\Windows"}
+        self.assertEqual(web_evidence.chromium_env("C:\\Temp\\kanevas-chromium-x", windows, "win32"), windows, "nothing extra on Windows")
+
     def test_the_viewer_takes_the_view_from_the_address(self):
         with open(os.path.join(TEMPLATE, "index.html"), encoding="utf-8") as f:
             self.assertIn("hash: true", f.read())
@@ -354,6 +365,9 @@ class FakeChromiumTest(unittest.TestCase):
         profiles = [line.split(": ", 1)[1] for line in self.logged() if line.startswith("profile there: ")]
         self.assertEqual(len(profiles), 3, "chromium was given a profile folder that exists")
         self.assertTrue(all(os.path.dirname(profile) == self.profiles for profile in profiles), profiles)
+        homes = [line.split(": ", 1)[1] for line in self.logged() if line.startswith("home: ")]
+        self.assertEqual(len(homes), 3)                       # Chromium opens ~/.pki/nssdb whatever --user-data-dir says
+        self.assertTrue(all(home.startswith(profile + os.sep) for home, profile in zip(homes, profiles)), (homes, profiles))
         self.assertEqual(self.left_profiles(), [], "the throwaway profile is removed")
 
     def test_all_drawn_exits_0_and_an_old_picture_never_counts(self):

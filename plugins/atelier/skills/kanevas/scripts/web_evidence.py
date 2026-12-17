@@ -20,7 +20,8 @@ folder) serves the project on 127.0.0.1 with a free port, in a thread of this pr
 from the address (`hash: true`): http://127.0.0.1:<port>/#<zoom>/<lat>/<lon>. Chromium runs once per zoom with CHROMIUM_FLAGS:
 headless, WebGL in software (SwiftShader), 1200 x 800 px, a virtual time budget of 15 s for the tiles to load, and
 --run-all-compositor-stages-before-draw, without which the screenshot raced the tiles (a blank map now and then).
-Chromium never sees the user's browser profile: it gets a throwaway --user-data-dir in the temp folder, removed afterwards.
+Chromium never sees the user's browser profile: it gets a throwaway --user-data-dir in the temp folder, removed afterwards, and
+(not on Windows) HOME and the XDG folders inside it (chromium_env), so it touches nothing under the user's home, not even ~/.pki.
 A Chromium that gives no picture within CHROMIUM_TIMEOUT seconds is killed with all its helper processes, and so is anything it
 leaves running after it exits; the server is shut down at the end, also after an error.
 
@@ -143,6 +144,17 @@ def chromium_command(chromium: str, url: str, png: str, profile: str) -> list:
     return [chromium, *CHROMIUM_FLAGS, f"--screenshot={png}", f"--user-data-dir={profile}", url]
 
 
+def chromium_env(profile: str, environ: dict = None, platform: str = None) -> dict:
+    """The environment of Chromium: this one, with HOME and the XDG folders inside the throwaway profile folder `profile`
+    (Chromium opens ~/.pki/nssdb and the XDG folders whatever --user-data-dir says). On Windows nothing changes: Chromium keeps
+    all of it in --user-data-dir there."""
+    environ = dict(os.environ if environ is None else environ)
+    if (platform or sys.platform) == "win32":
+        return environ
+    return {**environ, "HOME": os.path.join(profile, "home"), "XDG_CONFIG_HOME": os.path.join(profile, "config"),
+            "XDG_CACHE_HOME": os.path.join(profile, "cache"), "XDG_DATA_HOME": os.path.join(profile, "data")}
+
+
 def stop_group(process) -> None:
     """Kill the process group of `process` (Chromium and its helpers); on Windows its process tree (taskkill /T), so no
     helper keeps the profile folder locked."""
@@ -156,10 +168,11 @@ def stop_group(process) -> None:
         pass
 
 
-def screenshot(command: list, timeout: float) -> str | None:
-    """Run Chromium (`command`) → None when it ended well, else what went wrong. Its process group is killed at the end
-    either way, so no helper process outlives it. OSError when Chromium cannot be started at all."""
-    process = subprocess.Popen(command, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE,
+def screenshot(command: list, timeout: float, env: dict = None) -> str | None:
+    """Run Chromium (`command`, in the environment `env`, default this one) → None when it ended well, else what went wrong.
+    Its process group is killed at the end either way, so no helper process outlives it. OSError when Chromium cannot be
+    started at all."""
+    process = subprocess.Popen(command, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, env=env,
                                **({"start_new_session": True} if os.name == "posix" else {}))
     try:
         _, err = process.communicate(timeout=timeout)
@@ -312,10 +325,12 @@ def run(project: str, *, zooms: tuple | None = None, log=print) -> int:
         server = threading.Thread(target=httpd.serve_forever, daemon=True)
         server.start()
         profile = tempfile.mkdtemp(prefix="kanevas-chromium-")
+        env = chromium_env(profile)
+        os.makedirs(env.get("HOME", profile), exist_ok=True)
         for zoom in zooms:
             url = view_url(httpd.server_address[1], zoom, lat, lon)
             try:
-                failed = screenshot(chromium_command(chromium, url, os.path.join(out, f"z{zoom}.png"), profile), CHROMIUM_TIMEOUT)
+                failed = screenshot(chromium_command(chromium, url, os.path.join(out, f"z{zoom}.png"), profile), CHROMIUM_TIMEOUT, env)
             except OSError as error:                 # found on PATH, but it cannot be started: as good as missing
                 log(f"not checked: chromium missing (cannot start {chromium}: {error.strerror or error})")
                 return 0
