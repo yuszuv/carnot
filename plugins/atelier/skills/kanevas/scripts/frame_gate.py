@@ -231,25 +231,25 @@ def main(argv: list = None) -> int:
         return 1
     reasons = gate(result, args.max_residual_mm, args.max_rotation_deg)
     measured = {"scale": result.scale, "rotation_deg": result.rotation_deg, "residuals_mm": result.residuals_mm.tolist()}
-    try:
-        if reasons:
-            reasons = [f"{reason} (worst point: {ids[int(result.residuals_mm.argmax())]})" if reason.startswith("largest") else reason
-                       for reason in reasons]
-            with writing(args.out):
-                remove(args.out)
-            with writing(rejected_path):
-                write_json(rejected_path, {"reasons": reasons, "max_residual_mm": args.max_residual_mm,
-                                           "max_rotation_deg": args.max_rotation_deg, "fit": measured})
-            for reason in reasons:
-                print(f"rejected: {reason}")
-            print(f"{rejected_path} written, no {args.out}")
-            return 1
-        with writing(rejected_path):
-            remove(rejected_path)
-        with writing(args.out):
-            write_json(args.out, {"scale": scale, "extent": list(frame_extent(ctrl_mm, world, scale, sheet_mm)), "fit": measured})
-    except ValueError as error:                        # a write that failed (writing), or a number that is no JSON (write_json)
+    if reasons:
+        reasons = [f"{reason} (worst point: {ids[int(result.residuals_mm.argmax())]})" if reason.startswith("largest") else reason
+                   for reason in reasons]
+        document = {"reasons": reasons, "max_residual_mm": args.max_residual_mm, "max_rotation_deg": args.max_rotation_deg, "fit": measured}
+    else:
+        document = {"scale": scale, "extent": list(frame_extent(ctrl_mm, world, scale, sheet_mm)), "fit": measured}
+    try:                                               # only the files from here on; a number that is no JSON also stops in write_json
+        stale, fresh = (args.out, rejected_path) if reasons else (rejected_path, args.out)
+        with writing(stale):
+            remove(stale)                              # the other file of the pair: a later step must not pick up a refused or old frame
+        with writing(fresh):
+            write_json(fresh, document)
+    except ValueError as error:
         print(f"error: {error}")
+        return 1
+    if reasons:
+        for reason in reasons:
+            print(f"rejected: {reason}")
+        print(f"{rejected_path} written, no {args.out}")
         return 1
     print(f"{args.out}: scale 1:{scale}, rotation {result.rotation_deg:.3f} deg, "
           f"largest residual {float(result.residuals_mm.max()):.3f} mm")

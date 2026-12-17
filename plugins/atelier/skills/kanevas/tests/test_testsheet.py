@@ -439,6 +439,40 @@ print(json.dumps(facts))
 """
 
 
+# A layout of three pages built by testsheet.build: the report must say 3 product pages of 5 (not a number worked out from the total).
+THREE_PAGES = r"""
+import json, os, sys
+import qgis_run
+qgis_run.start()
+from qgis.core import QgsCoordinateReferenceSystem, QgsLayoutItemPage, QgsProject
+import layout_kit, testsheet, tokens_io
+tokens, folder = sys.argv[1:3]
+T = tokens_io.load(tokens)
+project = QgsProject()
+project.setCrs(QgsCoordinateReferenceSystem("EPSG:25833"))
+layout = layout_kit.new_layout(project, "Atlas", "A4 landscape", "unprinted")
+layout_kit.add_main_map(layout, [400000, 5800000, 406000, 5804000], 25000, [], at_mm=(15, 15), theme="print")
+for _ in range(2):
+    extra = QgsLayoutItemPage(layout)
+    extra.setPageSize(layout.pageCollection().page(0).pageSize())
+    layout.pageCollection().addPage(extra)
+report = testsheet.build(project, "Atlas", T, os.path.join(folder, "testsheet.pdf"), today="2026-12-14")
+with open(report, encoding="utf-8") as f:
+    print(json.dumps({"md": f.read(), "pages": report.pages}))
+"""
+
+
+@unittest.skipUnless(QGIS, "QGIS not installed")
+class ThreePageTest(unittest.TestCase):
+    def test_the_report_of_a_build_names_the_product_pages_it_counted(self):
+        with tempfile.TemporaryDirectory(prefix="kanevas-three-pages-") as tmp:
+            status, stdout, stderr = run_qgis(THREE_PAGES, os.path.join(test_scaffold.MINI, "tokens.json"), tmp, timeout=180)
+            self.assertEqual(status, 0, stdout + stderr)
+        found = json.loads(stdout.strip().splitlines()[-1])
+        self.assertEqual(found["pages"], 5)
+        self.assertIn("- pages: 297 x 210 mm, 5 pages: the product (3 pages), the check page, the main map in greyscale\n", found["md"])
+
+
 @unittest.skipUnless(QGIS, "QGIS not installed")
 class TwoPageTest(unittest.TestCase):
     """A layout of two pages (the town plan: the map, then the index): the check page and the greyscale page come after both,

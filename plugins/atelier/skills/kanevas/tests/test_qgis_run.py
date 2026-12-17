@@ -230,7 +230,30 @@ class OwnedTempTest(unittest.TestCase):
             child.send_signal(signal.SIGTERM)
             child.wait(timeout=30)
             self.assertEqual(os.listdir(folder), [])
-            self.assertEqual(child.returncode, 128 + signal.SIGTERM)
+            self.assertEqual(child.returncode, -signal.SIGTERM, "the parent sees the signal, not an exit code")
+
+    @unittest.skipIf(sys.platform == "win32", "SIGTERM ends a Windows process without letting it clean up")
+    def test_code_that_catches_system_exit_cannot_hold_back_the_signal(self):
+        with tempfile.TemporaryDirectory() as folder:
+            code = ("import qgis_run, time\n"
+                    "qgis_run.disposable_env()\n"
+                    "print('ready', flush=True)\n"
+                    "try:\n"
+                    "    time.sleep(60)\n"
+                    "except SystemExit:\n"
+                    "    print('swallowed', flush=True)\n"
+                    "    time.sleep(60)\n"
+                    "except:\n"
+                    "    time.sleep(60)\n")
+            child = subprocess.Popen([sys.executable, "-c", code], cwd=SCRIPTS, stdout=subprocess.PIPE, text=True,
+                                     env={**os.environ, "TMPDIR": folder})
+            self.addCleanup(child.stdout.close)
+            self.addCleanup(child.kill)
+            self.assertEqual(child.stdout.readline().strip(), "ready")
+            child.send_signal(signal.SIGTERM)
+            child.wait(timeout=30)
+            self.assertEqual((child.returncode, child.stdout.read()), (-signal.SIGTERM, ""))
+            self.assertEqual(os.listdir(folder), [])
 
     @needs_qgis
     def test_a_qgis_run_leaves_nothing_in_the_temp_folder(self):

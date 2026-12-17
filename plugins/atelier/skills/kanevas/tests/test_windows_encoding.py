@@ -184,7 +184,7 @@ class AsciiLocaleTest(unittest.TestCase):
             os.mkdir(out)                                            # a folder where the file should go
             result = run(script, "--points", points, "--scale", "1:25000", "--sheet", "297x210", "--out", out, env=UTF8_ARGS_ENV)
             self.assertEqual(result.returncode, 1, result.stdout.decode("utf-8", "replace"))
-            self.assertEqual(result.stdout.decode("utf-8"), f"error: cannot write {out}: Is a directory\n")
+            self.assertTrue(result.stdout.decode("utf-8").startswith(f"error: cannot write {out}: "), result.stdout)       # the OS words the rest
             self.assertNotIn(b"Traceback", result.stderr)
 
 
@@ -1308,7 +1308,7 @@ class GreyscaleReportAsciiLocaleTest(unittest.TestCase):
             os.mkdir(out)                                            # a folder where the report should go
             result = run(self.SCRIPT, "--data-sources", sources, "--tokens", tokens, "--out", out, env=UTF8_ARGS_ENV)
             self.assertEqual(result.returncode, 1, result.stderr.decode("utf-8", "replace"))
-            self.assertEqual(result.stdout.decode("utf-8"), f"error: cannot write {out}: Is a directory\n")
+            self.assertTrue(result.stdout.decode("utf-8").startswith(f"error: cannot write {out}: "), result.stdout)       # the OS words the rest
             self.assertNotIn(b"Traceback", result.stderr)
 
 
@@ -1453,7 +1453,7 @@ class AndruckAsciiLocaleTest(unittest.TestCase):
             result = self.andruck(repo, "--commits", *shorts, "--build", "python3 make.py", "--png", "export/map.png", "--share", "data/prepared",
                                   "--out", out)
             self.assertEqual(result.returncode, 1, result.stderr.decode("utf-8", "replace"))
-            self.assertEqual(result.stdout.decode("utf-8"), f"error: cannot write {out}: File exists\n")
+            self.assertTrue(result.stdout.decode("utf-8").startswith(f"error: cannot write {out}: "), result.stdout)       # the OS words the rest
             self.assertNotIn(b"Traceback", result.stderr)
 
 

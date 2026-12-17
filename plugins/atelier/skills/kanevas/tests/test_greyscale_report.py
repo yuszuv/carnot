@@ -218,7 +218,7 @@ class GreyscaleReportTest(unittest.TestCase):
                         json.dump(data, f, ensure_ascii=False)
                 done = run(sources, tokens, self.out)
                 self.assertEqual(done.returncode, 1, done.stdout)
-                self.assertIn(f"error: cannot write {self.out}: Is a directory\n", done.stdout.decode("utf-8"))
+                self.assertTrue(done.stdout.decode("utf-8").startswith(f"error: cannot write {self.out}: "), done.stdout)       # the OS words the rest
                 self.assertNotIn("Traceback", done.stderr.decode("utf-8", "replace"))
 
 

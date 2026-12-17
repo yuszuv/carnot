@@ -245,19 +245,26 @@ def tool(name: str, platform: str = sys.platform, which: Callable = shutil.which
 _app = None
 
 
-def _end_by_exit(signum, frame) -> None:
-    """The handler of SIGTERM and SIGHUP: leave through sys.exit, so that the atexit functions run (Python's own default is to die at once)."""
-    sys.exit(128 + signum)
+_profiles = []     # the throwaway profiles of this process, for the signal handler
+
+
+def _end_by_signal(signum, frame) -> None:
+    """The handler of SIGTERM and SIGHUP: remove the profiles, then die of the very signal (default action, so a parent sees
+    the signal, not an exit code, and no `except SystemExit` or bare `except:` of the code that was running can swallow it)."""
+    for profile in _profiles:
+        shutil.rmtree(profile, ignore_errors=True)
+    signal.signal(signum, signal.SIG_DFL)
+    os.kill(os.getpid(), signum)
 
 
 def _clean_up_on_signals() -> None:
-    """Let a SIGTERM or SIGHUP end this process through sys.exit, so that the profile is removed too. Only for a signal that has
-    no handler yet (a caller's own stays), and only in the main thread, where signal.signal works. A SIGKILL cannot be caught."""
+    """Let a SIGTERM or SIGHUP remove the profile before it ends this process (_end_by_signal). Only for a signal that has no
+    handler yet (a caller's own stays), and only in the main thread, where signal.signal works. A SIGKILL cannot be caught."""
     for name in ("SIGTERM", "SIGHUP"):                              # SIGHUP is not on Windows
         number = getattr(signal, name, None)
         try:
             if number is not None and signal.getsignal(number) == signal.SIG_DFL:
-                signal.signal(number, _end_by_exit)
+                signal.signal(number, _end_by_signal)
         except ValueError:                                          # not the main thread
             return
 
@@ -265,7 +272,7 @@ def _clean_up_on_signals() -> None:
 def disposable_env(profile_dir: str | None = None) -> dict:
     """A copy of the environment that points QGIS at a throwaway profile, for a program of QGIS's that is started as a
     child (`qgis_process`; start() uses it for this process). The profile is `profile_dir`, or a new temp folder that is
-    removed at exit, also when a SIGTERM or SIGHUP ends the process. Whatever profile the environment names (the user's own)
+    removed at exit, also when a SIGTERM or SIGHUP ends the process (the process then still dies of that signal). Whatever profile the environment names (the user's own)
     is overridden, never touched. $QT_QPA_PLATFORM defaults to offscreen.
 
     With a new profile, `<profile>/tmp` is also the temp folder of the QGIS that runs in it ($TMPDIR, and $TMP and $TEMP for
@@ -275,6 +282,7 @@ def disposable_env(profile_dir: str | None = None) -> dict:
     if profile_dir is None:
         profile_dir = tempfile.mkdtemp(prefix="kanevas-profile-")
         atexit.register(shutil.rmtree, profile_dir, ignore_errors=True)    # after exitQgis in start(): last in, first out
+        _profiles.append(profile_dir)
         _clean_up_on_signals()
         temp = os.path.join(profile_dir, "tmp")
         os.mkdir(temp)
@@ -286,7 +294,11 @@ def start(profile_dir: str | None = None):
     """Start QGIS headless once per process and return the QgsApplication; a second call returns the same one.
 
     The profile is `profile_dir`, or a new temp folder that is removed at exit (disposable_env). $QT_QPA_PLATFORM
-    defaults to offscreen. The prefix path is only set from $QGIS_PREFIX_PATH (a Python that finds QGIS does not need it)."""
+    defaults to offscreen. The prefix path is only set from $QGIS_PREFIX_PATH (a Python that finds QGIS does not need it).
+
+    With a new profile this process's $TMPDIR, $TMP and $TEMP point into the profile, so every child started afterwards
+    (chromium, tippecanoe, a build command) writes its temp files there too, and they go with the profile. A SIGTERM or
+    SIGHUP that arrives during a long QGIS call is handled when Python gets control back, not before."""
     global _app
     if _app is not None:
         return _app

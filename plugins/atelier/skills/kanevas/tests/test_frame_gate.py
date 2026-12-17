@@ -265,14 +265,14 @@ class CliTest(unittest.TestCase):
                 result = self.call()
                 os.rmdir(target)
                 self.assertEqual(result.returncode, 1, result.stdout)
-                self.assertIn(f"error: cannot write {target}: Is a directory\n", result.stdout)
+                self.assertTrue(result.stdout.startswith(f"error: cannot write {target}: "), result.stdout)       # the OS words the rest
                 self.assertNotIn("Traceback", result.stderr)
 
     def test_a_folder_that_cannot_be_made_is_an_error_line_too(self):
         write_points(self.points, *synthetic())
         result = run("--points", self.points, "--scale", "1:25000", "--sheet", "297x210", "--out", os.path.join(self.points, "x", "frame.json"))
         self.assertEqual(result.returncode, 1, result.stdout)
-        self.assertRegex(result.stdout, r"error: cannot write .*points\.csv/x/frame\.json: Not a directory\n")
+        self.assertTrue(result.stdout.startswith(f"error: cannot write {os.path.join(self.points, 'x', 'frame.json')}: "), result.stdout)
         self.assertNotIn("Traceback", result.stderr)
 
 

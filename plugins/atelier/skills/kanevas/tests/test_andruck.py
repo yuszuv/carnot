@@ -275,11 +275,11 @@ class CommandTest(unittest.TestCase):
     def test_a_write_that_fails_is_an_error_line(self):
         repo, shorts = self.repo()
         elsewhere = os.path.join(self.tmp, "mappe")
-        for what, blocked, wanted in (("the proof folder is a file", elsewhere, f"error: cannot write {elsewhere}: File exists"),
+        for what, blocked, wanted in (("the proof folder is a file", elsewhere, f"error: cannot write {elsewhere}: "),
                                       ("index.html is a folder", os.path.join(elsewhere, "index.html"),
-                                       f"error: cannot write {os.path.join(elsewhere, 'index.html')}: Is a directory"),
+                                       f"error: cannot write {os.path.join(elsewhere, 'index.html')}: "),
                                       ("an image is a folder", os.path.join(elsewhere, f"1-{shorts[0]}.png"),
-                                       f"error: cannot write {os.path.join(elsewhere, f'1-{shorts[0]}.png')}: Is a directory")):
+                                       f"error: cannot write {os.path.join(elsewhere, f'1-{shorts[0]}.png')}: ")):
             with self.subTest(what):
                 shutil.rmtree(elsewhere, ignore_errors=True)
                 if os.path.isfile(elsewhere):
@@ -290,7 +290,7 @@ class CommandTest(unittest.TestCase):
                     os.makedirs(blocked)
                 run, _ = self.andruck(repo, shorts)
                 self.assertEqual(run.code, 1, run.out + run.err)
-                self.assertEqual(run.lines[-1], wanted)
+                self.assertEqual(len(run.lines) and run.lines[-1][:len(wanted)], wanted)           # the OS words the rest
                 self.assertEqual(run.left_over(), [])
 
     def test_not_a_repository_is_an_error(self):
