@@ -260,9 +260,8 @@ Keep `proof/` out of git.
 handover, and a template's own chapter after 04 (town plan `04b-grid-and-index.md`, atlas `04b-sheets-and-register.md`).
 After build stage 5, from the product folder:
 
-1. `make tutorial`: copies `stages/<n>.png` to `tutorial/img/stage-<n>.png` (the first page of each stage; a later page
-   such as the town plan's `stage-4_2.png` when a chapter links it) and lists per chapter the spots left to fill and
-   `unchecked: <n> chapter(s)`.
+1. `make tutorial`: copies `stages/<n>.png` to `tutorial/img/stage-<n>.png` (the first page of each stage) and lists per
+   chapter the spots left to fill and `unchecked: <n> chapter(s)`.
 2. Fill every `<!-- fill: … -->`: replace the whole comment with two to four sentences in English (the language of the
    chapters) that say what the comment asks about this map, from the picture you opened and the build log: the real
    classes, names and cells, written as in the data (`Ährenweg`). No menu path of your own. Chapters 06 and 08 have

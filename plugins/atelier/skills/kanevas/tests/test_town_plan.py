@@ -70,7 +70,6 @@ class TownPlanScaffoldTest(unittest.TestCase):
         chapter = test_scaffold.read(os.path.join(self.out, "tutorial", "04b-grid-and-index.md"))
         self.assertEqual(chapter.splitlines()[0], UNCHECKED_MARK)
         self.assertIn("img/stage-4.png", chapter)
-        self.assertIn("](img/stage-4_2.png)", chapter, "page 2 with the legend, the scale bar, the credit line and the index")
         self.assertIn("<!-- fill: ", chapter)
 
     def test_the_index_takes_the_layers_with_labels(self):
@@ -162,20 +161,6 @@ class TownPlanEndToEndTest(unittest.TestCase):
         self.assertEqual(labels["index: Ährenweg"], ["Ährenweg", 1])
         self.assertEqual(labels["index: Ährenweg cells"], ["A4", 1])
         self.assertEqual(labels["index: Am Quellsee cells"], ["B3, C3", 1])      # two features, one entry
-
-    def test_the_tutorial_gets_page_2_with_the_legend_and_the_index(self):
-        out = os.path.join(self.tmp, "tutorial")                                   # a copy: stage 4 on its own leaves stages/4.png and 4_2.png
-        shutil.copytree(self.out, out)
-        done = test_scaffold.build(out, 4)
-        self.assertEqual(done.returncode, 0, test_scaffold.text(done))
-        result = test_scaffold.run_script(os.path.join(test_scaffold.SCRIPTS, "tutorial.py"), "--project", f"{NAME}.qgz", cwd=out)
-        lines = test_scaffold.text(result).splitlines()
-        self.assertEqual(result.returncode, 0, lines)
-        self.assertIn("stage-4_2.png: copied from stages/4_2.png", lines)
-        self.assertNotIn("04b-grid-and-index.md: missing img/stage-4_2.png", lines)
-        with open(os.path.join(out, "stages", "4_2.png"), "rb") as built, \
-                open(os.path.join(out, "tutorial", "img", "stage-4_2.png"), "rb") as copied:
-            self.assertEqual(built.read(), copied.read())
 
     def test_page_2_of_the_pdf_names_aehrenweg_and_its_cell(self):
         pdftotext = shutil.which("pdftotext")

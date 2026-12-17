@@ -7,7 +7,7 @@ sheet and `export/export.log`.
 
 ![Stage 5: the exported page of {{name}}](img/stage-5.png)
 
-<!-- fill: what this picture shows of {{name}}: the finished first page, and what the test sheet found about it -->
+<!-- fill: what this picture shows of {{name}}: the finished page, and what the test sheet found about it -->
 
 ## What the build makes, and why
 
