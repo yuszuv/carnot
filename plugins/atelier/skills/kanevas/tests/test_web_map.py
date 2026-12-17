@@ -494,13 +494,14 @@ class BuildTilesTest(unittest.TestCase):
         found = self.read_archive(path)
         meta = found.pop(None)
         self.assertEqual((meta["minzoom"], meta["maxzoom"], meta["name"]), ("12", "16", "Mini"), "the zoom range of the product")
-        self.assertEqual(sorted(found), ["landcover", "places", "roads", "sights", "water"], "the source layers are the layer ids")
+        self.assertEqual(sorted(found), ["landcover", "places", "roads", "sights", "streets", "water"], "the source layers are the layer ids")
         self.assertEqual({layer: fields[1:] for layer, fields in found.items()},      # fields[0] is mvt_id
-                         {"landcover": ["kind"], "water": ["name"], "roads": ["class"], "sights": ["name"], "places": ["name"]})
+                         {"landcover": ["kind"], "water": ["name"], "roads": ["class"], "sights": ["name"], "places": ["name"],
+                          "streets": ["name"]})
         lines = result.stdout.decode("utf-8").splitlines()
         self.assertIn("landcover: 5 feature(s)", lines)
         self.assertIn("roads: 4 feature(s)", lines)
-        self.assertTrue(lines[-1].startswith("→ tiles") and lines[-1].endswith("Mini.pmtiles: 5 layers, zoom 12 to 16"), lines[-1])
+        self.assertTrue(lines[-1].startswith("→ tiles") and lines[-1].endswith("Mini.pmtiles: 6 layers, zoom 12 to 16"), lines[-1])
         self.assertEqual(sorted(os.listdir(os.path.join(project, "tiles"))), ["Mini.pmtiles"], "the staging files are gone")
 
     def test_only_the_contract_fields_are_kept(self):
@@ -581,7 +582,7 @@ class BuildTilesTest(unittest.TestCase):
         lines = result.stdout.decode("utf-8").splitlines()
         self.assertIn("empty: 0 feature(s)", lines)
         self.assertIn("warning: layer empty has no features: it is not in the tiles", lines)
-        self.assertTrue(lines[-1].endswith("Mini.pmtiles: 5 layers, zoom 12 to 16"), lines[-1])
+        self.assertTrue(lines[-1].endswith("Mini.pmtiles: 6 layers, zoom 12 to 16"), lines[-1])
         self.assertNotIn("empty", self.read_archive(os.path.join(project, "tiles", "Mini.pmtiles")))
 
     def test_a_field_the_file_lacks_is_named_and_no_archive_is_left(self):

@@ -169,7 +169,7 @@ print(json.dumps({"ids": [layer["id"] for layer in ds["layers"]], "returned": li
         self.assertEqual(found["returned"], found["ids"])
         self.assertEqual(found["tree"], list(reversed(found["ids"])) + ["ground"])   # the first layer lies at the bottom, the ground under it
         self.assertTrue(found["valid"])
-        self.assertEqual(found["counts"], {"landcover": 5, "water": 2, "roads": 4, "sights": 1, "places": 2})
+        self.assertEqual(found["counts"], {"landcover": 5, "water": 2, "roads": 4, "sights": 1, "places": 2, "streets": 7})
 
     def test_layers_have_two_named_styles_and_default_is_active(self):
         found = self.run_snippet('''
@@ -500,7 +500,7 @@ print(json.dumps({"mask": mask(layers["places"]), "count": qgis_project.knockout
 ''')
         on, size, in_mm, refs = found["mask"]
         self.assertEqual([on, size, in_mm], [True, 0.4, True])
-        self.assertEqual(found["count"], 1)
+        self.assertEqual(found["count"], 2)                     # places and streets: both set in typography.place
         ids, drawn = found["ids"], found["drawn"]
         road_layers = sorted([ids["roads"], symbol_layer] for _, symbol_layer in drawn["roads"])
         self.assertEqual([ref for ref in refs if ref[0] == ids["roads"]], road_layers)     # the casing and the band of every road class

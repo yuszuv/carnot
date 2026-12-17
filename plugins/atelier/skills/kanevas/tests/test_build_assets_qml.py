@@ -35,7 +35,7 @@ import map_assets  # noqa: E402
 import colorspace  # noqa: E402
 import tokens_io  # noqa: E402
 
-LAYERS = ["landcover", "water", "roads", "sights", "places"]
+LAYERS = ["landcover", "water", "roads", "sights", "places", "streets"]
 COLOUR_VALUE = re.compile(r'(?:(?<=")|(?<=&quot;))(\d+),(\d+),(\d+),(\d+)(?:,rgb:[^"&]*)?(?="|&quot;)')   # r,g,b,a[,rgb:…] as a whole value
 
 
@@ -259,7 +259,7 @@ class QmlTest(StyleCase):
 
     def test_the_summary_names_the_styles(self):
         lines = self.stdout.splitlines()
-        self.assertIn("styles/*.qml: 5 layers, 10 files", lines)
+        self.assertIn("styles/*.qml: 6 layers, 12 files", lines)
         self.assertNotIn(build_assets.NO_QGIS_LINE, lines)
         self.assertNotIn(build_assets.NO_QGIS_STYLES_LINE, lines)
 

@@ -606,8 +606,8 @@ class StagesTest(unittest.TestCase):
         found = self.read[1]
         self.assertEqual(found["crs"], "EPSG:25833")
         self.assertEqual(found["extent"], [400000, 5800000, 406000, 5804000])
-        self.assertEqual(found["layers"], sorted(["landcover", "water", "roads", "sights", "places"]))
-        self.assertEqual(found["tree"], ["places", "sights", "roads", "water", "landcover"])   # the first layer of the file at the bottom
+        self.assertEqual(found["layers"], sorted(["landcover", "water", "roads", "sights", "places", "streets"]))
+        self.assertEqual(found["tree"], ["streets", "places", "sights", "roads", "water", "landcover"])   # the first layer of the file at the bottom
         self.assertTrue(found["valid"])
         self.assertEqual(found["themes"], [])                         # the themes come with stage 2
         self.assertIn("stage 1", text(self.runs[1]))
@@ -629,9 +629,10 @@ class StagesTest(unittest.TestCase):
         self.assertFalse([line for line in lines if line.startswith("else:") and "places" in line])    # one class, no else rule
 
     def test_stage_2_leaves_the_labels_off_and_stage_3_turns_them_on(self):
-        self.assertEqual(self.read[2]["labels"], {"places": {"default": False, "greyscale": False}})
-        self.assertEqual(self.read[3]["labels"], {"places": {"default": True, "greyscale": True}})
-        self.assertIn("labels: 1 layer(s)", text(self.runs[3]))
+        off, on = {"default": False, "greyscale": False}, {"default": True, "greyscale": True}
+        self.assertEqual(self.read[2]["labels"], {"places": off, "streets": off})
+        self.assertEqual(self.read[3]["labels"], {"places": on, "streets": on})
+        self.assertIn("labels: 2 layer(s)", text(self.runs[3]))
         self.assertTrue(self.pngs[3] != self.pngs[2], "stage 3 draws no label")   # a label-only class (place) draws its labels
 
     def test_each_stage_writes_its_preview_and_the_project_and_the_assets_only(self):

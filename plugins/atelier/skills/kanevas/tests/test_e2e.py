@@ -147,7 +147,7 @@ class EndToEndTest(unittest.TestCase):
     def test_export_log_names_the_source_of_every_layer(self):
         with open(os.path.join(self.export, "export.log"), encoding="utf-8") as f:
             log = f.read()
-        for layer in ("landcover", "water", "roads", "sights", "places"):
+        for layer in ("landcover", "water", "roads", "sights", "places", "streets"):
             self.assertIn(f"layer {layer}\n  licence: CC0-1.0\n  attribution: Synthetic test data from the carnot repository\n"
                           f"  fetch: echo placeholder, never run - tests/make_fixture.py writes mini.gpkg\n", log)
         first = self.lines.index(f"wrote export/{NAME}.pdf")
@@ -301,8 +301,8 @@ class KnockoutEndToEndTest(unittest.TestCase):
             json.dump(data, f)
 
     def test_stage_3_names_the_knocked_out_layers(self):
-        self.assertIn("knockout: 1 layer(s)", self.lines)
-        self.assertEqual(self.lines.index("knockout: 1 layer(s)"), self.lines.index("labels: 1 layer(s)") + 1)
+        self.assertIn("knockout: 2 layer(s)", self.lines)                     # places and streets, both in typography.place
+        self.assertEqual(self.lines.index("knockout: 2 layer(s)"), self.lines.index("labels: 2 layer(s)") + 1)
 
     def test_the_pdf_with_label_masks_stays_vector(self):
         with open(os.path.join(self.out, "export", f"{NAME}.pdf"), "rb") as f:
@@ -386,7 +386,7 @@ class ModelPrepareEndToEndTest(unittest.TestCase):
         self.assertRegex(log, r"(?m)^  prepare: model models/prepare_layer\.model3 .*CRS.*EPSG:25833.*EXTENT.*FILTER.*class.* = .road")
         self.assertIn("  use: any\n", log)
         self.assertEqual(log.count("  prepare: model"), 1)                                           # only the roads run a model
-        self.assertEqual(log.count("  use: "), 5)                                                    # every layer says its use
+        self.assertEqual(log.count("  use: "), 6)                                                    # every layer says its use
 
 
 @needs_e2e
@@ -426,7 +426,7 @@ class WebMapEndToEndTest(unittest.TestCase):
             self.assertEqual(self.runs[target].returncode, 0, test_scaffold.text(self.runs[target]))
         self.assertTrue(os.path.isfile(os.path.join(self.out, "design", "build", "maplibre-style.json")))
         self.assertTrue(os.path.isfile(os.path.join(self.out, "tiles", "Mini.pmtiles")))
-        self.assertIn("\u2192 tiles/Mini.pmtiles: 5 layers, zoom 12 to 16", test_scaffold.text(self.runs["tiles"]).replace(self.out + "/", ""))
+        self.assertIn("\u2192 tiles/Mini.pmtiles: 6 layers, zoom 12 to 16", test_scaffold.text(self.runs["tiles"]).replace(self.out + "/", ""))
 
     def test_glyphs_are_built_or_switched_off_loudly(self):
         if web_style.glyph_builder() is None:

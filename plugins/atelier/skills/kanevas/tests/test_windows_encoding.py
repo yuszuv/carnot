@@ -116,7 +116,7 @@ class AsciiLocaleTest(unittest.TestCase):
                 f.write(text)
             ok = run(script, path, "--tokens", tokens, "--check")
             self.assertEqual(ok.returncode, 0, ok.stderr.decode("utf-8", "replace"))
-            self.assertIn(" — 5 layers, 0 errors, 0 warnings".encode("utf-8"), ok.stdout)
+            self.assertIn(" — 6 layers, 0 errors, 0 warnings".encode("utf-8"), ok.stdout)
             with open(path, "w", encoding="utf-8") as f:
                 f.write(text.replace("content: chapel", "content: Kapellenfläche"))
             bad = run(script, path, "--tokens", tokens, "--check")
@@ -289,11 +289,11 @@ class ScaffoldAsciiLocaleTest(unittest.TestCase):
             three = run(script, "--stage", "3", env=UTF8_ARGS_ENV)
             self.assertEqual(three.returncode, 0, three.stdout.decode("utf-8", "replace") + three.stderr.decode("utf-8", "replace"))
             lines = three.stdout.decode("utf-8").splitlines()
-            self.assertIn("Gr\u00f6\u00dfenblatt: stage 1, 5 layers, floors hold, crs EPSG:25833, extent from data-sources.yaml", lines)
+            self.assertIn("Gr\u00f6\u00dfenblatt: stage 1, 6 layers, floors hold, crs EPSG:25833, extent from data-sources.yaml", lines)
             self.assertTrue(any(line.startswith("\u2192 ") for line in lines), lines)      # the arrow of build_assets, passed through
             self.assertIn("stage 2: variables, styles, ground and themes print, screen, greyscale (paper unprinted)", lines)
             self.assertIn("else: 1 feature(s) in landcover", lines)
-            self.assertIn("labels: 1 layer(s)", lines)
+            self.assertIn("labels: 2 layer(s)", lines)
             self.assertEqual(lines[-2:], ["wrote stages/3.png", "wrote mini-sheet.qgz"])
             # error lines that quote data of the user
             self.edit(out, "data-sources.yaml", lambda text: text.replace("id: roads", "id: Stra\u00dfen").replace("prepare: 4\n", "prepare: 9\n"))
@@ -634,7 +634,7 @@ class WebMapAsciiLocaleTest(unittest.TestCase):
             ok = subprocess.run([sys.executable, script, "--data-sources", "data-sources.yaml", "--out", "tiles"], capture_output=True,
                                 cwd=out, env={**ASCII_ENV, "PROJ_DEBUG": "0"})
             self.assertEqual(ok.returncode, 0, ok.stdout.decode("utf-8", "replace") + ok.stderr.decode("utf-8", "replace"))
-            self.assertIn(f"\u2192 tiles{os.sep}Mini.pmtiles: 5 layers, zoom 12 to 16\n".encode("utf-8"), ok.stdout)
+            self.assertIn(f"\u2192 tiles{os.sep}Mini.pmtiles: 6 layers, zoom 12 to 16\n".encode("utf-8"), ok.stdout)
             with open(os.path.join(out, "data-sources.yaml"), encoding="utf-8") as f:
                 text = f.read()
             with open(os.path.join(out, "data-sources.yaml"), "w", encoding="utf-8") as f:
@@ -923,7 +923,7 @@ class BuildAssetsAsciiLocaleTest(unittest.TestCase):
             out = os.path.join(tmp, "build")
             result = run(self.SCRIPT, os.path.join(folder, "tokens.json"), "--out", out, "--data-sources", sources)
             self.assertEqual(result.returncode, 0, result.stdout.decode("utf-8", "replace") + result.stderr.decode("utf-8", "replace"))
-            self.assertIn(b"\nstyles/*.qml: 5 layers, 10 files\n", result.stdout)
+            self.assertIn(b"\nstyles/*.qml: 6 layers, 12 files\n", result.stdout)
             self.assertIn(b"\nsprite: 2 images at pixel ratio 1 and 2 (sprite.png, sprite@2x.png)\n", result.stdout)
             self.assertIn(b"\nmaplibre-style.json: valid (MapLibre style spec)\n" if qgis_run.tool("npx") else b"\nnot checked: npx missing\n",
                           result.stdout)

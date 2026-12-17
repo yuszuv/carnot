@@ -166,7 +166,7 @@ class CliTest(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         self.assertEqual(result.stdout.splitlines(), [
             "floor ok: landcover 5 ≥ 5", "floor ok: water 2 ≥ 2", "floor ok: roads 4 ≥ 4",
-            "floor ok: sights 1 ≥ 1", "floor ok: places 2 ≥ 2"])
+            "floor ok: sights 1 ≥ 1", "floor ok: places 2 ≥ 2", "floor ok: streets 7 ≥ 7"])
 
     def test_floor_breaks_on_empty_layer(self):
         write_yaml(self.yaml, with_empty(mini()))

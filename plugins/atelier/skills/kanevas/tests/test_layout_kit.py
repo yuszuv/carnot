@@ -286,7 +286,7 @@ reds = sum(1 for i in range(int(195 / 25.4 * 300), int(265 / 25.4 * 300)) for j 
 print(reds, at(image, 230, 120.05, 300).name(), at(image, 260 - 0.05, 140, 300).name())
 ''')
         self.assertEqual(lines[0], "True True True True")
-        self.assertEqual(lines[1], "5 [-1.0] [25000.0] True True [] True")   # copies at nominal size and without names, the
+        self.assertEqual(lines[1], "6 [-1.0] [25000.0] True True [] True")   # copies at nominal size and without names, the
                                                                              # originals keep the map's scale and their labels
         self.assertEqual(lines[2], "200000.0 False")
         self.assertEqual(lines[3], "0 #2d2a3e #2d2a3e")                  # the clip source is not drawn, the frame is (role.text.primary)

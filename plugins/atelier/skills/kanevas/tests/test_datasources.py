@@ -367,9 +367,9 @@ class ClassRulesTest(unittest.TestCase):
 
 class FixtureDataTest(unittest.TestCase):
     @needs_osgeo
-    def test_make_fixture_writes_six_layers(self):
+    def test_make_fixture_writes_seven_layers(self):
         from osgeo import ogr
-        counts = {"water": 2, "landcover": 5, "roads": 4, "places": 2, "sights": 1, "empty": 0}
+        counts = {"water": 2, "landcover": 5, "roads": 4, "places": 2, "sights": 1, "streets": 7, "empty": 0}
         with tempfile.TemporaryDirectory() as tmp:
             path = make_fixture.make(tmp)
             self.assertEqual(os.path.basename(path), "mini.gpkg")
@@ -428,7 +428,7 @@ class CliTest(unittest.TestCase):
     def test_check_passes_on_the_mini_project(self):
         result = self.run_cli("--check")
         self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertIn("5 layers, 0 errors, 0 warnings", result.stdout)
+        self.assertIn("6 layers, 0 errors, 0 warnings", result.stdout)
 
     def test_check_fails_with_exit_1_and_names_the_error(self):
         ds = mini()
