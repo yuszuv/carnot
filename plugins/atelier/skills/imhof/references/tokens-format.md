@@ -524,8 +524,10 @@ Two optional answers about how text keeps clear of the map. Both are read by `to
   ```
 
   `media` is a non-empty list of `print` and `screen`, each at most once. Missing means both, which is what 0.10 drew.
-  kanevas reads each output as one medium: QGIS (layer styles, layouts) is `print`, MapLibre is `screen`. A halo in QGIS
-  needs `print` in the list, a halo in MapLibre needs `screen`. A style without the role has no halo anywhere.
+  kanevas reads each output as one medium: QGIS (the layer styles) is `print`, MapLibre is `screen`. A halo in QGIS
+  needs `print` in the list, a halo in MapLibre needs `screen`. A style without the role has no halo anywhere. The text of
+  a QGIS layout's furniture (legend, scale bar, credit line, grid labels, street index, page numbers) never has a halo,
+  whatever the role says: it sits on paper, not on the map.
 - **`knockout: true`** in the extension of a type role asks for a print knockout: kanevas frees the text of that role from the
   lines and patterned fills below it (a mask of 0.4 mm around the letters, QGIS selective masking) instead of drawing a halo
   over everything. It is for names on areas, places and waters. Missing or `false` means no knockout. MapLibre has no

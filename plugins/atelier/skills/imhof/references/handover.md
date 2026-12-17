@@ -26,7 +26,7 @@ measured, what assumed, and what to photograph or measure next.
 ## Short kickoff (with kanevas)
 
 kanevas reads the contract from `tokens.json` itself (its stage 0, *Take over*): format 1.0, `tailoring.brief.products`,
-`content`, the rights. The short kickoff only points there and carries what `tokens.json` does not hold. Fill
+`content`, the rights. The short kickoff only points there and carries what `tokens.json` does not hold. The text halo (`role.text.halo` and its `media`) and the print knockout (`knockout: true` on a type role) are in `tokens.json`, so the kickoff does not repeat them (the text of the map's furniture never has a halo). Fill
 `assets/handover/kanevas-kickoff.md` into `project/tools/handover/kanevas-kickoff.md`, slot by slot. The filled file
 stays within 25 lines: the template has 22, so up to four products fit at one line each, the first on the slot's own
 line; more products share lines.
@@ -38,7 +38,7 @@ line; more products share lines.
 | `<map folder>` | a folder for the map, beside the work folder (`<project>-map`): the map folder of kanevas (`design/`, `data/`, one folder per product) |
 | `<product names>` | the `name` of every product kanevas builds (print with QGIS, screen with MapLibre), as in the brief; a product that is imhof's own output (a GIMP palette, the QGIS style library) is not listed, it is already in `project/tools/` |
 | `<artifact link>` | the Design System artifact's URL; without one (no artifact tool, headless) the local `preview.html` with its path |
-| `<one line per product: name, medium, tool, format, scale, extent>` | one indented line per listed product, the fields from `tailoring.brief.products`; an empty field is written `open` |
+| `<one line per product: name, medium, tool, format, scale, extent>` | one indented line per listed product, the fields from `tailoring.brief.products`; an empty field is written `open`. Name the kind when the brief says it (`town plan with street index`, `atlas with overview and register`, `sheet`, `web map`), in the product's words: kanevas chooses its template (`sheet-inset`, `town-plan`, `atlas`, `web-map`) from them; the template is kanevas's choice, not a field of the tokens |
 | `<content class keys>` | the keys of `content`, comma-separated, in legend order |
 | `<data from tailoring.brief>` | `tailoring.brief.data` and each class's `data` hint, provider by name (OSM, ALKIS, CORINE Land Cover 2018); none named → `none yet: look the sources up with geodaten-quellen` |
 | `<credit line from source.rights>` | the credit line from `source.rights`, verbatim (for data first, the data provider's line that stage 0 wrote there); with no credit line there (protected photos, a text brief, no `source.rights` at all), replace the whole sentence with `The style has no source credit line; the map's rights come from its data.` |

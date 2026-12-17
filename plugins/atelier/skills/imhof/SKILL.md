@@ -370,7 +370,12 @@ python3 "$K/scripts/qgis_run.py" env --tokens tokens.json; echo "exit $?"   # 0:
 ```
 
 - **kanevas there, exit 0, and a product kanevas builds** (print with QGIS, screen with MapLibre): kanevas's *Probe
-  mode* (its `SKILL.md` and `references/probe.md`) for each such product, under `work/<project>/probe/`.
+  mode* (its `SKILL.md` and `references/probe.md`) for each such product, under `work/<project>/probe/`. kanevas
+  picks the template from the product's kind (sheet, town plan with a street index, atlas with overview and register,
+  web map: its stage 0, *Choose the products and their templates*), so the brief names the kind in the product's words.
+  A label that collides is a style finding with a medium: the halo is per medium (`media` of `role.text.halo`), the print
+  knockout is `knockout: true` on the type role (`references/tokens-format.md`, *Text halo and knockout*); the text of the
+  map's furniture (legend, scale bar, credit line, grid, index) has no halo whatever the roles say.
 - **Otherwise:** the specimens and `A0_Showcase` on real data; `probe/findings.md` and the reply start with
   `no test print and no QGIS check in this run` and say why.
 
@@ -384,7 +389,8 @@ The brief names the target(s); `references/handover.md` says what each gets. Usu
   `content` classes (what the map shows) and the rights.
   - **With kanevas** (beside this skill, as in 6b) **and a product kanevas builds** (print with QGIS, screen with
     MapLibre): the short kickoff `kanevas-kickoff.md`. kanevas takes `design/tokens.json` and writes `data-sources.yaml`
-    and `.claude/rules/map-style.md` itself (its scaffold).
+    and `.claude/rules/map-style.md` itself (its scaffold). The kickoff names each product's kind (a town plan with
+    a street index, an atlas) so that kanevas takes the template; halo and knockout travel in `tokens.json`, not in the kickoff.
   - **Otherwise** (no kanevas, or only products kanevas does not build): the long kickoff `claude-code-kickoff.md`
     (the build prompt for a fresh session), `data-sources.yaml` (format 1.0: every layer with its file, fields,
     licence, attribution, CRS, fetch and prepare commands, and the content class or classes it fills; look sources up
