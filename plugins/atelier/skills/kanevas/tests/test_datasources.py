@@ -437,6 +437,16 @@ class CliTest(unittest.TestCase):
         self.assertEqual(result.returncode, 1)
         self.assertIn("error: layer roads: licence is required", result.stdout)
 
+    def test_check_fails_on_a_fetch_or_prepare_that_is_a_number_or_a_list(self):         # was: any value but nothing counted as set
+        for step in ("fetch", "prepare"):
+            for given in (5, ["ogr2ogr", "-f", "GPKG"]):
+                with self.subTest(step=step, given=given):
+                    ds = mini()
+                    layer(ds, "roads")[step] = given
+                    result = self.run_cli("--check", ds=ds)
+                    self.assertEqual(result.returncode, 1, result.stdout)
+                    self.assertIn(f"error: layer roads: {step} must be shell text", result.stdout)
+
     def test_nothing_to_do_without_check(self):
         self.assertNotEqual(self.run_cli().returncode, 0)
 
