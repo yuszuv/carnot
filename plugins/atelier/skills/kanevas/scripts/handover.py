@@ -15,7 +15,7 @@ preview. A Python without PyQGIS runs it again with QGIS's when there is one.
 layer without one goes into `Other`, last. Each file is a layer tree group of that name with its layers in the order the map
 draws them (top first), each with its two named styles (default, greyscale). The data of each layer is copied into
 <out>/layers/data/<id>.gpkg (that layer only, never the rest of its GeoPackage), and the files name it by a path relative to
-themselves, so layers/ moves as a whole. layers/ is written anew on every run. With --public a layer whose `use` is not
+themselves, so layers/ moves as a whole. With --public a layer whose `use` is not
 `any` is left out, data and all (a copy of the data is the data), and a line names it; without --public a line names each
 file that holds such a layer. QGIS gives every layer of a .qlr a new id when it loads one, while a label mask names the
 layers it cuts by id: the print knockout does not come along (no knockout, no error); the report says so when the map has one.
@@ -30,13 +30,18 @@ collections/<slug>/ with svg/ (the SVG files of symbols/ beside the tokens), sym
 --name, else the tokens' `prefix`. It holds the style only, never data. With --project and --data-sources the preview is
 rendered from the map as build stage 3 drew it (stages/3.png must be there), always without the layers whose `use` is not
 `any`, because a collection is there to be shared (tutorial.render_stage); without both there is no preview and the line
-says `not rendered: preview needs --project and --data-sources`. The repository is written anew on every run.
+says `not rendered: preview needs --project and --data-sources`. Nothing in the repository names a path of this machine
+(its README says file:///… generically; the concrete URL is in handover.md, outside it).
+
+Both build their folder beside it (a hidden folder) and put it in place only when it is whole: a run that fails leaves
+the older layers/ or resource-sharing/ as it was. What can fail early (an unreadable file, a layer missing in the
+project, stages/3.png missing for the preview) is checked before anything is written.
 
 The verdict whether the style may be published (publish_verdict) ends the lines and the report: `publish: no` when
-source.rights of the tokens says `protected`, `ask` without source.rights or while the font licences are not confirmed
+source.rights of the tokens has the word `protected` (not `unprotected`, `not protected`, `non-protected`), `ask` without source.rights or while the font licences are not confirmed
 (--fonts-licensed says they are: kanevas cannot know a licence), else `allowed`.
 
-Exit 0; 1 on an error (a line `error: …`); 3 for `qlr` without QGIS.
+Exit 0; 1 on an error (a line `error: …`), also for tokens or a data-sources.yaml that cannot be read; 3 for `qlr` without QGIS.
 
     import handover
     handover.groups(T, ds)                     # [("Land", ["water", "landcover"]), ("Transport", ["roads"]), …]
@@ -69,6 +74,7 @@ QGIS_MINIMUM, QGIS_MAXIMUM = "4.0", "4.99"
 PREVIEW = "preview/map.png"
 PREVIEW_STAGE = 3                     # the preview shows the map as this build stage drew it: styled and labelled
 MISSING_PREVIEW = "not rendered: preview needs --project and --data-sources"
+PROTECTED = re.compile(r"(?<!not )(?<!non-)\bprotected\b")     # in source.rights; not "unprotected", "not protected", "non-protected"
 
 
 # ---------------------------------------------------------------- groups and verdict
@@ -130,14 +136,38 @@ def slug(name: str) -> str:
     return re.sub(r"[^a-z0-9]+", "-", text).strip("-") or "group"
 
 
+def unique(name: str, taken: set) -> str:
+    """`name`, or `name-2`, `name-3`, … when it is taken (two groups with one slug: Land use, Land-use); added to `taken`."""
+    found, number = name, 2
+    while found in taken:
+        found, number = f"{name}-{number}", number + 1
+    taken.add(found)
+    return found
+
+
+def staging(target: str) -> str:
+    """A new empty folder beside `target` (hidden, so a run that dies leaves nothing that looks like an output) to build into."""
+    parent = os.path.dirname(os.path.abspath(target))
+    os.makedirs(parent, exist_ok=True)
+    return tempfile.mkdtemp(prefix=f".{os.path.basename(target)}-", dir=parent)
+
+
+def put_in_place(partial: str, target: str) -> None:
+    """Replace `target` by the finished folder `partial`: the older output goes only once the new one is whole."""
+    if os.path.isdir(target):
+        shutil.rmtree(target)
+    os.replace(partial, target)
+
+
 def publish_verdict(T, fonts_licensed: bool) -> tuple:
-    """("allowed" | "ask" | "no", reason): may the style be published? `no` when source.rights of the tokens says protected,
+    """("allowed" | "ask" | "no", reason): may the style be published? `no` when source.rights of the tokens has the word
+    protected (not unprotected, not protected, non-protected),
     `ask` without source.rights or while the font licences are not confirmed (`fonts_licensed`), else `allowed`."""
     import tokens_io
     source = tokens_io.ext(T.data).get("source")
     rights = source.get("rights") if isinstance(source, dict) else None
     rights = rights.strip() if isinstance(rights, str) else ""
-    if "protected" in rights.casefold():
+    if PROTECTED.search(rights.casefold()):                # one protected source among several is enough for `no`
         return "no", f"the source is protected (source.rights: {rights}): the style is for this project only"
     if not rights:
         return "ask", "no source.rights in the tokens: ask whoever made the style whether it may be shared"
@@ -205,7 +235,7 @@ def qlr(project_file: str, data_sources: str, tokens: str, out: str, *, public: 
     root = os.path.dirname(os.path.abspath(data_sources))
     qgis_run.start()
     from osgeo import gdal
-    from qgis.core import Qgis, QgsDataProvider, QgsLayerDefinition, QgsLayerTreeGroup, QgsProject
+    from qgis.core import QgsProject
     gdal.UseExceptions()
     project = QgsProject()
     if not project.read(project_file):
@@ -215,9 +245,28 @@ def qlr(project_file: str, data_sources: str, tokens: str, out: str, *, public: 
         if project.mapLayer(layer_styles.layer_id(layer_id)) is None:
             log(f"error: layer {layer_id}: not in {os.path.basename(project_file)}: build the project first (make stage3)")
             return 1
-    folder = os.path.abspath(os.path.join(out, "layers"))       # absolute: QGIS writes a relative path only for an absolute one
-    shutil.rmtree(folder, ignore_errors=True)
-    os.makedirs(os.path.join(folder, "data"))
+    target = os.path.join(out, "layers")
+    folder = staging(target)              # absolute (QGIS writes a relative path only for an absolute one); in place on success
+    try:
+        os.makedirs(os.path.join(folder, "data"))
+        if not write_layers(project, T, ds, entries, root, folder, public, say, log):
+            return 1
+        put_in_place(folder, target)
+    finally:
+        shutil.rmtree(folder, ignore_errors=True)            # gone already after put_in_place
+    write_report(out, "qlr", lines + [
+        "", "Load a file in QGIS: *Layer ▸ Add Layer ▸ Add from Layer Definition File…*. Each file adds its legend group with "
+            "its layers, styled as in the map (the named styles default and greyscale). The data lies in layers/data/ and the "
+            "files name it by relative paths: move or pass on layers/ as a whole."] + knockout_note(T))
+    return 0
+
+
+def write_layers(project, T, ds: dict, entries: dict, root: str, folder: str, public: bool, say, log) -> bool:
+    """The .qlr files and data/ of `project` into `folder` (see qlr). → False after an error line."""
+    import datasources
+    import layer_styles
+    from osgeo import gdal
+    from qgis.core import Qgis, QgsDataProvider, QgsLayerDefinition, QgsLayerTreeGroup
     drawn = {layer_id: index for index, layer_id in enumerate(reversed(list(entries)))}     # top first, as a layer tree lists them
     names = set()
     for group, ids in groups(T, ds):
@@ -228,10 +277,7 @@ def qlr(project_file: str, data_sources: str, tokens: str, out: str, *, public: 
                 say(f"left out: layer {layer_id} ({use}): a copy of its data is its data")
             else:
                 kept.append(layer_id)
-        name = slug(group)
-        while name in names:                                     # two groups with one slug: Land use, Land-use
-            name += "-2"
-        names.add(name)
+        name = unique(slug(group), names)
         if not kept:
             say(f"layers/{name}.qlr: not written, every layer of {group} is left out")
             continue
@@ -244,23 +290,19 @@ def qlr(project_file: str, data_sources: str, tokens: str, out: str, *, public: 
                                      layerName=entry["layer"])
             except RuntimeError as error:
                 log(f"error: layer {layer_id}: cannot copy its data: {error}")
-                return 1
+                return False
             layer.setDataSource(f"{copy}|layername={entry['layer']}", layer.name(), "ogr", QgsDataProvider.ProviderOptions())
             node.addLayer(layer)
         ok, error = QgsLayerDefinition.exportLayerDefinition(os.path.join(folder, f"{name}.qlr"), [node], Qgis.FilePathType.Relative)
         if not ok:
             log(f"error: layers/{name}.qlr: {error}")
-            return 1
+            return False
         say(f"layers/{name}.qlr: {', '.join(kept)}")
         limited = [(layer_id, datasources.layer_use(entries[layer_id])) for layer_id in kept
                    if datasources.layer_use(entries[layer_id]) != "any"]
         if limited:
             say(f"layers/{name}.qlr: holds {named(limited)}: not for people outside the project (make handover WHAT=qlr PUBLIC=1)")
-    write_report(out, "qlr", lines + [
-        "", "Load a file in QGIS: *Layer ▸ Add Layer ▸ Add from Layer Definition File…*. Each file adds its legend group with "
-            "its layers, styled as in the map (the named styles default and greyscale). The data lies in layers/data/ and the "
-            "files name it by relative paths: move or pass on layers/ as a whole."] + knockout_note(T))
-    return 0
+    return True
 
 
 # ---------------------------------------------------------------- collection
@@ -270,23 +312,30 @@ def ini_value(text) -> str:
     return " ".join(str(text).split()).replace("%", "%%")
 
 
-def render_preview(project_file: str, data_sources: str, png: str, log) -> bool:
-    """Render PREVIEW of the map to `png` without the layers whose `use` is not `any` (tutorial.render_stage, stage 3) and say
-    so; without QGIS a line and no picture. → False when it failed (an error line)."""
+def preview_layers(project_file: str, data_sources: str, log):
+    """What the preview leaves out, [(id, use)], checked before anything is written: None after an error line (data-sources.yaml
+    unreadable, or QGIS here and stages/3.png missing)."""
     import tutorial
     try:
         limited = tutorial.limited_layers(data_sources)
     except (OSError, SystemExit, ValueError) as error:
         log(f"error: {PREVIEW}: cannot read {data_sources}: {getattr(error, 'strerror', None) or error}")
-        return False
+        return None
+    built = os.path.join(os.path.dirname(os.path.abspath(project_file)), "stages", f"{PREVIEW_STAGE}.png")
+    if tutorial.qgis_here() and not os.path.isfile(built):
+        log(f"error: {PREVIEW}: not rendered: stages/{PREVIEW_STAGE}.png missing, build stage {PREVIEW_STAGE} first "
+            f"(make stage{PREVIEW_STAGE})")
+        return None
+    return limited
+
+
+def render_preview(project_file: str, limited: list, png: str, log) -> bool:
+    """Render PREVIEW of the map to `png` without the layers `limited` (tutorial.render_stage, stage 3) and say so; without QGIS
+    a line and no picture. → False when it failed (an error line)."""
+    import tutorial
     if not tutorial.qgis_here():
         log(f"{PREVIEW}: not rendered without QGIS")
         return True
-    built = os.path.join(os.path.dirname(os.path.abspath(project_file)), "stages", f"{PREVIEW_STAGE}.png")
-    if not os.path.isfile(built):
-        log(f"error: {PREVIEW}: not rendered: stages/{PREVIEW_STAGE}.png missing, build stage {PREVIEW_STAGE} first "
-            f"(make stage{PREVIEW_STAGE})")
-        return False
     try:
         with tempfile.TemporaryDirectory(prefix="kanevas-handover-") as tmp:
             partial = os.path.join(tmp, "map.png")
@@ -344,9 +393,36 @@ def collection(tokens: str, build: str, models: str, out: str, *, name: str = No
     if not matching(styles, "*.qml"):
         log(f"error: no layer styles in {styles}: build them with QGIS first (make stage2)")
         return 1
+    limited = None
+    if project and data_sources:
+        limited = preview_layers(project, data_sources, log)
+        if limited is None:
+            return 1
     repository = os.path.join(out, REPOSITORY)
+    partial = staging(repository)
+    try:
+        if not write_repository(T, partial, name, title, author, fonts_licensed, library, styles, models, project, limited, say):
+            return 1
+        put_in_place(partial, repository)
+    finally:
+        shutil.rmtree(partial, ignore_errors=True)           # gone already after put_in_place
+    url = "file://" + os.path.abspath(repository).replace(os.sep, "/")
+    write_report(out, "collection", lines + [
+        "", f"The repository {REPOSITORY}/ holds the style only, never data. In QGIS: install the plugin *QGIS Resource Sharing*, "
+            f"add a repository in its *Settings* with the URL {url}, then install the collection `{name}` under "
+            "*All collections*: its symbols land in the Style Manager, its models in the Processing Toolbox."] +
+        (["", "The layer styles carry the print knockout as label masks that name the layers of this project by id; in another "
+              "project they point nowhere (no knockout, no error)."] if knockout_note(T) else []))
+    return 0
+
+
+def write_repository(T, repository: str, name: str, title, author, fonts_licensed: bool, library: str, styles: str, models: str,
+                     project, limited, say) -> bool:
+    """The repository's files into the folder `repository` (see collection); the preview when `limited` is not None. → False
+    after an error line. No absolute path of this machine goes into it: the repository is there to be shared."""
+    import tokens_io
+    meta = tokens_io.ext(T.data)
     base = os.path.join(repository, "collections", name)
-    shutil.rmtree(repository, ignore_errors=True)
     os.makedirs(base)
     counts = {"svg": copy_files(matching(os.path.join(T.base_dir, "symbols"), "*.svg"), os.path.join(base, "svg")),
               "symbol": copy_files([library], os.path.join(base, "symbol")),
@@ -354,9 +430,9 @@ def collection(tokens: str, build: str, models: str, out: str, *, name: str = No
               "models": copy_files(matching(models, "*.model3"), os.path.join(base, "models"))}
     say(f"{REPOSITORY}/collections/{name}: " + ", ".join(f"{folder} {count}" for folder, count in counts.items()))
     rendered = False
-    if project and data_sources:
-        if not render_preview(project, data_sources, os.path.join(base, *PREVIEW.split("/")), say):
-            return 1
+    if limited is not None:
+        if not render_preview(project, limited, os.path.join(base, *PREVIEW.split("/")), say):
+            return False
         rendered = os.path.isfile(os.path.join(base, *PREVIEW.split("/")))
     else:
         say(MISSING_PREVIEW)
@@ -376,12 +452,11 @@ def collection(tokens: str, build: str, models: str, out: str, *, name: str = No
              "qgis_minimum_version": QGIS_MINIMUM, "qgis_maximum_version": QGIS_MAXIMUM}
     with open(os.path.join(repository, "metadata.ini"), "w", encoding="utf-8") as f:
         f.write(f"[general]\ncollections = {name}\n\n[{name}]\n" + "".join(f"{key} = {ini_value(value)}\n" for key, value in entry.items()))
-    url = "file://" + os.path.abspath(repository).replace(os.sep, "/")
     with open(os.path.join(repository, "README.md"), "w", encoding="utf-8") as f:
         f.write(f"# {title}\n\nA repository for the QGIS plugin *QGIS Resource Sharing* with one collection, `{name}`: the map "
                 "style (SVG symbols, the symbol library, the layer styles, the processing models), never data.\n\n"
-                f"Add it in the plugin's *Settings* as a repository with the URL of this folder ({url} here), then install the "
-                "collection under *All collections*.\n")
+                "Add it in the plugin's *Settings* as a repository with the file:// URL of this folder (file:///… to this "
+                "folder; file://C:/… on Windows), then install the collection under *All collections*.\n")
     fonts = ", ".join(qgis_run.font_families(T)) or "none named"
     rights = meta.get("source", {}).get("rights") if isinstance(meta.get("source"), dict) else None
     with open(os.path.join(base, "LICENSE"), "w", encoding="utf-8") as f:
@@ -392,13 +467,7 @@ def collection(tokens: str, build: str, models: str, out: str, *, name: str = No
                 f"No geodata is part of this collection. The styles name these fonts, which are not part of it either: {fonts}; "
                 "install them under their own licences.\n")
     say(f"publish: {verdict} ({reason})")
-    write_report(out, "collection", lines + [
-        "", f"The repository {REPOSITORY}/ holds the style only, never data. In QGIS: install the plugin *QGIS Resource Sharing*, "
-            f"add a repository in its *Settings* with the URL {url}, then install the collection `{name}` under "
-            "*All collections*: its symbols land in the Style Manager, its models in the Processing Toolbox."] +
-        (["", "The layer styles carry the print knockout as label masks that name the layers of this project by id; in another "
-              "project they point nowhere (no knockout, no error)."] if knockout_note(T) else []))
-    return 0
+    return True
 
 
 # ---------------------------------------------------------------- command line

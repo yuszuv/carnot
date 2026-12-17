@@ -20,6 +20,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from unittest import mock
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 SKILL = os.path.dirname(HERE)
@@ -39,14 +40,15 @@ NAME = test_scaffold.NAME
 MINI_GROUPS = [("Land", ["water", "landcover"]), ("Transport", ["roads", "streets"]), ("Sights", ["sights"]),
                ("Places", ["places"])]
 
-# Loads every .qlr of a folder into a fresh QgsProject each → one JSON line {file: [[layer name, valid, features, source]],
-# "groups": {file: [group names]}}. argv[1] is the folder
+# Loads every .qlr of a folder into a fresh QgsProject each → one JSON line {"layers": {file: [[layer name, valid, features,
+# source]]}, "groups": {file: [group names]}, "order": {file: [layer names of its group, top first]}, "styles": {file:
+# {layer name: [named styles]}}}. argv[1] is the folder
 LOAD = r'''
 import json, os, sys
 import qgis_run
 qgis_run.start()
 from qgis.core import QgsLayerDefinition, QgsProject
-found, groups = {}, {}
+found, groups, order, styles = {}, {}, {}, {}
 for name in sorted(os.listdir(sys.argv[1])):
     if not name.endswith(".qlr"):
         continue
@@ -55,7 +57,9 @@ for name in sorted(os.listdir(sys.argv[1])):
     assert ok, error
     found[name] = sorted([layer.name(), layer.isValid(), layer.featureCount(), layer.source()] for layer in project.mapLayers().values())
     groups[name] = [node.name() for node in project.layerTreeRoot().children()]
-print(json.dumps({"layers": found, "groups": groups}))
+    order[name] = [node.name() for node in project.layerTreeRoot().children()[0].children()]
+    styles[name] = {layer.name(): sorted(layer.styleManager().styles()) for layer in project.mapLayers().values()}
+print(json.dumps({"layers": found, "groups": groups, "order": order, "styles": styles}))
 '''
 
 
@@ -95,6 +99,14 @@ def fake_project(tmp: str) -> str:
     return folder
 
 
+def absolute_paths(folder: str, *roots: str) -> list:
+    """[(file, root)] for every file below `folder` whose bytes name one of `roots` (absolute paths of this machine)."""
+    found = []
+    for relative, data in test_scaffold.tree(folder).items():
+        found += [(relative, root) for root in roots if root and len(root) > 1 and root.encode("utf-8") in data]
+    return found
+
+
 def collection(folder: str, *more: str, env: dict = None):
     """handover.py collection on the project `folder` → the finished process."""
     return test_scaffold.run_script(SCRIPT, "collection", "--tokens", "design/tokens.json", "--build", "design/build",
@@ -117,6 +129,11 @@ class GroupsTest(unittest.TestCase):
         landcover = ds["layers"][0]
         landcover["classes"]["map"]["track"] = "track"              # a track (Transport, order 5) drawn by the landcover layer
         self.assertEqual(handover.groups(mini_tokens(), ds), MINI_GROUPS)
+
+    def test_a_third_group_with_the_same_slug_gets_3(self):
+        taken = set()
+        self.assertEqual([handover.unique(handover.slug(group), taken) for group in ("Land use", "Land-use", "land use", "Water")],
+                         ["land-use", "land-use-2", "land-use-3", "water"])
 
     def test_slug_of_a_group(self):
         self.assertEqual(handover.slug("Land use"), "land-use")
@@ -141,6 +158,16 @@ class PublishVerdictTest(unittest.TestCase):
             verdict, reason = handover.publish_verdict(T, fonts)
             self.assertEqual(verdict, "no")
             self.assertIn("A protected — reference only; OSM ODbL", reason)
+
+    def test_protected_counts_as_a_word_only(self):
+        for rights in ("unprotected", "not protected", "Non-protected scan, own work", "Unprotected; OSM ODbL"):
+            with self.subTest(rights=rights):
+                verdict, _ = handover.publish_verdict(with_source(mini_tokens(), {"rights": rights}), True)
+                self.assertEqual(verdict, "allowed")
+        for rights in ("Protected", "A protected — reference only; B not protected", "protected, reference only"):
+            with self.subTest(rights=rights):
+                verdict, _ = handover.publish_verdict(with_source(mini_tokens(), {"rights": rights}), True)
+                self.assertEqual(verdict, "no", "one protected source is enough")
 
     def test_publish_ask_without_rights(self):
         for source in (None, {"title": "A town plan"}, {"title": "A town plan", "rights": "  "}):
@@ -195,6 +222,39 @@ class CollectionTest(unittest.TestCase):
         report = test_scaffold.read(os.path.join(self.folder, "handover", "handover.md"))
         self.assertIn("## collection", report)
         self.assertIn("publish: ask", report)
+
+    def test_the_repository_names_no_path_of_this_machine(self):
+        result = collection(self.folder, env={"KANEVAS_NO_QGIS": "1"})
+        self.assertEqual(result.returncode, 0, test_scaffold.text(result))
+        self.assertEqual(absolute_paths(self.repo, self.folder, os.path.expanduser("~"), tempfile.gettempdir()), [])
+        self.assertIn("file:///", test_scaffold.read(os.path.join(self.repo, "README.md")))
+        report = test_scaffold.read(os.path.join(self.folder, "handover", "handover.md"))
+        self.assertIn(f"file://{self.repo}", report, "the concrete URL is in handover.md, outside the repository")
+
+    def test_a_failing_run_leaves_the_previous_repository_as_it_was(self):
+        result = collection(self.folder, env={"KANEVAS_NO_QGIS": "1"})
+        self.assertEqual(result.returncode, 0, test_scaffold.text(result))
+        before = test_scaffold.tree(self.repo)
+        # checked before anything is written: a data-sources.yaml that cannot be read
+        result = collection(self.folder, "--project", f"{NAME}.qgz", "--data-sources", "missing.yaml", env={"KANEVAS_NO_QGIS": "1"})
+        self.assertEqual(result.returncode, 1, test_scaffold.text(result))
+        self.assertIn("error: preview/map.png: cannot read missing.yaml", test_scaffold.text(result))
+        self.assertEqual(test_scaffold.tree(self.repo), before)
+        # failing halfway: the preview fails after the files are copied
+        def broken(project, limited, png, log):
+            write(png, b"half a picture")
+            log("error: preview/map.png: not rendered: the renderer gave up")
+            return False
+        lines = []
+        with mock.patch.object(handover, "preview_layers", return_value=[]), mock.patch.object(handover, "render_preview", broken):
+            code = handover.collection(os.path.join(self.folder, "design", "tokens.json"), os.path.join(self.folder, "design", "build"),
+                                       os.path.join(self.folder, "models"), os.path.join(self.folder, "handover"),
+                                       project=os.path.join(self.folder, f"{NAME}.qgz"), data_sources="data-sources.yaml",
+                                       log=lines.append)
+        self.assertEqual(code, 1, lines)
+        self.assertEqual(test_scaffold.tree(self.repo), before)
+        self.assertEqual(sorted(os.listdir(os.path.join(self.folder, "handover"))), ["handover.md", "resource-sharing"],
+                         "no half-built folder is left beside it")
 
     def test_collection_name_and_author_and_a_second_run_replaces_the_first(self):
         write(os.path.join(self.repo, "collections", "old", "svg", "stale.svg"), "<svg/>")
@@ -288,6 +348,14 @@ class HandoverBuiltTest(unittest.TestCase):
             cls.runs[key] = (result.returncode, test_scaffold.text(result).splitlines())
         result = collection(cls.out, "--project", f"{NAME}.qgz", "--data-sources", "data-sources.yaml")
         cls.runs["collection"] = (result.returncode, test_scaffold.text(result).splitlines())
+        # a run whose data copy fails, into the output of the first run: the sights point at a file that is not there
+        broken = test_scaffold.read(os.path.join(cls.out, "data-sources.yaml"))
+        head, sights, rest = broken.partition("  - id: sights\n")
+        write(os.path.join(cls.out, "broken.yaml"), head + sights + rest.replace("file: mini.gpkg", "file: missing.gpkg", 1))
+        cls.before = test_scaffold.tree(os.path.join(cls.out, "handover-qlr"))
+        result = test_scaffold.run_script(SCRIPT, "qlr", "--project", f"{NAME}.qgz", "--data-sources", "broken.yaml",
+                                          "--tokens", "design/tokens.json", "--out", "handover-qlr", cwd=cls.out)
+        cls.runs["broken"] = (result.returncode, test_scaffold.text(result).splitlines())
 
     def load(self, folder: str) -> dict:
         code, out, err = run_qgis(LOAD, folder, timeout=QGIS_TIMEOUT)
@@ -314,6 +382,13 @@ class HandoverBuiltTest(unittest.TestCase):
                                            "transport.qlr": ["Transport"]})
         land = found["layers"]["land.qlr"]
         self.assertEqual([layer[0] for layer in land], ["landcover", "water"])
+        # the order the map draws, top first: data-sources.yaml lists bottom first, so each group is its layers reversed; in
+        # Transport that is the reverse of the legend order the lines use (roads, streets)
+        self.assertEqual(found["order"], {"land.qlr": ["water", "landcover"], "transport.qlr": ["streets", "roads"],
+                                          "sights.qlr": ["sights"], "places.qlr": ["places"]})
+        for name, styles in found["styles"].items():
+            for layer, named in styles.items():
+                self.assertEqual(named, ["default", "greyscale"], f"{name}: {layer}")
         for name, valid, features, source in sum(found["layers"].values(), []):
             self.assertTrue(valid, name)
             self.assertGreater(features, 0, name)
@@ -333,7 +408,7 @@ class HandoverBuiltTest(unittest.TestCase):
         self.assertNotIn("water.gpkg", os.listdir(os.path.join(layers, "data")))
         for name in os.listdir(layers):
             if name.endswith(".qlr"):
-                self.assertNotIn("water", test_scaffold.read(os.path.join(layers, name)).replace("water (", ""), name)
+                self.assertNotIn("water", test_scaffold.read(os.path.join(layers, name)), name)
         found = self.load(layers)
         self.assertEqual([layer[0] for layer in found["layers"]["land.qlr"]], ["landcover"])
         code, out, err = run_qgis("import sys\nfrom osgeo import ogr\nogr.UseExceptions()\nsource = ogr.Open(sys.argv[1])\n"
@@ -341,6 +416,17 @@ class HandoverBuiltTest(unittest.TestCase):
                                   os.path.join(layers, "data", "landcover.gpkg"))
         self.assertEqual(code, 0, err)
         self.assertEqual(out.strip().splitlines()[-1], "['landcover']", "the copy holds its own layer only, not the GeoPackage's water")
+
+    def test_a_failing_qlr_run_leaves_the_previous_layers_as_they_were(self):
+        code, lines = self.runs["broken"]
+        self.assertEqual(code, 1, lines)
+        self.assertTrue([line for line in lines if line.startswith("error: layer sights: cannot copy its data:")], lines)
+        self.assertEqual(test_scaffold.tree(os.path.join(self.out, "handover-qlr")), self.before)
+        self.assertEqual(sorted(os.listdir(os.path.join(self.out, "handover-qlr"))), ["handover.md", "layers"])
+
+    def test_the_collection_names_no_path_of_this_machine(self):
+        repository = os.path.join(self.out, "handover", "resource-sharing")
+        self.assertEqual(absolute_paths(repository, self.tmp, os.path.expanduser("~"), tempfile.gettempdir()), [])
 
     def test_collection_preview_rendered_without_private_layers(self):
         code, lines = self.runs["collection"]
