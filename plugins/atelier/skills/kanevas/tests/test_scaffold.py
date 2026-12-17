@@ -35,8 +35,8 @@ SHARED_MAP_STYLE = os.path.join(SKILL, "assets", "templates", "map-style.md")
 NAME = "mini-sheet"
 
 
-def scaffold_into(out: str, tokens: str = TOKENS, product: str = "Sheet", name: str = NAME, **more) -> list:
-    return scaffold.scaffold("sheet-inset", tokens, out, product, name, **more)
+def scaffold_into(out: str, tokens: str = TOKENS, product: str = "Sheet", name: str = NAME, template: str = "sheet-inset", **more) -> list:
+    return scaffold.scaffold(template, tokens, out, product, name, **more)
 
 
 def read(path: str) -> str:
@@ -279,7 +279,7 @@ class ScaffoldTest(unittest.TestCase):
 
     def test_the_medium_of_the_product_is_tied_to_the_template(self):
         T = tokens_io.load(TOKENS)
-        self.assertEqual(scaffold.MEDIA, {"sheet-inset": "print", "web-map": "screen"})
+        self.assertEqual(scaffold.MEDIA, {"sheet-inset": "print", "town-plan": "print", "web-map": "screen"})
         self.assertEqual(scaffold.product_named(T, "Sheet", "sheet-inset")["scale"], "1:25000")
         self.assertEqual(scaffold.product_named(T, "Web", "web-map")["scale"], "zoom 12 to 16")
         for name, template, medium in (("Web", "sheet-inset", "print"), ("Sheet", "web-map", "screen")):
@@ -431,7 +431,7 @@ class BuildRefusalTest(unittest.TestCase):
         with tempfile.TemporaryDirectory(prefix="kanevas-scaffold-") as tmp:
             gone = os.path.join(tmp, "cache", "kanevas", "0.10.0", "scripts")
             line = f"kanevas scripts not found at {gone}: set KANEVAS_SCRIPTS to the scripts/ folder of the installed kanevas"
-            for template, product, scripts in (("sheet-inset", "Sheet", ("build_project.py",)),
+            for template, product, scripts in (("sheet-inset", "Sheet", ("build_project.py",)), ("town-plan", "Sheet", ("build_project.py",)),
                                                ("web-map", "Web", ("build_tiles.py", "build_glyphs.py"))):
                 out = os.path.join(tmp, template)
                 scaffold.scaffold(template, TOKENS, out, product, NAME)
@@ -446,9 +446,9 @@ class BuildRefusalTest(unittest.TestCase):
                         with open(path, "w", encoding="utf-8") as f:
                             f.write(body.replace(json.dumps(SCRIPTS)[1:-1], json.dumps(gone)[1:-1]))
                         self.assertEqual(text(run_script(path, cwd=out)), line + "\n")
-                found = run_script(os.path.join(out, scripts[0]), *(("--stage", "1") if template == "sheet-inset" else ("--help",)), cwd=out,
+                found = run_script(os.path.join(out, scripts[0]), *(("--stage", "1") if template != "web-map" else ("--help",)), cwd=out,
                                    env={"KANEVAS_SCRIPTS": SCRIPTS, "KANEVAS_NO_QGIS": "1"})
-                if template == "sheet-inset":
+                if template != "web-map":
                     self.assertEqual(found.returncode, qgis_run.NO_QGIS_EXIT, text(found))
                 self.assertNotIn("kanevas scripts not found", text(found))
                 self.assertNotIn("Traceback", text(found))
@@ -456,7 +456,7 @@ class BuildRefusalTest(unittest.TestCase):
     @unittest.skipUnless(shutil.which("make"), "make not installed")
     def test_the_makefiles_take_kanevas_scripts_and_quote_the_tokens(self):         # final review I1, minor 4
         with tempfile.TemporaryDirectory(prefix="kanevas-scaffold-") as tmp:
-            for template, product in (("sheet-inset", "Sheet"), ("web-map", "Web")):
+            for template, product in (("sheet-inset", "Sheet"), ("town-plan", "Sheet"), ("web-map", "Web")):
                 out = os.path.join(tmp, template)
                 scaffold.scaffold(template, TOKENS, out, product, NAME)
                 makefile = read(os.path.join(out, "Makefile"))
@@ -472,7 +472,7 @@ class BuildRefusalTest(unittest.TestCase):
     @unittest.skipUnless(shutil.which("make"), "make not installed")
     def test_empty_kanevas_scripts_uses_baked_path(self):                    # as the Python scripts: empty is unset
         with tempfile.TemporaryDirectory(prefix="kanevas-scaffold-") as tmp:
-            for template, product in (("sheet-inset", "Sheet"), ("web-map", "Web")):
+            for template, product in (("sheet-inset", "Sheet"), ("town-plan", "Sheet"), ("web-map", "Web")):
                 out = os.path.join(tmp, template)
                 scaffold.scaffold(template, TOKENS, out, product, NAME)
                 for how, env, argv in (("environment", {"KANEVAS_SCRIPTS": ""}, []), ("command line", {}, ["KANEVAS_SCRIPTS="])):
@@ -485,7 +485,7 @@ class BuildRefusalTest(unittest.TestCase):
     def test_scaffold_copies_model(self):                                      # E6: every project gets the prepare model
         model = os.path.join(SKILL, "assets", "models", "prepare_layer.model3")
         with tempfile.TemporaryDirectory(prefix="kanevas-scaffold-") as tmp:
-            for template, product in (("sheet-inset", "Sheet"), ("web-map", "Web")):
+            for template, product in (("sheet-inset", "Sheet"), ("town-plan", "Sheet"), ("web-map", "Web")):
                 out = os.path.join(tmp, template)
                 written = scaffold.scaffold(template, TOKENS, out, product, NAME)
                 target = os.path.join(out, "models", "prepare_layer.model3")
@@ -496,7 +496,7 @@ class BuildRefusalTest(unittest.TestCase):
 
     def test_the_readmes_name_make_fetch_make_prepare_and_the_model_parameters(self):
         with tempfile.TemporaryDirectory(prefix="kanevas-scaffold-") as tmp:
-            for template, product in (("sheet-inset", "Sheet"), ("web-map", "Web")):
+            for template, product in (("sheet-inset", "Sheet"), ("town-plan", "Sheet"), ("web-map", "Web")):
                 out = os.path.join(tmp, template)
                 scaffold.scaffold(template, TOKENS, out, product, NAME)
                 readme = read(os.path.join(out, "README.md"))
@@ -506,7 +506,7 @@ class BuildRefusalTest(unittest.TestCase):
     @unittest.skipUnless(shutil.which("make"), "make not installed")
     def test_make_prepare_target_runs_run_steps(self):
         with tempfile.TemporaryDirectory(prefix="kanevas-scaffold-") as tmp:
-            for template, product in (("sheet-inset", "Sheet"), ("web-map", "Web")):
+            for template, product in (("sheet-inset", "Sheet"), ("town-plan", "Sheet"), ("web-map", "Web")):
                 out = os.path.join(tmp, template)
                 scaffold.scaffold(template, TOKENS, out, product, NAME)
                 for step in ("fetch", "prepare"):
@@ -521,14 +521,15 @@ class BuildRefusalTest(unittest.TestCase):
                         self.assertRegex(read(os.path.join(out, "Makefile")), rf"(?m)^#   make {step} ")      # listed in the head
 
 
-def prepare_mini(tmp: str, edit=None) -> str:
-    """Scaffold the mini project into tmp/project, with its tokens in design/, its real data-sources.yaml and its GeoPackage.
-    The scaffolded data-sources.yaml is a stub the user fills in; the test fills it with the mini one (the user's hand)."""
+def prepare_mini(tmp: str, edit=None, template: str = "sheet-inset") -> str:
+    """Scaffold the mini project (from `template`, a print template) into tmp/project, with its tokens in design/, its real
+    data-sources.yaml and its GeoPackage. The scaffolded data-sources.yaml is a stub the user fills in; the test fills it with
+    the mini one (the user's hand)."""
     out = os.path.join(tmp, "project")
     os.makedirs(os.path.join(out, "design"))
     shutil.copy(TOKENS, os.path.join(out, "design", "tokens.json"))
     shutil.copytree(os.path.join(MINI, "symbols"), os.path.join(out, "design", "symbols"))
-    scaffold_into(out, tokens=os.path.join(out, "design", "tokens.json"))
+    scaffold_into(out, tokens=os.path.join(out, "design", "tokens.json"), template=template)
     shutil.copy(os.path.join(MINI, "data-sources.yaml"), os.path.join(out, "data-sources.yaml"))
     make_fixture.make(out)
     if edit is not None:

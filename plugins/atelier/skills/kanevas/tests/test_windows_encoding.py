@@ -17,7 +17,8 @@ with its arrow, the floor line of a layer id with an umlaut; the stage 4 line wi
 export.log with an attribution with a copyright sign and the parameters of a prepare model with an umlaut, the refusals of a legend without its text and of an empty layer; the
 stage 4 line without an inset, the errors of a legend, a map and a credit line that do not fit, a rule without its content class;
 with --atlas the stage 4 line with its overview and sheets, the export lines of the pages and PNGs, the errors of an overlap
-and of a page number that do not fit), and the test sheet of its stage 5 (the export lines and testsheet.md with a product with
+and of a page number that do not fit; the template town-plan: the errors of an index name too wide for its column and of a missing
+name field, both with an umlaut), and the test sheet of its stage 5 (the export lines and testsheet.md with a product with
 an umlaut, the not-checked lines of the tools that are missing, the error of a check page that does not fit; the command testsheet.py with a layout and paths with an umlaut: its
 lines, the not-checked lines and the refusals), and `check_symbols.py` (the import and wrote lines, a problem line and symbol-check.md
 with a symbol name with an umlaut, an output folder with an umlaut, the error line of a library that is no XML) and `greyscale_report.py` (its
@@ -573,6 +574,33 @@ print(len(QgsDatumTransform.operations(QgsCoordinateReferenceSystem("EPSG:25833"
         code, lines = atlas(4, lambda out: self.edit(out, "build_project.py", lambda text: text.replace("MARGIN_MM = 10\n", "MARGIN_MM = 4\n", 1)))
         self.assertEqual(code, 1, lines)
         self.assertTrue(any(line.startswith("error: the page number does not fit the page of 297 x 210 mm at (") for line in lines), lines)
+
+    @needs_qgis
+    @unittest.skipUnless(make_fixture.OSGEO, "osgeo not installed")
+    def test_the_town_plan_errors_keep_an_index_name_and_a_name_field_with_an_umlaut(self):
+        import test_scaffold
+
+        def stage4(prepare):
+            """A fresh mini town plan that `prepare` changes, built to stage 4 → (exit code, stdout lines)."""
+            with tempfile.TemporaryDirectory() as tmp:
+                out = test_scaffold.prepare_mini(tmp, prepare, template="town-plan")
+                result = run(os.path.join(out, "build_project.py"), "--stage", "4", env=UTF8_ARGS_ENV)
+                self.assertNotIn(b"Traceback", result.stderr)
+                return result.returncode, result.stdout.decode("utf-8").splitlines()
+
+        # 40 columns of 3 mm: the first name of the index, \u00c4hrenweg, is wider than its column
+        code, lines = stage4(lambda out: self.edit(out, "build_project.py", lambda text: text.replace("INDEX_COLUMNS = 3 ", "INDEX_COLUMNS = 40 ", 1)))
+        self.assertEqual(code, 1, lines)
+        self.assertTrue(any(line.startswith("error: the index name '\u00c4hrenweg' is ") and " mm wider than a column of " in line
+                            for line in lines), lines)
+
+        def field(text):          # the streets name their labels by a field the GeoPackage does not have
+            head, mark, streets = text.partition("  - id: streets\n")
+            streets = streets.replace("      name: String\n", "      name: String\n      Stra\u00dfenname: String\n", 1)
+            return head + mark + streets.replace("field: name", "field: Stra\u00dfenname", 1)
+        code, lines = stage4(lambda out: self.edit(out, "data-sources.yaml", field))
+        self.assertEqual(code, 1, lines)
+        self.assertIn("error: index: layer streets has no field Stra\u00dfenname (labels.field in data-sources.yaml)", lines)
 
     @staticmethod
     def edit(folder: str, name: str, change) -> None:

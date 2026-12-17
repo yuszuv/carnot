@@ -4,7 +4,7 @@
 Needs: Python 3 with numpy (tokens_io.py and colorspace.py next to this file read the tokens with it; QGIS's Python has it).
 No QGIS, no PyYAML (the project it creates needs them to build).
 
-    scaffold.py --template sheet-inset|web-map --tokens design/tokens.json --product NAME --name SLUG --out DIR [--crs EPSG:25833]
+    scaffold.py --template sheet-inset|town-plan|web-map --tokens design/tokens.json --product NAME --name SLUG --out DIR [--crs EPSG:25833]
                 [--format FORMAT] [--scale SCALE]
 
 --product is the `name` of a product in `tailoring.brief.products` of the tokens: its `format` and `scale` fill the project. The
@@ -13,8 +13,9 @@ screen and a zoom range like "zoom 12 to 16". --name is the slug of the project 
 EPSG:25833). --format and --scale stand in for the product's own (a brief that leaves them open, as imhof writes it when nobody
 said them: the probe of imhof's stage 6b takes the working scale from `assumptions`); they are checked like the brief's, the
 tokens are not changed, and a line names each one as not from the brief. The templates are the folders below templates/
-(now: sheet-inset, a printed sheet with an inset map, build stages 1 to 5; web-map, PMTiles tiles, glyphs, a range server and an
-offline viewer).
+(now: sheet-inset, a printed sheet with an inset map, build stages 1 to 5; town-plan, a town plan of a map page with a grid and a
+page of legend and street index, stages 1 to 5 as well; web-map, PMTiles tiles, glyphs, a range server and an offline viewer).
+A template's files below its own folders (town-plan: tutorial/04b-grid-and-index.md) are copied into the same folders.
 
 It creates, in DIR: the files of the template with their slots filled ({{name}}, {{product}}, {{format}}, {{scale}}, {{crs}},
 {{tokens}}: the tokens path relative to DIR, {{skill_scripts}}: the absolute path of this folder), a `data-sources.yaml` made from
@@ -59,7 +60,7 @@ SHARED = os.path.join(SKILL, "assets", "templates")
 SLOTS = ("name", "product", "format", "scale", "crs", "skill_scripts", "tokens")
 SLOT = re.compile(r"\{\{(\w+)\}\}")
 SCALE = re.compile(r"1:[1-9]\d*")                   # as datasources.SCALE, which needs PyYAML to import
-MEDIA = {"sheet-inset": "print", "web-map": "screen"}   # the medium of the product each template is made for
+MEDIA = {"sheet-inset": "print", "town-plan": "print", "web-map": "screen"}   # the medium of the product each template is made for
 WEB_REFERENCE_SCALE = "1:25000"                     # project.scale of a web map's data-sources.yaml: it only sizes the QGIS styles (the web has zoom)
 SLUG = re.compile(r"[A-Za-z0-9][A-Za-z0-9_-]*")
 RESERVED = "meine-"                                  # the hand-made project of the user: no build writes to it
@@ -271,7 +272,8 @@ def scaffold(template: str, tokens: str, out: str, product: str, name: str, crs:
     stand in for the product's own (--format, --scale).
 
     Everything is made in memory and checked first; the files are written only when none of them exists. Refused (nothing
-    written) for an unknown template, a name that is no slug, a product that does not fit the template (print for sheet-inset, screen for web-map), or any existing target;
+    written) for an unknown template, a name that is no slug, a product that does not fit the template (print for sheet-inset and
+    town-plan, screen for web-map), or any existing target;
     LegacyTokens for a tokens file that is not format 1.0; OSError when the tokens cannot be read."""
     if template not in templates():
         raise Refused(f"no template {template!r}", f"  the templates: {', '.join(templates()) or 'none'}")

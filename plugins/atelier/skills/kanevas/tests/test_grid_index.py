@@ -83,7 +83,7 @@ import json, os, sys
 import qgis_run
 qgis_run.start()
 from qgis.core import (QgsCoordinateReferenceSystem, QgsCoordinateTransform, QgsFeature, QgsGeometry, QgsLayoutItemLabel,
-                       QgsLayoutItemPolyline, QgsPointXY, QgsPrintLayout, QgsProject, QgsTextBufferSettings, QgsTextFormat,
+                       QgsLayoutItemPage, QgsLayoutItemPolyline, QgsPointXY, QgsPrintLayout, QgsProject, QgsTextBufferSettings, QgsTextFormat,
                        QgsVectorLayer)
 from qgis.PyQt.QtGui import QColor, QFont
 import grid_index, layout_kit
@@ -247,6 +247,16 @@ result["flow"] = {"pages": pages, "page_count": layout.pageCollection().pageCoun
                   "texts": [item.text() for item in items], "boxes": [box_of(item) for item in items],
                   "halo": any(buffered(item) for item in items)}
 
+# the box on page 2 of a two-page layout (the town plan: the map, then the index): the pages added come after it
+layout = a4()
+second = QgsLayoutItemPage(layout)
+second.setPageSize(layout.pageCollection().page(0).pageSize())
+layout.pageCollection().addPage(second)
+top = layout.pageCollection().page(1).pos().y()
+pages = grid_index.add_index(layout, entries, (10, top + 60, 277, 140), text_format(), columns=3, title="Index")
+result["second"] = {"pages": pages, "page_count": layout.pageCollection().pageCount(), "boxes": [box_of(item) for item in labels(layout)],
+                    "title": box_of(layout.itemById("index title"))}
+
 # a name wider than a column of a narrow box
 layout = a4()
 try:
@@ -310,6 +320,18 @@ print(json.dumps(result))
             self.assertLessEqual(x + width, 287 + 0.01)
             self.assertLessEqual(y + height, 200 + 0.01)
         self.assertFalse(flow["halo"])                                             # E3
+
+    def test_index_in_a_box_on_page_two_flows_onto_pages_after_it(self):
+        second = self.found["second"]
+        self.assertGreaterEqual(second["pages"], 2)
+        self.assertEqual(second["page_count"], 1 + second["pages"], "page 1 stays the map's, the index adds pages after page 2")
+        self.assertEqual({box[0] for box in second["boxes"]}, set(range(1, 1 + second["pages"])), "nothing on page 1")
+        self.assertEqual([round(v, 3) for v in second["title"]], [1, 10, 60, *[round(v, 3) for v in second["title"][3:]]])
+        for page, x, y, width, height in second["boxes"]:
+            self.assertGreaterEqual(y, (60 if page == 1 else 10) - 0.01)          # on the pages added it reaches up to the margin
+            self.assertLessEqual(y + height, 200 + 0.01)
+            self.assertLessEqual(x + width, 287 + 0.01)
+        self.assertEqual(sum(1 for box in second["boxes"] if box[0] == 1 and box[1] < 11 and box[2] < 61), 1, "only the title at the corner")
 
     def test_index_name_too_wide_is_an_error(self):                               # Review Focus 3
         message, items, pages = self.found["wide"]

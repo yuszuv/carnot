@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
-"""A test sheet for a printed product: its layout, cloned, with a check page and a greyscale page, measured in the exported PDF.
+"""A test sheet for a printed product: its layout, cloned, with a check page and a greyscale page after its own pages, measured in
+the exported PDF.
 
 Needs: QGIS's Python (PyQGIS); `testsheet.py` run with another Python runs itself again with QGIS's. Optional tools (E5), each
 check that needs one is skipped and named in testsheet.md as `not checked: <what> (<tool> missing)`, never silently:
@@ -14,15 +15,16 @@ touched, the lines say what is off); 1 when the sheet cannot be made; 3 without 
     import testsheet
     report = testsheet.build(project, "Sheet", T, "export/testsheet.pdf", commit="a1b2c3d")   # → the path of testsheet.md
     testsheet.summary(report, "export/testsheet.pdf")   # the lines to print: what was written, the counts, each FAIL and not checked
-    report.failed, report.not_checked, report.checked                                          # lists and a count
+    report.failed, report.not_checked, report.checked, report.pages                            # lists and two counts
     testsheet.pdf_path_widths("testsheet.pdf", 2)     # the horizontal extent in pt of every path of a page (mutool trace)
 
-The pages of testsheet.pdf, all of the product's page size:
+The pages of testsheet.pdf, all of the size of the product's first page; N is the number of pages of the product's layout
+(read from the layout: 1 for a sheet, 2 for a town plan of a map and an index page):
 
-    1  the product, as it is (theme print, unprinted paper stays unprinted)
-    2  the check page: the note (product, date, commit), a control bar of 50 mm with a millimetre scale, a line of 40 mm
-       for each step of size.stroke.* with its label, a field for each palette colour with its name and Rec. 709 luma
-    3  the main map again, in the theme greyscale
+    1 … N  the product, as it is (theme print, unprinted paper stays unprinted)
+    N + 1  the check page: the note (product, date, commit), a control bar of 50 mm with a millimetre scale, a line of 40 mm
+           for each step of size.stroke.* with its label, a field for each palette colour with its name and Rec. 709 luma
+    N + 2  the main map again (it is on page 1), in the theme greyscale
 
 What is measured is the PDF, not the layout: the bar's path must be 141.73 pt (50 mm) wide, give or take 0.1 pt, each line must
 be drawn with the width of its token give or take 0.02 mm, and the page sizes must be the layout's give or take 1 pt (R10: QGIS 4.4
@@ -63,7 +65,6 @@ import qgis_project  # noqa: E402
 import tokens_io  # noqa: E402
 
 PT_PER_MM = 72 / 25.4
-PAGES = 3                         # the product, the check page, the greyscale page
 BAR_MM = 50                       # the control bar
 BAR_HEIGHT_MM = 2
 BAR_TOLERANCE_PT = 0.1
@@ -247,14 +248,14 @@ def add_ticks(layout, top: float, fmt, ink: str, x: float, y: float) -> None:
             layout.addLayoutItem(number)
 
 
-def add_check_page(layout, T: tokens_io.Tokens, product: str, date: str, commit: str | None) -> dict:
-    """Fill page 2 of the layout: the note, the control bar with its scale, a line sample for each step of size.stroke.*, a
-    field for each palette colour with its name and luma. → {"steps": [(path, mm)], "skipped": [path], "fields": [(name, hex,
-    x_mm, y_mm, size_mm)] on the page}. RuntimeError when it does not fit the page."""
+def add_check_page(layout, T: tokens_io.Tokens, product: str, date: str, commit: str | None, page: int) -> dict:
+    """Fill page `page` (0 is the first) of the layout: the note, the control bar with its scale, a line sample for each step of
+    size.stroke.*, a field for each palette colour with its name and luma. → {"steps": [(path, mm)], "skipped": [path],
+    "fields": [(name, hex, x_mm, y_mm, size_mm)] on the page}. RuntimeError when it does not fit the page."""
     from qgis.core import QgsLayoutItemPolyline, QgsLayoutItemShape
     from qgis.PyQt.QtCore import QPointF
     from qgis.PyQt.QtGui import QPolygonF
-    top = page_top(layout, 1)
+    top = page_top(layout, page)
     width, height = layout_kit.page_mm(layout)
     fmt = layout_kit.furniture_format(T, layout.project(), "legend")
     ink = T.resolve("role.text.primary")[1] if "role.text.primary" in T.flat else "#000000"
@@ -314,21 +315,23 @@ def add_check_page(layout, T: tokens_io.Tokens, product: str, date: str, commit:
     return {"steps": steps, "skipped": skipped, "fields": fields}
 
 
-def add_greyscale_page(layout) -> None:
-    """Page 3: the main map of the layout again, at its place, scale and extent, in the map theme greyscale. RuntimeError when
-    the layout has no main map."""
+def add_greyscale_page(layout, page: int) -> None:
+    """Page `page` (0 is the first): the main map of the layout (on page 1) again, at its place, scale and extent, in the map
+    theme greyscale. RuntimeError when the layout has no main map."""
     main = layout.itemById("main map")
     if main is None:
         raise RuntimeError("the layout has no main map")
     position, size = main.positionWithUnits(), main.sizeWithUnits()
-    layout_kit.map_item(layout, "main map greyscale", (position.x(), page_top(layout, 2) + position.y(), size.width(), size.height()),
+    layout_kit.map_item(layout, "main map greyscale", (position.x(), page_top(layout, page) + position.y(), size.width(), size.height()),
                         main.extent(), main.scale(), main.layers(), theme="greyscale")
 
 
 def add_test_pages(project, layout_name: str, T: tokens_io.Tokens, commit: str | None = None, today: str | None = None) -> tuple:
     """Clone the layout `layout_name` as "<layout_name> test sheet" into the project and append the check page and the
-    greyscale page → (the clone, what add_check_page placed). A clone of the same name is replaced. An atlas is switched off
-    in the clone: its product page is the sheet the map shows. RuntimeError when there is no such layout, or the pages do not fit."""
+    greyscale page after its pages → (the clone, what add_check_page placed, with "check_page": the number of the check page
+    in the PDF, 1 for the first, and "pages": the pages of the test sheet). A clone of the same name is replaced. An atlas is
+    switched off in the clone: its product page is the sheet the map shows. RuntimeError when there is no such layout, or the
+    pages do not fit."""
     qgis_run.start()
     layout = qgis_run.layout_named(project, layout_name)
     manager = project.layoutManager()
@@ -343,11 +346,13 @@ def add_test_pages(project, layout_name: str, T: tokens_io.Tokens, commit: str |
         main.setAtlasDriven(False)
     manager.addLayout(clone)
     try:
+        product_pages = clone.pageCollection().pageCount()
         size = clone.pageCollection().page(0).pageSize()
         add_page(clone, size)
         add_page(clone, size)
-        placed = add_check_page(clone, T, layout_name, today or datetime.date.today().isoformat(), commit)
-        add_greyscale_page(clone)
+        placed = add_check_page(clone, T, layout_name, today or datetime.date.today().isoformat(), commit, product_pages)
+        add_greyscale_page(clone, product_pages + 1)
+        placed.update(check_page=product_pages + 1, pages=product_pages + 2)
     except Exception:
         manager.removeLayout(clone)
         raise
@@ -358,8 +363,9 @@ def add_test_pages(project, layout_name: str, T: tokens_io.Tokens, commit: str |
 
 class Report(str):
     """The path of testsheet.md; `checked` is the number of checks that ran, `failed` and `not_checked` the lines of those that
-    failed or did not run (`FAIL: …`, `not checked: … (<tool> missing)`)."""
+    failed or did not run (`FAIL: …`, `not checked: … (<tool> missing)`), `pages` the pages of testsheet.pdf."""
     checked: int
+    pages: int
     failed: list
     not_checked: list
 
@@ -371,8 +377,9 @@ def page_scale(pdf_size: tuple, layout_size_pt: tuple) -> float:
 
 
 def measure(pdf: str, product: str, sizes_mm: tuple, placed: dict, T: tokens_io.Tokens) -> tuple:
-    """Measure the exported test sheet → (ok lines, FAIL lines, not checked lines, notes). RuntimeError when the PDF's pages are not
-    the layout's (three, each of the page size give or take PAGE_TOLERANCE_PT).
+    """Measure the exported test sheet → (ok lines, FAIL lines, not checked lines, notes). `placed` is what add_test_pages placed:
+    the check page and the number of pages are read from it. RuntimeError when the PDF's pages are not the layout's (as many as
+    placed["pages"], each of the page size give or take PAGE_TOLERANCE_PT).
 
     QGIS writes the page in whole points and scales the whole drawing with it (page_scale). The bar and the lines are measured
     against their nominal size times that scale, with the tolerances of the brief, so what is tested is the drawing, not the rounding.
@@ -382,10 +389,11 @@ def measure(pdf: str, product: str, sizes_mm: tuple, placed: dict, T: tokens_io.
         pages = qgis_run.pdf_page_sizes(pdf)
     except ValueError as error:
         raise RuntimeError(f"the test sheet PDF cannot be read: {error}") from None
-    if len(pages) != PAGES or any(abs(w - width_pt) > PAGE_TOLERANCE_PT or abs(h - height_pt) > PAGE_TOLERANCE_PT for w, h in pages):
+    count, check_page = placed["pages"], placed["check_page"]
+    if len(pages) != count or any(abs(w - width_pt) > PAGE_TOLERANCE_PT or abs(h - height_pt) > PAGE_TOLERANCE_PT for w, h in pages):
         raise RuntimeError(f"the test sheet PDF has {len(pages)} pages of {', '.join(f'{w:g} x {h:g} pt' for w, h in pages)}, "
-                           f"expected {PAGES} of {width_pt:.1f} x {height_pt:.1f} pt (give or take {PAGE_TOLERANCE_PT:g} pt)")
-    ok = [f"ok: page sizes: {PAGES} pages of {pages[0][0]:g} x {pages[0][1]:g} pt (the layout's {width_pt:.1f} x {height_pt:.1f} pt)"]
+                           f"expected {count} of {width_pt:.1f} x {height_pt:.1f} pt (give or take {PAGE_TOLERANCE_PT:g} pt)")
+    ok = [f"ok: page sizes: {count} pages of {pages[0][0]:g} x {pages[0][1]:g} pt (the layout's {width_pt:.1f} x {height_pt:.1f} pt)"]
     scale = page_scale(pages[0], (width_pt, height_pt))
     bad, missing = [], []
     notes = [f"page scale {scale:.5f} (QGIS rounds the page to whole points)"]
@@ -399,7 +407,7 @@ def measure(pdf: str, product: str, sizes_mm: tuple, placed: dict, T: tokens_io.
     for path in placed["skipped"]:
         missing.append(f"not checked: {path} (not a width in mm)")
     if need("mutool", "control bar and line widths in the PDF"):
-        paths = trace_paths(pdf, 2)
+        paths = trace_paths(pdf, check_page)
         target = BAR_MM * PT_PER_MM * scale
         bar = min((p.extent for p in paths), key=lambda extent: abs(extent - target), default=None)
         if bar is not None and abs(bar - target) <= BAR_TOLERANCE_PT:
@@ -427,7 +435,7 @@ def measure(pdf: str, product: str, sizes_mm: tuple, placed: dict, T: tokens_io.
         missing.append("not checked: printer greys (the tokens have no palette)")
     elif all([need("gs", "printer greys"), need("pdftoppm", "printer greys")]):         # a list: both are asked, so both are named
         with tempfile.TemporaryDirectory(prefix="kanevas-grey-") as tmp:
-            greys = grey_check(printer_grey(pdf, os.path.join(tmp, "grey.pdf")), placed["fields"], 2)
+            greys = grey_check(printer_grey(pdf, os.path.join(tmp, "grey.pdf")), placed["fields"], check_page)
         notes.append(f"grey tolerance {GREY_TOLERANCE:g}: gs converts with Rec. 601 weights, the token luma is Rec. 709")
         for grey in greys:
             line = f"printer grey of palette.{grey.name}: {grey.printer:.3f} (token luma {grey.token:.3f}, give or take {GREY_TOLERANCE:g})"
@@ -435,10 +443,13 @@ def measure(pdf: str, product: str, sizes_mm: tuple, placed: dict, T: tokens_io.
     return ok, bad, missing, notes
 
 
-def write_report(path: str, product: str, date: str, commit: str | None, pages: tuple, ok: list, bad: list, missing: list,
+def write_report(path: str, product: str, date: str, commit: str | None, pages: tuple, count: int, ok: list, bad: list, missing: list,
                  notes: list) -> None:
+    """testsheet.md: the note, the pages (`pages` their size in mm, `count` how many) and one line per check, the FAILs first."""
+    product_pages = count - 2
     lines = [f"# Test sheet: {product}", "", f"- product: {product}", f"- date: {date}", *([f"- commit: {commit}"] if commit else []),
-             f"- pages: {pages[0]:g} x {pages[1]:g} mm, three pages: the product, the check page, the main map in greyscale",
+             f"- pages: {pages[0]:g} x {pages[1]:g} mm, {count} pages: the product{f' ({product_pages} pages)' if product_pages > 1 else ''}, "
+             "the check page, the main map in greyscale",
              *(f"- {note}" for note in notes), "",
              "## Checks", "", *(f"- {line}" for line in [*bad, *ok, *missing]), ""]
     with open(path, "w", encoding="utf-8") as f:
@@ -447,7 +458,7 @@ def write_report(path: str, product: str, date: str, commit: str | None, pages: 
 
 def build(project, layout_name: str, T: tokens_io.Tokens, out_pdf: str, commit: str | None = None, *,
           may_be_empty: Iterable[str] = (), today: str | None = None) -> str:
-    """Clone the layout `layout_name`, append the check page and the greyscale page, export `out_pdf`, measure it and write
+    """Clone the layout `layout_name`, append the check page and the greyscale page after its pages, export `out_pdf`, measure it and write
     testsheet.md beside it (`out_pdf` with .md) → the path of that report (a Report). `commit` goes into the note (leave it
     out with None), `today` is the date of the note (ISO; default today), `may_be_empty` is passed to qgis_run.export_pdf.
     RuntimeError when the layout is missing, the pages do not fit, the export is refused or the PDF's pages are not the
@@ -465,9 +476,9 @@ def build(project, layout_name: str, T: tokens_io.Tokens, out_pdf: str, commit: 
         os.remove(out_pdf)                                   # a PDF that is not the layout's stays no test sheet
         raise
     path = os.path.splitext(out_pdf)[0] + ".md"
-    write_report(path, layout_name, date, commit, sizes, ok, bad, missing, notes)
+    write_report(path, layout_name, date, commit, sizes, placed["pages"], ok, bad, missing, notes)
     report = Report(path)
-    report.checked, report.failed, report.not_checked = len(ok) + len(bad), bad, missing
+    report.checked, report.failed, report.not_checked, report.pages = len(ok) + len(bad), bad, missing, placed["pages"]
     return report
 
 
@@ -475,7 +486,7 @@ def summary(report: Report, shown_pdf: str) -> list:
     """The lines a build or the command prints about the report, the one place that words them: where the PDF and the report were
     written (`shown_pdf` as the caller names it, the report beside it), how many checks ran, failed and did not run, then each
     failed and each unchecked line."""
-    return [f"wrote {shown_pdf} ({PAGES} pages)",
+    return [f"wrote {shown_pdf} ({report.pages} pages)",
             f"wrote {os.path.splitext(shown_pdf)[0]}.md ({report.checked} checked, {len(report.failed)} failed, {len(report.not_checked)} not checked)",
             *(f"testsheet: {line}" for line in [*report.failed, *report.not_checked])]
 

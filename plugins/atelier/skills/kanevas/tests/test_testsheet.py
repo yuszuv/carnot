@@ -6,7 +6,8 @@ The tests scaffold the mini project, build it to stage 4 (the layout "Sheet") an
 (qgis_test.run_qgis): once with every tool, once with the optional tools hidden. What QGIS drew is then read from the PDF with
 mutool, gs, pdftoppm and pdffonts, as testsheet.py does; each of those checks skips itself when its tool is missing. A hatch
 fixture (the mini project with a hatched wood) shows that a hatch is drawn with the width of its token on the product page and
-on the greyscale page. They skip without QGIS or osgeo. Everything is in /tmp and removed at the end.
+on the greyscale page. A layout of two pages (as the town plan has: the map, then the index) gets its check page and greyscale
+page as pages 3 and 4. They skip without QGIS or osgeo. Everything is in /tmp and removed at the end.
 
 For a Ruby reader: unittest is Minitest; `setUpClass` is `before(:all)`; `json.loads(text)` is `JSON.parse(text)`;
 `@unittest.skipUnless(cond, why)` is `skip unless cond`; `self.assertAlmostEqual(a, b, delta=d)` is `assert_in_delta b, a, d`.
@@ -201,7 +202,8 @@ class TestSheetTest(unittest.TestCase):
     def test_a_line_that_is_not_drawn_as_its_token_says_fails(self):
         import tokens_io
         T = tokens_io.load(os.path.join(self.out, "design", "tokens.json"))
-        placed = {"steps": [("size.stroke.regular", 0.5), ("size.stroke.thin", 0.2)], "skipped": [], "fields": []}
+        placed = {"steps": [("size.stroke.regular", 0.5), ("size.stroke.thin", 0.2)], "skipped": [], "fields": [], "pages": 3,
+                  "check_page": 2}
         ok, bad, missing, notes = testsheet.measure(self.pdf, "Sheet", (297, 210), placed, T)
         self.assertEqual(bad, ["FAIL: size.stroke.thin: drawn 0.900 mm wide, token 0.2 mm give or take 0.02 mm"])
         self.assertIn("ok: size.stroke.regular: drawn 0.500 mm wide (token 0.5 mm)", ok)
@@ -309,7 +311,7 @@ class TestSheetTest(unittest.TestCase):
 
     def test_summary_counts_checks_failures_and_gaps(self):
         report = testsheet.Report("x.md")
-        report.checked, report.failed, report.not_checked = 5, ["FAIL: a: b"], ["not checked: c (gs missing)"]
+        report.checked, report.failed, report.not_checked, report.pages = 5, ["FAIL: a: b"], ["not checked: c (gs missing)"], 3
         self.assertEqual(testsheet.summary(report, "export/testsheet.pdf"), [
             "wrote export/testsheet.pdf (3 pages)", "wrote export/testsheet.md (5 checked, 1 failed, 1 not checked)",
             "testsheet: FAIL: a: b", "testsheet: not checked: c (gs missing)"])
@@ -386,6 +388,88 @@ class PageFormatTest(unittest.TestCase):
                 self.assertIn(f"(expected {expected:.2f} pt = 50 mm x page scale {scale:.5f})", found["md"])
                 bar = min(testsheet.pdf_path_widths(pdf, 2), key=lambda extent: abs(extent - expected))
                 self.assertAlmostEqual(bar, expected, delta=0.1)               # the brief's tolerance, against the scaled value
+
+
+# A layout of two pages, as the town plan has them (the map, then the index): argv[1] the tokens, argv[2] the folder to write into.
+TWO_PAGES = r"""
+import json, os, sys
+import qgis_run
+qgis_run.start()
+from qgis.core import QgsCoordinateReferenceSystem, QgsLayoutItemPage, QgsProject
+import layout_kit, testsheet, tokens_io
+tokens, folder = sys.argv[1:3]
+T = tokens_io.load(tokens)
+project = QgsProject()
+project.setCrs(QgsCoordinateReferenceSystem("EPSG:25833"))
+layout = layout_kit.new_layout(project, "Town", "A4 landscape", "unprinted")
+layout_kit.add_main_map(layout, [400000, 5800000, 406000, 5804000], 25000, [], at_mm=(15, 15), theme="print")      # 240 x 160 mm
+second = QgsLayoutItemPage(layout)
+second.setPageSize(layout.pageCollection().page(0).pageSize())
+layout.pageCollection().addPage(second)
+index = layout_kit.text_item(layout, "Ährenweg  A4", layout_kit.furniture_format(T, project, "legend"))
+index.setId("index text")
+layout.addLayoutItem(index)
+layout_kit.place(index, 10, layout.pageCollection().page(1).pos().y() + 10)
+clone, placed = testsheet.add_test_pages(project, "Town", T, today="2026-12-14")
+items = {item.id(): item for item in clone.items() if hasattr(item, "id") and item.id()}
+pages = clone.pageCollection()
+facts = {"pages": [[pages.page(n).pageSize().width(), pages.page(n).pageSize().height()] for n in range(pages.pageCount())],
+         "page_index": items["index text"].page(), "page_note": items["test sheet note"].page(), "page_bar": items["control bar"].page(),
+         "page_main": items["main map"].page(), "page_grey": items["main map greyscale"].page(),
+         "grey_at": [items["main map greyscale"].pagePositionWithUnits().x(), items["main map greyscale"].pagePositionWithUnits().y()],
+         "extent_equal": items["main map"].extent() == items["main map greyscale"].extent(),
+         "placed": {key: placed[key] for key in ("pages", "check_page")}}
+project.layoutManager().removeLayout(clone)
+report = testsheet.build(project, "Town", T, os.path.join(folder, "testsheet.pdf"), today="2026-12-14")
+with open(report, encoding="utf-8") as f:
+    facts.update(md=f.read())
+facts.update(failed=report.failed, pages_of_report=report.pages, summary=testsheet.summary(report, "testsheet.pdf"),
+             product_pages=layout.pageCollection().pageCount(), layouts=[layout.name() for layout in project.layoutManager().layouts()])
+print(json.dumps(facts))
+"""
+
+
+@unittest.skipUnless(QGIS, "QGIS not installed")
+class TwoPageTest(unittest.TestCase):
+    """A layout of two pages (the town plan: the map, then the index): the check page and the greyscale page come after both,
+    as pages 3 and 4, and the greyscale page shows the map of page 1."""
+    @classmethod
+    def setUpClass(cls):
+        cls.tmp = tempfile.mkdtemp(prefix="kanevas-two-pages-")
+        cls.addClassCleanup(shutil.rmtree, cls.tmp, True)
+        status, stdout, stderr = run_qgis(TWO_PAGES, os.path.join(test_scaffold.MINI, "tokens.json"), cls.tmp, timeout=180)
+        assert status == 0, stdout + stderr
+        cls.facts = json.loads(stdout.strip().splitlines()[-1])
+        cls.pdf = os.path.join(cls.tmp, "testsheet.pdf")
+
+    def test_testsheet_two_page_layout(self):
+        facts = self.facts
+        self.assertEqual(facts["pages"], [[297, 210]] * 4)
+        self.assertEqual((facts["page_main"], facts["page_index"]), (0, 1))              # the product's two pages stay first
+        self.assertEqual((facts["page_note"], facts["page_bar"]), (2, 2))                # the check page is page 3
+        self.assertEqual(facts["page_grey"], 3)                                          # the greyscale page is page 4
+        self.assertEqual([round(v, 3) for v in facts["grey_at"]], [15, 15])              # the map of page 1, at its place
+        self.assertTrue(facts["extent_equal"])
+        self.assertEqual(facts["placed"], {"pages": 4, "check_page": 3})
+        sizes = qgis_run.pdf_page_sizes(self.pdf)                                        # measured in the PDF
+        self.assertEqual(len(sizes), 4)
+        for width, height in sizes:
+            self.assertAlmostEqual(width, A4_LANDSCAPE_PT[0], delta=1)
+            self.assertAlmostEqual(height, A4_LANDSCAPE_PT[1], delta=1)
+        self.assertIn("ok: page sizes: 4 pages of ", facts["md"])
+        self.assertIn("- pages: 297 x 210 mm, 4 pages: the product (2 pages), the check page, the main map in greyscale\n", facts["md"])
+        self.assertEqual(facts["failed"], [], facts["md"])
+        self.assertEqual(facts["pages_of_report"], 4)
+        self.assertEqual(facts["summary"][0], "wrote testsheet.pdf (4 pages)")
+        self.assertEqual((facts["product_pages"], facts["layouts"]), (2, ["Town"]))   # the product is untouched, the clone gone
+
+    @unittest.skipUnless(qgis_run.tool("mutool"), "mutool not installed")
+    def test_the_control_bar_is_measured_on_the_check_page(self):
+        scale = page_scale(self.pdf, 297, 210)
+        expected = 50 / 25.4 * 72 * scale
+        self.assertTrue(any(abs(width - expected) <= 0.03 for width in testsheet.pdf_path_widths(self.pdf, 3)))
+        self.assertFalse(any(abs(width - expected) <= 0.03 for width in testsheet.pdf_path_widths(self.pdf, 2)), "page 2 is the index")
+        self.assertIn("ok: control bar: ", self.facts["md"])
 
 
 @unittest.skipUnless(QGIS, "QGIS not installed")
