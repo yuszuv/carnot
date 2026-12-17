@@ -18,7 +18,21 @@
 # - resampling: required per layer. Raster layers follow the data type: categories → nearest or
 #   mode, continuous → bilinear or cubic. Vector layers say `none`.
 # - fetch and prepare both work on the one `file` / `layer`: fetch downloads and converts the data into it,
-#   prepare changes it in place (clip, select, simplify).
+#   prepare changes it in place (clip, select, simplify). kanevas's run_steps.py runs them, shell text in this
+#   file's folder, and checks the floor after each.
+# - prepare is shell text or a QGIS processing model:
+#     prepare:
+#       model: models/prepare_layer.model3   # a .model3, relative to this file's folder
+#       parameters:                          # NAME: value; run_steps.py sets INPUT (this layer) and the output itself
+#         CRS: EPSG:25833
+#         EXTENT: 400000,406000,5800000,5804000 [EPSG:25833]   # xmin,xmax,ymin,ymax [CRS]
+#         FILTER: "\"kind\" = 'track'"        # optional, default true (keep everything)
+#         SIMPLIFY: 2                        # optional, tolerance in map units of CRS, default 0
+#   The model runs headless with qgis_process; its result replaces the layer in `file` only when it succeeded.
+#   fetch stays shell text.
+# - use: optional, who may see the layer's data outside the map: any (the default), private (only you) or
+#   non-commercial. What is made for sharing (tutorial images and handover packages with --public) leaves out a
+#   layer whose use is not any; the map itself (PDF, PNG) always shows every layer.
 # - floor: the least number of features that `file` / `layer` must hold after each data step. A layer below its
 #   floor stops the build. Run `check_floors.py data-sources.yaml --after fetch` right after the download, so an
 #   empty or broken download is noticed before it is prepared; `--after prepare` then checks the prepared layer.
@@ -45,8 +59,9 @@ layers:
     resampling: <nearest | mode | bilinear | cubic | none>   # none for vector layers
     fetch: |                    # shell commands that download the data and write it into the `file` and `layer` above
       <shell commands that write data/prepared/<buildings>.gpkg>
-    prepare: |                  # ogr2ogr / gdalwarp commands that work on that same `file` in place
+    prepare: |                  # ogr2ogr / gdalwarp commands that work on that same `file` in place, or a model (see Rules)
       <ogr2ogr / gdalwarp commands that clip, select or simplify data/prepared/<buildings>.gpkg>
+    use: any                    # optional: any | private | non-commercial
     floor:                      # the least number of features of `file` / `layer` after each step
       fetch: <n>                # after fetch (the download, before prepare)
       prepare: <n>              # after prepare (the file as the map reads it)

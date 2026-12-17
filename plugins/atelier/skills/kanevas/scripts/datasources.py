@@ -8,13 +8,15 @@ Needs: Python 3, PyYAML (QGIS's Python brings it), tokens_io.py next to this fil
 
     import datasources
     ds = datasources.load("data-sources.yaml")
-    errors, warnings = datasources.validate(ds, tokens_io.load("tokens.json"))
+    errors, warnings = datasources.validate(ds, tokens_io.load("tokens.json"), root=".")   # root: the folder of the YAML
     datasources.class_rules(layer)     # [("wood", "\"kind\" = 'wood'"), …, ("heath", "ELSE")]
 
 The field contract is in assets/templates/data-sources.yaml (one comment per field). In short: a layer has `id`, `file`,
-`layer`, `geometry`, `fields`, `crs`, `licence`, `attribution`, `resampling`, `fetch`, `prepare`, `floor` (the least number of
-features after each of the two steps), and either `content` (one content class
-of tokens.json) or `classes` (`field`, `map` value → content class, `else` → the visible class for any other value).
+`layer`, `geometry`, `fields`, `crs`, `licence`, `attribution`, `resampling`, `fetch` (shell text), `prepare` (shell text or a
+processing model, `{model: <.model3 relative to the YAML>, parameters: {NAME: value}}`), `floor` (the least number of
+features after each of the two steps), optionally `use` (any, private or non-commercial; default any), and either `content`
+(one content class of tokens.json) or `classes` (`field`, `map` value → content class, `else` → the visible class for any
+other value).
 
 For a Ruby reader: `yaml.safe_load` is `YAML.safe_load`; a tuple (a, b) is a frozen two-element Array; `str | None`
 is "a String or nil" (annotations only, nothing is enforced); `for key in KEYS:` is `KEYS.each do |key|`; an
@@ -42,6 +44,9 @@ TEXT_FIELD_TYPES = ("String",)      # the field types whose values are quoted in
 GEOMETRIES = {"polygon": "Polygon", "line": "LineString", "point": "Point"}   # geometry → the type of a QGIS memory layer
 RESAMPLINGS = ("nearest", "mode", "bilinear", "cubic", "none")
 SCALE = re.compile(r"1:[1-9]\d*")   # "1:25000"; YAML reads an unquoted 1:25 as a number (base 60)
+USES = ("any", "private", "non-commercial")   # `use` of a layer: who may see its data outside the map (E11); any is the default
+PARAMETER_NAME = re.compile(r"[A-Z][A-Z0-9_]*")   # a parameter of a prepare model: FILTER, SIMPLIFY
+RUN_STEPS_PARAMETERS = ("INPUT", "OUTPUT")    # run_steps.py sets these for every model
 
 
 def load(path: str) -> dict:
@@ -88,8 +93,14 @@ def label_classes(T: tokens_io.Tokens) -> set:
     return found
 
 
-def validate(ds: dict, T: tokens_io.Tokens) -> tuple:
-    """Check a data-sources.yaml against tokens.json: (errors, warnings), lists of messages.
+def layer_use(layer: dict) -> str:
+    """The `use` of a layer: any (the default), private or non-commercial."""
+    return layer.get("use", "any")
+
+
+def validate(ds: dict, T: tokens_io.Tokens, root: str | None = None) -> tuple:
+    """Check a data-sources.yaml against tokens.json: (errors, warnings), lists of messages. `root` is the folder of the
+    YAML; without it the model file of a `prepare` is not looked for.
 
     Errors: formatVersion other than "1.0"; a missing key of `project` or of a layer (licence and attribution
     included), an extent that is not four numbers, a scale that is not text like 1:25000; neither or both of `content` and
@@ -98,6 +109,9 @@ def validate(ds: dict, T: tokens_io.Tokens) -> tuple:
     that is not one of the known words; `labels` without a typography token of tokens.json; a `label` class (it draws no
     symbol) as `content` or as `classes.else` of a layer without `labels`: its features, or the values no class knows,
     would vanish from the map; a content class whose `symbol` names no symbol group of tokens.json; a missing `fetch` or `prepare`;
+    a `fetch` that is no text; a `prepare` that is neither text nor a mapping with `model` (a file that exists under `root`)
+    and `parameters` (upper-case names other than INPUT and OUTPUT, each a text, number or bool); a `use` other than any,
+    private, non-commercial;
     a `floor` that is no mapping or whose `fetch` or `prepare` is not a whole number of 0 or more; a `classes.map` value
     that is a label class on a layer without `labels`.
     Warnings: a layer without `floor`; a content class no layer draws; a `classes.map` key that YAML read as a bool or
@@ -138,6 +152,7 @@ def validate(ds: dict, T: tokens_io.Tokens) -> tuple:
         where = f"layer {layer.get('id') or index}"
         check_layer(layer, where, known, used, errors, warnings, labels_only)
         check_contract_values(layer, where, T, errors)
+        check_steps(layer, where, root, errors)
         check_id(layer.get("id"), where, ids, errors)
     for name in known:
         if name not in used:
@@ -201,6 +216,39 @@ def check_layer(layer: dict, where: str, known: dict, used: set, errors: list, w
         if unlabelled and classes["else"] in labels_only:
             errors.append(f"{where}: classes.else {classes['else']!r} is a label class and the layer has no labels: "
                           "values without a class would vanish from the map")
+
+
+def check_steps(layer: dict, where: str, root: str | None, errors: list) -> None:
+    """`fetch` is shell text; `prepare` is shell text or a model mapping (E6); `use` is one of USES. A missing step is
+    reported by the required keys."""
+    if layer_use(layer) not in USES:
+        errors.append(f"{where}: use {layer['use']!r} is unknown; use {', '.join(USES[:-1])} or {USES[-1]}")
+    if layer.get("fetch") is not None and not isinstance(layer["fetch"], str):
+        errors.append(f"{where}: fetch must be shell text")
+    prepare = layer.get("prepare")
+    if prepare is None or isinstance(prepare, str):
+        return
+    if not isinstance(prepare, dict):
+        errors.append(f"{where}: prepare must be shell text or a mapping with model and parameters")
+        return
+    model = prepare.get("model")
+    if blank(model):
+        errors.append(f"{where}: prepare needs a model (the path of a .model3)")
+    elif root is not None and not os.path.isfile(os.path.join(root, model)):
+        errors.append(f"{where}: prepare model {model!r} does not exist (the path is relative to the folder of data-sources.yaml)")
+    parameters = prepare.get("parameters")
+    if parameters is None:                                            # `parameters:` left empty, or left out
+        parameters = {}
+    if not isinstance(parameters, dict):
+        errors.append(f"{where}: prepare parameters must be a mapping (NAME: value)")
+        return
+    for name, value in parameters.items():
+        if name in RUN_STEPS_PARAMETERS:
+            errors.append(f"{where}: prepare parameter {name} is set by run_steps.py; leave it out")
+        elif not (isinstance(name, str) and PARAMETER_NAME.fullmatch(name)):
+            errors.append(f"{where}: prepare parameter {name!r} must be an upper-case name like FILTER")
+        elif not isinstance(value, (str, int, float)):                # bool is an int
+            errors.append(f"{where}: prepare parameter {name} must be text, a number or true/false")
 
 
 def check_id(layer_id, where: str, ids: set, errors: list) -> None:
@@ -305,7 +353,7 @@ def main(argv: list = None) -> int:
         parser.error("nothing to do: pass --check")
     ds = load(args.data_sources)
     T = tokens_io.load(args.tokens)
-    errors, warnings = validate(ds, T)
+    errors, warnings = validate(ds, T, root=os.path.dirname(os.path.abspath(args.data_sources)))
     errors = T.errors + errors
     for line in errors:
         print(f"error: {line}")

@@ -10,7 +10,8 @@ checked, not checked, nothing to draw, not built, the lines that name what a mis
 validator, a symbol with an umlaut as an image name in sprite.json and in the style), and `frame_gate.py` (the line of a
 frame that passes, the refusal that names a control point with an umlaut, its frame.rejected.json, an error line), and
 `check_floors.py` (the `floor ok` line with its \u2265, the broken-floor line and the not-checked line with a layer id with an
-umlaut, the error lines), and `scaffold.py` (the product list of a refusal, the files it writes, a format and a scale not from the brief) and `build_project.py` of the
+umlaut, the error lines), and `run_steps.py` (the step line, the floor line and the error line of a layer id with an
+umlaut), and `scaffold.py` (the product list of a refusal, the files it writes, a format and a scale not from the brief) and `build_project.py` of the
 template sheet-inset (the line of a kanevas that moved, the refusal of a meine-* output, the stage line with a project name with an umlaut, the line of build_assets
 with its arrow, the floor line of a layer id with an umlaut; the stage 4 line with a product with an umlaut, the export lines,
 export.log with an attribution with a copyright sign, the refusals of a legend without its text and of an empty layer; the
@@ -815,6 +816,33 @@ class CheckFloorsAsciiLocaleTest(unittest.TestCase):
             absent = run(self.SCRIPT, os.path.join(tmp, "absent.yaml"))
             self.assertEqual(absent.returncode, 1, absent.stderr.decode("utf-8", "replace"))
             self.assertIn("error: cannot read ".encode("utf-8"), absent.stdout)
+
+
+class RunStepsAsciiLocaleTest(unittest.TestCase):
+    SCRIPT = os.path.join(SCRIPTS, "run_steps.py")
+
+    @unittest.skipUnless(make_fixture.OSGEO, "osgeo not installed")
+    def test_step_floor_and_error_lines_keep_an_umlaut_and_the_greater_equal_sign(self):
+        import yaml
+        with tempfile.TemporaryDirectory() as tmp:
+            make_fixture.make(tmp)
+            with open(os.path.join(MINI, "data-sources.yaml"), encoding="utf-8") as f:
+                ds = yaml.safe_load(f)
+            water = next(entry for entry in ds["layers"] if entry["id"] == "water")
+            water.update({"id": "Gewässer", "prepare": "true"})
+            path = os.path.join(tmp, "data-sources.yaml")
+            with open(path, "w", encoding="utf-8") as f:
+                yaml.safe_dump(ds, f, allow_unicode=True)
+            result = run(self.SCRIPT, path, "prepare", "--layer", "Gewässer", env=UTF8_ARGS_ENV)
+            self.assertEqual(result.returncode, 0, result.stderr.decode("utf-8", "replace"))
+            self.assertEqual(result.stdout, "prepare Gewässer: shell\nfloor ok: Gewässer 2 ≥ 2\n".encode("utf-8"))
+            water["prepare"] = "exit 3"
+            with open(path, "w", encoding="utf-8") as f:
+                yaml.safe_dump(ds, f, allow_unicode=True)
+            bad = run(self.SCRIPT, path, "prepare", "--layer", "Gewässer", env=UTF8_ARGS_ENV)
+            self.assertEqual(bad.returncode, 1, bad.stderr.decode("utf-8", "replace"))
+            self.assertIn("error: layer Gewässer: prepare failed: exit 3\n".encode("utf-8"), bad.stdout)
+            self.assertNotIn(b"Traceback", bad.stderr)
 
 
 class BuildAssetsAsciiLocaleTest(unittest.TestCase):

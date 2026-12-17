@@ -27,9 +27,9 @@ The layout is in SKILL.md (*Where things go*). Cases that do not start from it:
 - **`project.name`** is the product's name on purpose: it titles the build log and names the tiles
   (`tiles/<project.name>.pmtiles`). For another name (two maps in one folder), change it in that product's
   `data-sources.yaml`, then `make style` and `make tiles` again (the style points at the file by that name).
-- **`fetch` and `prepare` are required and no script runs them:** `check_floors.py` only counts, and build stage 5
-  copies `fetch` into `export/export.log` as the record of where the data came from. Replace a placeholder with the
-  real commands; when the data was handed over ready, write what produced it (the source and the command, or
+- **`fetch` and `prepare` are required:** `run_steps.py` runs them (shell text, or a processing model for `prepare`)
+  and checks the floor after each; build stage 5 copies `fetch` into `export/export.log` as the record of where the
+  data came from. Replace a placeholder with the real commands; when the data was handed over ready, write what produced it (the source and the command, or
   `handed over ready: <who, when>`). A placeholder left in place is what the export log then says.
 - **Git:** needed only for the proof folder (stage 6 renders commits): `git init` and the `.gitignore` in
   *1 · Scaffold*, *Repository*. Without a proof folder git is optional; leave the folder as it is and say so.

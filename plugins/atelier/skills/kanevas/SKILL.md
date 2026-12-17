@@ -215,6 +215,7 @@ and what `export/testsheet.md` found (nothing off, or each `FAIL` and `not check
 | `build_assets.py` | `python3 "$S/build_assets.py" T --out design/build [--data-sources data-sources.yaml]` | the assets from the tokens; refuses a 0.x or broken file |
 | `scaffold.py` | `python3 "$S/scaffold.py" --template sheet-inset\|web-map --tokens T --product NAME --name SLUG --out DIR [--format F] [--scale S]` | a project from a template; never overwrites; `--format`/`--scale` stand in for a brief that leaves them open |
 | `datasources.py` | `make check` | `data-sources.yaml` against the tokens |
+| `run_steps.py` | `python3 "$S/qgis_run.py" run "$S/run_steps.py" data-sources.yaml fetch\|prepare [--layer ID]` | runs `fetch` or `prepare` of each layer (shell text, or a processing model through `qgis_process`), then its floor |
 | `check_floors.py` | `make floors [AFTER=fetch\|prepare]` | least feature counts after each data step |
 | `frame_gate.py` | `make frame SHEET=WxH` (`points.csv`) | the frame from control points; refused above 4 mm / 0.2° |
 | `build_project.py` (sheet) | `make stage1` … `make stage5` · `make sheet` · `make atlas` · `make probe BBOX=…` | the QGIS project, layout and export |
@@ -223,6 +224,7 @@ and what `export/testsheet.md` found (nothing off, or each `FAIL` and `not check
 | `greyscale_report.py` | `python3 "$S/qgis_run.py" run "$S/greyscale_report.py" --data-sources data-sources.yaml --tokens T [--check]` | touching classes in the data and their greys |
 | `tokens_diff.py` | `python3 "$S/tokens_diff.py" meine-<name>.qgz --variables design/build/project-variables.json` | changes to token variables made by hand → proposals for imhof |
 | `andruck.py` | `python3 "$S/andruck.py" --commits A B … --build CMD --png\|--pdf FILE [--share DIR] --out DIR` | proof folder: commits rendered, red diff, `index.html` |
+| `make_models.py` | `python3 "$S/make_models.py" --out assets/models` (in the skill folder) | rebuilds the model the skill ships, `assets/models/prepare_layer.model3`; only after changing the script |
 | `build_tiles.py`, `build_glyphs.py`, `serve.py` (web) | `make tiles` · `make glyphs` · `make serve`; `make style`, `make vendor`, `make web` | PMTiles, glyphs, local server with byte ranges |
 
 `T` is the tokens path as seen from where the command runs (`../design/tokens.json` in a product folder). Purpose,

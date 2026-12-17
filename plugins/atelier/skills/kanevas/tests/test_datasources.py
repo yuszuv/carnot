@@ -281,6 +281,65 @@ layers:
         self.assertIn("layer water: id 'water' is used by two layers", errors)
 
 
+class PrepareModelTest(unittest.TestCase):
+    """`prepare` as a processing model ({model, parameters}, E6) and the optional `use` of a layer (E11)."""
+
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.root = tmp.name
+        os.makedirs(os.path.join(self.root, "models"))
+        with open(os.path.join(self.root, "models", "prepare_layer.model3"), "w", encoding="utf-8") as f:
+            f.write("<!DOCTYPE model>\n")
+
+    def with_model(self, parameters: dict, model: str = "models/prepare_layer.model3") -> dict:
+        ds = mini()
+        layer(ds, "roads")["prepare"] = {"model": model, "parameters": parameters}
+        return ds
+
+    def test_validate_accepts_model_prepare(self):
+        ds = self.with_model({"CRS": "EPSG:25833", "EXTENT": "400000,406000,5800000,5804000 [EPSG:25833]",
+                              "FILTER": "\"class\" = 'track'", "SIMPLIFY": 2.5})
+        self.assertEqual(datasources.validate(ds, tokens(), root=self.root), ([], []))
+        layer(ds, "water")["prepare"] = {"model": "models/prepare_layer.model3"}          # parameters may be left out
+        self.assertEqual(datasources.validate(ds, tokens(), root=self.root)[0], [])
+
+    def test_validate_rejects_missing_model_file(self):
+        errors, _ = datasources.validate(self.with_model({}, model="models/missing.model3"), tokens(), root=self.root)
+        self.assertIn("layer roads: prepare model 'models/missing.model3' does not exist "
+                      "(the path is relative to the folder of data-sources.yaml)", errors)
+        errors, _ = datasources.validate(self.with_model({}, model=""), tokens(), root=self.root)
+        self.assertIn("layer roads: prepare needs a model (the path of a .model3)", errors)
+
+    def test_validate_rejects_input_parameter(self):
+        ds = self.with_model({"INPUT": "roads.gpkg", "OUTPUT": "out.gpkg", "filter": "true", "EXTENT": [0, 0, 1, 1]})
+        errors, _ = datasources.validate(ds, tokens(), root=self.root)
+        self.assertIn("layer roads: prepare parameter INPUT is set by run_steps.py; leave it out", errors)
+        self.assertIn("layer roads: prepare parameter OUTPUT is set by run_steps.py; leave it out", errors)
+        self.assertIn("layer roads: prepare parameter 'filter' must be an upper-case name like FILTER", errors)
+        self.assertIn("layer roads: prepare parameter EXTENT must be text, a number or true/false", errors)
+
+    def test_a_model_prepare_that_is_no_mapping_of_model_and_parameters_is_an_error(self):
+        ds = mini()
+        layer(ds, "roads")["prepare"] = ["ogr2ogr"]
+        layer(ds, "water")["prepare"] = {"model": "models/prepare_layer.model3", "parameters": ["CRS"]}
+        layer(ds, "places")["fetch"] = {"model": "models/prepare_layer.model3"}             # fetch stays shell (E6)
+        errors, _ = datasources.validate(ds, tokens(), root=self.root)
+        self.assertIn("layer roads: prepare must be shell text or a mapping with model and parameters", errors)
+        self.assertIn("layer water: prepare parameters must be a mapping (NAME: value)", errors)
+        self.assertIn("layer places: fetch must be shell text", errors)
+
+    def test_validate_rejects_unknown_use(self):
+        ds = mini()
+        layer(ds, "roads")["use"] = "public"
+        for given in ("any", "private", "non-commercial"):
+            layer(ds, "water")["use"] = given
+            self.assertEqual(datasources.validate(ds, tokens())[0],
+                             ["layer roads: use 'public' is unknown; use any, private or non-commercial"], given)
+        self.assertEqual(datasources.layer_use(layer(ds, "places")), "any")                 # the default
+        self.assertEqual(datasources.layer_use(layer(ds, "water")), "non-commercial")
+
+
 class ClassRulesTest(unittest.TestCase):
     def test_class_rules_put_else_last(self):
         rules = datasources.class_rules(layer(mini(), "landcover"))
