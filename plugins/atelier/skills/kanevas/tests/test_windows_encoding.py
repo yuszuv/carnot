@@ -174,6 +174,19 @@ class AsciiLocaleTest(unittest.TestCase):
             self.assertEqual(limit.returncode, 2)
             self.assertIn(b"--max-rotation-deg: 'nan' is not a finite number, 0 or more", limit.stderr)
 
+    def test_frame_gate_error_line_keeps_a_file_name_with_an_umlaut(self):
+        script = os.path.join(SCRIPTS, "frame_gate.py")
+        with tempfile.TemporaryDirectory() as tmp:
+            points, out = os.path.join(tmp, "points.csv"), os.path.join(tmp, "Rahmen-\u00fc.json")
+            with open(points, "w", encoding="utf-8") as f:
+                f.write("id,x_mm,y_mm,X,Y\n" + "".join(f"p{i},{x},{y},{382500 + x * 25},{5873100 + y * 25}\n"
+                                                      for i, (x, y) in enumerate([(20, 15), (270, 20), (265, 190), (25, 185)])))
+            os.mkdir(out)                                            # a folder where the file should go
+            result = run(script, "--points", points, "--scale", "1:25000", "--sheet", "297x210", "--out", out, env=UTF8_ARGS_ENV)
+            self.assertEqual(result.returncode, 1, result.stdout.decode("utf-8", "replace"))
+            self.assertEqual(result.stdout.decode("utf-8"), f"error: cannot write {out}: Is a directory\n")
+            self.assertNotIn(b"Traceback", result.stderr)
+
 
 # An argument with an umlaut needs a file system encoding that has one, which the plain C locale lacks; stdout stays ASCII and
 # strict, as a Windows console is, so only the script's own reconfigure(encoding="utf-8") lets a line with an umlaut out.
@@ -1285,6 +1298,17 @@ class GreyscaleReportAsciiLocaleTest(unittest.TestCase):
             self.assertIn("fehlt-\u00e4.yaml".encode("utf-8"), result.stdout)
             self.assertNotIn(b"Traceback", result.stderr)
 
+    @unittest.skipUnless(make_fixture.OSGEO, "osgeo not installed")
+    def test_the_error_line_of_a_report_that_cannot_be_written_keeps_an_umlaut(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            sources, tokens = test_greyscale_report.write_project(tmp, test_greyscale_report.marsh_symbol())
+            out = os.path.join(tmp, "Bericht-\u00fc.md")
+            os.mkdir(out)                                            # a folder where the report should go
+            result = run(self.SCRIPT, "--data-sources", sources, "--tokens", tokens, "--out", out, env=UTF8_ARGS_ENV)
+            self.assertEqual(result.returncode, 1, result.stderr.decode("utf-8", "replace"))
+            self.assertEqual(result.stdout.decode("utf-8"), f"error: cannot write {out}: Is a directory\n")
+            self.assertNotIn(b"Traceback", result.stderr)
+
 
 class TokensDiffAsciiLocaleTest(unittest.TestCase):
     SCRIPT = os.path.join(SCRIPTS, "tokens_diff.py")
@@ -1416,6 +1440,18 @@ class AndruckAsciiLocaleTest(unittest.TestCase):
             self.assertEqual(result.returncode, 3)
             self.assertEqual(result.stdout.decode("utf-8").splitlines(), [
                 "andruck: --pdf needs pdftoppm (poppler), which is not installed; use --png with the PNG your build writes"])
+            self.assertNotIn(b"Traceback", result.stderr)
+
+    def test_the_error_line_of_a_folder_that_cannot_be_written_keeps_an_umlaut(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            repo, shorts = test_andruck.make_repo(tmp, ["40 30 255 255 255"])
+            out = os.path.join(tmp, "Mappe-\u00fc")
+            with open(out, "w", encoding="utf-8"):                   # a file where the folder should go
+                pass
+            result = self.andruck(repo, "--commits", *shorts, "--build", "python3 make.py", "--png", "export/map.png", "--share", "data/prepared",
+                                  "--out", out)
+            self.assertEqual(result.returncode, 1, result.stderr.decode("utf-8", "replace"))
+            self.assertEqual(result.stdout.decode("utf-8"), f"error: cannot write {out}: File exists\n")
             self.assertNotIn(b"Traceback", result.stderr)
 
 

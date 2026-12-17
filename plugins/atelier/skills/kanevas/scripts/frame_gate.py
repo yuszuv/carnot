@@ -18,7 +18,8 @@ the sheet at that scale, not turned, centred on the centroid of the control poin
 scale of the token does. Failing: exit 1, `frame.rejected.json` (reasons, thresholds, fit) next to the output and no
 `frame.json`: an old one is deleted, so a later step cannot pick up a frame that this run refused. The defaults, 4 mm
 and 0.2 deg, come from an earlier acceptance run, where control points read off straightened photos were good to
-about 1.5 mm.
+about 1.5 mm. A file that cannot be written (no permission, a folder in its place) is an `error: cannot write <file>: …`
+line, exit 1, no traceback.
 
     import frame_gate
     fit = frame_gate.fit(ctrl_mm, world)               # Fit(scale, rotation_deg, residuals_mm)
@@ -31,6 +32,7 @@ For a Ruby reader: `Fit` is a Struct (a NamedTuple here); `np.array` is a Matrix
 scale and rotation together; `main(argv)` returns the exit code.
 """
 import argparse
+import contextlib
 import csv
 import json
 import math
@@ -180,6 +182,16 @@ def write_json(path: str, data: dict) -> None:
         f.write(text + "\n")
 
 
+@contextlib.contextmanager
+def writing(path: str):
+    """`with writing(path):` turns an OSError of the block (no permission, a folder in the way, a full disk) into a
+    ValueError `cannot write <path>: <what the system says>`, which main() prints as an error line."""
+    try:
+        yield
+    except OSError as error:
+        raise ValueError(f"cannot write {path}: {error.strerror or error}") from None
+
+
 def remove(path: str) -> None:
     if os.path.exists(path):
         os.remove(path)
@@ -219,18 +231,26 @@ def main(argv: list = None) -> int:
         return 1
     reasons = gate(result, args.max_residual_mm, args.max_rotation_deg)
     measured = {"scale": result.scale, "rotation_deg": result.rotation_deg, "residuals_mm": result.residuals_mm.tolist()}
-    if reasons:
-        reasons = [f"{reason} (worst point: {ids[int(result.residuals_mm.argmax())]})" if reason.startswith("largest") else reason
-                   for reason in reasons]
-        remove(args.out)
-        write_json(rejected_path, {"reasons": reasons, "max_residual_mm": args.max_residual_mm,
-                                   "max_rotation_deg": args.max_rotation_deg, "fit": measured})
-        for reason in reasons:
-            print(f"rejected: {reason}")
-        print(f"{rejected_path} written, no {args.out}")
+    try:
+        if reasons:
+            reasons = [f"{reason} (worst point: {ids[int(result.residuals_mm.argmax())]})" if reason.startswith("largest") else reason
+                       for reason in reasons]
+            with writing(args.out):
+                remove(args.out)
+            with writing(rejected_path):
+                write_json(rejected_path, {"reasons": reasons, "max_residual_mm": args.max_residual_mm,
+                                           "max_rotation_deg": args.max_rotation_deg, "fit": measured})
+            for reason in reasons:
+                print(f"rejected: {reason}")
+            print(f"{rejected_path} written, no {args.out}")
+            return 1
+        with writing(rejected_path):
+            remove(rejected_path)
+        with writing(args.out):
+            write_json(args.out, {"scale": scale, "extent": list(frame_extent(ctrl_mm, world, scale, sheet_mm)), "fit": measured})
+    except ValueError as error:                        # a write that failed (writing), or a number that is no JSON (write_json)
+        print(f"error: {error}")
         return 1
-    remove(rejected_path)
-    write_json(args.out, {"scale": scale, "extent": list(frame_extent(ctrl_mm, world, scale, sheet_mm)), "fit": measured})
     print(f"{args.out}: scale 1:{scale}, rotation {result.rotation_deg:.3f} deg, "
           f"largest residual {float(result.residuals_mm.max()):.3f} mm")
     return 0
