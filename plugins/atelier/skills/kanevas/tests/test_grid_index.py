@@ -81,6 +81,37 @@ class GridTest(unittest.TestCase):
         self.assertEqual(grid_index.summary([entry, entry], 2), "2 names (2 features without a name)")
 
 
+class UnlabelledTest(unittest.TestCase):
+    """The index against the labels the map placed, by layer and feature id (no QGIS): IndexEntries built by hand."""
+
+    def test_unlabelled_names_a_name_none_of_whose_features_is_placed(self):
+        entries = grid_index.IndexEntries([grid_index.IndexEntry("Am Quellsee", ("B3",)), grid_index.IndexEntry("Öhrchenstraße", ("E2",))])
+        entries.features = {"Am Quellsee": {("q1", 1), ("q1", 2)}, "Öhrchenstraße": {("q1", 5)}}
+        entries.layer_ids = {"q1": "streets"}
+        self.assertEqual(grid_index.unlabelled(entries, {("q1", 2)}), [("Öhrchenstraße", "streets")])
+
+    def test_unlabelled_takes_each_layer_of_a_name_on_its_own(self):
+        entries = grid_index.IndexEntries([grid_index.IndexEntry("Brunnhagen", ("E2",)), grid_index.IndexEntry("Zollhaus", ("F1",))])
+        entries.features = {"Brunnhagen": {("s1", 3), ("p1", 1)}, "Zollhaus": {("p1", 2)}}
+        entries.layer_ids = {"p1": "places", "s1": "streets"}
+        self.assertEqual(grid_index.unlabelled(entries, {("p1", 1), ("p1", 2)}), [("Brunnhagen", "streets")])
+        self.assertEqual(grid_index.unlabelled(entries, set()), [("Brunnhagen", "places"), ("Brunnhagen", "streets"),
+                                                                 ("Zollhaus", "places")])     # in the index's order, layers in theirs
+        self.assertEqual(grid_index.unlabelled(entries, {("p1", 1), ("p1", 2), ("s1", 3)}), [])
+
+    def test_unlabelled_line(self):
+        self.assertEqual(grid_index.unlabelled_line([("Öhrchenstraße", "streets")]), "not labelled on the map: Öhrchenstraße (streets)")
+        self.assertEqual(grid_index.unlabelled_line([("Am Quellsee", "streets"), ("Zollhaus", "places")]),
+                         "not labelled on the map: Am Quellsee (streets), Zollhaus (places)")
+        self.assertIsNone(grid_index.unlabelled_line([]))
+
+    def test_index_entries_compare_like_a_list(self):
+        self.assertEqual(grid_index.IndexEntries([grid_index.IndexEntry("A", ("A1",))]), [("A", ("A1",))])
+        entries = grid_index.IndexEntries()
+        self.assertEqual((entries, entries.sources, entries.grid, entries.prefix, entries.features, entries.layer_ids),
+                         ([], [], None, None, {}, {}))
+
+
 # Run first in every QGIS snippet: argv[1] the folder of mini.gpkg (the layout tests need none).
 SETUP = r'''
 import json, os, sys
@@ -185,6 +216,22 @@ degrees = memory("Point", "EPSG:4326", [("Kapellenweg", f"POINT({chapel.x()} {ch
 entries, unnamed = grid_index.index_entries([(streets, "name"), (corner, "name"), (degrees, "name")], west, prefix=12,
                                             crs=QgsCoordinateReferenceSystem("EPSG:25833"))
 result["west"] = {"entries": [[entry.name, list(entry.cells)] for entry in entries], "unnamed": unnamed}
+
+# the record of an index: the streets and places of the mini extent, the index in a box on page 2 (the town plan's)
+streets.setCustomProperty("kanevas/layer", "streets")                  # the build sets it; places keeps QGIS's own id
+entries, unnamed = grid_index.index_entries([(streets, "name"), (places, "name")], whole)
+layout = a4()
+top = layout_kit.add_page(layout)
+pages = grid_index.add_index(layout, entries, (10, top + 60, 277, 140), text_format(), columns=3, title="Index")
+result["record"] = {"note": json.loads(layout.customProperty(grid_index.INDEX_PROPERTY)), "pages": pages,
+                    "type": type(entries).__name__, "places": places.id(), "streets": streets.id(),
+                    "sources": entries.sources, "prefix": entries.prefix, "layer_ids": entries.layer_ids,
+                    "features": {name: sorted(found) for name, found in entries.features.items()}}
+plain, prefixed = a4(), a4()
+grid_index.add_index(plain, list(entries), (10, 20, 277, 180), text_format(), columns=3)
+paged, _ = grid_index.index_entries([(streets, "name")], whole, prefix=12)
+grid_index.add_index(prefixed, paged, (10, 20, 277, 180), text_format(), columns=3)
+result["no_record"] = [plain.customProperty(grid_index.INDEX_PROPERTY), prefixed.customProperty(grid_index.INDEX_PROPERTY)]
 print(json.dumps(result))
 ''', cls.tmp, timeout=180)
         assert status == 0, out + err
@@ -210,6 +257,69 @@ print(json.dumps(result))
             ["Brunnhagener Straße", ["12 B3", "12 C2", "12 C3"]],
             ["Kapellenweg", ["12 A1"]]])        # in degrees, taken into the map's CRS; Eckweg only reaches in with its box
         self.assertEqual(self.found["west"]["unnamed"], 0)              # the street without a name lies in the east
+
+    def test_index_entries_carry_their_sources_and_features(self):
+        record = self.found["record"]
+        self.assertEqual(record["type"], "IndexEntries")
+        self.assertEqual(record["sources"], [["streets", "name"], [record["places"], "name"]])
+        self.assertIsNone(record["prefix"])
+        self.assertEqual(record["layer_ids"], {record["streets"]: "streets", record["places"]: record["places"]})
+        self.assertEqual([layer for layer, _ in record["features"]["Am Quellsee"]], [record["streets"]] * 2)   # two features
+        self.assertEqual([layer for layer, _ in record["features"]["Kieselbach"]], [record["places"]])
+        self.assertEqual(len(record["features"]), 7)
+
+    def test_add_index_records_its_sources(self):
+        record = self.found["record"]
+        note = record["note"]
+        self.assertEqual(note["sources"], [["streets", "name"], [record["places"], "name"]])
+        self.assertEqual(note["box"][0], 10)
+        self.assertEqual(note["box"][2:], [277, 140])
+        self.assertEqual((note["columns"], note["title"]), (3, "Index"))
+        self.assertEqual(note["grid"], [*EXTENT, 6, 4, 40])
+        self.assertEqual((note["first_page"], note["pages"]), (1, record["pages"]))
+
+    def test_add_index_of_a_plain_list_records_nothing(self):
+        self.assertEqual(self.found["no_record"], [None, None], "a plain list (the atlas) and entries of a page write no record")
+
+
+@unittest.skipUnless(QGIS, "QGIS not installed")
+class PlacedLabelsTest(unittest.TestCase):
+    """placed_labels on a map of points whose labels sit over them: two on the same spot, so only one of them finds room."""
+
+    @classmethod
+    def setUpClass(cls):
+        status, out, err = run_qgis(SETUP + r'''
+from qgis.core import Qgis, QgsPalLayerSettings, QgsVectorLayerSimpleLabeling
+points = memory("Point", "EPSG:25833", [
+    ("Oben", "POINT(400500 5803500)"),                    # A1
+    ("Gleich", "POINT(402500 5801500)"),                  # C3, twice: the second label has no room
+    ("Gleich", "POINT(402500 5801500)"),
+    ("Draußen", "POINT(410000 5801500)")])                # off the map: not labelled at all
+settings = QgsPalLayerSettings()
+settings.fieldName = "name"
+settings.placement = Qgis.LabelPlacement.OverPoint
+settings.setFormat(text_format())
+obstacle = settings.obstacleSettings()
+obstacle.setIsObstacle(False)
+settings.setObstacleSettings(obstacle)
+points.setLabeling(QgsVectorLayerSimpleLabeling(settings))
+points.setLabelsEnabled(True)
+QgsProject.instance().addMapLayer(points)
+layout = a4()
+main = layout_kit.map_item(layout, "main map", (20, 20, 240, 160), EXTENT, 25000, [points])
+placed = grid_index.placed_labels(main, 100)
+ids = [feature.id() for feature in points.getFeatures()]                # Oben, Gleich, Gleich, Draußen
+print(json.dumps({"placed": sorted([layer, fid] for layer, fid in placed), "layer": points.id(), "ids": ids}))
+''', timeout=180)
+        assert status == 0, out + err
+        cls.found = json.loads(out.strip().splitlines()[-1])
+
+    def test_placed_labels_are_the_labels_that_found_room(self):
+        layer, ids = self.found["layer"], self.found["ids"]
+        placed = self.found["placed"]
+        self.assertIn([layer, ids[0]], placed)
+        self.assertEqual(len([fid for _, fid in placed if fid in ids[1:3]]), 1, "one of the two on the same spot, not both")
+        self.assertEqual(len(placed), 2, "the label without room is collected, but not placed; the one off the map is not there")
 
 
 @unittest.skipUnless(QGIS, "QGIS not installed")

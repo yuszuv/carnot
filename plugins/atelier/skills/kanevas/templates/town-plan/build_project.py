@@ -24,7 +24,8 @@ scale of the plan) and the project. The previews an earlier run of stage N left 
        CELL_MM, letters across and numbers down in a margin of GRID_LABEL_MM; page 2 the title, the legend of what the map draws,
        the scale bar, the credit line from the attributions, and below them the index: the names of the layers with labels
        (INDEX_LAYERS) and their cells, in INDEX_COLUMNS columns, going on on pages after it as long as it needs; logs the pages,
-       the grid and the names (and the features without a name)
+       the grid and the names (and the features without a name), and `not labelled on the map: <name> (<layer>), …` for the
+       names of the index the map leaves without a label (a line, not a stop)
     5  the export: export/{{name}}.pdf (vector, every page; refused while a layer is missing or empty, see MAY_BE_EMPTY),
        export/{{name}}.png and {{name}}_2.png, … (one per page) at 150 dpi, export/testsheet.pdf and export/testsheet.md (the
        test sheet: the layout's pages, then a check page and the map of page 1 in greyscale, measured in its PDF; a check that
@@ -405,7 +406,7 @@ def index_layers(b) -> list:
 def stage4(b) -> None:
     """The layout: page 1 the map in the theme print with its grid; page 2 the title, the legend of what the map draws, the scale
     bar, the credit line and below them the index of the names, which adds pages after page 2 when it needs them (see the plan
-    geometry at the top)."""
+    geometry at the top). The map is rendered once more at EXPORT_DPI to find the names of the index it leaves without a label."""
     import grid_index
     import layout_kit
     import qgis_project
@@ -458,6 +459,9 @@ def stage4(b) -> None:
     index = "index" if index_pages == 1 else f"index on {index_pages} pages"
     b.log.append(f"stage 4: layout {PRODUCT} ({FORMAT}, {width:g} x {height:g} mm, {counted(b.pages, 'page')}: map, {index}), "
                  f"{len(legend)} legend entries, grid {grid.columns} x {grid.rows}, index {grid_index.summary(names, unnamed)}")
+    missing = grid_index.unlabelled_line(grid_index.unlabelled(names, grid_index.placed_labels(main, EXPORT_DPI)))
+    if missing:
+        b.log.append(missing)
 
 
 def source_lines(ds: dict) -> list:

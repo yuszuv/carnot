@@ -9,8 +9,9 @@ user does and reads the layout back in a QGIS subprocess; it exports the layout 
 text as outlines) so that pdftotext can read page 2. Without pdftotext that check says `not checked` and skips. The mini
 extent is 6 x 4 km at 1:25000, a map of 240 x 160 mm; stage 1 grows it about its centre to the map box of A4 landscape,
 267 x 180 mm ([399662.5, 5799750, 406337.5, 5804250]), and says that the data end inside it. The grid has 7 x 5 cells of
-953.57 x 900 m (38.1 x 36 mm), A1 at the top left: Ährenweg in A4 and B4 (the cells: tests/make_fixture.py). Everything is
-in /tmp and removed at the end.
+953.57 x 900 m (38.1 x 36 mm), A1 at the top left: Ährenweg in A4 and B4 (the cells: tests/make_fixture.py). The layout
+keeps the record of its index (grid_index.INDEX_PROPERTY), and stage 4 names Öhrchenstraße as not labelled on the map: its
+short street in E2 and F2 has no room beside the label of Brunnhagen. Everything is in /tmp and removed at the end.
 
 For a Ruby reader: unittest is Minitest; `setUpClass` is `before(:all)`; `addClassCleanup(f, …)` is an `after(:all)` that runs
 even when `before(:all)` failed; `importlib.util.spec_from_file_location` + `exec_module` is `load` of a file as a module.
@@ -143,6 +144,7 @@ print(json.dumps({
     "labels": {item.id(): [item.text(), item.page()] for item in items if isinstance(item, QgsLayoutItemLabel) and item.id()},
     "grid_lines": sorted({item.page() for item in items if isinstance(item, QgsLayoutItemPolyline) and item.id().startswith("grid line")}),
     "pages_of": {name: layout.itemById(name).page() for name in ("main map", "scale bar", "credit")},
+    "index_record": json.loads(layout.customProperty("kanevas/index") or "null"),
 }))
 '''
 
@@ -189,6 +191,9 @@ class TownPlanEndToEndTest(unittest.TestCase):
             logged = f.read().splitlines()
         for expected in (grown, gaps, line):
             self.assertIn(expected, logged)                                         # export.log names the frame and the grid
+        unlabelled = "not labelled on the map: Öhrchenstraße (streets)"             # a finding, not a stop
+        for lines in (self.lines, logged):
+            self.assertEqual(lines[lines.index(line) + 1], unlabelled, "right after the stage 4 line")
         first = self.lines.index(f"wrote export/{NAME}.pdf (2 pages)")
         self.assertEqual(self.lines[first:first + 3], [f"wrote export/{NAME}.pdf (2 pages)", f"wrote export/{NAME}.png to {NAME}_2.png (150 dpi)",
                                                        "wrote export/testsheet.pdf (4 pages)"])
@@ -211,6 +216,15 @@ class TownPlanEndToEndTest(unittest.TestCase):
         self.assertEqual(labels["index: Brunnhagener Straße cells"], ["B3, B4, C3", 1])
         self.assertEqual(labels["index: Öhrchenstraße cells"], ["E2, F2", 1])
         self.assertEqual(labels["index: Zollhaus cells"], ["F2, G1, G2", 1])
+
+    def test_the_layout_keeps_the_record_of_its_index(self):
+        record = self.layout["index_record"]
+        self.assertIsNotNone(record, "grid_index.add_index writes it")
+        self.assertEqual(record["sources"], [["places", "name"], ["streets", "name"]])     # the layers with labels in the fixture
+        self.assertEqual((record["columns"], record["title"], record["first_page"], record["pages"]), (3, "Index", 1, 1))
+        self.assertEqual(record["grid"], [399662.5, 5799750, 406337.5, 5804250, 7, 5, 40])
+        self.assertEqual(record["box"][0], 10)
+        self.assertEqual(record["box"][2], 277)
 
     def test_page_2_of_the_pdf_names_aehrenweg_and_its_cell(self):
         pdftotext = shutil.which("pdftotext")
