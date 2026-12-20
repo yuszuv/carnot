@@ -193,10 +193,10 @@ command's code, not make's.
 
 | build stage | adds | look for |
 |---|---|---|
-| 1 | floors, layers in drawing order, CRS, extent (`frame.json`, else `project.extent`) | `floors hold`, the extent |
+| 1 | floors, layers in drawing order, CRS, extent (`frame.json`, else `project.extent`; a town plan grows it to page 1) | `floors hold`, the extent; town plan: `extent grown …`, `data ends inside the frame …` |
 | 2 | assets, token variables, styles, ground, themes print / screen / greyscale | `else: <n> feature(s) in <layer>` |
 | 3 | labels | names that collide with each other or sit on a line or an edge |
-| 4 | layout: main map, inset (when the tokens have an inset rule), legend of what is drawn, scale bar, credit line; town plan: grid and index page; atlas: overview, sheets, register | furniture covering the map, a legend entry that looks wrong; the `stage 4:` line (`grid 6 x 4, index 7 names (1 feature without a name)`, `atlas of 6 sheets`) |
+| 4 | layout: main map, inset (when the tokens have an inset rule), legend of what is drawn, scale bar, credit line; town plan: grid and index page; atlas: overview, sheets, register | furniture covering the map, a legend entry that looks wrong; the `stage 4:` line (`grid 7 x 5, index 7 names (1 feature without a name)`, `atlas of 6 sheets`); town plan: `not labelled on the map: …` |
 | 5 | export: `export/<name>.pdf` (atlas: three PDFs, joined with `pdfunite`), a PNG per page, `testsheet.pdf`, `testsheet.md`, `export.log` | `(… checked, … failed, … not checked)` |
 
 Write down what each picture shows as a finding with its place; how to judge them and where each kind is fixed:
@@ -209,8 +209,9 @@ town plan or atlas, *The map frame*); `make probe BBOX=xmin,ymin,xmax,ymax` rend
 index of a town plan and the register of an atlas list every named feature; the map shows only the labels QGIS could
 place, so a name in the index but not on the map is a label finding (stage 3). The title of a town plan or atlas is
 `PRODUCT` in `build_project.py` (the brief's product name, also the layout's): a generic one like “Sheet” is a finding.
-An empty strip under the town plan's grid is the extent, not a constant (`project.extent`); a near-empty index page is
-a short index. Both: `references/workflow.md`, *4 · Build*.
+The town plan's map grows to fill page 1 (`FILL_PAGE`); `data ends inside the frame …` and `not labelled on the map: …`
+are findings for the reply, each with its fix, and a near-empty index page is a short index: `references/workflow.md`,
+*4 · Build* (*Town plan*, *Town plan, empty space*).
 
 **Web map** (`web-map`): `make check`, `make style`, `make tiles` (tippecanoe when installed, else GDAL),
 `make glyphs`. `make vendor` downloads MapLibre GL JS and pmtiles.js (pinned, SHA-256 checked): ask before this first
@@ -266,7 +267,8 @@ After build stage 5, from the product folder:
 2. Fill every `<!-- fill: … -->`: replace the whole comment with two to four sentences in English (the language of the
    chapters) that say what the comment asks about this map, from the picture you opened and the build log: the real
    classes, names and cells, written as in the data (`Ährenweg`). No menu path of your own. Chapters 06 and 08 have
-   no spot. The reply to the user stays in the user's language.
+   no spot. The reply to the user stays in the user's language. The chapters are English, with the menu paths of
+   QGIS's English UI: a user who writes in another language is told that the tutorial is in English.
 3. `make tutorial CHECK=1`: exit 1 while a spot is open or a picture is missing.
 
 A tutorial others will see (public): `make tutorial PUBLIC=1 CHECK=1`, which renders the pictures again without the layers

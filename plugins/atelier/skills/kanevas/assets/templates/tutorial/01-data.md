@@ -19,7 +19,8 @@ Stage 1 of {{name}} reads `data-sources.yaml` and puts its layers into a new pro
 - **The CRS.** The project is in {{crs}}. A layer in another CRS is reprojected on the fly; where QGIS knows more than one
   way between the two, the build pins one and the log says `datum shift … pinned`, so every build draws the same.
 - **The extent.** `frame.json` when there is one (`make frame` fits it to control points), else `project.extent` of
-  `data-sources.yaml`. The picture shows exactly this extent.
+  `data-sources.yaml`. The picture shows exactly this extent; a town plan grows the extent of `data-sources.yaml` to fill
+  its page first (`FILL_PAGE`, chapter 4b).
 
 ## The same by hand in QGIS
 
