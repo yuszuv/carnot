@@ -73,6 +73,7 @@ class TownPlanScaffoldTest(unittest.TestCase):
         chapter = test_scaffold.read(os.path.join(self.out, "tutorial", "04b-grid-and-index.md"))
         self.assertEqual(chapter.splitlines()[0], UNCHECKED_MARK)
         self.assertIn("img/stage-4.png", chapter)
+        self.assertIn("](img/stage-4_2.png)", chapter, "page 2 with the legend, the scale bar, the credit line and the index")
         self.assertIn("<!-- fill: ", chapter)
 
     def test_the_index_takes_the_layers_with_labels(self):
@@ -146,6 +147,26 @@ print(json.dumps({
     "pages_of": {name: layout.itemById(name).page() for name in ("main map", "scale bar", "credit")},
     "index_record": json.loads(layout.customProperty("kanevas/index") or "null"),
 }))
+'''
+
+# The layout of the tutorial's pictures as built and as the public tutorial renders it without the layers argv[2] (JSON) →
+# one JSON line: per side its index items by id, every label text and the layers its index record names. argv[1] is the .qgz
+PUBLIC_TEXTS = r'''
+import json, sys
+import grid_index, qgis_run, tutorial
+qgis_run.start()
+from qgis.core import QgsLayoutItemLabel, QgsProject
+
+def texts(project):
+    layout = tutorial.picture_layout(project)
+    record = json.loads(layout.customProperty(grid_index.INDEX_PROPERTY) or "null")
+    return {"index": sorted(item.id() for item in layout.items() if getattr(item, "id", lambda: "")().startswith("index: ")),
+            "labels": sorted(item.text() for item in layout.items() if isinstance(item, QgsLayoutItemLabel)),
+            "sources": [layer for layer, _ in record["sources"]] if record else None}
+
+built = QgsProject()
+assert built.read(sys.argv[1])
+print(json.dumps({"built": texts(built), "public": texts(tutorial.public_project(sys.argv[1], json.loads(sys.argv[2])))}))
 '''
 
 
@@ -225,6 +246,49 @@ class TownPlanEndToEndTest(unittest.TestCase):
         self.assertEqual(record["grid"], [399662.5, 5799750, 406337.5, 5804250, 7, 5, 40])
         self.assertEqual(record["box"][0], 10)
         self.assertEqual(record["box"][2], 277)
+
+    def test_the_tutorial_gets_page_2_with_the_legend_and_the_index(self):
+        out = os.path.join(self.tmp, "tutorial")                                   # a copy: stage 4 on its own leaves stages/4.png and 4_2.png
+        shutil.copytree(self.out, out)
+        done = test_scaffold.build(out, 4)
+        self.assertEqual(done.returncode, 0, test_scaffold.text(done))
+        result = test_scaffold.run_script(os.path.join(test_scaffold.SCRIPTS, "tutorial.py"), "--project", f"{NAME}.qgz", cwd=out)
+        lines = test_scaffold.text(result).splitlines()
+        self.assertEqual(result.returncode, 0, lines)
+        self.assertIn("stage-4_2.png: copied from stages/4_2.png", lines)
+        self.assertNotIn("04b-grid-and-index.md: missing img/stage-4_2.png", lines)
+        with open(os.path.join(out, "stages", "4_2.png"), "rb") as built, \
+                open(os.path.join(out, "tutorial", "img", "stage-4_2.png"), "rb") as copied:
+            self.assertEqual(built.read(), copied.read())
+
+    def test_public_tutorial_page_2_has_no_private_name(self):
+        out = os.path.join(self.tmp, "public")                                     # a copy, built to stage 4 as above
+        shutil.copytree(self.out, out)
+        done = test_scaffold.build(out, 4)
+        self.assertEqual(done.returncode, 0, test_scaffold.text(done))
+        path = os.path.join(out, "data-sources.yaml")
+        text = test_scaffold.read(path)
+        self.assertIn("  - id: places\n", text)
+        with open(path, "w", encoding="utf-8") as f:                               # the places (Kieselbach, Brunnhagen) private
+            f.write(text.replace("  - id: places\n", "  - id: places\n    use: private\n", 1))
+        result = test_scaffold.run_script(os.path.join(test_scaffold.SCRIPTS, "tutorial.py"), "--project", f"{NAME}.qgz",
+                                          "--public", cwd=out)
+        lines = test_scaffold.text(result).splitlines()
+        self.assertEqual(result.returncode, 0, lines)
+        self.assertIn("stage-4_2.png: rendered without layer places (private)", lines)
+        self.assertTrue(os.path.isfile(os.path.join(out, "tutorial", "img", "stage-4_2.png")))
+        status, found, err = run_qgis(PUBLIC_TEXTS, os.path.join(out, f"{NAME}.qgz"), json.dumps(["places"]), timeout=300)
+        self.assertEqual(status, 0, found + err)
+        found = json.loads(found.strip().splitlines()[-1])
+        built, public = found["built"], found["public"]
+        for name in ("index: Kieselbach", "index: Brunnhagen"):
+            self.assertIn(name, built["index"])
+            self.assertNotIn(name, public["index"])
+        self.assertIn("index: Ährenweg", public["index"])
+        self.assertIn("Brunnhagener Straße", public["labels"])                    # a street: public
+        self.assertFalse([label for label in public["labels"] if "Kieselbach" in label or label == "Brunnhagen"], public["labels"])
+        self.assertEqual(built["sources"], ["places", "streets"])
+        self.assertEqual(public["sources"], ["streets"], "the public record names no hidden layer")
 
     def test_page_2_of_the_pdf_names_aehrenweg_and_its_cell(self):
         pdftotext = shutil.which("pdftotext")

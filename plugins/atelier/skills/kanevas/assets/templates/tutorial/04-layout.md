@@ -7,7 +7,8 @@ legend, the scale bar and the credit line. From this stage on the picture is the
 
 ![Stage 4: the layout of {{name}}](img/stage-4.png)
 
-<!-- fill: what this picture shows of {{name}}: where the map, the legend, the scale bar and the credit line sit on the page -->
+<!-- fill: what this picture shows of {{name}}: where the map, the legend, the scale bar and the credit line sit on the page
+(on a plan of several pages only what this first page holds: chapter 4b shows the next one) -->
 
 ## What the build makes, and why
 
