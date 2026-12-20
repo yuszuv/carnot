@@ -9,6 +9,65 @@ Faustregel: Jede Änderung, die bei Nutzern ankommen soll, hebt die Version in
 
 ## [Unreleased]
 
+## [0.12.0] - 2026-12-20
+
+### Added
+- **kanevas, Stadtplan:** Die Karte auf Seite 1 wächst um ihre Mitte, im selben Maßstab, auf den Kartenkasten
+  (267 × 180 mm auf A4 quer); `project.extent` ist das Mindestgebiet, `FILL_PAGE = False` in `build_project.py` schaltet
+  das Wachsen ab. Stufe 1 schreibt `extent grown to the map box …`.
+- **kanevas, Stadtplan, Abdeckung:** Endet die Datenabdeckung innerhalb des Rahmens, steht eine Zeile im Log und in
+  `export.log`, die den Rahmen und die Seiten mit ihren Millimetern nennt (`data ends inside the frame [xmin, ymin, xmax,
+  ymax]: left … mm, …: fetch and prepare for the frame`); nie ein Stopp.
+- **kanevas, Stadtplan, unbeschriftete Namen:** Stufe 4 nennt die Verzeichnisnamen, die die Karte nicht beschriftet
+  (`not labelled on the map: <Name> (<Layer>), …`), ebenfalls als Logzeile ohne Stopp. `add_index` hält seine Quellen in
+  der Layout-Notiz `kanevas/index` fest.
+- **kanevas, Tutorial:** `make tutorial PUBLIC=1` setzt das Verzeichnis des Stadtplans aus den Layern mit `use: any`
+  neu; Seite 2 (`stage-4_2.png`) steht damit im öffentlichen Tutorial (Kapitel 4b), ohne Namen privater Layer. Ein
+  `make tutorial` ohne `PUBLIC=1` kopiert eine spätere Seite (`stages/4_2.png`), wenn ein Kapitel sie verlinkt; mit
+  `PUBLIC=1` fällt eine spätere Seite in `tutorial/img/` weg, die kein Kapitel mehr verlinkt
+  (`stage-4_2.png: removed, no chapter links it`), damit keine Kopie mit privaten Layern liegen bleibt. Hat das Layout
+  die Notiz `kanevas/index` nicht (gebaut vor 0.12), gibt es mit `PUBLIC=1`, einem Layer mit `use` ungleich `any` und
+  einem Kapitel, das Seite 2 verlinkt, für Seite 2 `error: stage-4_2.png: not rendered: the index has no record, build
+  stage 4 again` und Exit 1; Seite 1 wird gerendert.
+
+### Changed
+- **Verhalten geändert:** `grid_index.grid_for` rundet eine halbe Zelle auf (`math.floor(x + 0.5)`), nicht mehr zur
+  geraden Zahl wie Pythons `round`: Ist eine Kante der Karte genau 2,5, 4,5, 6,5, … Zellen lang, bekommt sie eine
+  Spalte oder Zeile mehr. Der volle Kartenkasten des Stadtplans auf A4 quer hat damit 7 × 5 statt
+  7 × 4 Zellen (180 mm in Zellen von 40 mm), gewachsen wie aus einem Rahmen von `make frame SHEET=267x180`. Die Blätter
+  der Atlas-Vorlage bleiben, wie sie waren (A4 quer 6 × 3, A4 hoch 4 × 6).
+- Die Tutorial-Kapitel bleiben englisch; schreibt jemand in einer anderen Sprache, sagt Claude das und antwortet in
+  dessen Sprache.
+- Das Eval `town-plan-from-mini` erwartet das gewachsene Gitter (7 × 5) und die genannten Befunde (neuer Prüfer 07).
+
+### Fixed
+- Der Wortlaut zu `SHEET` in *sheet-inset* stimmt: `SHEET` von `make frame` ist der Kartenrahmen, nicht das Blatt
+  (Makefile, README, `references/tools.md`, Hilfetext von `frame_gate.py --sheet`). Gestoppt wird bei einem Rahmen größer
+  als 287 × 200 mm auf A4 quer.
+
+### Noch nicht
+- Das Tutorial bleibt **ungeprüft** (siehe 0.11).
+
+### Für bestehende Projekte
+Ein Stadtplan aus 0.11 baut weiter wie bisher. Er läuft mit den Skripten des kanevas, der ihn angelegt hat
+(`SKILL_SCRIPTS` in `build_project.py`, `KANEVAS_SCRIPTS` im Makefile); was 0.12 in den Skripten ändert (Gitter, Notiz
+`kanevas/index`, öffentliches Tutorial), bekommt er erst, wenn beide auf die Skripte von 0.12 zeigen (README des
+Projekts, *When kanevas moves*).
+
+- **Wachsen, Abdeckung, unbeschriftete Namen** stehen im Projektcode. `build_project.py` aus `templates/town-plan/` lässt
+  sich nicht einfach kopieren: Die Vorlage hat Platzhalter (`{{name}}`, `{{format}}`, `{{skill_scripts}}` …), und die
+  eigenen Konstanten gingen verloren. Entweder das Projekt in einem neuen Ordner anlegen (`scaffold.py --template
+  town-plan`) und die eigenen Konstanten hinübertragen, oder aus der Vorlage `FILL_PAGE`, `map_box_mm`, `grown_extent`,
+  `frame_gaps_mm`, `data_extent`, `plain`, `extent_text` und die neuen Zeilen von `stage1` und `stage4` übernehmen.
+  Ohne die neue Stufe 4 gibt es keine Zeile `not labelled on the map: …`.
+- **Seite 2 im öffentlichen Tutorial:** Kapitel 4b aus 0.11 verlinkt `stage-4_2.png` nicht; ohne den Link gibt es weder
+  Seite 2 noch eine Fehlerzeile. Wer sie will, kopiert aus `04b-grid-and-index.md` der Vorlage den Bildlink und die
+  Füllstelle darunter ins Kapitel des Projekts, stellt die Skripte auf 0.12 und baut `make stage4`, das die Notiz
+  `kanevas/index` schreibt. Mit Link, aber ohne neue Stufe 4 meldet `make tutorial PUBLIC=1`
+  `error: stage-4_2.png: not rendered: the index has no record, build stage 4 again`.
+- **Gitter:** Mit den Skripten von 0.12 kann das Gitter beim nächsten Bau eine Spalte oder Zeile mehr haben (siehe
+  *Changed*); die Felder im Verzeichnis ändern sich dann mit.
+
 ## [0.11.0] - 2026-12-17
 
 ### Added
