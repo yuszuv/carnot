@@ -16,11 +16,12 @@ the project templates call it (town-plan and atlas, stage 4), they do not run it
     grid_index.add_grid(layout, main, grid, fmt, "#555555", "var('tok_role_text_secondary')", 0.2, 5)
     pages = grid_index.add_index(layout, entries, (10, 230, 277, 180), fmt, columns=3, title="Streets")   # 2: one page added
 
-The cells fill the map frame exactly: grid_for takes as many cells as fit best (round), so a cell is about `cell_mm` and
-nearly square. Rows count from the top, columns from the left; a point on the line between two cells belongs to the cell to
-its right or below it, the last column and row keep the right and bottom edge of the extent. A line or an area is in every
-cell it has length or area in, so a street that only touches a cell is not listed there. The grid is drawn as layout items
-(polylines and text items), not as QGIS's map grid: every line and every label is an item of its own, placed in mm.
+The cells fill the map frame exactly: grid_for takes as many cells as fit best (rounded, half a cell up), so a cell is
+about `cell_mm` and nearly square. Rows count from the top, columns from the left; a point on the line between two cells
+belongs to the cell to its right or below it, the last column and row keep the right and bottom edge of the extent. A line
+or an area is in every cell it has length or area in, so a street that only touches a cell is not listed there. The grid
+is drawn as layout items (polylines and text items), not as QGIS's map grid: every line and every label is an item of its
+own, placed in mm.
 
 The index takes the features of the layers that lie in the grid's extent, merges equal names (the cells of all their
 features, sorted by column, then row) and sorts the names by DIN 5007-1 (sort_key: case folded, accents dropped, ä as a,
@@ -67,11 +68,13 @@ class IndexEntry(NamedTuple):
 
 def grid_for(extent: tuple, map_mm: tuple, cell_mm: float) -> Grid:
     """The grid of a map that shows `extent` (xmin, ymin, xmax, ymax) on `map_mm` (width, height): as many cells of about
-    `cell_mm` as fit best, at least one each way. ValueError when cell_mm is not positive."""
+    `cell_mm` as fit best, at least one each way. Half a cell rounds up (4.5 cells are 5), not to the even number as Python's
+    round does: 180 mm in cells of 40 mm are 5 rows of 36 mm, nearer the square than 4 of 45 mm. ValueError when cell_mm is
+    not positive."""
     if not cell_mm > 0:
         raise ValueError(f"a grid cell of {cell_mm} mm: give a size above 0")
-    width, height = map_mm
-    return Grid(tuple(float(v) for v in extent), max(1, round(width / cell_mm)), max(1, round(height / cell_mm)), cell_mm)
+    columns, rows = (max(1, math.floor(size / cell_mm + 0.5)) for size in map_mm)
+    return Grid(tuple(float(v) for v in extent), columns, rows, cell_mm)
 
 
 def column_label(i: int) -> str:

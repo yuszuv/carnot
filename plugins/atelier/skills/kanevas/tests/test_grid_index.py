@@ -65,6 +65,10 @@ class GridTest(unittest.TestCase):
             with self.assertRaises(ValueError):
                 grid_index.grid_for(EXTENT, (240, 160), bad)
 
+    def test_grid_for_rounds_half_a_cell_up(self):
+        grid = grid_index.grid_for(EXTENT, (267, 180), 40)     # 6.675 x 4.5 cells
+        self.assertEqual((grid.columns, grid.rows), (7, 5))
+
     def test_sort_key_din5007(self):
         names = ["Zollhaus", "Öhrchenstraße", "Am Quellsee", "Ährenweg", "Ohrenweg", "ahrenweg", "Straße 1", "Strasse 1"]
         self.assertEqual(sorted(names, key=grid_index.sort_key),

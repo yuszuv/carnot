@@ -13,7 +13,9 @@ Each stage builds on the ones before it, from the data, every time, and writes s
 scale of the plan) and the project. The previews an earlier run of stage N left (stages/<N>.png, <N>_2.png, …) are removed first.
 
     1  floors (check_floors), the layers of data-sources.yaml in drawing order, the project CRS, the extent
-       (frame.json when there is one, else project.extent of data-sources.yaml)
+       (frame.json when there is one, else project.extent of data-sources.yaml, the least area: with FILL_PAGE it grows
+       about its centre to the map box of page 1, logs `extent grown to the map box …`); logs `data ends inside the frame …`
+       with the sides and their mm where all the data end before the frame (a line, not a stop)
     2  build_assets (design/build/: palette, variables, styles), the token variables, one style per layer and a greyscale
        one, the ground, the three map themes print, screen and greyscale; logs `else: <n> feature(s) in <layer>`
     3  labels on; logs `knockout: <n> layer(s)` for the layers whose labels are knocked out of the lines in print
@@ -57,8 +59,10 @@ RESERVED = "meine-"
 REEXEC = "KANEVAS_REEXEC"                    # set in the child that runs this file again with QGIS's Python
 DPI = 100                                    # of the previews
 EXPORT_DPI = 150                             # of export/<name>.png
-# The plan, in mm. Page 1: the map with its grid labels in a margin around it, the whole inside the page's margin. Page 2: the
+# The plan, in mm. Page 1: the map with its grid labels in a margin around it, the whole inside the page's margin; the map
+# box is the page less 2 x (MARGIN_MM + GRID_LABEL_MM) each way (map_box_mm: 267 x 180 mm on A4 landscape). Page 2: the
 # title at the margin, the band of legend, scale bar and credit line below it, the index below the band down to the margin.
+FILL_PAGE = True                             # the extent of data-sources.yaml is the least area: the map grows to the map box
 MARGIN_MM = 10
 GAP_MM = 5                                   # below the title, and between the band and the index
 BAND_MM = 25                                 # the height of the band: the legend and the scale bar, the credit line under them
@@ -122,6 +126,53 @@ def project_value(ds: dict, key: str):
     return project[key]
 
 
+# ---------------------------------------------------------------- the frame of page 1 (no QGIS)
+
+def map_box_mm(page: tuple) -> tuple:
+    """(width, height) in mm of the map box of a page (width, height): the page less its margin and the margin of the grid
+    labels on each side. Stage 1 grows the extent to it, stage 4 checks the map against it."""
+    width, height = page
+    edge = 2 * (MARGIN_MM + GRID_LABEL_MM)
+    return width - edge, height - edge
+
+
+def grown_extent(extent: list, box_mm: tuple, scale: float) -> list:
+    """[xmin, ymin, xmax, ymax]: `extent` grown about its centre to the map box `box_mm` (width, height) at 1:`scale`. An
+    extent that already is the box (frame.json) stays as it is, and so does one that is larger than the box in either
+    direction: nothing grows then, and stage 4 stops with the sizes."""
+    import layout_kit
+    xmin, ymin, xmax, ymax = extent
+    have = ((xmax - xmin) * 1000 / scale, (ymax - ymin) * 1000 / scale)
+    larger = any(mm > box + layout_kit.FIT_MM for mm, box in zip(have, box_mm))
+    the_box = all(abs(mm - box) <= layout_kit.FIT_MM for mm, box in zip(have, box_mm))
+    if larger or the_box:
+        return list(extent)
+    x, y = (xmin + xmax) / 2, (ymin + ymax) / 2
+    half_width, half_height = (box * scale / 1000 / 2 for box in box_mm)
+    return [x - half_width, y - half_height, x + half_width, y + half_height]
+
+
+def frame_gaps_mm(frame: list, data: list | None, scale: float) -> dict:
+    """{"left": mm, "right": mm, "top": mm, "bottom": mm} on paper at 1:`scale`, in that order, for the sides of `frame` where
+    `data` (the extent of all the data, both [xmin, ymin, xmax, ymax]) ends more than layout_kit.FIT_MM before it, rounded to
+    0.01 mm; {} when the data reach every side, and when there is no data at all (`data` None)."""
+    import layout_kit
+    if data is None:
+        return {}
+    metres = {"left": data[0] - frame[0], "right": frame[2] - data[2], "top": frame[3] - data[3], "bottom": data[1] - frame[1]}
+    return {side: round(gap * 1000 / scale, 2) for side, gap in metres.items() if gap * 1000 / scale > layout_kit.FIT_MM}
+
+
+def plain(value: float) -> str:
+    """A number as the log writes it: no trailing zeros, no exponent (5799750, 399662.5, 13.5)."""
+    return f"{value:.10g}"
+
+
+def extent_text(extent: list) -> str:
+    """[xmin, ymin, xmax, ymax] with plain numbers, to copy into fetch and prepare."""
+    return "[" + ", ".join(plain(v) for v in extent) + "]"
+
+
 # ---------------------------------------------------------------- the stages; `b` is what they build on
 
 def project_crs(ds: dict):
@@ -161,9 +212,31 @@ def sheet_extent(ds: dict) -> tuple:
     return extent, int(scale[2:]), "data-sources.yaml"
 
 
+def data_extent(b) -> list | None:
+    """[xmin, ymin, xmax, ymax] in the project CRS around all the data of the layers: the union of their extents, each taken
+    into the project CRS. A layer that did not load, has no features or cannot be taken into the CRS counts for nothing (it
+    neither moves the union nor stops the build); None when no layer holds data."""
+    from qgis.core import QgsCoordinateTransform, QgsCsException, QgsRectangle, QgsVectorLayer
+    union = None
+    for layer in b.layers.values():
+        if not layer.isValid() or (isinstance(layer, QgsVectorLayer) and layer.featureCount() == 0) or layer.extent().isNull():
+            continue
+        try:
+            extent = QgsCoordinateTransform(layer.crs(), b.crs, b.project).transformBoundingBox(layer.extent())
+        except QgsCsException:
+            continue
+        if union is None:
+            union = QgsRectangle(extent)
+        else:
+            union.combineExtentWith(extent)
+    return None if union is None else [union.xMinimum(), union.yMinimum(), union.xMaximum(), union.yMaximum()]
+
+
 def stage1(b) -> None:
-    """Floors, the layers in drawing order, the CRS (and the datum shift where the data is in another one), the extent."""
+    """Floors, the layers in drawing order, the CRS (and the datum shift where the data is in another one), the extent: from
+    data-sources.yaml and with FILL_PAGE grown to the map box, and a line when the data end inside it."""
     import check_floors
+    import layout_kit
     import qgis_project
     from qgis.core import QgsProject, QgsRectangle, QgsReferencedRectangle
     try:
@@ -191,9 +264,24 @@ def stage1(b) -> None:
             if qgis_project.pin_datum_shift(b.project, source, b.crs):
                 b.log.append(f"datum shift {source.authid()} -> {b.crs.authid()} pinned")
     b.extent, b.scale, source = sheet_extent(b.ds)
-    b.project.viewSettings().setDefaultViewExtent(QgsReferencedRectangle(QgsRectangle(*b.extent), b.crs))
     b.log.append(f"{project_value(b.ds, 'name')}: stage 1, {len(b.layers)} layers, floors hold, crs {b.crs.authid() or b.crs.description()}, "
                  f"extent from {source}")
+    if source == "data-sources.yaml" and FILL_PAGE:
+        try:
+            box = map_box_mm(layout_kit.page_size(FORMAT))
+        except ValueError as error:
+            raise Stop(1, f"error: {error}") from None
+        grown = grown_extent(b.extent, box, b.scale)
+        if grown != b.extent:
+            was = ((b.extent[2] - b.extent[0]) * 1000 / b.scale, (b.extent[3] - b.extent[1]) * 1000 / b.scale)
+            b.log.append(f"extent grown to the map box {plain(box[0])} x {plain(box[1])} mm (was {plain(round(was[0], 2))} x "
+                         f"{plain(round(was[1], 2))} mm): {extent_text(grown)}")
+            b.extent = grown
+    gaps = frame_gaps_mm(b.extent, data_extent(b), b.scale)
+    if gaps:
+        sides = ", ".join(f"{side} {plain(mm)} mm" for side, mm in gaps.items())
+        b.log.append(f"data ends inside the frame {extent_text(b.extent)}: {sides}: fetch and prepare for the frame")
+    b.project.viewSettings().setDefaultViewExtent(QgsReferencedRectangle(QgsRectangle(*b.extent), b.crs))
 
 
 def run_build_assets(b) -> None:
@@ -332,10 +420,11 @@ def stage4(b) -> None:
         # page 1: the map and its grid, the grid labels in their margin around it, all inside the page's margin
         corner = MARGIN_MM + GRID_LABEL_MM
         map_mm = ((b.extent[2] - b.extent[0]) / b.scale * 1000, (b.extent[3] - b.extent[1]) / b.scale * 1000)
-        if map_mm[0] + 2 * corner > width + layout_kit.FIT_MM or map_mm[1] + 2 * corner > height + layout_kit.FIT_MM:
+        box = map_box_mm((width, height))
+        if map_mm[0] > box[0] + layout_kit.FIT_MM or map_mm[1] > box[1] + layout_kit.FIT_MM:
             raise ValueError(f"the map is {map_mm[0]:.1f} x {map_mm[1]:.1f} mm at 1:{b.scale:g}; with its grid labels and the margins it "
-                             f"needs {map_mm[0] + 2 * corner:.1f} x {map_mm[1] + 2 * corner:.1f} mm, the page is {width:g} x {height:g} mm: "
-                             "make the extent smaller or the sheet larger")
+                             f"needs {map_mm[0] + width - box[0]:.1f} x {map_mm[1] + height - box[1]:.1f} mm, the page is {width:g} x "
+                             f"{height:g} mm: make the extent smaller or the sheet larger")
         drawn = b.project.mapThemeCollection().mapThemeVisibleLayers("print")
         main = layout_kit.add_main_map(layout, b.extent, b.scale, drawn, at_mm=(corner, corner), theme="print")
         shown = main.extent()
