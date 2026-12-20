@@ -69,11 +69,20 @@ replaces the layer in `file` only when the model succeeded; a failed model leave
 
 ## The map frame
 
-The extent of the map is `project.extent` of `data-sources.yaml`. To fit it to a drawing instead, read control points off it
-and let `frame_gate.py` fit them (`make frame SHEET=<width>x<height>`). SHEET is the map box of page 1 in millimetres, not
-the page: the page less twice `MARGIN_MM + GRID_LABEL_MM` (its margin and the margin of the grid labels) each way, 267 x 180 mm
-on A4 landscape (`MARGIN_MM = 10`, `GRID_LABEL_MM = 5`). The frame is that box at the scale of the plan, centred on the control
-points. A frame of the page's size does not fit: stage 4 stops with `make the extent smaller or the sheet larger`.
+The extent of the map is `project.extent` of `data-sources.yaml`, the least area the plan shows: with `FILL_PAGE = True` (at
+the top of `build_project.py`) stage 1 grows it about its centre to the map box of page 1 at the scale of the plan and says so,
+`extent grown to the map box 267 x 180 mm (was 240 x 160 mm): [xmin, ymin, xmax, ymax]`; with `FILL_PAGE = False` the map is
+the extent as it is. An extent larger than the box either way does not grow: stage 4 stops with the sizes. Whatever the frame,
+stage 1 says where the data of all layers together end inside it, a line, not a stop:
+`data ends inside the frame [xmin, ymin, xmax, ymax]: left 13.5 mm, …: fetch and prepare for the frame`. Fetch and prepare the
+layers for that frame (it is the `EXTENT` of the prepare model, there as xmin,xmax,ymin,ymax) and build again from stage 1.
+
+To fit the frame to a drawing instead, read control points off it and let `frame_gate.py` fit them
+(`make frame SHEET=<width>x<height>`). SHEET is the map box of page 1 in millimetres, not the page: the page less twice
+`MARGIN_MM + GRID_LABEL_MM` (its margin and the margin of the grid labels) each way, 267 x 180 mm on A4 landscape
+(`MARGIN_MM = 10`, `GRID_LABEL_MM = 5`). The frame is that box at the scale of the plan, centred on the control points; stage 1
+takes it as it is, it does not grow. A frame of the page's size does not fit: stage 4 stops with `make the extent smaller or
+the sheet larger`.
 
 `points.csv` has one point per line, at least three, spread over the sheet: `id,x_mm,y_mm,X,Y`. `x_mm` and `y_mm` are where the
 point sits on the sheet in millimetres, and `y_mm` is read upwards from the lower-left corner of the sheet, without mirroring
@@ -104,24 +113,29 @@ Stage 4 lays out the layout "{{product}}" on {{format}} pages. Where things go i
 
 - **Page 1, the map:** the extent at the scale of the plan, following the theme `print` (set another theme in QGIS and the map
   follows it; the legend and the index are made at the build, from `print`). Its top-left corner sits at `MARGIN_MM` plus
-  `GRID_LABEL_MM`. A map that does not fit the page with its grid labels and margins stops the build with the sizes.
-- **The grid:** square cells of about `CELL_MM` (as many as fit the map best, so they fill it exactly), lines of `GRID_LINE_MM`
-  in `FURNITURE_ROLE`, letters A, B, … above and below the columns, numbers 1, 2, … left and right of the rows, in a margin of
-  `GRID_LABEL_MM` around the map. A1 is the top-left cell. The lines and labels are layout items of their own (`grid line x0`,
-  `grid A top`, …), not QGIS's map grid. A label that does not fit its margin stops the build.
+  `GRID_LABEL_MM`; with `FILL_PAGE` it fills the map box (*The map frame*). A map that does not fit the page with its grid
+  labels and margins stops the build with the sizes.
+- **The grid:** nearly square cells of about `CELL_MM` (as many as fit the map best, half a cell rounded up, so they fill it
+  exactly: 7 x 5 cells of 38.1 x 36 mm in the map box of A4 landscape), lines of `GRID_LINE_MM` in `FURNITURE_ROLE`, letters
+  A, B, … above and below the columns, numbers 1, 2, … left and right of the rows, in a margin of `GRID_LABEL_MM` around the map.
+  A1 is the top-left cell. The lines and labels are layout items of their own (`grid line x0`, `grid A top`, …), not QGIS's
+  map grid. A label that does not fit its margin stops the build.
 - **Page 2, title and band:** the product's name as the title; below it the band of `BAND_MM`: the legend (made from what the
   map draws, as on every kanevas sheet: a class without legend text, or a legend that does not fit, stops the build), the scale
   bar (a round length of at most `SCALE_BAR_MM`, its numbers with `DECIMAL_MARK`) and the credit line (the `attribution` of every
   layer, word for word, each once).
 - **The index:** below the band, under the heading `INDEX_TITLE`, in `INDEX_COLUMNS` columns: every name of the layers with
   `labels` in `data-sources.yaml` (or of the layers `INDEX_LAYERS` names) that lies in the map, with its cells (`Am Quellsee
-  B3, C3`). Equal names are one entry with the cells of all their features, sorted by column, then row; the names are sorted by
+  B4, C4`). Equal names are one entry with the cells of all their features, sorted by column, then row; the names are sorted by
   DIN 5007-1 (`Ä` as `A`, `ß` as `ss`). A feature without a name is counted in the log, not listed. When the page is full the
   index goes on on a new page after it, as often as needed; nothing is cut off: a name wider than a column stops the build with
   the name and the millimetres it lacks (fewer columns, or a smaller type for the legend role).
 
 Grid labels, legend, scale bar and index have no halo: they sit on paper. The stage 4 line says what was laid out:
-`stage 4: layout {{product}} ({{format}}, …, 2 pages: map, index), 7 legend entries, grid 6 x 4, index 37 names (1 feature without a name)`.
+`stage 4: layout {{product}} ({{format}}, …, 2 pages: map, index), 7 legend entries, grid 7 x 5, index 37 names (1 feature without a name)`.
+A second line, `not labelled on the map: Öhrchenstraße (streets), …`, lists the names of the index the map leaves without a
+label (a line, not a stop): the feature is too short or too small for its label, or the style gives it too little room
+(size, priority, placement of the labels: a change of the tokens).
 
 Stage 5 first removes the files of an earlier export (`export/{{name}}.pdf`, the PNGs, the test sheet, `export.log`), so a refused
 export leaves no PDF beside it. It exports `export/{{name}}.pdf` (vector, every page, text as outlines, no author in its metadata),

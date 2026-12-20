@@ -3,9 +3,10 @@
 down (1, 2, …) in the margin, and an index of the names of the features with their cells ("Am Quellsee  B3, C3"), sorted
 by DIN 5007-1, that flows in columns over as many pages as it needs.
 
-Needs: QGIS's Python (PyQGIS) for index_entries, add_grid and add_index; qgis_run.start() runs before qgis.core is imported
-here. Grid, grid_for, column_label, cell_id, cells_for_bbox, sort_key and summary need nothing. This module is a library:
-the project templates call it (town-plan and atlas, stage 4), they do not run it.
+Needs: QGIS's Python (PyQGIS) for index_entries, add_grid, add_index and placed_labels; qgis_run.start() runs before
+qgis.core is imported here. Grid, grid_for, column_label, cell_id, cells_for_bbox, sort_key, summary, unlabelled and
+unlabelled_line need nothing. This module is a library: the project templates call it (town-plan and atlas, stage 4), they do
+not run it.
 
     import grid_index
     grid = grid_index.grid_for((400000, 5800000, 406000, 5804000), (240, 160), 40)    # Grid(extent, 6, 4, 40): 6 x 4 cells
@@ -15,12 +16,16 @@ the project templates call it (town-plan and atlas, stage 4), they do not run it
     grid_index.summary(entries, unnamed)                       # "37 names (1 feature without a name)": the log line
     grid_index.add_grid(layout, main, grid, fmt, "#555555", "var('tok_role_text_secondary')", 0.2, 5)
     pages = grid_index.add_index(layout, entries, (10, 230, 277, 180), fmt, columns=3, title="Streets")   # 2: one page added
+    layout.customProperty(grid_index.INDEX_PROPERTY)          # the record of the index: its sources, box, columns, grid, pages
+    found = grid_index.unlabelled(entries, grid_index.placed_labels(main, 150))    # [("Öhrchenstraße", "streets")]
+    grid_index.unlabelled_line(found)                         # "not labelled on the map: Öhrchenstraße (streets)", None for []
 
-The cells fill the map frame exactly: grid_for takes as many cells as fit best (round), so a cell is about `cell_mm` and
-nearly square. Rows count from the top, columns from the left; a point on the line between two cells belongs to the cell to
-its right or below it, the last column and row keep the right and bottom edge of the extent. A line or an area is in every
-cell it has length or area in, so a street that only touches a cell is not listed there. The grid is drawn as layout items
-(polylines and text items), not as QGIS's map grid: every line and every label is an item of its own, placed in mm.
+The cells fill the map frame exactly: grid_for takes as many cells as fit best (rounded, half a cell up), so a cell is
+about `cell_mm` and nearly square. Rows count from the top, columns from the left; a point on the line between two cells
+belongs to the cell to its right or below it, the last column and row keep the right and bottom edge of the extent. A line
+or an area is in every cell it has length or area in, so a street that only touches a cell is not listed there. The grid
+is drawn as layout items (polylines and text items), not as QGIS's map grid: every line and every label is an item of its
+own, placed in mm.
 
 The index takes the features of the layers that lie in the grid's extent, merges equal names (the cells of all their
 features, sorted by column, then row) and sorts the names by DIN 5007-1 (sort_key: case folded, accents dropped, ä as a,
@@ -29,11 +34,21 @@ the index in columns, a name on the left and its cells on the right; cells that 
 their own below it. Nothing is ever cut off: a name wider than a column is a RuntimeError with the name and the missing mm.
 Grid labels and index text sit on paper, so they never get a buffer, whatever the text format says (E3).
 
+index_entries returns an IndexEntries: a list of the entries that also knows where they came from (the layers and their name
+fields, the grid, the features of each name). add_index keeps that as JSON in the layout's custom property INDEX_PROPERTY, so
+the index can be set again from its sources (tutorial.py does, for a picture without a private layer); a plain list (the
+atlas's register, put together from the entries of each sheet) or the entries of one page (`prefix`) leave no record. The
+same features tell which names the map leaves without a label: placed_labels renders the map item once and collects the
+labels the labeling engine placed, unlabelled compares them with the index by layer and feature id (not by text: a label
+expression may shape the text).
+
 For a Ruby reader: `class Grid(NamedTuple)` is a Struct with typed, read-only members that still compares equal to a tuple;
+`class IndexEntries(list)` is a subclass of Array with a few attr_accessors, still equal to an Array of the same entries;
 `divmod(a, b)` is `a.divmod(b)`; `sorted(xs, key=f)` is `xs.sort_by(&f)`; `found.setdefault(k, set())` is
 `found[k] ||= Set.new`; a keyword-only argument (after `*`) is a Ruby keyword argument; `math.floor`/`math.ceil` are
 `Float#floor`/`Float#ceil`.
 """
+import json
 import math
 import os
 import sys
@@ -49,6 +64,7 @@ INDEX_CELL_GAP_MM = 2.0         # at least between a name and its cells on the s
 INDEX_ROW_GAP_MM = 0.5          # between two lines of the index
 INDEX_TITLE_GAP_MM = 2.0        # below the title of the index
 FIT_MM = layout_kit.FIT_MM      # what may stick out and still count as fitting (rounding)
+INDEX_PROPERTY = "kanevas/index"   # the layout's custom property with the record of its index (add_index)
 
 
 class Grid(NamedTuple):
@@ -63,15 +79,33 @@ class IndexEntry(NamedTuple):
     cells: tuple                # ("B3", "C3"), or with a page in front ("12 B3")
 
 
+class IndexEntries(list):
+    """The entries of an index (IndexEntry, in their order) and where they came from: `sources` [(kanevas layer id, name
+    field)] in the order index_entries took them, `grid` the Grid, `prefix` the page in front of each cell (None for none),
+    `features` {name: {(QGIS layer id, feature id)}} and `layer_ids` {QGIS layer id: kanevas layer id}. It is a list: it
+    compares equal to a list of the same entries, and code that takes a list takes it."""
+
+    def __init__(self, entries=(), *, sources=(), grid: Grid | None = None, prefix=None, features: dict | None = None,
+                 layer_ids: dict | None = None):
+        super().__init__(entries)
+        self.sources = [tuple(source) for source in sources]
+        self.grid = grid
+        self.prefix = prefix
+        self.features = {} if features is None else features
+        self.layer_ids = {} if layer_ids is None else layer_ids
+
+
 # ---------------------------------------------------------------- the grid (no QGIS)
 
 def grid_for(extent: tuple, map_mm: tuple, cell_mm: float) -> Grid:
     """The grid of a map that shows `extent` (xmin, ymin, xmax, ymax) on `map_mm` (width, height): as many cells of about
-    `cell_mm` as fit best, at least one each way. ValueError when cell_mm is not positive."""
+    `cell_mm` as fit best, at least one each way. Half a cell rounds up (4.5 cells are 5), not to the even number as Python's
+    round does: 180 mm in cells of 40 mm are 5 rows of 36 mm, nearer the square than 4 of 45 mm. ValueError when cell_mm is
+    not positive."""
     if not cell_mm > 0:
         raise ValueError(f"a grid cell of {cell_mm} mm: give a size above 0")
-    width, height = map_mm
-    return Grid(tuple(float(v) for v in extent), max(1, round(width / cell_mm)), max(1, round(height / cell_mm)), cell_mm)
+    columns, rows = (max(1, math.floor(size / cell_mm + 0.5)) for size in map_mm)
+    return Grid(tuple(float(v) for v in extent), columns, rows, cell_mm)
 
 
 def column_label(i: int) -> str:
@@ -133,6 +167,27 @@ def summary(entries: list, unnamed: int) -> str:
     return text
 
 
+def unlabelled(entries: IndexEntries, placed: set) -> list:
+    """[(name, kanevas layer id)] of the names of the index the map leaves without a label: a name counts once per layer it
+    is in, and is labelled there when one of its features in that layer is in `placed` ({(QGIS layer id, feature id)}, see
+    placed_labels). In the order of the index, the layers of a name in the order of `entries.layer_ids`."""
+    order = {layer: i for i, layer in enumerate(entries.layer_ids)}
+    found = []
+    for entry in entries:
+        features = entries.features.get(entry.name, set())
+        for layer in sorted({layer for layer, _ in features}, key=lambda layer: (order.get(layer, len(order)), layer)):
+            if not any((layer, fid) in placed for other, fid in features if other == layer):
+                found.append((entry.name, entries.layer_ids.get(layer, layer)))
+    return found
+
+
+def unlabelled_line(found: list) -> str | None:
+    """The log line of unlabelled: "not labelled on the map: Öhrchenstraße (streets), …"; None when every name has a label."""
+    if not found:
+        return None
+    return "not labelled on the map: " + ", ".join(f"{name} ({layer})" for name, layer in found)
+
+
 # ---------------------------------------------------------------- the index entries (QGIS)
 
 def feature_cells(geometry, grid: Grid) -> set:
@@ -168,10 +223,11 @@ def index_entries(layers: list, grid: Grid, *, prefix=None, crs=None) -> tuple:
     name, sorted by sort_key, with the cells of all its features (feature_cells), sorted by column, then row. `prefix` (an
     atlas page) goes in front of each cell: "12 C4". `crs` is the CRS of the map the grid lies on: the features are taken
     into it (without one, the grid is in the CRS of each layer). `unnamed` counts the features in the grid without a name;
-    they are not listed. Features outside the grid are neither listed nor counted."""
+    they are not listed. Features outside the grid are neither listed nor counted. `entries` is an IndexEntries: it also
+    holds the sources (each layer by qgis_run.layer_id), the grid, the prefix and the features of each name."""
     qgis_run.start()
     from qgis.core import QgsFeatureRequest, QgsRectangle
-    found, unnamed = {}, 0
+    found, features, unnamed = {}, {}, 0
     for layer, field in layers:
         request = QgsFeatureRequest()
         if crs is not None:
@@ -186,11 +242,35 @@ def index_entries(layers: list, grid: Grid, *, prefix=None, crs=None) -> tuple:
                 unnamed += 1
                 continue
             found.setdefault(name, set()).update(cells)
-    entries = []
+            features.setdefault(name, set()).add((layer.id(), feature.id()))
+    entries = IndexEntries(sources=[(qgis_run.layer_id(layer), field) for layer, field in layers], grid=grid, prefix=prefix,
+                           features=features, layer_ids={layer.id(): qgis_run.layer_id(layer) for layer, _ in layers})
     for name in sorted(found, key=sort_key):
         ids = (cell_id(col, row) for col, row in sorted(found[name]))
         entries.append(IndexEntry(name, tuple(ids if prefix is None else (f"{prefix} {cell}" for cell in ids))))
     return entries, unnamed
+
+
+def placed_labels(map_item, dpi: float) -> set:
+    """{(QGIS layer id, feature id)} of the labels the map item places: its map rendered once at `dpi` with its own settings
+    (layers, theme, label margins), the labeling engine asked to collect the labels it could not place, and those left out.
+    Nothing is drawn on the layout; the picture is thrown away."""
+    qgis_run.start()
+    from qgis.core import Qgis, QgsMapRendererSequentialJob
+    from qgis.PyQt.QtCore import QSizeF
+    width_mm, height_mm = layout_kit.item_mm(map_item)
+    settings = map_item.mapSettings(map_item.extent(), QSizeF(width_mm / 25.4 * dpi, height_mm / 25.4 * dpi), dpi, True)
+    settings.setFlag(Qgis.MapSettingsFlag.DrawLabeling, True)
+    engine = settings.labelingEngineSettings()
+    engine.setFlag(Qgis.LabelingFlag.CollectUnplacedLabels, True)
+    settings.setLabelingEngineSettings(engine)
+    job = QgsMapRendererSequentialJob(settings)
+    job.start()
+    job.waitForFinished()
+    results = job.takeLabelingResults()
+    if results is None:
+        return set()
+    return {(label.layerID, label.featureId) for label in results.allLabels() if not label.isUnplaced}
 
 
 # ---------------------------------------------------------------- the grid and the index on the sheet (QGIS)
@@ -311,7 +391,10 @@ def add_index(layout, entries: list, box_mm: tuple, fmt, *, columns: int, title:
     an entry stays in one column. When the box is full the index goes on on a new page of the size of the first
     (layout_kit.add_page), added at the end of the layout, as often as needed. There nothing stands above it, so its box reaches
     up to the margin, taken as the box's distance from the left edge of the page (left, width and bottom stay). Returns the
-    number of pages the index is on.
+    number of pages the index is on. When `entries` is an IndexEntries without a prefix (index_entries), the layout keeps the
+    record of the index as JSON in its custom property INDEX_PROPERTY: the sources [[kanevas layer id, name field], …], the
+    box as given, the columns, the title, the grid [xmin, ymin, xmax, ymax, columns, rows, cell_mm], the page it begins on
+    (from 0) and the number of pages; a plain list leaves none.
     ValueError for fewer than one column or a box off its page; RuntimeError when the title is wider than the box or a name
     (or a single cell) wider than a column: nothing is cut off, and nothing is added then."""
     qgis_run.start()
@@ -358,4 +441,9 @@ def add_index(layout, entries: list, box_mm: tuple, fmt, *, columns: int, title:
     for offset, item, item_x, item_y in placed:
         layout.addLayoutItem(item)
         item.attemptMove(layout_kit.mm(item_x, item_y), page=first if offset == 0 else count + offset - 1)
+    if isinstance(entries, IndexEntries) and entries.prefix is None and entries.grid is not None:
+        grid = entries.grid
+        layout.setCustomProperty(INDEX_PROPERTY, json.dumps({
+            "sources": [list(source) for source in entries.sources], "box": list(box_mm), "columns": columns, "title": title,
+            "grid": [*grid.extent, grid.columns, grid.rows, grid.cell_mm], "first_page": first, "pages": page + 1}))
     return page + 1

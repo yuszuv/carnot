@@ -1,7 +1,7 @@
 {
   "name": "atelier",
   "description": "Map and image design: distil a map style (imhof), build maps from it (kanevas), choose and brief images (bildlook).",
-  "version": "0.11.0",
+  "version": "0.12.0",
   "author": {
     "name": "Jan"
   },

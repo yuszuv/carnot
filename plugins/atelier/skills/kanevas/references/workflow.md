@@ -124,7 +124,8 @@ proof/
 - `floor`: the least number of features after `fetch` and after `prepare` (both count the same `file`/`layer`). A
   layer that may be empty on this sheet goes into `MAY_BE_EMPTY` in `build_project.py`, not under floor 0.
 - `project.extent`: four numbers in the project CRS. For a sheet, the area at the sheet's scale must fit the page
-  (build stage 4 stops when it does not); `make frame` fits it to a drawing instead.
+  (build stage 4 stops when it does not); `make frame` fits it to a drawing instead. For a town plan it is the least
+  area: build stage 1 grows it to page 1, and the data must cover what it grows to (*4 · Build*, *Town plan, empty space*).
 
 **A `prepare` model.** The project README (*The data steps and the prepare model*) shows the YAML: `prepare:` with `model:`
 (the path relative to the YAML) and `parameters:`. `prepare_layer.model3` takes `CRS` and `EXTENT` (both required, never
@@ -176,15 +177,25 @@ stage 4. The project file `<name>.qgz` is the build's; never ask the user to edi
   neighbour pages at the edges, the grid per sheet and the register (*0 · Take over*, *Products and templates*); its
   `make atlas` is its build stage 5. Without `pdfunite` it writes the three PDFs and says
   `not checked: pdfunite missing, three PDFs written`: name that, the three PDFs are the atlas.
-- **Town plan:** stage 4 says `layout <product> (…, 2 pages: map, index), <n> legend entries, grid 6 x 4, index 7 names
+- **Town plan:** stage 4 says `layout <product> (…, 2 pages: map, index), <n> legend entries, grid 7 x 5, index 7 names
   (1 feature without a name)`. Pass the unnamed count on as a finding (the data: the label field of that layer is empty there).
-- **Town plan, empty space:** page 1 holds the map at the plan's scale, its size on paper `project.extent` divided by the
-  scale, its top-left corner at `MARGIN_MM` + `GRID_LABEL_MM`. An empty strip below or beside the grid means the extent is
-  smaller than the page allows: on A4 landscape with the template's constants the map can be up to 267 × 180 mm (the page
-  less 2 × 15 mm each way), 6 675 × 4 500 m at 1:25000. No constant stretches the map; the fix is `project.extent` in
-  `data-sources.yaml` (the data must cover it), or the format or scale of the product. An extent too large stops stage 4
-  with the sizes. Page 2 holds the title, the band and the index below it: a short index leaves it mostly empty, and no
-  constant fills it (`INDEX_COLUMNS`, `BAND_MM` and `GAP_MM` only arrange it): name it as a note, nothing to fix.
+  It also says `not labelled on the map: Öhrchenstraße (streets), …`: the names of the index that the map leaves without a
+  label (none of their features in that layer got one; the index lists them all the same). Name each as a finding with its
+  fix: the data (the feature is too short or too small for its label) or the style (the label's size, priority or
+  placement: a proposal for imhof).
+- **Town plan, empty space:** page 1 holds the map at the plan's scale, its top-left corner at `MARGIN_MM` +
+  `GRID_LABEL_MM`, in the map box: the page less 2 × (`MARGIN_MM` + `GRID_LABEL_MM`) each way, 267 × 180 mm on A4
+  landscape with the template's constants (6 675 × 4 500 m at 1:25000). With `FILL_PAGE = True`, as the template sets
+  it, `project.extent` is the least area: build stage 1 grows it about its centre to the map box and says so,
+  `extent grown to the map box 267 x 180 mm (was 240 x 160 mm): [xmin, ymin, xmax, ymax]`. An extent from `frame.json`
+  does not grow (`make frame SHEET=267x180` gives the box), nor does one larger than the box either way: stage 4 stops
+  with the sizes. `FILL_PAGE = False` keeps the map at `project.extent`; a smaller one leaves an empty strip below or
+  beside the grid. Whatever the frame, build stage 1 says where the data of all layers together end inside it:
+  `data ends inside the frame [xmin, ymin, xmax, ymax]: left 13.5 mm, …: fetch and prepare for the frame`. A finding,
+  not a stop: name it with its fix, the frame as the area of each `fetch` and as `EXTENT` of a `prepare` model (in its
+  order xmin,xmax,ymin,ymax), then build again from stage 1. Page 2 holds the title, the band and the index below it: a
+  short index leaves it mostly empty, and no constant fills it (`INDEX_COLUMNS`, `BAND_MM` and `GAP_MM` only arrange it):
+  name it as a note, nothing to fix.
 - **The title** (town plan page 2, atlas overview) is the product's name: `PRODUCT` at the top of `build_project.py`,
   which scaffold filled from the brief, and it is also the name of the layout (the test sheet's note names it). A
   product called `Sheet` gives the title “Sheet”. For a real title, change `PRODUCT` there (project code; the chapters
@@ -305,18 +316,23 @@ Print products only; a web map has its README. The chapters are in `tutorial/` f
 Write in English, as the chapters are, two to four sentences that answer what the comment asks about this map: what the
 picture shows (open it), with the real class names, place and street names, cells and counts from the build log; say
 what looks wrong as well, as in the findings. Describe; do not add menu paths, they could not be checked. The picture of a
-stage is its first page (`stages/<n>.png`); a later page of a town plan or atlas is not in the tutorial.
+stage is its first page (`stages/<n>.png`); a later page is in the tutorial only where a chapter links it, the town plan's
+page 2 (`stage-4_2.png`, chapter 4b); the atlas's overview and register are not.
 
 **Run order:** build stages 1–5, `make tutorial`, fill, `make tutorial CHECK=1` (exit 0: no spot open, no picture
 missing). It writes only into `tutorial/img/`; it never removes the *Unchecked* line.
 
 **Public:** pictures are copies of the data. A tutorial that others see is made with `make tutorial PUBLIC=1 CHECK=1`:
 each picture is rendered again from `<name>.qgz` without the layers whose `use` is `private` or `non-commercial`
-(`stage-3.png: rendered without layer <id> (private)`), its legend and credit line as without them; without QGIS no
-picture (`not rendered without QGIS`). A later `make tutorial` without `PUBLIC=1` copies the build's pictures back, each
-with a line that says it is not for a public tutorial. Projects made before kanevas 0.11 have no legend record
+(`stage-3.png: rendered without layer <id> (private)`), its legend, its index and its credit line as without them;
+without QGIS no picture (`not rendered without QGIS`). A later `make tutorial` without `PUBLIC=1` copies the build's
+pictures back, each with a line that says it is not for a public tutorial; `PUBLIC=1` removes a later page that no chapter
+links any more (`stage-4_2.png: removed, no chapter links it`). Projects made before kanevas 0.11 have no legend record
 (`kanevas/legend`) in their layout: the public stage-4 picture keeps the hidden layer's legend entry until build stage 4
-runs again.
+runs again. A town plan made before 0.12 has no index record (`kanevas/index`): when a chapter links its page 2 (a
+chapter 4b from 0.11 does not), that page is not rendered, `error: stage-4_2.png: not rendered: the index has no record,
+build stage 4 again` (exit 1); `make stage4` writes the record when the project runs the scripts of kanevas 0.12 (its
+README, *When kanevas moves*).
 
 **Unchecked:** every chapter begins with the line `> **Unchecked:** the menu paths in this chapter have not been clicked
 through yet (QGIS 4.4, English UI).`; `unchecked: <n> chapter(s)` counts them. Paths marked (new) are not in kanevas's

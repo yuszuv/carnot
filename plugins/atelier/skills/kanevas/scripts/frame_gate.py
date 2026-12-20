@@ -3,7 +3,7 @@
 
 Needs: Python 3, numpy and PyYAML (QGIS's Python brings both), datasources.py next to this file. No QGIS.
 
-    frame_gate.py --points points.csv --scale 1:25000 --sheet 297x210 --out frame.json
+    frame_gate.py --points points.csv --scale 1:25000 --sheet 240x160 --out frame.json
                   [--max-residual-mm 4.0] [--max-rotation-deg 0.2]
 
 points.csv has one control point per line, at least three: `id,x_mm,y_mm,X,Y`. x_mm and y_mm are where the point sits
@@ -12,8 +12,11 @@ project CRS. The script fits a similarity transformation (scale, rotation, shift
 and measures what is left over. The map is only as good as the drawing the points were read from: a large residual
 or a turn of the sheet says the drawing and the CRS do not agree.
 
+--sheet is the map frame in millimetres, the size of the map on paper, not of the page (the templates' README, *The map
+frame*: on A4 landscape 240x160 for a sheet with inset and band, 267x180 for a town plan; for an atlas the whole area).
+
 Passing: `frame.json` with `scale` (the denominator of --scale), `extent` (xmin, ymin, xmax, ymax in the project CRS:
-the sheet at that scale, not turned, centred on the centroid of the control points) and `fit` (`scale` and
+the map frame at that scale, not turned, centred on the centroid of the control points) and `fit` (`scale` and
 `rotation_deg` as measured, `residuals_mm` per point, in input order). The measured scale never sets the frame; the
 scale of the token does. Failing: exit 1, `frame.rejected.json` (reasons, thresholds, fit) next to the output and no
 `frame.json`: an old one is deleted, so a later step cannot pick up a frame that this run refused. The defaults, 4 mm
@@ -24,7 +27,7 @@ line, exit 1, no traceback.
     import frame_gate
     fit = frame_gate.fit(ctrl_mm, world)               # Fit(scale, rotation_deg, residuals_mm)
     frame_gate.gate(fit, 4.0, 0.2)                     # [] or one sentence per reason
-    frame_gate.frame_extent(ctrl_mm, world, 25000, (297, 210))
+    frame_gate.frame_extent(ctrl_mm, world, 25000, (240, 160))
     frame_gate.inset_extent(bbox, (60, 40), 25000)     # (extent, fits, scale_that_fits)
 
 For a Ruby reader: `Fit` is a Struct (a NamedTuple here); `np.array` is a Matrix of Floats and `a @ b` multiplies them;
@@ -98,8 +101,8 @@ def gate(result: Fit, max_residual_mm: float, max_rotation_deg: float) -> list:
 
 
 def frame_extent(ctrl_mm: np.ndarray, world: np.ndarray, scale: float, sheet_mm: tuple) -> tuple:
-    """(xmin, ymin, xmax, ymax): the sheet at the scale of the token, not turned, centred on the centroid of the
-    control points. Fit and frame stay apart: the fit says whether map and CRS agree, the token says the scale.
+    """(xmin, ymin, xmax, ymax): the map frame `sheet_mm` at the scale of the token, not turned, centred on the centroid
+    of the control points. Fit and frame stay apart: the fit says whether map and CRS agree, the token says the scale.
     ctrl_mm only has to match `world` in length; the centroid is the world's."""
     world = np.asarray(world, dtype=float)
     if len(ctrl_mm) != len(world) or len(world) == 0:
@@ -133,7 +136,7 @@ def parse_scale(text: str) -> int:
 def parse_sheet(text: str) -> tuple:
     match = SHEET.fullmatch(text.strip())
     if not match or float(match[1]) == 0 or float(match[2]) == 0:
-        raise ValueError(f"{text!r} is not a sheet size like 297x210 (millimetres)")
+        raise ValueError(f"{text!r} is not a map frame like 240x160 (millimetres)")
     return float(match[1]), float(match[2])
 
 
@@ -212,7 +215,7 @@ def main(argv: list = None) -> int:
     parser = argparse.ArgumentParser(description="Fit a map frame from control points; refuse it when the fit is poor.")
     parser.add_argument("--points", required=True, help="points.csv: id,x_mm,y_mm,X,Y (X, Y in the project CRS)")
     parser.add_argument("--scale", required=True, help="the scale of the map, like 1:25000 (project.scale)")
-    parser.add_argument("--sheet", required=True, help="the sheet in millimetres, like 297x210")
+    parser.add_argument("--sheet", required=True, help="the map frame in millimetres (the map on paper, not the page), like 240x160")
     parser.add_argument("--max-residual-mm", type=threshold, default=MAX_RESIDUAL_MM, help=f"default {MAX_RESIDUAL_MM}")
     parser.add_argument("--max-rotation-deg", type=threshold, default=MAX_ROTATION_DEG, help=f"default {MAX_ROTATION_DEG}")
     parser.add_argument("--out", required=True, help="frame.json; a refusal writes frame.rejected.json beside it instead")

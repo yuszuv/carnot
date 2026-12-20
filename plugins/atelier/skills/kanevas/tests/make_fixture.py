@@ -19,8 +19,13 @@ The layers and fields are the ones tests/fixtures/mini/data-sources.yaml names. 
                                                  Öhrchenstraße, Zollhaus, and one without a name
     empty       0 features (the floors refuse it)
 
-In the grid of the project extent (6 x 4 cells of 1 km, A1 at the top left) the streets lie in Ährenweg A4,
-Am Quellsee B3 and C3, Brunnhagener Straße B3, C2 and C3, Öhrchenstraße E2, Zollhaus F1, the one without a name E2.
+In the grid of the project extent (6 x 4 cells of 1 km, A1 at the top left; tests/test_grid_index.py) the streets lie in
+Ährenweg A4, Am Quellsee B3 and C3, Brunnhagener Straße B3, C2 and C3, Öhrchenstraße E2, Zollhaus F1, the one without a
+name E2. The town plan grows the extent to its map box, [399662.5, 5799750, 406337.5, 5804250] (267 x 180 mm at
+1:25000), in a grid of 7 x 5 cells of 953.57 x 900 m from its top-left corner: there the streets lie in Ährenweg A4 and B4,
+Am Quellsee B4 and C4, Brunnhagener Straße B3, B4 and C3, Öhrchenstraße E2 and F2, Zollhaus F2, G1 and G2, the one without
+a name E3 and F3; the places Kieselbach B4, Brunnhagen F2. The data reach from 0 to 5900 m east and 300 to 4000 m north of
+(X0, Y0), so they end inside that frame on every side.
 
 For a Ruby reader: a tuple (a, b) is a frozen Array; `for name, wkt, attrs in rows:` destructures each row like
 `rows.each { |name, wkt, attrs| … }`; `try: … except ImportError:` is `begin; require …; rescue LoadError`.
