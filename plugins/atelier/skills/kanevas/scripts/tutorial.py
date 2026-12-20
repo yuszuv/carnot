@@ -17,7 +17,8 @@ pictures `stages/<n>.png` the build stages leave) and `data-sources.yaml`.
   leave out): stages 1 to 3 the map (1 in QGIS's own symbols, as before the styles; 2 and 3 in the theme `print`, 2 without
   labels), from stage 4 on the first page of the layout (of an atlas: sheet 1). The line names each layer left out:
   `stage-3.png: rendered without layer vbb (private)`. A layout is rendered as the build would have made it without them: its
-  legend laid out again without their classes, its credit line without their attributions. Without QGIS there is no picture
+  legend laid out again without their classes, its index set again from the public layers (without their names and cells,
+  and without the pages only they filled), its credit line without their attributions. Without QGIS there is no picture
   (an older copy is removed) and the line says `not rendered without QGIS`; a picture that fails to render is an error line
   `error: stage-<n>.png: not rendered: …`, no picture, and exit 1.
 - Then one line per chapter, `<file>: <n> spot(s) to fill`, a line for each linked picture that is missing, and
@@ -148,10 +149,59 @@ def public_legend(project, layout) -> None:
         layout_kit.place_legend(layout, sorted(entries, key=lambda entry: order.get(entry[0], len(order))), record["box"], fmt)
 
 
+def index_items(layout) -> list:
+    """The items of the index of `layout` (grid_index.add_index): its names and cells (`index: …`) and its title."""
+    return [item for item in layout.items() if getattr(item, "id", lambda: "")().startswith("index: ")
+            or getattr(item, "id", lambda: "")() == "index title"]
+
+
+def index_unrecorded(layout) -> bool:
+    """Whether `layout` has an index (items `index: …`) but no record of it (grid_index.INDEX_PROPERTY): built before the
+    record, so its index cannot be set again without a layer."""
+    import grid_index
+    return (not layout.customProperty(grid_index.INDEX_PROPERTY)
+            and any(item.id().startswith("index: ") for item in index_items(layout)))
+
+
+def public_index(project, layout) -> None:
+    """Set the index of `layout` again from the layers of its record (grid_index.INDEX_PROPERTY) that are still in `project`, in
+    the box, the columns, the title and the grid the build gave it and in the text format of its texts: a name only a removed
+    layer had is gone, a name in a removed and a kept layer keeps only the cells of the kept one. The pages the index went on
+    to are deleted first (the last `pages` - 1 of the layout: add_index adds them at its end) and come back as far as the new
+    index needs them. With no layer of the record left there is no index, its title included. Nothing happens to a layout
+    without that record."""
+    import grid_index
+    record = layout.customProperty(grid_index.INDEX_PROPERTY)
+    old = index_items(layout)
+    texts = sorted(old, key=lambda item: item.id() == "index title")          # a name's format first, the title's if none
+    if not record or not texts:
+        return
+    record = json.loads(record)
+    fmt = texts[0].textFormat()
+    for item in old:
+        layout.removeLayoutItem(item)
+    pages = layout.pageCollection()
+    for _ in range(min(record["pages"] - 1, pages.pageCount() - record["first_page"] - 1)):
+        pages.deletePage(pages.pageCount() - 1)
+    layout.removeCustomProperty(grid_index.INDEX_PROPERTY)
+    kept = {}
+    for layer in project.mapLayers().values():
+        if not layer.customProperty("kanevas/inset"):                          # an inset's copy carries the same kanevas/layer
+            kept.setdefault(qgis_run.layer_id(layer), layer)
+    sources = [(kept[layer], field) for layer, field in record["sources"] if layer in kept]
+    if not sources:
+        return
+    *extent, columns, rows, cell_mm = record["grid"]
+    entries, _ = grid_index.index_entries(sources, grid_index.Grid(tuple(extent), int(columns), int(rows), cell_mm),
+                                          crs=project.crs())
+    grid_index.add_index(layout, entries, tuple(record["box"]), fmt, columns=record["columns"], title=record["title"])
+
+
 def public_project(project_file: str, hidden: list):
     """`project_file` read into a new QgsProject without the layers whose data-sources id is in `hidden` (and their copies in an
     inset, which carry the same kanevas/layer), its layouts as the build would have made them without those layers: the legend
-    laid out again (public_legend) and the credit line without their attributions. RuntimeError when it cannot be read."""
+    laid out again (public_legend), the index set again from the public layers (public_index) and the credit line without
+    their attributions. RuntimeError when it cannot be read."""
     qgis_run.start()
     import datasources
     from qgis.core import QgsProject
@@ -163,6 +213,7 @@ def public_project(project_file: str, hidden: list):
     shown = [entry for entry in ds.get("layers") or [] if isinstance(entry, dict) and entry.get("id") not in hidden]
     for layout in project.layoutManager().printLayouts():
         public_legend(project, layout)
+        public_index(project, layout)
         credit = layout.itemById("credit")
         if credit is not None:
             credit.setText(credit_line(shown))

@@ -83,6 +83,90 @@ print(json.dumps(found))
 '''
 
 
+# A project of two GeoJSON layers on a grid of 2 x 1 cells (A the west half, B the east half of the extent): `pub` (no
+# kanevas/layer: QGIS's own id) has „Am Markt“ in A1, `priv` (kanevas/layer priv) has „Am Markt“ in B1 and four names of its
+# own. Three layouts of two pages, the index in a box on page 2: `recorded` of both layers (add_index of the IndexEntries,
+# one column, a box that holds the title and one entry, so the 5 names go on 2 more pages), `unrecorded` of both as a plain
+# list (no record, as before 0.12), `private` of priv alone. The project is saved and read again by public_project without
+# priv → one JSON line: per layout, as built and as public, the index texts by item id, every label text, the page count
+# and index_unrecorded. argv[1] is a folder to write into.
+PUBLIC_INDEX = r'''
+import json, os, sys
+import qgis_run, tutorial
+qgis_run.start()
+from qgis.core import QgsCoordinateReferenceSystem, QgsLayoutItemLabel, QgsPrintLayout, QgsProject, QgsTextFormat, QgsVectorLayer
+from qgis.PyQt.QtGui import QColor, QFont
+import grid_index, layout_kit
+folder = sys.argv[1]
+EXTENT = (400000, 5800000, 406000, 5804000)
+CRS = {"type": "name", "properties": {"name": "urn:ogc:def:crs:EPSG::25833"}}
+
+
+def layer(name, points):
+    path = os.path.join(folder, f"{name}.geojson")
+    with open(path, "w", encoding="utf-8") as f:
+        json.dump({"type": "FeatureCollection", "crs": CRS, "features": [
+            {"type": "Feature", "properties": {"name": text}, "geometry": {"type": "Point", "coordinates": [x, y]}}
+            for text, x, y in points]}, f)
+    found = QgsVectorLayer(path, name, "ogr")
+    assert found.isValid(), name
+    return found
+
+
+project = QgsProject()
+project.setCrs(QgsCoordinateReferenceSystem("EPSG:25833"))
+pub = layer("pub", [("Am Markt", 401000, 5802000)])
+priv = layer("priv", [("Am Markt", 404000, 5802000), ("Geheimweg", 405000, 5802000), ("Hinterhof", 404500, 5803000),
+                      ("Verborgene Gasse", 405500, 5801000), ("Zaungasse", 403500, 5801500)])
+priv.setCustomProperty("kanevas/layer", "priv")
+project.addMapLayers([pub, priv])
+grid = grid_index.Grid(EXTENT, 2, 1, 120)
+fmt = QgsTextFormat()
+fmt.setFont(QFont("DejaVu Sans"))
+fmt.setSize(8)
+fmt.setColor(QColor("#222222"))
+
+
+def two_pages(name):
+    layout = QgsPrintLayout(project)
+    layout.initializeDefaults()
+    layout.setName(name)
+    project.layoutManager().addLayout(layout)
+    return layout, layout_kit.add_page(layout)
+
+
+def height(text):
+    return layout_kit.item_mm(layout_kit.text_item(layout, text, fmt))[1]
+
+
+both, _ = grid_index.index_entries([(pub, "name"), (priv, "name")], grid, crs=project.crs())
+alone, _ = grid_index.index_entries([(priv, "name")], grid, crs=project.crs())
+for name, entries in (("recorded", both), ("unrecorded", list(both)), ("private", alone)):
+    layout, top = two_pages(name)
+    box = (10, top + 10, 100, height("Index") + grid_index.INDEX_TITLE_GAP_MM + height("Am Markt") + 0.2)
+    grid_index.add_index(layout, entries, box, fmt, columns=1, title="Index")
+path = os.path.join(folder, "plan.qgz")
+assert project.write(path)
+with open(os.path.join(folder, "data-sources.yaml"), "w", encoding="utf-8") as f:
+    f.write("layers:\n  - {id: priv, use: private, attribution: Private survey}\n")
+
+
+def state(project):
+    found = {}
+    for layout in project.layoutManager().printLayouts():
+        items = [item for item in layout.items() if isinstance(item, QgsLayoutItemLabel)]
+        found[layout.name()] = {"index": {item.id(): item.text() for item in items if item.id().startswith("index")},
+                                "labels": sorted(item.text() for item in items),
+                                "pages": layout.pageCollection().pageCount(), "unrecorded": tutorial.index_unrecorded(layout)}
+    return found
+
+
+built = QgsProject()
+assert built.read(path)
+print(json.dumps({"built": state(built), "public": state(tutorial.public_project(path, ["priv"]))}))
+'''
+
+
 def write(path: str, text) -> None:
     os.makedirs(os.path.dirname(path), exist_ok=True)
     with open(path, "wb" if isinstance(text, bytes) else "w", **({} if isinstance(text, bytes) else {"encoding": "utf-8"})) as f:
@@ -294,6 +378,46 @@ class MakeTutorialTest(unittest.TestCase):
                         self.assertEqual(dry.returncode, 0, test_scaffold.text(dry))
                         self.assertRegex(test_scaffold.text(dry),
                                          re.escape(f'"{SCRIPTS}"/tutorial.py --project {NAME}.qgz{flags}') + " *\n")
+
+
+@needs_qgis
+class PublicIndexTest(unittest.TestCase):
+    """public_project sets the index of a layout again from the layers it keeps (PUBLIC_INDEX): a private layer leaves
+    neither a name nor a cell in it, and the pages the full index needed go."""
+
+    @classmethod
+    def setUpClass(cls):
+        tmp = tempfile.mkdtemp(prefix="kanevas-tutorial-index-")
+        cls.addClassCleanup(shutil.rmtree, tmp, ignore_errors=True)
+        code, out, err = run_qgis(PUBLIC_INDEX, tmp, timeout=QGIS_TIMEOUT)
+        assert code == 0, out + err
+        found = json.loads(out.strip().splitlines()[-1])
+        cls.built, cls.public = found["built"], found["public"]
+
+    def test_public_index_keeps_only_the_cells_of_public_layers(self):                  # Review Focus 3
+        self.assertEqual(self.built["recorded"]["index"]["index: Am Markt cells"], "A1, B1")
+        texts = self.public["recorded"]["index"]
+        self.assertEqual(texts["index: Am Markt cells"], "A1")
+        self.assertNotIn("index: Geheimweg", texts)
+        self.assertEqual(texts, {"index title": "Index", "index: Am Markt": "Am Markt", "index: Am Markt cells": "A1"})
+        for secret in ("Geheimweg", "Hinterhof", "Verborgene Gasse", "Zaungasse", "B1"):
+            self.assertFalse([text for text in self.public["recorded"]["labels"] if secret in text], secret)
+        self.assertFalse(self.public["recorded"]["unrecorded"], "the index set again keeps a record")
+
+    def test_public_index_removes_the_pages_it_no_longer_needs(self):                   # Review Focus 4
+        self.assertEqual(self.built["recorded"]["pages"], 4, "the full index: page 2 and 2 more pages")
+        self.assertEqual(self.public["recorded"]["pages"], 2)
+
+    def test_without_a_public_source_there_is_no_index(self):
+        self.assertIn("index: Geheimweg", self.built["private"]["index"])
+        self.assertEqual(self.public["private"]["index"], {}, "no entry and no title")
+        self.assertEqual(self.public["private"]["pages"], 2)
+        self.assertFalse(self.public["private"]["unrecorded"])
+
+    def test_a_layout_without_a_record_is_left_alone(self):
+        self.assertTrue(self.built["unrecorded"]["unrecorded"])
+        self.assertFalse(self.built["recorded"]["unrecorded"])
+        self.assertEqual(self.public["unrecorded"], self.built["unrecorded"])
 
 
 @needs_qgis
