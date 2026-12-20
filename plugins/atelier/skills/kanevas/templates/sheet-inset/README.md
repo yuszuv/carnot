@@ -67,7 +67,14 @@ replaces the layer in `file` only when the model succeeded; a failed model leave
 ## The map frame
 
 The extent of the sheet is `project.extent` of `data-sources.yaml`. To fit it to a drawing instead, read control points off it
-and let `frame_gate.py` fit them (`make frame SHEET=<width>x<height>`, the sheet in millimetres).
+and let `frame_gate.py` fit them (`make frame SHEET=<width>x<height>`). SHEET is the map frame in millimetres, not the page:
+the size of the main map, which stage 4 puts at the margin (`MARGIN_MM = 10`). The frame is that size at the scale of the sheet,
+centred on the control points. On A4 landscape a frame of 240 x 160 mm leaves room for the furniture beside and below the map
+(`INSET_MM`, `BAND_MM`, `GAP_MM`): the inset to the right of it when the tokens have an inset rule, the band of legend, scale bar
+and credit line below it. Without an inset rule the frame may be 277 x 160 mm. A larger frame still builds: the inset and the band
+move onto panels of paper over the map, up to 277 x 190 mm inside the margins. Only a frame larger than the page less the margin
+at the top left, 287 x 200 mm on A4 landscape, stops stage 4 (`make the extent smaller or the sheet larger`). With `--atlas` the
+frame is the whole area, which the sheets of the series cover.
 
 `points.csv` has one point per line, at least three, spread over the sheet: `id,x_mm,y_mm,X,Y`. `x_mm` and `y_mm` are where the
 point sits on the sheet in millimetres, and `y_mm` is read upwards from the lower-left corner of the sheet, without mirroring
