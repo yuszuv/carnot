@@ -24,7 +24,8 @@ pictures `stages/<n>.png` the build stages leave) and `data-sources.yaml`.
   fails to render is an error line `error: stage-<n>.png: not rendered: …`, no picture, and exit 1. A layout whose index
   has no record (built before 0.12, index_unrecorded) cannot have its index set again: its page 1 is rendered, its later
   pages are not, and each one a chapter links is an error line `error: stage-4_2.png: not rendered: the index has no
-  record, build stage 4 again` (exit 1); `make stage4` writes the record.
+  record, build stage 4 again` (exit 1); `make stage4` writes the record. A later page in tutorial/img/ that no chapter
+  links (a tutorial without --public copied it before its link went) is removed: `stage-4_2.png: removed, no chapter links it`.
 - Then one line per chapter, `<file>: <n> spot(s) to fill`, a line for each linked picture that is missing, and
   `unchecked: <n> chapter(s)`: the chapters that still begin with UNCHECKED_MARK (their menu paths have not been clicked
   through; the user removes the line after doing so).
@@ -59,6 +60,7 @@ LAYOUT_STAGE = 4                   # from this stage on a picture is the layout,
 LABEL_STAGE = 3                    # the stage that turns the labels on
 STAGE_PNG = re.compile(r"(\d+)\.png")                    # stages/<n>.png; <n>_2.png is a later page, not a stage
 LATER_PAGE = re.compile(r"img/stage-(\d+)_(\d+)\.png")        # the link of a chapter to a later page of a layout
+LATER_PICTURE = re.compile(r"stage-\d+_\d+\.png")              # a later page in tutorial/img/
 FILL_SPOT = re.compile(r"<!--\s*fill:.*?-->", re.S)
 IMAGE_LINK = re.compile(r"!\[[^\]]*\]\(([^)\s]+)\)")
 PAPER = "#ffffff"                  # what the layout pages lie on (layout_kit.UNPRINTED): a printed paper fills its page itself
@@ -300,6 +302,12 @@ def pictures(project: str, folder: str, limited: list, public: bool, log) -> int
     img = os.path.join(folder, "tutorial", "img")
     os.makedirs(img, exist_ok=True)
     render = public and limited
+    if render:                                           # a page an earlier tutorial copied, of a link since removed, or of any stage
+        linked = {page for pages in later.values() for page in pages}
+        for stale in sorted(os.listdir(img)):
+            if LATER_PICTURE.fullmatch(stale) and stale not in linked:
+                os.remove(os.path.join(img, stale))
+                log(f"{stale}: removed, no chapter links it")
     for stage in stages:
         name = f"stage-{stage}.png"
         pages = [name, *later.get(stage, [])]

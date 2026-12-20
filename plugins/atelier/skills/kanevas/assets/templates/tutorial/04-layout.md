@@ -14,7 +14,7 @@ legend, the scale bar and the credit line. From this stage on the picture is the
 
 - **The main map.** The extent of stage 1 at the scale of the product, in the theme `print`. Switch the theme of the map in
   QGIS and the map follows it. A map larger than the page stops the build: the scale is the product's, not a fit. On a
-  town plan a smaller extent grows to fill the page (`FILL_PAGE`, chapter 4b).
+  town plan a smaller extent grows to fill the page (`FILL_PAGE`, the town plan's chapter 4b).
 - **The legend.** Made from what the map draws: a content class is listed when a feature of it lies in the map, with its
   symbol and the legend text of the tokens, in the order of the catalogue. A class drawn only as labels shows `Aa` in the
   style of its labels, never a name from the data. A class without a legend text stops the build, and so does a legend that

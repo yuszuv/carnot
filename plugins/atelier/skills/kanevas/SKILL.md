@@ -193,7 +193,7 @@ command's code, not make's.
 
 | build stage | adds | look for |
 |---|---|---|
-| 1 | floors, layers in drawing order, CRS, extent (`frame.json`, else `project.extent`; a town plan grows it to page 1) | `floors hold`, the extent; town plan: `extent grown …`, `data ends inside the frame …` |
+| 1 | floors, layers in drawing order, CRS, extent (`frame.json`, else `project.extent`; a town plan grows `project.extent` to page 1) | `floors hold`, the extent; town plan: `extent grown …`, `data ends inside the frame …` |
 | 2 | assets, token variables, styles, ground, themes print / screen / greyscale | `else: <n> feature(s) in <layer>` |
 | 3 | labels | names that collide with each other or sit on a line or an edge |
 | 4 | layout: main map, inset (when the tokens have an inset rule), legend of what is drawn, scale bar, credit line; town plan: grid and index page; atlas: overview, sheets, register | furniture covering the map, a legend entry that looks wrong; the `stage 4:` line (`grid 7 x 5, index 7 names (1 feature without a name)`, `atlas of 6 sheets`); town plan: `not labelled on the map: …` |
@@ -273,8 +273,8 @@ After build stage 5, from the product folder:
 
 A tutorial others will see (public): `make tutorial PUBLIC=1 CHECK=1`, which renders the pictures again without the layers
 whose `use` is not `any`; a plain `make tutorial` afterwards copies the private pictures back. Projects made before
-kanevas 0.11 lack the legend record of stage 4: their public stage-4 picture keeps a hidden layer's legend entry until
-stage 4 is built again.
+kanevas 0.11 lack the legend record of stage 4, town plans made before 0.12 its index record: until stage 4 is built
+again, their public stage-4 picture keeps a hidden layer's legend entry, and page 2, where a chapter links it, is an error line.
 
 **The tutorial stays unchecked.** Every chapter begins with the *Unchecked* line; never delete it yourself: nobody has
 clicked through its menu paths in QGIS 4.4 yet, and the paths marked (new) are not even in kanevas's own notes; never call

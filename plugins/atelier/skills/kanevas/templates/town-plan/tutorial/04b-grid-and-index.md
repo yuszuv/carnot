@@ -60,8 +60,8 @@ To try a grid on a map of your own before you change the build, in `meine-{{name
 
 1. Open the layout: *Project ▸ Layouts ▸ {{product}}* (new).
 2. Select the map on page 1, then *Item Properties ▸ Grids ▸ +* (new). Set *Interval* to the size of a cell in map units,
-   the map's width and height divided by the columns and rows of `grid 7 x 5` in the build log (at 1:25000 the 267 × 180 mm
-   of A4 landscape give 953.57 × 900 m), and *Draw Coordinates* on (new). QGIS writes coordinates, not letters: the build's own
+   the map's width and height divided by the columns and rows of the line `grid <columns> x <rows>` in the build log (at
+   1:25000 the 267 × 180 mm of A4 landscape in `grid 7 x 5` give 953.57 × 900 m), and *Draw Coordinates* on (new). QGIS writes coordinates, not letters: the build's own
    grid is the one with A, B, … and 1, 2, ….
 3. A page for the index: *Layout ▸ Add Pages…* (new), one page after the last.
 4. A heading or a line of the index: *Add Item ▸ Add Label* (new), then drag it onto page 2.

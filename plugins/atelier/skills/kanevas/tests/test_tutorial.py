@@ -363,6 +363,30 @@ class TutorialRunTest(unittest.TestCase):
         self.assertFalse([line for line in lines if line.startswith("error: ")], lines)
         self.assertIn("stage-4.png: rendered without layer water (private)", lines)
 
+    def test_a_later_page_no_chapter_links_is_removed_from_a_public_tutorial(self):
+        self.link_page_2()
+        run(self.folder)                                                          # the private tutorial copies page 2
+        self.assertTrue(os.path.isfile(self.img("stage-4_2.png")))
+        write(os.path.join(self.folder, "tutorial", "04-layout.md"),              # then the chapter's link goes away
+              f"{tutorial.UNCHECKED_MARK}\n\n![Stage 4](img/stage-4.png)\n")
+        write(self.img("stage-9_3.png"), PNG + b"a later page of a stage the project no longer has")
+        write(self.img("notes.png"), PNG + b"not a stage picture")
+
+        def rendered(project, stage, hidden, png):
+            write(png, PNG + b"rendered")
+
+        for qgis in (True, False):
+            with self.subTest(qgis=qgis):
+                write(self.img("stage-4_2.png"), PNG + b"an old copy that shows the private layer")
+                with mock.patch.object(tutorial, "qgis_here", return_value=qgis), \
+                        mock.patch.object(tutorial, "render_stage", rendered):
+                    code, lines = run(self.folder, public=True)
+                self.assertEqual(code, 0, lines)
+                self.assertIn("stage-4_2.png: removed, no chapter links it", lines)
+                self.assertFalse(os.path.exists(self.img("stage-4_2.png")), "no picture of the private layer stays")
+                self.assertFalse(os.path.exists(self.img("stage-9_3.png")))
+                self.assertTrue(os.path.isfile(self.img("notes.png")), "only the later pages of a stage go")
+
     def test_images_of_a_project_without_limits_are_copied_without_a_warning(self):
         write(os.path.join(self.folder, "data-sources.yaml"), DATA_SOURCES.replace("use: private", "use: any"))
         for public in (False, True):

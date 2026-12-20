@@ -326,10 +326,13 @@ missing). It writes only into `tutorial/img/`; it never removes the *Unchecked* 
 each picture is rendered again from `<name>.qgz` without the layers whose `use` is `private` or `non-commercial`
 (`stage-3.png: rendered without layer <id> (private)`), its legend, its index and its credit line as without them;
 without QGIS no picture (`not rendered without QGIS`). A later `make tutorial` without `PUBLIC=1` copies the build's
-pictures back, each with a line that says it is not for a public tutorial. Projects made before kanevas 0.11 have no
-legend record (`kanevas/legend`) in their layout: the public stage-4 picture keeps the hidden layer's legend entry until
-build stage 4 runs again. A town plan made before 0.12 has no index record (`kanevas/index`): its page 2 is not rendered,
-`error: stage-4_2.png: not rendered: the index has no record, build stage 4 again` (exit 1); `make stage4` writes it.
+pictures back, each with a line that says it is not for a public tutorial; `PUBLIC=1` removes a later page that no chapter
+links any more (`stage-4_2.png: removed, no chapter links it`). Projects made before kanevas 0.11 have no legend record
+(`kanevas/legend`) in their layout: the public stage-4 picture keeps the hidden layer's legend entry until build stage 4
+runs again. A town plan made before 0.12 has no index record (`kanevas/index`): when a chapter links its page 2 (a
+chapter 4b from 0.11 does not), that page is not rendered, `error: stage-4_2.png: not rendered: the index has no record,
+build stage 4 again` (exit 1); `make stage4` writes the record when the project runs the scripts of kanevas 0.12 (its
+README, *When kanevas moves*).
 
 **Unchecked:** every chapter begins with the line `> **Unchecked:** the menu paths in this chapter have not been clicked
 through yet (QGIS 4.4, English UI).`; `unchecked: <n> chapter(s)` counts them. Paths marked (new) are not in kanevas's
